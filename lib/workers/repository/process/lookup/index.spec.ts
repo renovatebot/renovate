@@ -3133,6 +3133,87 @@ describe('workers/repository/process/lookup/index', () => {
       ]);
     });
 
+    it('should mark updates which include a security release', async () => {
+      config.currentValue = '1.4.4';
+      config.packageName = 'some/action';
+      config.datasource = GithubReleasesDatasource.id;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [
+          { version: '1.4.4' },
+          { version: '1.4.5', isSecurityRelease: true },
+          { version: '1.4.6' },
+        ],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([
+        {
+          bucket: 'non-major',
+          isBreaking: false,
+          isSecurityRelease: true,
+          newMajor: 1,
+          newMinor: 4,
+          newPatch: 6,
+          newValue: '1.4.6',
+          newVersion: '1.4.6',
+          updateType: 'patch',
+          hasAttestation: undefined,
+        },
+      ]);
+    });
+
+    it('should let packageRules skip minimumReleaseAge for security releases', async () => {
+      config.currentValue = '1.4.4';
+      config.packageName = 'some/action';
+      config.datasource = GithubReleasesDatasource.id;
+      config.minimumReleaseAge = '3 days';
+      config.internalChecksFilter = 'strict';
+      config.packageRules = [
+        { matchJsonata: ['isSecurityRelease'], minimumReleaseAge: null },
+      ];
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [
+          { version: '1.4.4' },
+          {
+            version: '1.4.5',
+            releaseTimestamp: yesterday.toISOString() as Timestamp,
+            isSecurityRelease: true,
+          },
+          {
+            version: '1.4.6',
+            releaseTimestamp: yesterday.toISOString() as Timestamp,
+          },
+        ],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([
+        {
+          bucket: 'non-major',
+          isBreaking: false,
+          isSecurityRelease: true,
+          newMajor: 1,
+          newMinor: 4,
+          newPatch: 5,
+          newValue: '1.4.5',
+          newVersion: '1.4.5',
+          pendingVersions: ['1.4.6'],
+          newVersionAgeInDays: expect.any(Number),
+          releaseTimestamp: expect.any(String),
+          updateType: 'patch',
+          hasAttestation: undefined,
+        },
+      ]);
+    });
+
     it('should allow unstable versions if the ignoreUnstable=false', async () => {
       config.currentValue = '2.5.16';
       config.ignoreUnstable = false;

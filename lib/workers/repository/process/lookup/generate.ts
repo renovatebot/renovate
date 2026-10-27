@@ -1,4 +1,5 @@
 import { isNonEmptyArray } from '@sindresorhus/is';
+import { DateTime } from 'luxon';
 import { logger } from '../../../../logger/index.ts';
 import type { Release } from '../../../../modules/datasource/index.ts';
 import type { LookupUpdate } from '../../../../modules/manager/types.ts';
@@ -8,6 +9,53 @@ import { getElapsedDays } from '../../../../util/date.ts';
 import { getMergeConfidenceLevel } from '../../../../util/merge-confidence/index.ts';
 import type { LookupUpdateConfig } from './types.ts';
 import { classifyRelease } from './update-type.ts';
+
+/**
+ * Whether `releaseTimestamp` is after `from` and not after `to`.
+ * Missing timestamps don't restrict the result.
+ */
+function isPublishedBetween(
+  releaseTimestamp: string | null | undefined,
+  from: string | null | undefined,
+  to: string | null | undefined,
+): boolean {
+  if (!releaseTimestamp) {
+    return true;
+  }
+  const published = DateTime.fromISO(releaseTimestamp);
+  const isAfterFrom = !from || published > DateTime.fromISO(from);
+  const isNotAfterTo = !to || published <= DateTime.fromISO(to);
+  return isAfterFrom && isNotAfterTo;
+}
+
+/**
+ * Whether any release after `currentVersion`, up to and including
+ * `newRelease`, is marked by the datasource as a security release.
+ *
+ * When timestamps are available, the security release must also be published
+ * after the current version and not after the new release. This skips security
+ * releases of other release lines, e.g. for a major update.
+ */
+export function hasSecurityRelease(
+  versioningApi: VersioningApi,
+  releases: Release[],
+  currentVersion: string,
+  currentVersionTimestamp: string | null | undefined,
+  newRelease: Release,
+): boolean {
+  return releases.some(
+    ({ isSecurityRelease, version, releaseTimestamp }) =>
+      isSecurityRelease === true &&
+      versioningApi.isVersion(version) &&
+      versioningApi.isGreaterThan(version, currentVersion) &&
+      !versioningApi.isGreaterThan(version, newRelease.version) &&
+      isPublishedBetween(
+        releaseTimestamp,
+        currentVersionTimestamp,
+        newRelease.releaseTimestamp,
+      ),
+  );
+}
 
 export async function generateUpdate(
   config: LookupUpdateConfig,
