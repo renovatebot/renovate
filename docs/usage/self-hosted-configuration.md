@@ -1569,7 +1569,7 @@ Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.lo
 
 For Redis Sentinel, use `redis+sentinel://` or `rediss+sentinel://` and configure the monitored primary's name:
 
-```json configType=global
+```json {configType=global}
 {
   "redisUrl": "redis+sentinel://sentinel-1.example.com:26379/0",
   "redisSentinelName": "mymaster",
