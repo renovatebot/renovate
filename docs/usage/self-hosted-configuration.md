@@ -1506,6 +1506,50 @@ Example: `renovate --rebase-all-open-branches=true renovate-reproductions/checke
 If this value is set then Renovate will prepend this string to the name of all Redis cache entries used in Renovate.
 It is only used if `redisUrl` is configured.
 
+## `redisSentinelName`
+
+Name of the primary monitored by Redis Sentinel, as configured with `sentinel monitor`.
+Required when [`redisUrl`](#redisurl) uses `redis+sentinel://` or `rediss+sentinel://`.
+Sentinel discovers the current primary and follows failovers; cache reads and writes use the primary, not replicas.
+
+## `redisSentinelNodes`
+
+Additional Sentinel seed addresses, besides the first seed in [`redisUrl`](#redisurl).
+Use `host:port` strings, or `[IPv6-address]:port` for IPv6.
+If the port is omitted, it defaults to `26379`.
+Do not include URL schemes, credentials, database paths, queries, or fragments.
+
+Providing multiple seeds allows Renovate to connect when one Sentinel is unavailable.
+The client also discovers other Sentinels automatically.
+Addresses advertised by Sentinel must be reachable from Renovate.
+
+## `redisSentinelPassword`
+
+Password for authenticating to Sentinel servers.
+This is separate from the Redis primary's credentials in [`redisUrl`](#redisurl).
+Redis credentials are not automatically sent to Sentinel.
+Prefer setting `RENOVATE_REDIS_SENTINEL_PASSWORD` instead of passing a password on the command line.
+
+## `redisSentinelTls`
+
+Override whether connections to Sentinel use TLS.
+When unset, Sentinel connections follow [`redisUrl`](#redisurl): `redis+sentinel://` uses plaintext and `rediss+sentinel://` uses TLS.
+This option affects only Sentinel connections, not connections to the Redis primary.
+For example, `rediss+sentinel://` with `redisSentinelTls: false` uses plaintext Sentinel discovery and TLS to Redis.
+
+TLS uses Node.js's trusted CAs, with server certificate and hostname verification enabled.
+Server certificates must be valid for the addresses advertised by Sentinel.
+Custom certificate-file and mTLS configuration for Sentinel is not supported.
+
+## `redisSentinelUsername`
+
+ACL username for authenticating to Sentinel servers.
+Use together with [`redisSentinelPassword`](#redissentinelpassword) when Sentinel requires an ACL user.
+For password-only authentication, leave the username unset.
+
+All `redisSentinel*` options are global-only and require a Sentinel-mode [`redisUrl`](#redisurl).
+They can also be configured through the corresponding `RENOVATE_REDIS_SENTINEL_*` environment variables and `--redis-sentinel-*` CLI flags.
+
 ## `redisUrl`
 
 If this value is set then Renovate will use Redis for its global cache instead of the local file system.
@@ -1522,6 +1566,26 @@ Example URL structure: `rediss://[[username]:[password]]@localhost:6379/0`.
 Renovate also supports connecting to Redis clusters as well. In order to connect to a cluster, provide the connection string using the `redis+cluster` or `rediss+cluster` schema as appropriate.
 
 Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.local:6379/0`
+
+For Redis Sentinel, use `redis+sentinel://` or `rediss+sentinel://` and configure the monitored primary's name:
+
+```json configType=global
+{
+  "redisUrl": "redis+sentinel://sentinel-1.example.com:26379/0",
+  "redisSentinelName": "mymaster",
+  "redisSentinelNodes": [
+    "sentinel-2.example.com:26379",
+    "sentinel-3.example.com:26379"
+  ],
+  "redisPrefix": "renovate:"
+}
+```
+
+In Sentinel mode, the URL host and port identify the first Sentinel seed, not the Redis primary.
+The default Sentinel port is `26379`.
+The URL's username/password authenticate to the discovered Redis primary, and its path selects the Redis database (default `0`).
+Percent-encode reserved characters in URL credentials.
+Use [`redisSentinelUsername`](#redissentinelusername) and [`redisSentinelPassword`](#redissentinelpassword) for separate Sentinel authentication.
 
 ## `reportFormatting`
 

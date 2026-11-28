@@ -745,6 +745,43 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'redisSentinelName',
+    description: 'Name of the Redis primary monitored by Sentinel.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
+    name: 'redisSentinelNodes',
+    description:
+      'Additional Redis Sentinel seed addresses in host:port format.',
+    stage: 'global',
+    type: 'array',
+    subType: 'string',
+    globalOnly: true,
+  },
+  {
+    name: 'redisSentinelPassword',
+    description: 'Password for authentication to Redis Sentinel servers.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
+    name: 'redisSentinelTls',
+    description: 'Override whether connections to Redis Sentinel use TLS.',
+    stage: 'global',
+    type: 'boolean',
+    globalOnly: true,
+  },
+  {
+    name: 'redisSentinelUsername',
+    description: 'ACL username for authentication to Redis Sentinel servers.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
     name: 'baseDir',
     description:
       'The base directory for Renovate to store local files, including repository files and cache. If left empty, Renovate will create its own temporary directory to use.',

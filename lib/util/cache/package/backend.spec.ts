@@ -74,9 +74,59 @@ describe('util/cache/package/backend', () => {
     expect(PackageCacheRedis.create).toHaveBeenCalledWith(
       'some-url',
       undefined,
+      {
+        redisSentinelName: undefined,
+        redisSentinelNodes: undefined,
+        redisSentinelPassword: undefined,
+        redisSentinelTls: undefined,
+        redisSentinelUsername: undefined,
+      },
     );
     expect(backend.getCacheType()).toBe('redis');
   });
+
+  it('passes Sentinel options to the Redis backend', async () => {
+    const sentinelConfig = {
+      redisSentinelName: 'mymaster',
+      redisSentinelNodes: ['other:26379'],
+      redisSentinelUsername: 'sentinel-user',
+      redisSentinelPassword: 'sentinel-pass',
+      redisSentinelTls: false,
+    };
+
+    await backend.init({
+      redisUrl: 'redis+sentinel://seed',
+      redisPrefix: 'p:',
+      ...sentinelConfig,
+    });
+
+    expect(PackageCacheRedis.create).toHaveBeenCalledWith(
+      'redis+sentinel://seed',
+      'p:',
+      sentinelConfig,
+    );
+    expect(backend.getCacheType()).toBe('redis');
+  });
+
+  it.each`
+    config
+    ${{ redisSentinelName: 'mymaster' }}
+    ${{ redisSentinelNodes: [] }}
+    ${{ redisSentinelUsername: 'sentinel-user' }}
+    ${{ redisSentinelPassword: 'sentinel-pass' }}
+    ${{ redisSentinelTls: false }}
+  `(
+    'rejects Sentinel options without redisUrl: $config',
+    async ({ config }) => {
+      await expect(
+        backend.init({ cacheDir: 'some-dir', ...config }),
+      ).rejects.toThrow('Redis Sentinel options require redisUrl');
+
+      expect(PackageCacheRedis.create).not.toHaveBeenCalled();
+      expect(PackageCacheFile.create).not.toHaveBeenCalled();
+      expect(backend.getCacheType()).toBeUndefined();
+    },
+  );
 
   it('initializes sqlite backend', async () => {
     vi.stubEnv('RENOVATE_X_SQLITE_PACKAGE_CACHE', 'true');

@@ -17,10 +17,25 @@ export function getCacheType(): typeof cacheType {
 export async function init(config: AllConfig): Promise<void> {
   await destroy();
   await instrument('init PackageCache', async () => {
+    const sentinelConfig = {
+      redisSentinelName: config.redisSentinelName,
+      redisSentinelNodes: config.redisSentinelNodes,
+      redisSentinelPassword: config.redisSentinelPassword,
+      redisSentinelTls: config.redisSentinelTls,
+      redisSentinelUsername: config.redisSentinelUsername,
+    };
+    if (
+      !config.redisUrl &&
+      Object.values(sentinelConfig).some((value) => value !== undefined)
+    ) {
+      throw new Error('Redis Sentinel options require redisUrl');
+    }
+
     if (config.redisUrl) {
       cacheProxy = await PackageCacheRedis.create(
         config.redisUrl,
         config.redisPrefix,
+        sentinelConfig,
       );
       cacheType = 'redis';
       return;

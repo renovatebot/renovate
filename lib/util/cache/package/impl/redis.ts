@@ -5,10 +5,19 @@ import type {
   RedisFunctions,
   RedisModules,
   RedisScripts,
+  RedisSentinelType,
   TypeMapping,
 } from '@redis/client';
-import { RESP_TYPES, createClient, createCluster } from '@redis/client';
+import {
+  RedisClient as NodeRedisClient,
+  RESP_TYPES,
+  createClient,
+  createCluster,
+  createSentinel,
+} from '@redis/client';
+import type { AllConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
+import { coerceArray } from '../../../array.ts';
 import { regEx } from '../../../regex.ts';
 import { parseUrl } from '../../../url.ts';
 import type { PackageCacheNamespace } from '../types.ts';
@@ -16,7 +25,7 @@ import { PackageCacheBase } from './base.ts';
 
 export function normalizeRedisUrl(url: string): string {
   return url.replace(
-    regEx(/^(?<scheme>rediss?)\+cluster:\/\//),
+    regEx(/^(?<scheme>rediss?)\+(?:cluster|sentinel):\/\//),
     '$<scheme>://',
   );
 }
@@ -39,22 +48,76 @@ type RedisClient =
       RedisScripts,
       typeof RESP,
       TypeMapping
+    >
+  | RedisSentinelType<
+      RedisModules,
+      RedisFunctions,
+      RedisScripts,
+      typeof RESP,
+      TypeMapping
     >;
 
 interface RedisBinaryClient {
   get(key: string): Promise<Buffer | null>;
 }
 
+function getSentinelNode(url: URL): { host: string; port: number } {
+  const host = url.hostname.startsWith('[')
+    ? url.hostname.slice(1, -1)
+    : url.hostname;
+  const port = url.port ? parseInt(url.port, 10) : 26379;
+  if (!host || port === 0) {
+    throw new Error('Invalid Redis Sentinel address');
+  }
+  return { host, port };
+}
+
+function parseSentinelNode(address: string): { host: string; port: number } {
+  const url = parseUrl(`redis://${address}`);
+  if (
+    !url ||
+    url.username ||
+    url.password ||
+    url.pathname ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('redisSentinelNodes must contain host:port addresses');
+  }
+  return getSentinelNode(url);
+}
+
 export class PackageCacheRedis extends PackageCacheBase {
   static async create(
     url: string,
     prefix: string | undefined,
+    sentinelConfig: Pick<
+      AllConfig,
+      | 'redisSentinelName'
+      | 'redisSentinelNodes'
+      | 'redisSentinelPassword'
+      | 'redisSentinelTls'
+      | 'redisSentinelUsername'
+    > = {},
   ): Promise<PackageCacheRedis> {
     const rprefix = prefix ?? '';
     logger.debug('Redis cache init');
 
     const rewrittenUrl = normalizeRedisUrl(url);
-    const clusteredMode = rewrittenUrl !== url;
+    const protocol = parseUrl(url)?.protocol;
+    const clusteredMode =
+      protocol === 'redis+cluster:' || protocol === 'rediss+cluster:';
+    const sentinelMode =
+      protocol === 'redis+sentinel:' || protocol === 'rediss+sentinel:';
+
+    if (
+      !sentinelMode &&
+      Object.values(sentinelConfig).some((value) => value !== undefined)
+    ) {
+      throw new Error(
+        'Redis Sentinel options require a redis+sentinel:// or rediss+sentinel:// redisUrl',
+      );
+    }
 
     const config = {
       url: rewrittenUrl,
@@ -66,7 +129,59 @@ export class PackageCacheRedis extends PackageCacheBase {
 
     let client: RedisClient;
 
-    if (clusteredMode) {
+    if (sentinelMode) {
+      if (!sentinelConfig.redisSentinelName?.trim()) {
+        throw new Error('redisSentinelName is required for Redis Sentinel');
+      }
+
+      const parsedUrl = parseUrl(rewrittenUrl)!;
+      let nodeOptions: ReturnType<typeof NodeRedisClient.parseURL>;
+      try {
+        nodeOptions = NodeRedisClient.parseURL(rewrittenUrl);
+      } catch {
+        throw new Error('Invalid Redis Sentinel redisUrl');
+      }
+      const database = nodeOptions.database ?? 0;
+      if (!Number.isSafeInteger(database) || database < 0) {
+        throw new Error(
+          'Redis Sentinel database must be a non-negative integer',
+        );
+      }
+      if (parsedUrl.search || parsedUrl.hash) {
+        throw new Error(
+          'Redis Sentinel redisUrl must not contain a query or fragment',
+        );
+      }
+
+      const tls = rewrittenUrl.startsWith('rediss://');
+      client = createSentinel({
+        RESP,
+        name: sentinelConfig.redisSentinelName,
+        sentinelRootNodes: [
+          getSentinelNode(parsedUrl),
+          ...coerceArray(sentinelConfig.redisSentinelNodes).map(
+            parseSentinelNode,
+          ),
+        ],
+        nodeClientOptions: {
+          username: nodeOptions.username,
+          password: nodeOptions.password,
+          database,
+          pingInterval: config.pingInterval,
+          socket: { ...config.socket, tls },
+        },
+        sentinelClientOptions: {
+          username: sentinelConfig.redisSentinelUsername,
+          password: sentinelConfig.redisSentinelPassword,
+          socket: {
+            tls: sentinelConfig.redisSentinelTls ?? tls,
+          },
+        },
+        replicaPoolSize: 0,
+        scanInterval: 10000,
+        passthroughClientErrorEvents: true,
+      });
+    } else if (clusteredMode) {
       const clusterConfig: RedisClusterOptions<
         RedisModules,
         RedisFunctions,
@@ -98,12 +213,18 @@ export class PackageCacheRedis extends PackageCacheBase {
       logger.debug({ err }, 'Redis cache connection error');
     });
 
-    await client.connect();
-    logger.debug('Redis cache connected');
     const binaryClient = client.withTypeMapping({
       [RESP_TYPES.BLOB_STRING]: Buffer,
     }) as RedisBinaryClient;
-    return new PackageCacheRedis(client, binaryClient, rprefix);
+    const cache = new PackageCacheRedis(client, binaryClient, rprefix);
+    try {
+      await client.connect();
+    } catch (err) {
+      await cache.destroy();
+      throw err;
+    }
+    logger.debug('Redis cache connected');
+    return cache;
   }
 
   private readonly client: RedisClient;
@@ -125,14 +246,13 @@ export class PackageCacheRedis extends PackageCacheBase {
     return `${this.rprefix}${namespace}-${key}`;
   }
 
-  override destroy(): Promise<void> {
+  override async destroy(): Promise<void> {
     try {
       // https://github.com/redis/node-redis#disconnecting
-      this.client.destroy();
+      await this.client.destroy();
     } catch (err) {
       logger.warn({ err }, 'Redis cache destroy failed');
     }
-    return Promise.resolve();
   }
 
   protected override async readRaw(
