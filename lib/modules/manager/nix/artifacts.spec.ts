@@ -16,13 +16,13 @@ import { updateArtifacts } from './index.ts';
 vi.mock('../../../util/exec/env.ts');
 vi.mock('../../../util/fs/index.ts');
 
-const adminConfig: RepoGlobalConfig & InternalGlobalConfigOptions = {
+const adminConfig = {
   // `join` fixes Windows CI
   localDir: upath.join('/tmp/github/some/repo'),
   cacheDir: upath.join('/tmp/renovate/cache'),
   containerbaseDir: upath.join('/tmp/renovate/cache/containerbase'),
   binarySource: 'global',
-};
+} satisfies RepoGlobalConfig & InternalGlobalConfigOptions;
 const dockerAdminConfig = {
   ...adminConfig,
   binarySource: 'docker',
