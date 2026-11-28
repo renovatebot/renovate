@@ -1550,7 +1550,7 @@ Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.lo
 
 For mTLS connections, configure the client certificate and private key file paths:
 
-```json
+```json configType=global
 {
   "redisUrl": "rediss://redis.example.com:6379",
   "redisCertificate": "/run/secrets/redis/client.crt",
