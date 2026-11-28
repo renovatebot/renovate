@@ -1,5 +1,6 @@
 import type { AllConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
+import { isNotNullOrUndefined } from '../../array.ts';
 import { getEnv } from '../../env.ts';
 import type { PackageCacheBase } from './impl/base.ts';
 import { PackageCacheFile } from './impl/file.ts';
@@ -26,7 +27,7 @@ export async function init(config: AllConfig): Promise<void> {
     };
     if (
       !config.redisUrl &&
-      Object.values(sentinelConfig).some((value) => value !== undefined)
+      Object.values(sentinelConfig).some(isNotNullOrUndefined)
     ) {
       throw new Error('Redis Sentinel options require redisUrl');
     }

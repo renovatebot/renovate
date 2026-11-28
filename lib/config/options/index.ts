@@ -758,6 +758,7 @@ const options: Readonly<RenovateOptions>[] = [
     stage: 'global',
     type: 'array',
     subType: 'string',
+    default: null,
     globalOnly: true,
   },
   {
@@ -772,6 +773,7 @@ const options: Readonly<RenovateOptions>[] = [
     description: 'Override whether connections to Redis Sentinel use TLS.',
     stage: 'global',
     type: 'boolean',
+    default: null,
     globalOnly: true,
   },
   {

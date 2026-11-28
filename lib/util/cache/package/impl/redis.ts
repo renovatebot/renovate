@@ -17,7 +17,7 @@ import {
 } from '@redis/client';
 import type { AllConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
-import { coerceArray } from '../../../array.ts';
+import { coerceArray, isNotNullOrUndefined } from '../../../array.ts';
 import { regEx } from '../../../regex.ts';
 import { parseUrl } from '../../../url.ts';
 import type { PackageCacheNamespace } from '../types.ts';
@@ -112,7 +112,7 @@ export class PackageCacheRedis extends PackageCacheBase {
 
     if (
       !sentinelMode &&
-      Object.values(sentinelConfig).some((value) => value !== undefined)
+      Object.values(sentinelConfig).some(isNotNullOrUndefined)
     ) {
       throw new Error(
         'Redis Sentinel options require a redis+sentinel:// or rediss+sentinel:// redisUrl',
@@ -208,7 +208,8 @@ export class PackageCacheRedis extends PackageCacheBase {
 
     // node-redis emits connection errors (e.g. a closed idle socket) as events
     // and reconnects on its own, but an unhandled `error` event exits the process
-    client.on('error', (err: Error) => {
+    client.on('error', (error: unknown) => {
+      const err = error instanceof Error ? error : new Error(String(error));
       logger.once.warn({ err }, 'Redis cache connection error');
       logger.debug({ err }, 'Redis cache connection error');
     });

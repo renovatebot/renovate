@@ -6,6 +6,7 @@ import {
 } from '@redis/client';
 import { DateTime } from 'luxon';
 import { logger as _logger } from '~test/util.ts';
+import { getConfig as getDefaultConfig } from '../../../../config/defaults.ts';
 import { compressToBase64 } from '../../../compress.ts';
 import { decodeEntry, encodeEntry } from '../codec.ts';
 import { PackageCacheRedis, normalizeRedisUrl } from './redis.ts';
@@ -105,6 +106,22 @@ describe('util/cache/package/impl/redis', () => {
         );
       });
 
+      it('normalizes string errors emitted by Sentinel', async () => {
+        await PackageCacheRedis.create('redis+sentinel://seed', '', {
+          redisSentinelName: 'mymaster',
+        });
+        const onError = clientMock.on.mock.calls[0][1] as (
+          err: unknown,
+        ) => void;
+
+        onError('Sentinel connection failed');
+
+        expect(logger.once.warn).toHaveBeenCalledWith(
+          { err: new Error('Sentinel connection failed') },
+          'Redis cache connection error',
+        );
+      });
+
       it('initializes single-node client with secure url', async () => {
         await PackageCacheRedis.create('rediss://host', '');
 
@@ -175,6 +192,31 @@ describe('util/cache/package/impl/redis', () => {
     });
 
     describe('sentinel', () => {
+      it.each`
+        url                        | name          | factory           | expected
+        ${'redis://host'}          | ${null}       | ${createClient}   | ${{ url: 'redis://host' }}
+        ${'redis+cluster://host'}  | ${null}       | ${createCluster}  | ${{ RESP: 2 }}
+        ${'redis+sentinel://seed'} | ${'mymaster'} | ${createSentinel} | ${{ sentinelClientOptions: { username: null, password: null, socket: { tls: false } } }}
+      `(
+        'initializes $url with the real global defaults',
+        async ({ url, name, factory, expected }) => {
+          const defaults = getDefaultConfig();
+
+          await PackageCacheRedis.create(url, '', {
+            redisSentinelName: name,
+            redisSentinelNodes: defaults.redisSentinelNodes,
+            redisSentinelUsername: defaults.redisSentinelUsername,
+            redisSentinelPassword: defaults.redisSentinelPassword,
+            redisSentinelTls: defaults.redisSentinelTls,
+          });
+
+          expect(factory).toHaveBeenCalledOnce();
+          expect(factory).toHaveBeenCalledWith(
+            expect.objectContaining(expected),
+          );
+        },
+      );
+
       it('initializes a primary-only Sentinel client', async () => {
         await PackageCacheRedis.create('redis+sentinel://seed', 'p:', {
           redisSentinelName: 'mymaster',

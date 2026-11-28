@@ -1,3 +1,4 @@
+import { getConfig as getDefaultConfig } from '../../../config/defaults.ts';
 import * as backend from './backend.ts';
 import { PackageCacheFile } from './impl/file.ts';
 import { PackageCacheRedis } from './impl/redis.ts';
@@ -63,6 +64,13 @@ describe('util/cache/package/backend', () => {
 
   it('initializes file backend', async () => {
     await backend.init({ cacheDir: 'some-dir' });
+
+    expect(PackageCacheFile.create).toHaveBeenCalledWith('some-dir');
+    expect(backend.getCacheType()).toBe('file');
+  });
+
+  it('preserves file caching with the real global defaults', async () => {
+    await backend.init({ ...getDefaultConfig(), cacheDir: 'some-dir' });
 
     expect(PackageCacheFile.create).toHaveBeenCalledWith('some-dir');
     expect(backend.getCacheType()).toBe('file');
