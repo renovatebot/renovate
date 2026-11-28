@@ -1,4 +1,5 @@
 import type {
+  RedisClientOptions,
   RedisClientType,
   RedisClusterOptions,
   RedisClusterType,
@@ -8,7 +9,9 @@ import type {
   TypeMapping,
 } from '@redis/client';
 import { RESP_TYPES, createClient, createCluster } from '@redis/client';
+import type { AllConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
+import { readSystemFile } from '../../../fs/index.ts';
 import { regEx } from '../../../regex.ts';
 import { parseUrl } from '../../../url.ts';
 import type { PackageCacheNamespace } from '../types.ts';
@@ -49,18 +52,59 @@ export class PackageCacheRedis extends PackageCacheBase {
   static async create(
     url: string,
     prefix: string | undefined,
+    tlsConfig: Pick<
+      AllConfig,
+      'redisCertificate' | 'redisPrivateKey' | 'redisCertificateAuthority'
+    > = {},
   ): Promise<PackageCacheRedis> {
     const rprefix = prefix ?? '';
     logger.debug('Redis cache init');
 
     const rewrittenUrl = normalizeRedisUrl(url);
     const clusteredMode = rewrittenUrl !== url;
+    const tls = rewrittenUrl.startsWith('rediss://');
+
+    if (!!tlsConfig.redisCertificate !== !!tlsConfig.redisPrivateKey) {
+      throw new Error(
+        'redisCertificate and redisPrivateKey must be configured together',
+      );
+    }
+
+    const hasTlsConfig =
+      !!tlsConfig.redisCertificate ||
+      !!tlsConfig.redisPrivateKey ||
+      !!tlsConfig.redisCertificateAuthority;
+    if (!tls && hasTlsConfig) {
+      throw new Error(
+        'Redis TLS options require a rediss:// or rediss+cluster:// redisUrl',
+      );
+    }
+
+    const socket: NonNullable<RedisClientOptions['socket']> = tls
+      ? { tls: true }
+      : {};
+    socket.reconnectStrategy = (retries: number) =>
+      Math.min(retries * 100, 3000);
+    if (socket.tls) {
+      for (const [option, key] of [
+        ['redisCertificate', 'cert'],
+        ['redisPrivateKey', 'key'],
+        ['redisCertificateAuthority', 'ca'],
+      ] as const) {
+        const path = tlsConfig[option];
+        if (path) {
+          try {
+            socket[key] = await readSystemFile(path);
+          } catch {
+            throw new Error(`Failed to read ${option} file`);
+          }
+        }
+      }
+    }
 
     const config = {
       url: rewrittenUrl,
-      socket: {
-        reconnectStrategy: (retries: number) => Math.min(retries * 100, 3000),
-      },
+      socket,
       pingInterval: 30000,
     };
 
@@ -75,10 +119,14 @@ export class PackageCacheRedis extends PackageCacheBase {
       > = { rootNodes: [config], RESP };
 
       const parsedUrl = parseUrl(rewrittenUrl);
+      if (tls) {
+        // Root-node TLS options are not inherited by discovered cluster nodes.
+        clusterConfig.defaults = { socket: { ...socket } };
+      }
+
       if (parsedUrl?.username) {
-        clusterConfig.defaults = {
-          username: parsedUrl.username,
-        };
+        clusterConfig.defaults ??= {};
+        clusterConfig.defaults.username = parsedUrl.username;
       }
 
       if (parsedUrl?.password) {

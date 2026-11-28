@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { RESP_TYPES, createClient, createCluster } from '@redis/client';
 import { DateTime } from 'luxon';
 import { logger as _logger } from '~test/util.ts';
@@ -46,6 +49,34 @@ describe('util/cache/package/impl/redis', () => {
     });
 
     describe('create', () => {
+      let directory: string;
+      let tlsConfig: {
+        redisCertificate: string;
+        redisPrivateKey: string;
+        redisCertificateAuthority: string;
+      };
+      const cert = Buffer.from('client certificate');
+      const key = Buffer.from('client private key');
+      const ca = Buffer.from('CA certificate');
+
+      beforeAll(async () => {
+        directory = await mkdtemp(join(tmpdir(), 'renovate-redis-tls-'));
+        tlsConfig = {
+          redisCertificate: join(directory, 'client.crt'),
+          redisPrivateKey: join(directory, 'client.key'),
+          redisCertificateAuthority: join(directory, 'ca.crt'),
+        };
+        await Promise.all([
+          writeFile(tlsConfig.redisCertificate, cert),
+          writeFile(tlsConfig.redisPrivateKey, key, { mode: 0o600 }),
+          writeFile(tlsConfig.redisCertificateAuthority, ca),
+        ]);
+      });
+
+      afterAll(async () => {
+        await rm(directory, { recursive: true, force: true });
+      });
+
       it('initializes single-node client and connects', async () => {
         await PackageCacheRedis.create('redis://host', undefined);
 
@@ -91,8 +122,144 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('rediss://host', '');
 
         expect(createClient).toHaveBeenCalledWith(
-          expect.objectContaining({ url: 'rediss://host' }),
+          expect.objectContaining({
+            url: 'rediss://host',
+            socket: {
+              tls: true,
+              reconnectStrategy: expect.any(Function),
+            },
+          }),
         );
+      });
+
+      it.each`
+        url                                  | clustered
+        ${'rediss://user:pass@host'}         | ${false}
+        ${'rediss+cluster://user:pass@host'} | ${true}
+      `('loads mTLS files for $url', async ({ url, clustered }) => {
+        await PackageCacheRedis.create(url, '', tlsConfig);
+
+        const socket = {
+          tls: true,
+          cert,
+          key,
+          ca,
+          reconnectStrategy: expect.any(Function),
+        };
+        const config = {
+          url: 'rediss://user:pass@host',
+          socket,
+          pingInterval: 30000,
+        };
+        const expected = clustered
+          ? {
+              RESP: 2,
+              rootNodes: [config],
+              defaults: { username: 'user', password: 'pass', socket },
+            }
+          : { RESP: 2, ...config };
+        const factory = clustered ? createCluster : createClient;
+
+        expect(factory).toHaveBeenCalledWith(expected);
+        expect(clientMock.connect).toHaveBeenCalled();
+      });
+
+      it('uses default trusted CAs when no CA file is configured', async () => {
+        await PackageCacheRedis.create('rediss://host', '', {
+          redisCertificate: tlsConfig.redisCertificate,
+          redisPrivateKey: tlsConfig.redisPrivateKey,
+        });
+
+        expect(createClient).toHaveBeenCalledWith(
+          expect.objectContaining({
+            socket: {
+              tls: true,
+              cert,
+              key,
+              reconnectStrategy: expect.any(Function),
+            },
+          }),
+        );
+      });
+
+      it('supports a custom CA without mTLS credentials', async () => {
+        await PackageCacheRedis.create('rediss://host', '', {
+          redisCertificateAuthority: tlsConfig.redisCertificateAuthority,
+        });
+
+        expect(createClient).toHaveBeenCalledWith(
+          expect.objectContaining({
+            socket: {
+              tls: true,
+              ca,
+              reconnectStrategy: expect.any(Function),
+            },
+          }),
+        );
+      });
+
+      it.each`
+        config
+        ${{ redisCertificate: '/secrets/client.crt' }}
+        ${{ redisPrivateKey: '/secrets/client.key' }}
+      `('rejects incomplete mTLS credentials: $config', async ({ config }) => {
+        await expect(
+          PackageCacheRedis.create('rediss://host', '', config),
+        ).rejects.toThrow(
+          'redisCertificate and redisPrivateKey must be configured together',
+        );
+
+        expect(createClient).not.toHaveBeenCalled();
+        expect(createCluster).not.toHaveBeenCalled();
+        expect(clientMock.connect).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        url                       | config
+        ${'redis://host'}         | ${{ redisCertificate: '/secrets/client.crt', redisPrivateKey: '/secrets/client.key' }}
+        ${'redis+cluster://host'} | ${{ redisCertificate: '/secrets/client.crt', redisPrivateKey: '/secrets/client.key' }}
+        ${'redis://host'}         | ${{ redisCertificateAuthority: '/secrets/ca.crt' }}
+        ${'redis+cluster://host'} | ${{ redisCertificateAuthority: '/secrets/ca.crt' }}
+      `('rejects TLS files for $url: $config', async ({ url, config }) => {
+        await expect(PackageCacheRedis.create(url, '', config)).rejects.toThrow(
+          'Redis TLS options require a rediss:// or rediss+cluster:// redisUrl',
+        );
+
+        expect(createClient).not.toHaveBeenCalled();
+        expect(createCluster).not.toHaveBeenCalled();
+        expect(clientMock.connect).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        option
+        ${'redisCertificate'}
+        ${'redisPrivateKey'}
+        ${'redisCertificateAuthority'}
+      `('rejects unreadable $option files', async ({ option }) => {
+        await expect(
+          PackageCacheRedis.create('rediss://host', '', {
+            ...tlsConfig,
+            [option]: join(directory, 'missing.pem'),
+          }),
+        ).rejects.toThrow(`Failed to read ${option} file`);
+
+        expect(createClient).not.toHaveBeenCalled();
+        expect(createCluster).not.toHaveBeenCalled();
+        expect(clientMock.connect).not.toHaveBeenCalled();
+      });
+
+      it('propagates TLS to discovered cluster nodes without custom files', async () => {
+        await PackageCacheRedis.create('rediss+cluster://host', '');
+
+        const socket = {
+          tls: true,
+          reconnectStrategy: expect.any(Function),
+        };
+        expect(createCluster).toHaveBeenCalledWith({
+          RESP: 2,
+          rootNodes: [{ url: 'rediss://host', pingInterval: 30000, socket }],
+          defaults: { socket },
+        });
       });
 
       it('initializes cluster client', async () => {

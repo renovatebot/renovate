@@ -57,6 +57,22 @@ describe('workers/global/config/parse/env', () => {
       expect((await env.getConfig(envParam)).token).toBe('a');
     });
 
+    it('supports Redis TLS file paths', async () => {
+      const envParam: NodeJS.ProcessEnv = {
+        RENOVATE_REDIS_URL: 'rediss://host',
+        RENOVATE_REDIS_CERTIFICATE: '/secrets/client.crt',
+        RENOVATE_REDIS_PRIVATE_KEY: '/secrets/client.key',
+        RENOVATE_REDIS_CERTIFICATE_AUTHORITY: '/secrets/ca.crt',
+      };
+
+      await expect(env.getConfig(envParam)).resolves.toMatchObject({
+        redisUrl: 'rediss://host',
+        redisCertificate: '/secrets/client.crt',
+        redisPrivateKey: '/secrets/client.key',
+        redisCertificateAuthority: '/secrets/ca.crt',
+      });
+    });
+
     it('coerces string newlines', async () => {
       const envParam: NodeJS.ProcessEnv = {
         RENOVATE_GIT_PRIVATE_KEY: 'abc\\ndef',
