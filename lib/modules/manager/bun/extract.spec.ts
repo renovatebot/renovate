@@ -522,7 +522,7 @@ describe('modules/manager/bun/extract', () => {
           name: 'my-monorepo',
           catalog: { react: '^19.0.0' },
           catalogs: {
-            default: { react: '^18.0.0', 'react-dom': '^19.0.0' },
+            default: { 'react-dom': '^19.0.0' },
             testing: { jest: '30.0.0' },
           },
           workspaces: {
@@ -538,6 +538,11 @@ describe('modules/manager/bun/extract', () => {
       expect(packageFiles[0].deps).toEqual([
         expect.objectContaining({
           depType: 'bun.catalog.default',
+          depName: 'lodash',
+          currentValue: '4.17.21',
+        }),
+        expect.objectContaining({
+          depType: 'bun.catalog.default',
           depName: 'react',
           currentValue: '^19.0.0',
         }),
@@ -547,19 +552,39 @@ describe('modules/manager/bun/extract', () => {
           currentValue: '^19.0.0',
         }),
         expect.objectContaining({
-          depType: 'bun.catalog.default',
-          depName: 'lodash',
-          currentValue: '4.17.21',
-        }),
-        expect.objectContaining({
           depType: 'bun.catalog.testing',
           depName: 'jest',
-          currentValue: '30.0.0',
+          currentValue: '29.0.0',
         }),
         expect.objectContaining({
           depType: 'bun.catalog.testing',
           depName: 'vitest',
           currentValue: '3.0.0',
+        }),
+      ]);
+    });
+
+    it('prefers workspaces catalogs over top-level catalogs', async () => {
+      fs.getSiblingFileName.mockReturnValueOnce('package.json');
+      fs.readLocalFile.mockResolvedValueOnce(
+        JSON.stringify({
+          name: 'catalog-repro',
+          private: true,
+          catalog: { lodash: '4.17.20' },
+          workspaces: {
+            packages: ['packages/*'],
+            catalog: { lodash: '4.17.21' },
+          },
+        }),
+      );
+
+      const packageFiles = await extractAllPackageFiles({}, ['bun.lock']);
+      expect(packageFiles).toHaveLength(1);
+      expect(packageFiles[0].deps).toEqual([
+        expect.objectContaining({
+          depType: 'bun.catalog.default',
+          depName: 'lodash',
+          currentValue: '4.17.21',
         }),
       ]);
     });

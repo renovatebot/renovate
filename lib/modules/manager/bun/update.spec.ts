@@ -185,21 +185,31 @@ describe('modules/manager/bun/update', () => {
       `);
     });
 
-    it('updates the extracted entry when a dependency is defined twice', () => {
+    it('updates the workspaces entry when a dependency is defined twice', () => {
       const fileContent = codeBlock`
         {
           "catalog": {
+            "lodash": "4.17.20",
             "react": "^18.0.0"
           },
           "workspaces": {
+            "packages": ["packages/*"],
             "catalog": {
-              "react": "^17.0.0",
-              "lodash": "4.17.20"
+              "lodash": "4.17.21"
             }
           }
         }
       `;
 
+      const lodash = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'lodash',
+          newValue: '4.17.22',
+        },
+      });
       const react = updateDependency({
         fileContent,
         packageFile: 'package.json',
@@ -209,37 +219,30 @@ describe('modules/manager/bun/update', () => {
           newValue: '^19.0.0',
         },
       });
-      const lodash = updateDependency({
-        fileContent,
-        packageFile: 'package.json',
-        upgrade: {
-          depType: 'bun.catalog.default',
-          depName: 'lodash',
-          newValue: '4.17.21',
-        },
-      });
 
-      expect(react).toBe(codeBlock`
+      expect(lodash).toBe(codeBlock`
         {
           "catalog": {
-            "react": "^19.0.0"
+            "lodash": "4.17.20",
+            "react": "^18.0.0"
           },
           "workspaces": {
+            "packages": ["packages/*"],
             "catalog": {
-              "react": "^17.0.0",
-              "lodash": "4.17.20"
+              "lodash": "4.17.22"
             }
           }
         }
       `);
-      expect(lodash).toBe(codeBlock`
+      expect(react).toBe(codeBlock`
         {
           "catalog": {
-            "react": "^18.0.0"
+            "lodash": "4.17.20",
+            "react": "^19.0.0"
           },
           "workspaces": {
+            "packages": ["packages/*"],
             "catalog": {
-              "react": "^17.0.0",
               "lodash": "4.17.21"
             }
           }

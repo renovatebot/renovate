@@ -34,8 +34,8 @@ function findCatalogWithDep(
   depName: string,
 ): Record<PropertyKey, unknown> | null {
   const scopes = [
-    toCatalogScope(parsedContents),
     toCatalogScope(parsedContents.workspaces),
+    toCatalogScope(parsedContents),
   ];
   for (const catalog of getCatalogSources<unknown>(scopes, catalogName)) {
     if (isPlainObject(catalog) && depName in catalog) {

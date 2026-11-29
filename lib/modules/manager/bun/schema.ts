@@ -24,8 +24,10 @@ export interface CatalogScope {
  * `workspaces` object, and the default catalog can be written either as
  * `catalog` or as `catalogs.default`.
  *
- * Returns every definition of `catalogName` in precedence order: top level
- * before `workspaces`, and `catalog` before `catalogs.default`. The bun
+ * Returns every definition of `catalogName` in the order of `scopes`, which
+ * callers pass in Bun's precedence order: `workspaces` before the top level.
+ * Bun rejects a dependency defined in both `catalog` and `catalogs.default`
+ * of the same scope, so their relative order carries no precedence. The bun
  * manager's `updateDependency` resolves entries in the same order, so the
  * entry Renovate extracts is the entry it updates.
  */
@@ -53,10 +55,11 @@ export const BunCatalogs = z
     workspaces: z.object(CatalogFields).optional().catch(undefined),
   })
   .transform(({ catalog, catalogs, workspaces }): Catalog[] => {
-    const scopes: CatalogScope[] = [{ catalog, catalogs }];
+    const scopes: CatalogScope[] = [];
     if (workspaces) {
       scopes.push(workspaces);
     }
+    scopes.push({ catalog, catalogs });
 
     const names = new Set(['default']);
     for (const scope of scopes) {
