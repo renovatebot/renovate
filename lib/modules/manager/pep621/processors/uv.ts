@@ -13,8 +13,10 @@ import {
   readLocalFile,
 } from '../../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../../util/git/exec.ts';
+import { minimatch } from '../../../../util/minimatch.ts';
 import { regEx } from '../../../../util/regex.ts';
 import { Result } from '../../../../util/result.ts';
+import { Toml } from '../../../../util/schema-utils/index.ts';
 import {
   parseUrl,
   stripUrlCredentials,
@@ -36,7 +38,8 @@ import {
   updateLockFile,
 } from '../../util.ts';
 import {
-  type PyProject,
+  PyProject,
+  type UvConfig,
   type UvLockedPackage,
   UvLockfile,
   type UvSource,
@@ -316,9 +319,13 @@ export class UvProcessor extends BasePyProjectProcessor {
         ),
       };
 
+      const workspaceProject = await applyUvWorkspace(project, packageFileName);
       const extraEnv = {
-        ...(await getUvExtraIndexUrl(project, updateArtifact.updatedDeps)),
-        ...(await getUvIndexCredentials(project)),
+        ...(await getUvExtraIndexUrl(
+          workspaceProject,
+          updateArtifact.updatedDeps,
+        )),
+        ...(await getUvIndexCredentials(workspaceProject)),
       };
       const execOptions: ExecOptions = {
         cwdFile: packageFileName,
@@ -524,4 +531,90 @@ async function getUvIndexCredentials(
   }
 
   return Object.fromEntries(entries);
+}
+
+/**
+ * Returns `project` with the `[tool.uv]` indexes and sources of the uv
+ * workspace which `packageFile` is a member of, the member's own taking
+ * precedence.
+ */
+export async function applyUvWorkspace(
+  project: PyProject,
+  packageFile: string,
+): Promise<PyProject> {
+  const workspaceUv = await findUvWorkspaceConfig(packageFile);
+  if (!workspaceUv) {
+    return project;
+  }
+
+  const uv = project.tool?.uv;
+  const memberIndexNames = new Set(
+    coerceArray(uv?.index)
+      .map(({ name }) => name)
+      .filter(isString),
+  );
+  const workspaceIndexes = coerceArray(workspaceUv.index).filter(
+    ({ name }) => !name || !memberIndexNames.has(name),
+  );
+
+  return {
+    ...project,
+    tool: {
+      ...project.tool,
+      uv: {
+        'dev-dependencies': [],
+        ...uv,
+        index: [...coerceArray(uv?.index), ...workspaceIndexes],
+        sources: { ...workspaceUv.sources, ...uv?.sources },
+      },
+    },
+  };
+}
+
+/**
+ * Returns the `[tool.uv]` table of the uv workspace root which includes the
+ * project of `packageFile`. Like uv, only the nearest `pyproject.toml` above
+ * it is considered.
+ */
+async function findUvWorkspaceConfig(
+  packageFile: string,
+): Promise<UvConfig | null> {
+  const projectDir = upath.dirname(packageFile);
+  let dir = projectDir;
+  while (dir !== '.') {
+    dir = upath.dirname(dir);
+    const content = await readLocalFile(
+      upath.join(dir, 'pyproject.toml'),
+      'utf8',
+    );
+    if (content === null) {
+      continue;
+    }
+
+    const uv = Result.parse(content, Toml.pipe(PyProject)).unwrapOrNull()?.tool
+      ?.uv;
+    const workspace = uv?.workspace;
+    if (!workspace) {
+      return null;
+    }
+
+    const memberPath = upath.relative(dir, projectDir);
+    if (
+      !workspace.members.some((glob) => matchesPath(glob, memberPath)) ||
+      workspace.exclude.some((glob) => matchesPath(glob, memberPath))
+    ) {
+      logger.debug(
+        `${packageFile} is not a member of the uv workspace in ${upath.join(dir, 'pyproject.toml')}`,
+      );
+      return null;
+    }
+
+    return uv;
+  }
+
+  return null;
+}
+
+function matchesPath(glob: string, path: string): boolean {
+  return minimatch(upath.normalize(glob), { dot: true }).match(path);
 }

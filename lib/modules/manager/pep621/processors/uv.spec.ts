@@ -1446,11 +1446,89 @@ describe('modules/manager/pep621/processors/uv', () => {
       ]);
     });
 
+    it('passes the credentials of the uv workspace root indexes for a member', async () => {
+      const execSnapshots = mockExecAll();
+      GlobalConfig.set(adminConfig);
+      hostRules.add({
+        matchHost: 'https://private.example.com/simple',
+        username: 'user',
+        password: 'pass',
+      });
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('uv.lock');
+      fs.readLocalFile.mockResolvedValueOnce('test content');
+      // the workspace root's pyproject.toml
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        [tool.uv.workspace]
+        members = ["member"]
+
+        [[tool.uv.index]]
+        name = "private"
+        url = "https://private.example.com/simple"
+        explicit = true
+      `);
+      fs.readLocalFile.mockResolvedValueOnce('changed test content');
+      // python
+      getPkgReleases.mockResolvedValueOnce({
+        releases: [{ version: '3.11.1' }, { version: '3.11.2' }],
+      });
+      // uv
+      getPkgReleases.mockResolvedValueOnce({
+        releases: [{ version: '0.2.35' }, { version: '0.2.28' }],
+      });
+
+      const result = await processor.updateArtifacts(
+        {
+          packageFileName: 'member/pyproject.toml',
+          newPackageFileContent: '',
+          config: {},
+          updatedDeps: [
+            {
+              packageName: 'dep1',
+              depName: 'dep1',
+              depType: depTypes.uvSources,
+              datasource: PypiDatasource.id,
+            },
+          ],
+        },
+        parsePyProject(codeBlock`
+          [project]
+          dependencies = ["dep1==1.0.0"]
+
+          [tool.uv.sources]
+          dep1 = { index = "private" }
+        `)!,
+      );
+
+      expect(result).toEqual([
+        {
+          file: {
+            contents: 'changed test content',
+            path: 'uv.lock',
+            type: 'addition',
+          },
+        },
+      ]);
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'uv lock --upgrade-package dep1',
+          options: {
+            cwd: '/tmp/github/some/repo/member',
+            env: {
+              UV_INDEX_PRIVATE_USERNAME: 'user',
+              UV_INDEX_PRIVATE_PASSWORD: 'pass',
+            },
+          },
+        },
+      ]);
+    });
+
     it('return update on lockfileMaintenance', async () => {
       const execSnapshots = mockExecAll();
       GlobalConfig.set(adminConfig);
       fs.findLocalSiblingOrParent.mockResolvedValueOnce('uv.lock');
       fs.readLocalFile.mockResolvedValueOnce('test content');
+      // no pyproject.toml above folder/
+      fs.readLocalFile.mockResolvedValueOnce(null);
       fs.readLocalFile.mockResolvedValueOnce('changed test content');
       // python
       getPkgReleases.mockResolvedValueOnce({
