@@ -12,7 +12,9 @@ import { updateDependency as npmUpdateDependency } from '../npm/update/index.ts'
 import type { UpdateDependencyConfig } from '../types.ts';
 import { type CatalogScope, getCatalogSources } from './schema.ts';
 
-const bunCatalogRe = regEx(`^${BUN_CATALOG_DEPENDENCY}\\.(?<catalogName>.+)$`);
+const bunCatalogRe = regEx(
+  `^${RegExp.escape(BUN_CATALOG_DEPENDENCY)}\\.(?<catalogName>.+)$`,
+);
 
 function toCatalogScope(value: unknown): CatalogScope | undefined {
   if (!isPlainObject(value)) {
