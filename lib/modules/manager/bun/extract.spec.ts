@@ -388,6 +388,55 @@ describe('modules/manager/bun/extract', () => {
       ]);
     });
 
+    it('merges catalogs defined in multiple places', async () => {
+      fs.getSiblingFileName.mockReturnValueOnce('package.json');
+      fs.readLocalFile.mockResolvedValueOnce(
+        JSON.stringify({
+          name: 'my-monorepo',
+          catalog: { react: '^19.0.0' },
+          catalogs: {
+            default: { react: '^18.0.0', 'react-dom': '^19.0.0' },
+            testing: { jest: '30.0.0' },
+          },
+          workspaces: {
+            packages: ['packages/*'],
+            catalog: { lodash: '4.17.21' },
+            catalogs: { testing: { jest: '29.0.0', vitest: '3.0.0' } },
+          },
+        }),
+      );
+
+      const packageFiles = await extractAllPackageFiles({}, ['bun.lock']);
+      expect(packageFiles).toHaveLength(1);
+      expect(packageFiles[0].deps).toEqual([
+        expect.objectContaining({
+          depType: 'bun.catalog.default',
+          depName: 'react',
+          currentValue: '^19.0.0',
+        }),
+        expect.objectContaining({
+          depType: 'bun.catalog.default',
+          depName: 'react-dom',
+          currentValue: '^19.0.0',
+        }),
+        expect.objectContaining({
+          depType: 'bun.catalog.default',
+          depName: 'lodash',
+          currentValue: '4.17.21',
+        }),
+        expect.objectContaining({
+          depType: 'bun.catalog.testing',
+          depName: 'jest',
+          currentValue: '30.0.0',
+        }),
+        expect.objectContaining({
+          depType: 'bun.catalog.testing',
+          depName: 'vitest',
+          currentValue: '3.0.0',
+        }),
+      ]);
+    });
+
     it('does not extract catalogs from workspace packages', async () => {
       vi.mocked(fs.getSiblingFileName).mockReturnValue('package.json');
       vi.mocked(fs.readLocalFile)

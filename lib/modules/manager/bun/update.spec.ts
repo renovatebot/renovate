@@ -147,6 +147,106 @@ describe('modules/manager/bun/update', () => {
       `);
     });
 
+    it('updates catalogs.default entry when a top-level catalog exists', () => {
+      const fileContent = codeBlock`
+        {
+          "catalog": {
+            "react": "^18.0.0"
+          },
+          "catalogs": {
+            "default": {
+              "lodash": "4.17.20"
+            }
+          }
+        }
+      `;
+
+      const result = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'lodash',
+          newValue: '4.17.21',
+        },
+      });
+
+      expect(result).toBe(codeBlock`
+        {
+          "catalog": {
+            "react": "^18.0.0"
+          },
+          "catalogs": {
+            "default": {
+              "lodash": "4.17.21"
+            }
+          }
+        }
+      `);
+    });
+
+    it('updates the extracted entry when a dependency is defined twice', () => {
+      const fileContent = codeBlock`
+        {
+          "catalog": {
+            "react": "^18.0.0"
+          },
+          "workspaces": {
+            "catalog": {
+              "react": "^17.0.0",
+              "lodash": "4.17.20"
+            }
+          }
+        }
+      `;
+
+      const react = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'react',
+          newValue: '^19.0.0',
+        },
+      });
+      const lodash = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'lodash',
+          newValue: '4.17.21',
+        },
+      });
+
+      expect(react).toBe(codeBlock`
+        {
+          "catalog": {
+            "react": "^19.0.0"
+          },
+          "workspaces": {
+            "catalog": {
+              "react": "^17.0.0",
+              "lodash": "4.17.20"
+            }
+          }
+        }
+      `);
+      expect(lodash).toBe(codeBlock`
+        {
+          "catalog": {
+            "react": "^18.0.0"
+          },
+          "workspaces": {
+            "catalog": {
+              "react": "^17.0.0",
+              "lodash": "4.17.21"
+            }
+          }
+        }
+      `);
+    });
+
     it('preserves formatting', () => {
       const fileContent = codeBlock`
         {

@@ -9,30 +9,32 @@ import {
 } from '../npm/update/dependency/common.ts';
 import { updateDependency as npmUpdateDependency } from '../npm/update/index.ts';
 import type { UpdateDependencyConfig } from '../types.ts';
+import { type CatalogScope, getCatalogSources } from './schema.ts';
 
 const bunCatalogRe = regEx(`^${BUN_CATALOG_DEPENDENCY}\\.(?<catalogName>.+)$`);
 
-function getCatalog(scope: unknown, catalogName: string): unknown {
-  if (!isPlainObject(scope)) {
-    return null;
+function toCatalogScope(value: unknown): CatalogScope | undefined {
+  if (!isPlainObject(value)) {
+    return undefined;
   }
-  if (catalogName === 'default') {
-    return scope.catalog;
-  }
-  return isPlainObject(scope.catalogs) ? scope.catalogs[catalogName] : null;
+  const { catalog, catalogs } = value;
+  return { catalog, catalogs: isPlainObject(catalogs) ? catalogs : undefined };
 }
 
 /**
- * Bun catalogs live at the top level of the root `package.json` or under its
- * `workspaces` object. Returns the catalog object containing `depName`.
+ * Returns the catalog object containing `depName`, searching catalog
+ * definitions in the same precedence order the extractor uses.
  */
 function findCatalogWithDep(
   parsedContents: Record<string, unknown>,
   catalogName: string,
   depName: string,
 ): Record<PropertyKey, unknown> | null {
-  for (const scope of [parsedContents, parsedContents.workspaces]) {
-    const catalog = getCatalog(scope, catalogName);
+  const scopes = [
+    toCatalogScope(parsedContents),
+    toCatalogScope(parsedContents.workspaces),
+  ];
+  for (const catalog of getCatalogSources<unknown>(scopes, catalogName)) {
     if (isPlainObject(catalog) && depName in catalog) {
       return catalog;
     }
