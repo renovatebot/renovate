@@ -45,20 +45,21 @@ instrumentation/types.ts -> @datasource/span-processor.spec.ts
 utils.ts -> index.spec.ts
 
 [@config]
+defaults.ts -> index.spec.ts
 decrypt.ts, __fixtures__/private-pgp.pem -> decrypt/*.spec.ts
 migrated-content.ts -> @repo/config-migration/branch/migrated-data.spec.ts
 schema.ts -> decrypt.spec.ts
-secrets.ts -> ../workers/global/config/parse/index.spec.ts
+secrets.ts -> ../workers/global/config/parse/index.spec.ts, @repo/reconfigure/index.spec.ts
 types.ts, validation-helpers/*.ts, !validation-helpers/*.{spec,d}.ts -> validation.spec.ts
 options/{index,scopes}.ts -> /test/docs/documentation.spec.ts, /tools/docs/test/schema.spec.ts
 
 [@config/migrations]
-**/*.ts, !@support -> migrations-service.spec.ts, ../migration.spec.ts
+**/*.ts, !@support -> migrations-service.spec.ts, ../migration.spec.ts, ../options/index.spec.ts
 custom/automerge-migration.ts -> ../migrate-validate.spec.ts, ../presets/index.spec.ts
 
 [@config/options]
 env.ts -> /lib/workers/global/config/parse/env.spec.ts
-index.ts -> ../defaults.spec.ts
+index.ts -> ../defaults.spec.ts, ../index.spec.ts, ../validation.spec.ts, @util/exec/index.spec.ts
 
 [@config/presets]
 common.ts -> ../migrations/custom/extends-migration.spec.ts
@@ -140,9 +141,6 @@ index.ts -> /test/other/sync-module-labels.spec.ts
 [@datasource/bazel/__fixtures__]
 metadata-with-yanked-versions.json -> ../schema.spec.ts
 
-[@datasource/custom/formats]
-index.ts -> /lib/config/options/index.spec.ts
-
 [@datasource/deb]
 index.spec.ts -> packages.spec.ts
 
@@ -179,6 +177,9 @@ pom.xml -> ../cache.spec.ts
 schema.ts -> @config/presets/npm/index.spec.ts
 
 [@manager]
+{api,index}.ts,
+  {cargo,conan,cpanfile,gemspec,gomod,julia,mix,npm,pep621,pep723,pipenv,poetry,setup-cfg}/{dep-types,index}.ts ->
+  @config/presets/internal/default.preset.spec.ts
 npmrc.ts -> @repo/process/extract-update.spec.ts
 ansible/index.ts -> @repo/extract/index.spec.ts
 helm-values/**/*.ts, kubernetes/schema.ts, !@support -> flux/extract.spec.ts
@@ -232,7 +233,7 @@ api.ts -> index.spec.ts, ../index.spec.ts
 deps.edn -> ../parser.spec.ts
 
 [@manager/dockerfile]
-extract.ts -> ../bitbucket-pipelines/extract.spec.ts
+extract.ts -> ../bitbucket-pipelines/extract.spec.ts, ../flux/extract.spec.ts
 
 [@manager/git-submodules]
 update.ts -> @repo/update/branch/get-updated.spec.ts
@@ -242,6 +243,7 @@ update.ts -> @repo/update/branch/get-updated.spec.ts
 
 [@manager/github-actions]
 artifacts.ts -> @repo/update/branch/index.spec.ts
+parse.ts -> ../mise/extract.spec.ts, @repo/update/branch/auto-replace.spec.ts
 
 [@manager/gomod]
 __fixtures__/*/go-mod -> extract.spec.ts
@@ -432,12 +434,13 @@ init.ts, impl/null.ts -> index.spec.ts
 *.ts, !containerbase.ts, !types.ts, !@support -> index.spec.ts
 containerbase.ts -> @manager/mix/artifacts.spec.ts
 exec-error.ts -> common.spec.ts, common.integration.spec.ts
+index.ts -> index.integration.spec.ts, @manager/npm/artifacts.spec.ts
 types.ts -> @config/validation.spec.ts
 
 [@util/git]
 author.ts -> @platform/github/index.spec.ts
 author.ts, commit-trailers.ts, instrument.ts, types.ts -> index.spec.ts
-error.ts -> errors.spec.ts
+error.ts -> errors.spec.ts, index.spec.ts
 
 [@util/github/graphql/cache-strategies]
 abstract-cache-strategy.ts -> *-cache-strategy.spec.ts
@@ -461,6 +464,9 @@ persisted-headers.ts ->
 
 [@util/package-rules]
 **/*.ts, !base.ts, !types.ts, !@support -> index.spec.ts
+
+[lib/workers, @datasource/custom, @manager/custom, @util/package-rules]
+**/*.ts, !**/*.{spec,test}.* -> @config/options/index.spec.ts
 
 [lib/workers/global/config/parse]
 coersions.ts -> env.spec.ts
@@ -545,4 +551,4 @@ schema.ts, *.json -> /test/other/validate-schemas.spec.ts
 sync-module-labels.ts -> /test/other/sync-module-labels.spec.ts
 
 [@util/template]
-index.ts -> /test/docs/documentation.spec.ts, /test/other/validate-templatable-fields.spec.ts
+index.ts -> /test/docs/documentation.spec.ts, /test/other/validate-templatable-fields.spec.ts, @manager/flux/extract.spec.ts
