@@ -20,12 +20,12 @@ If you have limited managers to run within [`enabledManagers` config option](../
 Custom managers are named `custom.<customType>` in `packageRules`, so a regex manager is matched with `"custom.regex"`:
 
 ```json
-{
   "packageRules": [
+    {
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["nuget"],
-      "matchManagers": ["custom.regex"],
       "rangeStrategy": "bump"
+    }
     }
   ]
 }
