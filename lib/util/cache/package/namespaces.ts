@@ -1,4 +1,6 @@
-// v8 ignore file -- constant namespace list, no executable logic to cover
+// v8 ignore file -- constant namespace list, no executable logic to cover, aside from dynamically determining `cacheTtlOverrideNamespaces`
+import { AllDatasourcesListLiteral } from '../../../datasource-list.generated.ts';
+
 /* IMPORTANT:
  * These namespaces below are used as part of the cacheTtlOverride feature
  * It's OK to add to them (e.g. for new datasources) but we should avoid
@@ -37,6 +39,7 @@ export const packageCacheNamespaces = [
   'datasource-conda',
   'datasource-cpan',
   'datasource-crate-metadata',
+  'datasource-crate-registry-api',
   'datasource-crate',
   'datasource-deb',
   'datasource-deno',
@@ -67,6 +70,7 @@ export const packageCacheNamespaces = [
   'datasource-gitlab-tags',
   'datasource-glasskube-packages',
   'datasource-go-direct',
+  'datasource-go-proxy-timestamps',
   'datasource-go-proxy',
   'datasource-go',
   'datasource-golang-version',
@@ -78,6 +82,8 @@ export const packageCacheNamespaces = [
   'datasource-java-version',
   'datasource-jenkins-plugins',
   'datasource-jsr',
+  'datasource-julia',
+  'datasource-julia-general-metadata',
   'datasource-maven:cache-provider',
   'datasource-maven:metadata-not-found',
   'datasource-maven:pom-cache-provider',
@@ -111,6 +117,14 @@ export const packageCacheNamespaces = [
   'terraform-provider-hash',
   'url-sha256',
 ] as const;
+
+/**
+ * Every namespace which `cacheTtlOverride` can override, including the one each datasource caches its releases in.
+ */
+export const cacheTtlOverrideNamespaces: string[] = [
+  ...packageCacheNamespaces,
+  ...AllDatasourcesListLiteral.map((id) => `datasource-releases-${id}`),
+];
 
 export type PackageCacheNamespace =
   (typeof packageCacheNamespaces)[number] | `datasource-releases-${string}`;

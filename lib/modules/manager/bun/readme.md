@@ -22,3 +22,12 @@ Catalog definitions are extracted from the root `package.json`, whether defined 
   }
 }
 ```
+
+The default catalog can be written as `catalog` or as `catalogs.default`.
+If a catalog is defined in more than one place, Renovate merges the definitions.
+When the same dependency appears more than once in a catalog, Renovate keeps one entry, in this order of precedence:
+
+1. top-level `catalog`
+1. top-level `catalogs`
+1. `workspaces.catalog`
+1. `workspaces.catalogs`

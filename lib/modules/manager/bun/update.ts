@@ -3,6 +3,7 @@ import { weave } from 'jsonc-weaver';
 import { logger } from '../../../logger/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { BUN_CATALOG_DEPENDENCY } from '../npm/extract/common/catalogs.ts';
+import type { NpmManagerData } from '../npm/types.ts';
 import {
   getNewGitValue,
   getNewNpmAliasValue,
@@ -43,7 +44,7 @@ function findCatalogWithDep(
 }
 
 export function updateDependency(
-  config: UpdateDependencyConfig,
+  config: UpdateDependencyConfig<NpmManagerData>,
 ): string | null {
   const { fileContent, upgrade } = config;
   const { depType, depName } = upgrade;
