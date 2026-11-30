@@ -1915,6 +1915,89 @@ describe('workers/repository/update/branch/get-updated', () => {
       },
     );
 
+    it.each([
+      { overrideDepName: undefined, overridePackageName: 'bar' },
+      { overrideDepName: 'renamed-foo', overridePackageName: undefined },
+      { overrideDepName: 'renamed-foo', overridePackageName: 'bar' },
+    ])(
+      'matches pending versions to the extracted names when packageRules override them ($overrideDepName, $overridePackageName)',
+      async ({ overrideDepName, overridePackageName }) => {
+        const manifest = JSON.stringify({ dependencies: { foo: '^1.2.3' } });
+        const lock = JSON.stringify({
+          lockfileVersion: 2,
+          workspaces: { '': {} },
+          packages: { foo: ['foo@1.3.0'] },
+        });
+        config.packageFiles = {
+          bun: [
+            { packageFile: 'package.json', lockFiles: ['bun.lock'], deps: [] },
+          ],
+        };
+        config.upgrades.push({
+          packageFile: 'package.json',
+          manager: 'bun',
+          branchName: '',
+          depName: overrideDepName ?? 'foo',
+          packageName: overridePackageName ?? 'foo',
+          baseDeps: [{ depName: 'foo', packageName: 'foo' }],
+          depIndex: 0,
+          newVersion: '1.2.3',
+          pendingVersions: ['1.3.0'],
+        });
+        vi.spyOn(_bun, 'updateDependency').mockResolvedValueOnce(manifest);
+        vi.spyOn(_bun, 'updateArtifacts').mockResolvedValueOnce([
+          { file: { type: 'addition', path: 'bun.lock', contents: lock } },
+        ]);
+
+        const result = await getUpdatedPackageFiles(config);
+
+        expect(result.artifactErrors).toEqual([
+          {
+            fileName: 'package.json',
+            stderr: expect.stringContaining('resolved to version 1.3.0'),
+          },
+        ]);
+      },
+    );
+
+    it('does not re-extract for managers without extractPackageFile', async () => {
+      config.packageFiles = {
+        npm: [
+          {
+            packageFile: 'package.json',
+            lockFiles: ['package-lock.json'],
+            deps: [],
+          },
+        ],
+      };
+      config.upgrades.push({
+        packageFile: 'package.json',
+        manager: 'npm',
+        branchName: '',
+        depName: 'foo',
+        newVersion: '1.2.3',
+        pendingVersions: ['1.3.0'],
+      });
+      npm.updateDependency.mockReturnValueOnce('some new content');
+      npm.updateArtifacts.mockResolvedValueOnce([
+        {
+          file: {
+            type: 'addition',
+            path: 'package-lock.json',
+            contents: 'lock',
+          },
+        },
+      ]);
+
+      const result = await getUpdatedPackageFiles(config);
+
+      expect(result.artifactErrors).toEqual([]);
+      expect(logger.logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Could not re-extract the packageFile after updating it',
+      );
+    });
+
     describe('when artifact update introduces a pending version', () => {
       it('logs an artifact error', async () => {
         config.upgrades.push({

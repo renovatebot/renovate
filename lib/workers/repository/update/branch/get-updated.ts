@@ -1,4 +1,4 @@
-import { isNonEmptyArray, isObject } from '@sindresorhus/is';
+import { isNonEmptyArray, isNumber, isObject } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -691,6 +691,24 @@ interface PendingVersionCheck {
 }
 
 /**
+ * Builds the key which identifies a dependency the way the extract phase named it.
+ *
+ * An upgrade carries the names after `packageRules` (`overrideDepName`, `overridePackageName`), while a re-extracted dependency only has the extracted ones.
+ * The base dependency the upgrade was created from still has the extracted names, so prefer that one.
+ */
+function getExtractedDepKey(
+  dep: Pick<BranchUpgradeConfig, 'depName' | 'packageName'> &
+    Partial<Pick<BranchUpgradeConfig, 'baseDeps' | 'depIndex'>>,
+): string {
+  const base = isNumber(dep.depIndex) ? dep.baseDeps?.[dep.depIndex] : null;
+  const depName = base?.depName ?? dep.depName;
+  return JSON.stringify([
+    depName,
+    base?.packageName ?? dep.packageName ?? depName,
+  ]);
+}
+
+/**
  * Queues a pending-version check for a package file whose upgrades have pending versions.
  * The check runs after all artifact updates, so that it sees the final lockfile contents.
  */
@@ -713,13 +731,10 @@ function addPendingVersionCheck(
   const dependencyToUpgradeInfo = new Map<string, PendingUpgradeInfo>();
   for (const dep of updatedDeps) {
     if (dep.depName && isNonEmptyArray(dep.pendingVersions)) {
-      dependencyToUpgradeInfo.set(
-        JSON.stringify([dep.depName, dep.packageName ?? dep.depName]),
-        {
-          pendingVersions: new Set(dep.pendingVersions),
-          newVersion: dep.newVersion,
-        },
-      );
+      dependencyToUpgradeInfo.set(getExtractedDepKey(dep), {
+        pendingVersions: new Set(dep.pendingVersions),
+        newVersion: dep.newVersion,
+      });
     }
   }
   if (dependencyToUpgradeInfo.size) {
@@ -753,6 +768,11 @@ async function checkForPendingVersions(
     dependencyToUpgradeInfo,
     hadArtifactResults,
   } = check;
+
+  // Nothing to re-extract with, so there is no resolved version to compare
+  if (!get(manager, 'extractPackageFile')) {
+    return;
+  }
 
   const hasUpdatedLockFile = lockFiles?.some((path) =>
     Object.hasOwn(fileContents, path),
@@ -792,9 +812,7 @@ async function checkForPendingVersions(
       throw new Error(WORKER_FILE_UPDATE_FAILED);
     }
 
-    const upgradeInfo = dependencyToUpgradeInfo.get(
-      JSON.stringify([depName, dep.packageName]),
-    );
+    const upgradeInfo = dependencyToUpgradeInfo.get(getExtractedDepKey(dep));
     if (!upgradeInfo) {
       continue;
     }
