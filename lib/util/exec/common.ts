@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { isNullOrUndefined } from '@sindresorhus/is';
-import { execa } from 'execa';
+import { ExecaError, execa } from 'execa';
 import { join, split } from 'shlex';
 import { instrument } from '../../instrumentation/index.ts';
 import { logger } from '../../logger/index.ts';
@@ -33,6 +33,8 @@ const NONTERM = [
   'SIGWINCH',
 ];
 
+const EXEC_RESULT_TIMEOUT_MS = 1000;
+const EXEC_POST_CLEANUP_TIMEOUT_MS = 100;
 const encoding = 'utf8';
 
 function stringify(list: Buffer[], writer: OutputWriter | undefined): string {
@@ -157,20 +159,72 @@ export function exec(
       ...opts,
       maxBuffer,
     });
+    let settled = false;
 
     // handle process events
     void cp.on('error', (error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       kill(cp, 'SIGTERM');
       // rethrowing, use originally emitted error message
       reject(new ExecError(error.message, rejectInfo(), error));
     });
 
-    void cp.on('exit', (code: number, signal: NodeJS.Signals) => {
-      if (NONTERM.includes(signal)) {
+    void cp.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+      if (signal && NONTERM.includes(signal)) {
         return;
       }
+      if (settled) {
+        return;
+      }
+      settled = true;
       if (signal) {
         kill(cp, signal);
+      }
+      void settleAfterExit(code, signal).catch(reject);
+    });
+
+    async function settleAfterExit(
+      code: number | null,
+      signal: NodeJS.Signals | null,
+    ): Promise<void> {
+      let result = await waitForSubprocessResult(
+        subprocess,
+        EXEC_RESULT_TIMEOUT_MS,
+      );
+      if (result === undefined) {
+        cleanupChildProcess(cp);
+        result = await waitForSubprocessResult(
+          subprocess,
+          EXEC_POST_CLEANUP_TIMEOUT_MS,
+        );
+      }
+      if (result === undefined) {
+        logger.debug(
+          { command: cp.spawnargs.join(' ') },
+          'Timed out waiting for command result after exit',
+        );
+      }
+
+      if (result instanceof ExecaError && result.timedOut) {
+        reject(
+          new ExecError(
+            result.shortMessage,
+            {
+              ...rejectInfo(),
+              signal: signal ?? undefined,
+              exitCode: code ?? undefined,
+              timedOut: true,
+            },
+            redactOutput ? undefined : result,
+          ),
+        );
+        return;
+      }
+
+      if (signal) {
         reject(
           new ExecError(
             `Command failed: ${cp.spawnargs.join(' ')}\nInterrupted by ${signal}`,
@@ -190,7 +244,7 @@ export function exec(
           reject(
             new ExecError(message, {
               ...rejectInfo(),
-              exitCode: code,
+              exitCode: code ?? undefined,
             }),
           );
           return;
@@ -208,7 +262,7 @@ export function exec(
           {
             command: cp.spawnargs.join(' '),
             ...outputFields,
-            exitCode: code,
+            exitCode: code ?? undefined,
           },
           `Ignoring failure to execute comamnd \`${cp.spawnargs.join(' ')}\`, as ignoreFailure=true is set`,
         );
@@ -216,7 +270,7 @@ export function exec(
         resolve({
           stderr: ignoredStderr,
           stdout: ignoredStdout,
-          exitCode: code,
+          exitCode: code ?? undefined,
         });
         return;
       }
@@ -224,7 +278,7 @@ export function exec(
         stderr: stringify(stderr, opts.outputWriters?.stderr),
         stdout: stringify(stdout, opts.outputWriters?.stdout),
       });
-    });
+    }
 
     function rejectInfo(): ExecErrorData {
       const {
@@ -258,6 +312,30 @@ export function exec(
   });
 }
 
+async function waitForSubprocessResult(
+  subprocess: Promise<unknown>,
+  timeoutMs: number,
+): Promise<unknown> {
+  let resultTimer: NodeJS.Timeout | undefined;
+  const resultTimeout = new Promise<undefined>((resolve) => {
+    resultTimer = setTimeout(() => resolve(undefined), timeoutMs);
+  });
+  try {
+    return await Promise.race([subprocess, resultTimeout]);
+  } finally {
+    clearTimeout(resultTimer);
+  }
+}
+
+function cleanupChildProcess(cp: ChildProcess): void {
+  // destroying stdio is needed for unref to work
+  // https://nodejs.org/api/child_process.html#subprocessunref
+  // https://github.com/nodejs/node/blob/4d5ff25a813fd18939c9f76b17e36291e3ea15c3/lib/child_process.js#L412-L426
+  cp.stderr?.destroy();
+  cp.stdout?.destroy();
+  cp.unref();
+}
+
 function kill(cp: ChildProcess, signal: NodeJS.Signals): boolean {
   try {
     if (cp.pid && getEnv().RENOVATE_X_EXEC_GPID_HANDLE) {
@@ -269,12 +347,7 @@ function kill(cp: ChildProcess, signal: NodeJS.Signals): boolean {
        */
       return process.kill(-cp.pid, signal);
     }
-    // destroying stdio is needed for unref to work
-    // https://nodejs.org/api/child_process.html#subprocessunref
-    // https://github.com/nodejs/node/blob/4d5ff25a813fd18939c9f76b17e36291e3ea15c3/lib/child_process.js#L412-L426
-    cp.stderr?.destroy();
-    cp.stdout?.destroy();
-    cp.unref();
+    cleanupChildProcess(cp);
     return cp.kill(signal);
   } catch {
     // cp is a single node tree, therefore -pid is invalid as there is no such pgid,
