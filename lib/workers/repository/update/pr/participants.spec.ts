@@ -198,6 +198,25 @@ describe('workers/repository/update/pr/participants', () => {
       expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, ['b']);
     });
 
+    it('does not check availability of excluded assignees', async () => {
+      platform.filterUnavailableUsers = vi
+        .fn()
+        .mockResolvedValueOnce(['b', 'c']);
+      await addParticipants(
+        {
+          ...config,
+          reviewers: undefined,
+          excludeAssignees: ['a'],
+          filterUnavailableUsers: true,
+        },
+        pr,
+      );
+      expect(platform.filterUnavailableUsers).toHaveBeenCalledExactlyOnceWith([
+        'b',
+        'c',
+      ]);
+    });
+
     it('adds no assignees when all are excluded', async () => {
       await addParticipants(
         { ...config, excludeAssignees: ['a', 'b', 'c'] },
@@ -335,6 +354,25 @@ describe('workers/repository/update/pr/participants', () => {
       );
       expect(util.sampleSize).toHaveBeenCalledExactlyOnceWith(['y', 'z'], 1);
       expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, ['y']);
+    });
+
+    it('does not check availability of excluded reviewers', async () => {
+      platform.filterUnavailableUsers = vi
+        .fn()
+        .mockResolvedValueOnce(['y', 'z']);
+      await addParticipants(
+        {
+          ...config,
+          assignees: undefined,
+          excludeReviewers: ['x'],
+          filterUnavailableUsers: true,
+        },
+        pr,
+      );
+      expect(platform.filterUnavailableUsers).toHaveBeenCalledExactlyOnceWith([
+        'y',
+        'z',
+      ]);
     });
 
     it('adds no reviewers when all are excluded', async () => {

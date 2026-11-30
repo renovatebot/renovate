@@ -36,19 +36,15 @@ function filterUnavailableUsers(
 function prepareParticipants(
   config: RenovateConfig,
   usernames: string[],
+  excluded: string[] | undefined,
 ): Promise<string[]> {
+  const excludedUsernames = new Set(
+    coerceArray(excluded).map(noLeadingAtSymbol),
+  );
   const normalizedUsernames = [
     ...new Set(usernames.map(noLeadingAtSymbol).filter(isNonEmptyString)),
-  ];
+  ].filter((username) => !excludedUsernames.has(username));
   return filterUnavailableUsers(config, normalizedUsernames);
-}
-
-function removeExcluded(
-  users: string[],
-  excluded: string[] | undefined,
-): string[] {
-  const excludedUsers = new Set(coerceArray(excluded).map(noLeadingAtSymbol));
-  return users.filter((user) => !excludedUsers.has(user));
 }
 
 export async function addParticipants(
@@ -62,8 +58,11 @@ export async function addParticipants(
   }
   if (assignees.length > 0) {
     try {
-      assignees = await prepareParticipants(config, assignees);
-      assignees = removeExcluded(assignees, config.excludeAssignees);
+      assignees = await prepareParticipants(
+        config,
+        assignees,
+        config.excludeAssignees,
+      );
       if (isNumber(config.assigneesSampleSize)) {
         assignees = sampleSize(assignees, config.assigneesSampleSize);
       }
@@ -101,8 +100,11 @@ export async function addParticipants(
   }
   if (reviewers.length > 0) {
     try {
-      reviewers = await prepareParticipants(config, reviewers);
-      reviewers = removeExcluded(reviewers, config.excludeReviewers);
+      reviewers = await prepareParticipants(
+        config,
+        reviewers,
+        config.excludeReviewers,
+      );
       if (isNumber(config.reviewersSampleSize)) {
         logger.debug(
           `Sampling reviewersSampleSize=${config.reviewersSampleSize} reviewers`,
