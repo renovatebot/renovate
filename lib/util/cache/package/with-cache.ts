@@ -1,9 +1,8 @@
 import { isUndefined } from '@sindresorhus/is';
-import { E_TIMEOUT } from 'async-mutex';
 import { DateTime } from 'luxon';
 import { GlobalConfig } from '../../../config/global.ts';
 import { logger } from '../../../logger/index.ts';
-import { acquireLock } from '../../mutex.ts';
+import { acquireLock, isTimeout } from '../../mutex.ts';
 import * as packageCache from './index.ts';
 import { buildCacheKey } from './key.ts';
 import { resolveTtlValues } from './ttl.ts';
@@ -98,7 +97,7 @@ export async function withCache<T>(
   try {
     releaseLock = await acquireLock(cacheKey, namespace);
   } catch (err) {
-    if (err !== E_TIMEOUT) {
+    if (!isTimeout(err)) {
       throw err;
     }
     // Another lookup for this key has held the lock past the timeout.
