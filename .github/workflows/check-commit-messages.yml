@@ -90,7 +90,7 @@ jobs:
               ;;
           esac
 
-          # The event payload's `base.sha` can be stale (i.e. for a long-lived PR), so use the first parent of the merge commit, which is the current tip of the base branch.
+          # The event payload's `base.sha` can be stale (for instance, on a long-lived PR), so use the first parent of the merge commit, which is the current tip of the base branch.
           git rev-parse --quiet --verify "$HEAD_SHA^2" > /dev/null || { echo "::error::$HEAD_SHA is not a merge commit, so its base can't be determined."; exit 1; }
           BASE_SHA="$(git rev-parse "$HEAD_SHA^1")"
           export BASE_SHA
