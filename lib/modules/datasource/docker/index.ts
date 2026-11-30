@@ -1027,8 +1027,8 @@ export class DockerDatasource extends Datasource {
               ? getMissingPlatforms(requiredPlatforms, tag.images)
               : [];
             if (missingPlatforms.length) {
-              logger.debug(
-                `Docker digest ${cachedDigest} of ${dockerRepository}:${newTag} lacks platforms ${missingPlatforms.join(', ')}`,
+              logger.info(
+                `Docker digest ${cachedDigest} of ${packageName}:${newTag} lacks required platforms ${missingPlatforms.join(', ')} - skipping`,
               );
               return null;
             }
@@ -1166,8 +1166,8 @@ export class DockerDatasource extends Datasource {
               )
             : [];
         if (missingPlatforms.length) {
-          logger.debug(
-            `Docker digest ${digest} of ${dockerRepository}:${newTag} lacks platforms ${missingPlatforms.join(', ')}`,
+          logger.info(
+            `Docker digest ${digest} of ${packageName}:${newTag} lacks required platforms ${missingPlatforms.join(', ')} - skipping`,
           );
           return null;
         }

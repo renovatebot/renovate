@@ -1779,6 +1779,35 @@ describe('modules/datasource/docker/index', () => {
       },
     );
 
+    it('logs the required platforms that the Docker Hub tag of a new digest lacks', async () => {
+      vi.spyOn(DockerHubCache, 'init').mockResolvedValueOnce(
+        partial<DockerHubCache>({
+          getDigestForTag: vi.fn().mockReturnValue('sha256:cached-digest'),
+          getItems: vi.fn().mockReturnValue([
+            {
+              name: 'some-tag',
+              media_type: 'application/vnd.oci.image.index.v1+json',
+              images: [{ os: 'linux', architecture: 'arm64', variant: 'v8' }],
+            },
+          ]),
+        }),
+      );
+
+      const res = await getDigest(
+        {
+          datasource: 'docker',
+          packageName: 'some-dep',
+          requiredPlatforms: ['linux/amd64', 'linux/arm64', 'windows/amd64'],
+        },
+        'some-tag',
+      );
+
+      expect(res).toBeNull();
+      expect(logger.logger.info).toHaveBeenCalledWith(
+        'Docker digest sha256:cached-digest of some-dep:some-tag lacks required platforms linux/amd64, windows/amd64 - skipping',
+      );
+    });
+
     it.each`
       requiredPlatforms                 | expected
       ${['linux/amd64', 'linux/arm64']} | ${'sha256:new-digest'}
@@ -1831,6 +1860,42 @@ describe('modules/datasource/docker/index', () => {
         expect(res).toBe(expected);
       },
     );
+
+    it('logs the required platforms that the manifest list of a new digest lacks', async () => {
+      httpMock
+        .scope('https://registry.company.com/v2')
+        .get('/')
+        .twice()
+        .reply(200)
+        .head('/some-dep/manifests/some-tag')
+        .reply(200, '', { 'docker-content-digest': 'sha256:new-digest' })
+        .get('/some-dep/manifests/sha256:new-digest')
+        .reply(200, {
+          schemaVersion: 2,
+          mediaType: 'application/vnd.oci.image.index.v1+json',
+          manifests: [
+            {
+              digest: 'sha256:amd64',
+              mediaType: 'application/vnd.oci.image.manifest.v1+json',
+              platform: { os: 'linux', architecture: 'amd64' },
+            },
+          ],
+        });
+
+      const res = await getDigest(
+        {
+          datasource: 'docker',
+          packageName: 'registry.company.com/some-dep',
+          requiredPlatforms: ['linux/amd64', 'linux/arm64', 'linux/arm/v7'],
+        },
+        'some-tag',
+      );
+
+      expect(res).toBeNull();
+      expect(logger.logger.info).toHaveBeenCalledWith(
+        'Docker digest sha256:new-digest of registry.company.com/some-dep:some-tag lacks required platforms linux/arm64, linux/arm/v7 - skipping',
+      );
+    });
 
     it('does not check requiredPlatforms for a new digest of a single-platform image', async () => {
       httpMock

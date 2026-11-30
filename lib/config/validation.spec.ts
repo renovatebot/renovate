@@ -2328,6 +2328,42 @@ describe('config/validation', () => {
       ]);
     });
 
+    it('errors on invalid requiredPlatforms', async () => {
+      const config = {
+        requiredPlatforms: ['linux/amd64', 'amd64'],
+        packageRules: [
+          {
+            matchDatasources: ['docker'],
+            requiredPlatforms: ['linux/arm/v7', 'linux/', 'linux/arm/v7/x'],
+          },
+        ],
+      };
+
+      const { warnings, errors } = await configValidation.validateConfig(
+        'repo',
+        config,
+      );
+
+      expect(warnings).toBeEmptyArray();
+      expect(errors).toEqual([
+        {
+          topic: 'Configuration Error',
+          message:
+            'Invalid platform for packageRules[0].requiredPlatforms: `linux/`. Must be in the form `os/architecture` or `os/architecture/variant`.',
+        },
+        {
+          topic: 'Configuration Error',
+          message:
+            'Invalid platform for packageRules[0].requiredPlatforms: `linux/arm/v7/x`. Must be in the form `os/architecture` or `os/architecture/variant`.',
+        },
+        {
+          topic: 'Configuration Error',
+          message:
+            'Invalid platform for requiredPlatforms: `amd64`. Must be in the form `os/architecture` or `os/architecture/variant`.',
+        },
+      ]);
+    });
+
     it('warns if only selectors in packageRules', async () => {
       const config = {
         packageRules: [{ matchDepTypes: ['foo'], matchPackageNames: ['bar'] }],
