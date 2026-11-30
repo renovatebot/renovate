@@ -184,8 +184,8 @@ importers:
         specifier: 10.0.1
         version: 10.0.1
       cronstrue:
-        specifier: 3.43.0
-        version: 3.43.0
+        specifier: 3.44.0
+        version: 3.44.0
       deepmerge:
         specifier: 4.3.1
         version: 4.3.1
@@ -3258,8 +3258,8 @@ packages:
     resolution: {integrity: sha512-ixNtAJndqh173VQ4KodSdJEI6nuioBWI0V1ITNKhZZsO0pEMoDxz539T4FTTbSZ/xIOSuDnzxLVRqBVSvPNE2g==}
     engines: {node: '>=18.0'}
 
-  cronstrue@3.43.0:
-    resolution: {integrity: sha512-VLCgQYlnbRJv76ZJesXhlqNvUU58rPxscLqWf1OavLJXwkir3ouJ4GTSHLtZ+MHXv8d5TxxLppzrThtz2Np63w==}
+  cronstrue@3.44.0:
+    resolution: {integrity: sha512-+CeFdkuMqhVs3JajcSYuAFgjVUGFSXFYq7qJqYrCXle7wG3+ML1hBRvT9qSaQ+Axu9VsuWEStmCWNTocd0ZM+g==}
     hasBin: true
 
   cross-spawn@7.0.6:
@@ -8671,7 +8671,7 @@ snapshots:
 
   croner@10.0.1: {}
 
-  cronstrue@3.43.0: {}
+  cronstrue@3.44.0: {}
 
   cross-spawn@7.0.6:
     dependencies:
