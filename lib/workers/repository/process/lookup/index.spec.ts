@@ -28,6 +28,7 @@ import { id as nodeVersioningId } from '../../../../modules/versioning/node/inde
 import { id as npmVersioningId } from '../../../../modules/versioning/npm/index.ts';
 import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/index.ts';
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
+import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
@@ -4884,6 +4885,34 @@ describe('workers/repository/process/lookup/index', () => {
       });
     });
 
+    it('keeps the versionCompatibility variant for vulnerability fixes', async () => {
+      config.currentValue = '33.7.1-jre';
+      config.packageName = 'com.google.guava:guava';
+      config.versioning = mavenVersioningId;
+      config.versionCompatibility =
+        '^(?<version>.+)-(?<compatibility>jre|android)$';
+      config.datasource = MavenDatasource.id;
+      config.isVulnerabilityAlert = true;
+      config.vulnerabilityFixVersion = '33.7.2';
+      getMavenReleases.mockResolvedValueOnce({
+        releases: [
+          { version: '33.7.1-android' },
+          { version: '33.7.1-jre' },
+          { version: '33.7.2-android' },
+          { version: '33.7.2-jre' },
+          { version: '33.8.0-android' },
+          { version: '33.8.0-jre' },
+        ],
+      });
+      postprocessMavenRelease.mockImplementation((_, x) => Promise.resolve(x));
+
+      const res = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(res.updates).toMatchObject([{ newValue: '33.7.2-jre' }]);
+    });
+
     it('handles versionCompatibility mismatch', async () => {
       config.currentValue = '18.10.0-alpine';
       config.packageName = 'node';
@@ -5063,51 +5092,54 @@ describe('workers/repository/process/lookup/index', () => {
 
     // when using `rangeStrategy=bump`, this makes `currentVersion` resolve to the oldest matching release (v7.0.0)
     // however, when we're performing a digest update, we want to repoint to the newest version available, so have to ignore what `rangeStrategy` is telling us
-    it('ages a digest update against the newest matching version, not whatever `rangeStrategy` resolves `currentVersion` to', async () => {
-      config.currentValue = 'v7';
-      config.currentDigest = fakeSha('current');
-      config.rangeStrategy = 'bump';
-      config.packageName = 'actions/checkout';
-      config.versioning = githubActionsVersioningId;
-      config.datasource = GithubTagsDatasource.id;
-      config.minimumReleaseAge = '3 days';
-      config.internalChecksFilter = 'strict';
-      const lastWeek = new Date();
-      lastWeek.setDate(lastWeek.getDate() - 7);
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      getGithubTags.mockResolvedValueOnce({
-        releases: [
+    it.each(['minimumReleaseAge', 'minimumReleaseAgeExtracted'] as const)(
+      'uses the newest matching version timestamp for a digest update with %s',
+      async (ageSource) => {
+        config.currentValue = 'v7';
+        config.currentDigest = fakeSha('current');
+        config.rangeStrategy = 'bump';
+        config.packageName = 'actions/checkout';
+        config.versioning = githubActionsVersioningId;
+        config.datasource = GithubTagsDatasource.id;
+        config[ageSource] = '3 days';
+        config.internalChecksFilter = 'strict';
+        const lastWeek = new Date();
+        lastWeek.setDate(lastWeek.getDate() - 7);
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        getGithubTags.mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v7.0.0',
+              releaseTimestamp: lastWeek.toISOString() as Timestamp,
+            },
+            {
+              version: 'v7.0.1',
+              releaseTimestamp: yesterday.toISOString() as Timestamp,
+            },
+          ],
+        });
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce(fakeSha('new'));
+
+        const { updates, currentValueTimestamp, currentVersionTimestamp } =
+          await Result.wrap(lookup.lookupUpdates(config)).unwrapOrThrow();
+
+        expect(currentValueTimestamp).toBe(yesterday.toISOString());
+        expect(currentVersionTimestamp).toBe(lastWeek.toISOString());
+
+        expect(updates).toEqual([
           {
-            version: 'v7.0.0',
-            releaseTimestamp: lastWeek.toISOString() as Timestamp,
+            updateType: 'digest',
+            newValue: 'v7',
+            newDigest: fakeSha('new'),
+            pendingChecks: true,
           },
-          {
-            version: 'v7.0.1',
-            releaseTimestamp: yesterday.toISOString() as Timestamp,
-          },
-        ],
-      });
-      vi.spyOn(
-        GithubTagsDatasource.prototype,
-        'getDigest',
-      ).mockResolvedValueOnce(fakeSha('new'));
-
-      const { updates, currentValueTimestamp, currentVersionTimestamp } =
-        await Result.wrap(lookup.lookupUpdates(config)).unwrapOrThrow();
-
-      expect(currentValueTimestamp).toBe(yesterday.toISOString());
-      expect(currentVersionTimestamp).toBe(lastWeek.toISOString());
-
-      expect(updates).toEqual([
-        {
-          updateType: 'digest',
-          newValue: 'v7',
-          newDigest: fakeSha('new'),
-          pendingChecks: true,
-        },
-      ]);
-    });
+        ]);
+      },
+    );
 
     // `rangeStrategy=update-lockfile` forces `currentVersion` to `lockedVersion` unconditionally, even though no release actually satisfies the range - so there's no "newest matching version" to age the digest update against.
     // With no timestamp available, the safe default (with `minimumReleaseAgeBehaviour=timestamp-required`) is to treat it as pending
@@ -5690,10 +5722,15 @@ describe('workers/repository/process/lookup/index', () => {
 
     // Unlike `digest`, an unversioned `currentValue` (e.g. `latest`) is exempt from `minimumReleaseAge` entirely for `pinDigest`:
     // pinning a ref that already floats to latest is strictly safer, so holding it would only prolong the un-pinned state.
-    it.each<LookupUpdateConfig['internalChecksFilter']>(['strict', 'none'])(
-      'does not hold unversioned `pinDigest` updates with %s filtering',
-      async (internalChecksFilter) => {
-        config.currentValue = 'alpine';
+    it.each`
+      currentValue | internalChecksFilter
+      ${'alpine'}  | ${'strict'}
+      ${'alpine'}  | ${'none'}
+      ${undefined} | ${'strict'}
+    `(
+      'does not hold unversioned `pinDigest` updates for $currentValue with $internalChecksFilter filtering',
+      async ({ currentValue, internalChecksFilter }) => {
+        config.currentValue = currentValue;
         config.packageName = 'node';
         config.datasource = DockerDatasource.id;
         config.pinDigests = true;
@@ -5718,7 +5755,7 @@ describe('workers/repository/process/lookup/index', () => {
           {
             isPinDigest: true,
             newDigest: 'sha256:abcdef1234567890',
-            newValue: 'alpine',
+            newValue: currentValue,
             updateType: 'pinDigest',
           },
         ]);
@@ -6618,6 +6655,69 @@ describe('workers/repository/process/lookup/index', () => {
           newName: 'r',
           newValue: '2.0.0',
         },
+      ]);
+    });
+
+    it.each([
+      {
+        setting: 'replacementVersion',
+        rule: { replacementVersion: '3.2.1' },
+      },
+      {
+        setting: 'replacementVersionTemplate',
+        rule: {
+          replacementVersionTemplate:
+            "{{{replace '1.0' '3.2.1' currentValue}}}",
+        },
+      },
+    ])(
+      'preserves the full Rez $setting for a Dockerfile image replacement',
+      async ({ rule }) => {
+        config.manager = 'dockerfile';
+        config.currentValue = '1.0';
+        config.packageName = 'old/image';
+        config.replacementName = 'new/image';
+        config.datasource = DockerDatasource.id;
+        config.versioning = rezVersioningId;
+        config = { ...config, ...rule };
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [{ version: '1.0' }],
+        });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'new/image',
+            newValue: '3.2.1',
+          },
+        ]);
+      },
+    );
+
+    it('keeps Rez precision for an ordinary Dockerfile image update', async () => {
+      config.manager = 'dockerfile';
+      config.currentValue = '1.0';
+      config.packageName = 'old/image';
+      config.datasource = DockerDatasource.id;
+      config.versioning = rezVersioningId;
+      getDockerReleases.mockResolvedValueOnce({
+        releases: [{ version: '1.0' }, { version: '3.2.1' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([
+        expect.objectContaining({
+          newVersion: '3.2.1',
+          newValue: '3.2',
+          updateType: 'major',
+        }),
       ]);
     });
 

@@ -35,6 +35,8 @@ export interface RollbackConfig {
 export interface LookupUpdateConfig
   extends RollbackConfig, FilterConfig, RangeConfig, RenovateConfig {
   currentVersion?: string;
+  /** @see ExtractedPackageRule.minimumReleaseAgeExtracted */
+  minimumReleaseAgeExtracted?: string | null;
   /** Whether the dependency should only be updated in the lockfile. */
   isLockfileOnly?: boolean;
 
@@ -81,6 +83,8 @@ export interface UpdateResult {
   fixedVersion?: string;
   updates: LookupUpdate[];
   warnings: ValidationMessage[];
+  /** True when the lookup failed with an error that only fails this dependency. */
+  lookupFailed?: boolean;
   versioning?: string;
   currentVersionAgeInDays?: number;
   currentVersionTimestamp?: Timestamp;

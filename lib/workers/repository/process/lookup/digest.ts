@@ -1,4 +1,4 @@
-import { isNonEmptyString } from '@sindresorhus/is';
+import { isNonEmptyString, isNullOrUndefined } from '@sindresorhus/is';
 import { mergeChildConfig } from '../../../../config/index.ts';
 import { logger } from '../../../../logger/index.ts';
 import type {
@@ -7,7 +7,10 @@ import type {
 } from '../../../../modules/datasource/index.ts';
 import { getDigest } from '../../../../modules/datasource/index.ts';
 import type { LookupUpdate } from '../../../../modules/manager/types.ts';
-import { checkMinimumReleaseAge } from '../../../../util/minimum-release-age.ts';
+import {
+  checkMinimumReleaseAge,
+  hasMinimumReleaseAge,
+} from '../../../../util/minimum-release-age.ts';
 import type { Timestamp } from '../../../../util/timestamp.ts';
 import { withoutUrlCredentials } from '../../../../util/url.ts';
 import {
@@ -31,7 +34,7 @@ export function couldApplyMinimumReleaseAgeToDigest(
   updateType: DigestLikeUpdate['updateType'],
 ): boolean {
   return (
-    isNonEmptyString(config.minimumReleaseAge) ||
+    hasMinimumReleaseAge(config) ||
     isNonEmptyString(config[updateType]?.minimumReleaseAge) ||
     !!config.packageRules?.some((rule) =>
       isNonEmptyString(rule.minimumReleaseAge),
@@ -170,10 +173,12 @@ async function resolveUpdateDigest(
     )?.newDigest;
   }
 
-  update.newDigest ??= await getDigest(
-    getDigestInputConfig(config, res, update),
-    update.newValue,
-  );
+  if (isNullOrUndefined(update.newDigest)) {
+    update.newDigest = await getDigest(
+      getDigestInputConfig(config, res, update),
+      update.newValue,
+    );
+  }
 
   // If the digest could not be determined, report this as otherwise the
   // update will be omitted later on without notice.
@@ -226,12 +231,11 @@ export async function resolveUpdateDigests(
   res: UpdateResult,
   dependency: ReleaseResult | null,
 ): Promise<void> {
+  const isPinnedByUs =
+    config.pinDigests === true && !config.digestManagedExternally;
   for (const update of res.updates) {
     // only update the digest in the package file if it's managed by us
-    if (
-      (config.pinDigests === true && !config.digestManagedExternally) ||
-      config.currentDigest
-    ) {
+    if (isPinnedByUs || config.currentDigest) {
       await resolveUpdateDigest(config, res, dependency, update);
     } else {
       delete update.newDigest;

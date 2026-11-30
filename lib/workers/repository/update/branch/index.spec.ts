@@ -16,6 +16,7 @@ import {
 import { logger } from '../../../../logger/index.ts';
 import { GithubTagsDatasource } from '../../../../modules/datasource/github-tags/index.ts';
 import * as _githubActionsArtifacts from '../../../../modules/manager/github-actions/artifacts.ts';
+import * as _managers from '../../../../modules/manager/index.ts';
 import * as _npmPostExtract from '../../../../modules/manager/npm/post-update/index.ts';
 import type { WriteExistingFilesResult } from '../../../../modules/manager/npm/post-update/types.ts';
 import type { ArtifactError } from '../../../../modules/manager/types.ts';
@@ -59,10 +60,22 @@ import * as _schedule from './schedule.ts';
 
 vi.mock('./get-updated.ts');
 vi.mock('./schedule.ts');
-vi.mock('./check-existing.ts');
-vi.mock('./reuse.ts');
+// only mock the functions which reach out to the platform, the pure decisions
+// of these modules are exercised through `processBranch()` itself
+vi.mock('./check-existing.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof _checkExisting>()),
+  prAlreadyExisted: vi.fn(),
+}));
+vi.mock('./reuse.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof _reuse>()),
+  shouldReuseExistingBranch: vi.fn(),
+}));
 vi.mock('../../../../modules/manager/github-actions/artifacts.ts');
 vi.mock('../../../../modules/manager/npm/post-update/index.ts');
+vi.mock('../../../../modules/manager/index.ts', async (importOriginal) => ({
+  ...(await importOriginal()),
+  enforcesMinimumReleaseAge: vi.fn(),
+}));
 vi.mock('./automerge.ts');
 vi.mock('./commit.ts');
 vi.mock('../pr/index.ts');
@@ -81,6 +94,7 @@ const checkExisting = vi.mocked(_checkExisting);
 const reuse = vi.mocked(_reuse);
 const npmPostExtract = vi.mocked(_npmPostExtract);
 const githubActionsArtifacts = vi.mocked(_githubActionsArtifacts);
+const managers = vi.mocked(_managers);
 const automerge = vi.mocked(_automerge);
 const commit = vi.mocked(_commit);
 const mergeConfidence = vi.mocked(_mergeConfidence);
@@ -257,59 +271,6 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
-    it('creates the lock file maintenance branch with an inherited minimumReleaseAge', async () => {
-      const { branches } = await branchifyUpgrades(
-        {
-          ...getConfig(),
-          baseBranch: config.baseBranch,
-          errors: [],
-          warnings: [],
-          minimumReleaseAge: '1 day',
-          prCreation: 'not-pending',
-          semanticCommits: 'disabled',
-          lockFileMaintenance: { enabled: true },
-        },
-        { npm: [{ packageFile: 'package.json', deps: [] }] },
-      );
-      expect(branches).toHaveLength(1);
-      expect(branches[0].upgrades).toMatchObject([
-        {
-          updateType: 'lockFileMaintenance',
-          minimumReleaseAge: '1 day',
-        },
-      ]);
-      expect(branches[0].upgrades[0].releaseTimestamp).toBeUndefined();
-      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
-        ...updatedPackageFiles,
-        updatedArtifacts: [
-          { type: 'addition', path: 'package-lock.json', contents: '{}\n' },
-        ],
-      });
-      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
-        artifactErrors: [],
-        updatedArtifacts: [],
-      });
-      platform.getBranchStatus.mockResolvedValue('green');
-
-      const res = await branchWorker.processBranch({
-        ...config,
-        ...branches[0],
-      });
-
-      expect(res).toEqual({
-        branchExists: true,
-        updatesVerified: true,
-        result: 'pending',
-        commitSha,
-      });
-      expect(platform.setBranchStatus).toHaveBeenCalledWith(
-        expect.objectContaining({
-          state: 'green',
-          context: 'renovate/stability-days',
-        }),
-      );
-    });
-
     it.each`
       internalChecksFilter | timestamp                     | packageRuleAge | prCreation       | state       | result
       ${'strict'}          | ${'2026-09-24T00:00:00.000Z'} | ${undefined}   | ${'not-pending'} | ${'green'}  | ${'pending'}
@@ -484,19 +445,22 @@ describe('workers/repository/update/branch/index', () => {
       });
 
       it.each`
-        updateType     | currentValue | newValue    | currentValueTimestamp | releaseTimestamp  | minimumReleaseAgeBehaviour | state
-        ${'digest'}    | ${'v7'}      | ${'v7'}     | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}     | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}     | ${boundaryTimestamp}  | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}     | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}     | ${undefined}          | ${youngTimestamp} | ${'timestamp-optional'}    | ${'green'}
-        ${'digest'}    | ${'latest'}  | ${'latest'} | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'yellow'}
-        ${'pinDigest'} | ${'v7'}      | ${'v7'}     | ${oldTimestamp}       | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'pinDigest'} | ${'v7'}      | ${'v7'}     | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'pinDigest'} | ${'latest'}  | ${'latest'} | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v8'}     | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v8'}     | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
-        ${'minor'}     | ${'1.0.0'}   | ${'1.1.0'}  | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
+        updateType     | currentValue | newValue     | currentValueTimestamp | releaseTimestamp  | minimumReleaseAgeBehaviour | state
+        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'green'}
+        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
+        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${boundaryTimestamp}  | ${undefined}      | ${'timestamp-required'}    | ${'green'}
+        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
+        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${undefined}          | ${youngTimestamp} | ${'timestamp-optional'}    | ${'green'}
+        ${'digest'}    | ${'latest'}  | ${'latest'}  | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'yellow'}
+        ${'pinDigest'} | ${'v7'}      | ${'v7'}      | ${oldTimestamp}       | ${undefined}      | ${'timestamp-required'}    | ${'green'}
+        ${'pinDigest'} | ${'v7'}      | ${'v7'}      | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
+        ${'pinDigest'} | ${'latest'}  | ${'latest'}  | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'green'}
+        ${'pinDigest'} | ${undefined} | ${undefined} | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'green'}
+        ${'digest'}    | ${undefined} | ${undefined} | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
+        ${'digest'}    | ${'v7'}      | ${'v8'}      | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'green'}
+        ${'digest'}    | ${'v7'}      | ${'v8'}      | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
+        ${'minor'}     | ${'1.0.0'}   | ${'1.1.0'}   | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
+        ${'minor'}     | ${'1.0.0'}   | ${'1.0.0'}   | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
       `(
         'publishes $state for $updateType $currentValue → $newValue with current=$currentValueTimestamp and release=$releaseTimestamp',
         async ({
@@ -612,6 +576,102 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
+    describe('minimumReleaseAgeExtracted', () => {
+      it('skips branch if the release is missing releaseTimestamp', async () => {
+        schedule.isScheduledNow.mockReturnValueOnce(true);
+        config.prCreation = 'not-pending';
+        config.upgrades = partial<BranchUpgradeConfig>([
+          {
+            releaseTimestamp: undefined,
+            minimumReleaseAge: null,
+            minimumReleaseAgeExtracted: '3 days',
+            minimumReleaseAgeBehaviour: 'timestamp-required',
+          },
+        ]);
+
+        const res = await branchWorker.processBranch(config);
+
+        expect(res).toEqual({
+          branchExists: false,
+          prNo: undefined,
+          result: 'pending',
+        });
+        expect(managers.enforcesMinimumReleaseAge).not.toHaveBeenCalled();
+      });
+
+      it('does not skip security updates without minimumReleaseAge', async () => {
+        schedule.isScheduledNow.mockReturnValueOnce(true);
+        config.prCreation = 'not-pending';
+        config.upgrades = partial<BranchUpgradeConfig>([
+          {
+            isVulnerabilityAlert: true,
+            releaseTimestamp: undefined,
+            minimumReleaseAge: null,
+            minimumReleaseAgeExtracted: '3 days',
+            minimumReleaseAgeBehaviour: 'timestamp-required',
+          },
+        ]);
+        scm.isBranchModified.mockResolvedValueOnce(false);
+
+        await branchWorker.processBranch(config);
+
+        expect(
+          reuse.shouldReuseExistingBranch.mock.calls[0][0].stabilityStatus,
+        ).toBeUndefined();
+      });
+    });
+
+    describe('lock file maintenance with minimumReleaseAge set', () => {
+      it('does not skip branch if the package manager enforces the minimum release age', async () => {
+        schedule.isScheduledNow.mockReturnValueOnce(true);
+        config.prCreation = 'not-pending';
+        const upgrade = partial<BranchUpgradeConfig>({
+          manager: 'some-manager',
+          packageFile: 'package.json',
+          isLockFileMaintenance: true,
+          updateType: 'lockFileMaintenance',
+          minimumReleaseAge: '3 days',
+          minimumReleaseAgeBehaviour: 'timestamp-required',
+          minimumReleaseAgePackageManagerSync: true,
+        });
+        config.upgrades = [upgrade];
+        managers.enforcesMinimumReleaseAge.mockResolvedValueOnce(true);
+        scm.isBranchModified.mockResolvedValueOnce(false);
+
+        await branchWorker.processBranch(config);
+
+        expect(managers.enforcesMinimumReleaseAge).toHaveBeenCalledWith(
+          'some-manager',
+          upgrade,
+        );
+        expect(reuse.shouldReuseExistingBranch).toHaveBeenCalled();
+      });
+
+      it('skips branch if the package manager does not enforce the minimum release age', async () => {
+        schedule.isScheduledNow.mockReturnValueOnce(true);
+        config.prCreation = 'not-pending';
+        config.upgrades = partial<BranchUpgradeConfig>([
+          {
+            manager: 'some-manager',
+            isLockFileMaintenance: true,
+            updateType: 'lockFileMaintenance',
+            minimumReleaseAge: '3 days',
+            minimumReleaseAgeBehaviour: 'timestamp-required',
+            minimumReleaseAgePackageManagerSync: true,
+          },
+        ]);
+        managers.enforcesMinimumReleaseAge.mockResolvedValueOnce(false);
+
+        const res = await branchWorker.processBranch(config);
+
+        expect(res).toEqual({
+          branchExists: false,
+          prNo: undefined,
+          result: 'pending',
+        });
+      });
+    });
+
     it('skips branch if minimumConfidence not met', async () => {
       schedule.isScheduledNow.mockReturnValueOnce(true);
       config.prCreation = 'not-pending';
@@ -654,14 +714,39 @@ describe('workers/repository/update/branch/index', () => {
       schedule.isScheduledNow.mockReturnValueOnce(false);
       config.updateNotScheduled = true;
       scm.branchExists.mockResolvedValue(true);
-      platform.getBranchPr.mockResolvedValueOnce(
-        partial<Pr>({
-          state: 'open',
-        }),
-      );
+      const branchPr = partial<Pr>({
+        state: 'open',
+      });
+      platform.getBranchPr.mockResolvedValueOnce(branchPr);
       scm.isBranchModified.mockResolvedValueOnce(false);
       await branchWorker.processBranch(config);
-      expect(reuse.shouldReuseExistingBranch).toHaveBeenCalled();
+      expect(reuse.shouldReuseExistingBranch).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        branchPr,
+      );
+    });
+
+    it('passes the fetched branch PR to the branch automerge', async () => {
+      const branchPr = partial<Pr>({ number: 42, state: 'open' });
+      scm.branchExists.mockResolvedValue(true);
+      platform.getBranchPr.mockResolvedValueOnce(branchPr);
+      scm.isBranchModified.mockResolvedValueOnce(false);
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({ updatedPackageFiles: [] }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      automerge.tryBranchAutomerge.mockResolvedValueOnce('automerged');
+
+      await branchWorker.processBranch(config);
+
+      expect(automerge.tryBranchAutomerge).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        branchPr,
+      );
     });
 
     it('skips branch if closed major PR found', async () => {
@@ -1187,6 +1272,63 @@ describe('workers/repository/update/branch/index', () => {
         prNo: undefined,
         result: 'no-work',
       });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('warns if no work because of artifact errors', async () => {
+      const artifactErrors = [
+        partial<ArtifactError>({
+          fileName: 'package-lock.json',
+          stderr: 'npm error code ERESOLVE',
+        }),
+      ];
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors,
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(false);
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      await expect(
+        branchWorker.processBranch({
+          ...config,
+          updateType: 'lockFileMaintenance',
+        }),
+      ).resolves.toEqual({
+        branchExists: false,
+        prNo: undefined,
+        result: 'no-work',
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        { errors: artifactErrors },
+        'Branch not created because artifact update failed',
+      );
+    });
+
+    it('does not warn about artifact errors in dry-run', async () => {
+      GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [
+          partial<ArtifactError>({ fileName: 'package-lock.json' }),
+        ],
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(false);
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      await expect(branchWorker.processBranch(config)).resolves.toEqual({
+        branchExists: false,
+        prNo: undefined,
+        result: 'no-work',
+      });
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Branch not created because artifact update failed',
+      );
     });
 
     it('returns if pending checks', async () => {
@@ -1981,6 +2123,41 @@ describe('workers/repository/update/branch/index', () => {
       );
       expect(logger.warn).toHaveBeenCalledWith(
         { invalid: ['Signed-off-by: '] },
+        'Ignoring invalid commit trailers (must be a single-line Key: value)',
+      );
+    });
+
+    it('compiles commit trailers against the commit message including the body', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [partial<FileChange>()],
+      });
+      const inconfig = {
+        ...config,
+        ignoreTests: true,
+        prCreation: 'not-pending',
+        commitMessage: 'Update dependency',
+        commitBody: 'Some body',
+        commitTrailers: ['X-Commit: {{{commitMessage}}}', 'Static: kept'],
+      } satisfies BranchConfig;
+      scm.getBranchCommit.mockResolvedValue(commitSha);
+
+      await branchWorker.processBranch(inconfig);
+
+      // the body makes the trailer multi-line, so it is dropped
+      expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commitMessage: 'Update dependency\n\nSome body',
+          commitTrailers: ['Static: kept'],
+        }),
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        { invalid: ['X-Commit: Update dependency\n\nSome body'] },
         'Ignoring invalid commit trailers (must be a single-line Key: value)',
       );
     });
@@ -4245,6 +4422,31 @@ describe('workers/repository/update/branch/index', () => {
       expect(logger.info).toHaveBeenCalledWith(
         'DRY-RUN: Would reattempt platform automerge for PR #123',
       );
+    });
+
+    it('reattempts platform automerge with the pushed commit', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      platform.getBranchPr.mockResolvedValueOnce(
+        partial<Pr>({
+          number: 123,
+          state: 'open',
+        }),
+      );
+
+      await branchWorker.processBranch(config);
+
+      expect(platform.reattemptPlatformAutomerge).toHaveBeenCalledWith({
+        number: 123,
+        platformPrOptions: { usePlatformAutomerge: true },
+        sha: commitSha,
+      });
     });
   });
 });
