@@ -336,7 +336,7 @@ Renovate will get the credentials with the [`google-auth-library`](https://www.n
     service_account: ${{ env.SERVICE_ACCOUNT }}
 
 - name: renovate
-  uses: renovatebot/github-action@v48.0.0
+  uses: renovatebot/github-action@v48.0.1
   env:
     RENOVATE_HOST_RULES: |
       [
