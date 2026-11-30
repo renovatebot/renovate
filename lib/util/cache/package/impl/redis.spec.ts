@@ -236,12 +236,17 @@ describe('util/cache/package/impl/redis', () => {
         ${'redisPrivateKey'}
         ${'redisCertificateAuthority'}
       `('rejects unreadable $option files', async ({ option }) => {
-        await expect(
-          PackageCacheRedis.create('rediss://host', '', {
-            ...tlsConfig,
-            [option]: join(directory, 'missing.pem'),
-          }),
-        ).rejects.toThrow(`Failed to read ${option} file`);
+        const path = join(directory, 'missing.pem');
+
+        const result = PackageCacheRedis.create('rediss://host', '', {
+          ...tlsConfig,
+          [option]: path,
+        });
+
+        await expect(result).rejects.toThrow(`Failed to read ${option} file`);
+        await expect(result).rejects.toMatchObject({
+          cause: expect.objectContaining({ code: 'ENOENT', path }),
+        });
 
         expect(createClient).not.toHaveBeenCalled();
         expect(createCluster).not.toHaveBeenCalled();

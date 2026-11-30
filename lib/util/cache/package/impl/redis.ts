@@ -95,8 +95,8 @@ export class PackageCacheRedis extends PackageCacheBase {
         if (path) {
           try {
             socket[key] = await readSystemFile(path);
-          } catch {
-            throw new Error(`Failed to read ${option} file`);
+          } catch (err) {
+            throw new Error(`Failed to read ${option} file`, { cause: err });
           }
         }
       }
