@@ -52,7 +52,6 @@ const ArtifactSpecFragment = StringArrayFragment.transform((array) => {
   const result: ArtifactSpec[] = [];
   for (const { value } of array.items) {
     const [group, artifact, version] = value.split(':');
-    // v8 ignore else -- TODO: add test #40625
     if (group && artifact && version) {
       result.push({ group, artifact, version });
     }
