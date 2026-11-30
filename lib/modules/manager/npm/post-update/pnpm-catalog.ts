@@ -1,13 +1,15 @@
 import { isString } from '@sindresorhus/is';
 import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
-import { readLocalFile, writeLocalFile } from '../../../../util/fs/index.ts';
-import type { FileChange } from '../../../../util/git/types.ts';
+import { readLocalFile } from '../../../../util/fs/index.ts';
 import type { PostUpdateConfig } from '../../types.ts';
 import { PNPM_CATALOG_DEPENDENCY } from '../extract/common/catalogs.ts';
 import type { NpmManagerData } from '../types.ts';
 import { updateDependency } from '../update/dependency/index.ts';
-import type { AdditionalPackageFiles } from './types.ts';
+import type {
+  AdditionalPackageFiles,
+  PnpmCatalogReferenceFile,
+} from './types.ts';
 
 const catalogDepTypePrefix = `${PNPM_CATALOG_DEPENDENCY}.`;
 
@@ -67,27 +69,48 @@ function getCatalogRenames(
   return renames;
 }
 
+async function readPackageFile(
+  fileName: string,
+  updatedPackageFileContents: Map<string, string>,
+): Promise<string | null> {
+  const updatedContent = updatedPackageFileContents.get(fileName);
+  if (updatedContent !== undefined) {
+    return updatedContent;
+  }
+  return await readLocalFile(fileName, 'utf8');
+}
+
 /**
  * A replacement of a pnpm catalog entry renames its key in `pnpm-workspace.yaml`.
  * The `package.json` files of the workspace which reference it with `catalog:` or `catalog:<name>` are renamed here too, keeping the reference, so that pnpm can still resolve them.
+ * The renamed files are returned without being written to disk.
  */
 export async function renamePnpmCatalogReferences(
   config: PostUpdateConfig<NpmManagerData>,
   packageFiles: AdditionalPackageFiles,
-): Promise<FileChange[]> {
+): Promise<PnpmCatalogReferenceFile[]> {
   const renames = getCatalogRenames(config);
   if (!renames.length) {
     return [];
   }
-  const updatedFiles: FileChange[] = [];
+  const updatedPackageFileContents = new Map<string, string>();
+  for (const file of coerceArray(config.updatedPackageFiles)) {
+    if (file.type === 'addition' && isString(file.contents)) {
+      updatedPackageFileContents.set(file.path, file.contents);
+    }
+  }
+  const updatedFiles: PnpmCatalogReferenceFile[] = [];
   for (const packageFile of coerceArray(packageFiles.npm)) {
     const fileName = packageFile.packageFile;
     const pnpmLockFile = packageFile.managerData?.pnpmLockFile;
     if (!fileName?.endsWith('package.json') || !isString(pnpmLockFile)) {
       continue;
     }
-    // the updated package files have already been written to disk
-    const originalContent = await readLocalFile(fileName, 'utf8');
+    // keeps other changes of the same package.json in this branch
+    const originalContent = await readPackageFile(
+      fileName,
+      updatedPackageFileContents,
+    );
     if (!originalContent) {
       continue;
     }
@@ -128,7 +151,6 @@ export async function renamePnpmCatalogReferences(
       continue;
     }
     logger.debug(`Renaming pnpm catalog references in ${fileName}`);
-    await writeLocalFile(fileName, content);
     updatedFiles.push({ type: 'addition', path: fileName, contents: content });
   }
   return updatedFiles;

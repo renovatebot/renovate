@@ -1120,6 +1120,74 @@ describe('modules/manager/npm/post-update/index', () => {
       });
     });
 
+    it('renames pnpm catalog references without generating lock files', async () => {
+      const pnpmLockFile = 'pnpm-lock.yaml';
+      fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
+        Promise.resolve(
+          fileName === 'packages/a/package.json'
+            ? '{"devDependencies":{"foo":"catalog:"}}'
+            : null,
+        ),
+      );
+
+      await expect(
+        getAdditionalFiles(
+          {
+            ...baseConfig,
+            skipArtifactsUpdate: true,
+            upgrades: [
+              {
+                depName: 'foo',
+                depType: 'pnpm.catalog.default',
+                newName: 'bar',
+                newValue: '2.0.0',
+                updateType: 'replacement',
+                packageFile: 'pnpm-workspace.yaml',
+                managerData: { pnpmLockFile },
+              },
+            ],
+            updatedPackageFiles: [
+              {
+                type: 'addition',
+                path: 'pnpm-workspace.yaml',
+                contents: 'catalog:\n  bar: 2.0.0\n',
+              },
+            ],
+          },
+          {
+            npm: [
+              {
+                packageFile: 'pnpm-workspace.yaml',
+                managerData: { pnpmLockFile },
+              },
+              {
+                packageFile: 'packages/a/package.json',
+                managerData: { pnpmLockFile },
+                deps: [
+                  {
+                    depName: 'foo',
+                    depType: 'devDependencies',
+                    currentValue: 'catalog:',
+                  },
+                ],
+              },
+            ],
+          },
+        ),
+      ).resolves.toStrictEqual({
+        artifactErrors: [],
+        artifactNotices: [],
+        updatedArtifacts: [
+          {
+            type: 'addition',
+            path: 'packages/a/package.json',
+            contents: '{"devDependencies":{"bar":"catalog:"}}',
+          },
+        ],
+      });
+      expect(spyPnpm).not.toHaveBeenCalled();
+    });
+
     it('adds artifact notice on pnpm minimumReleaseAgeNotice', async () => {
       spyPnpm.mockResolvedValueOnce({
         error: false,

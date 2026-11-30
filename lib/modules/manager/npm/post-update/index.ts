@@ -458,6 +458,12 @@ async function getAdditionalFilesInner(
   if (!packageFiles.npm?.length) {
     return { artifactErrors, artifactNotices, updatedArtifacts };
   }
+  // needed even without lock file generation, or pnpm cannot resolve the renamed catalog entries
+  const pnpmCatalogReferences = await renamePnpmCatalogReferences(
+    config,
+    packageFiles,
+  );
+  updatedArtifacts.push(...pnpmCatalogReferences);
   if (config.skipArtifactsUpdate) {
     logger.debug('Skipping lock file generation');
     return { artifactErrors, artifactNotices, updatedArtifacts };
@@ -474,9 +480,9 @@ async function getAdditionalFilesInner(
   logger.trace({ dirs }, 'lock file dirs');
   await writeExistingFiles(config, packageFiles, originalNpmrcFiles);
   await writeUpdatedPackageFiles(config);
-  updatedArtifacts.push(
-    ...(await renamePnpmCatalogReferences(config, packageFiles)),
-  );
+  for (const file of pnpmCatalogReferences) {
+    await writeLocalFile(file.path, file.contents);
+  }
 
   const { additionalNpmrcContent, additionalYarnRcYml } = processHostRules();
 

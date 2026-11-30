@@ -202,15 +202,36 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
           `,
         },
       ]);
-      expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
-      expect(fs.writeLocalFile).toHaveBeenCalledWith(
-        'package.json',
-        res[0].type === 'addition' ? res[0].contents : undefined,
+      expect(fs.writeLocalFile).not.toHaveBeenCalled();
+    });
+
+    it('keeps other changes of a package.json updated in the same branch', async () => {
+      const config = getConfig([catalogReplacement('pnpm.catalog.default')]);
+      config.updatedPackageFiles!.push(
+        {
+          type: 'addition',
+          path: 'package.json',
+          contents: rootPackageJson.replace('"root"', '"renamed-root"'),
+        },
+        { type: 'deletion', path: 'packages/app/package.json' },
       );
-      expect(fs.writeLocalFile).toHaveBeenCalledWith(
-        'packages/app/package.json',
-        res[1].type === 'addition' ? res[1].contents : undefined,
-      );
+
+      const res = await renamePnpmCatalogReferences(config, packageFiles);
+
+      expect(res[0]).toEqual({
+        type: 'addition',
+        path: 'package.json',
+        contents: codeBlock`
+          {
+            "name": "renamed-root",
+            "devDependencies": {
+              "@tsconfig/node26": "catalog:",
+              "is-number": "catalog:"
+            }
+          }
+        `,
+      });
+      expect(fs.readLocalFile).not.toHaveBeenCalledWith('package.json', 'utf8');
     });
 
     it('renames the references of a named catalog', async () => {
@@ -282,7 +303,6 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       );
 
       expect(res).toEqual([]);
-      expect(fs.writeLocalFile).not.toHaveBeenCalled();
     });
 
     it('does nothing without updated package files', async () => {
@@ -319,7 +339,6 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       );
 
       expect(res).toEqual([]);
-      expect(fs.writeLocalFile).not.toHaveBeenCalled();
     });
   });
 });
