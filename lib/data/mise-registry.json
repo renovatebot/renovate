@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.11.12 linux-x64 (2026-11-21)"
+    "version": "2026.11.14 linux-x64 (2026-11-24)"
   },
   "tools": {
     "1password": {
@@ -2951,6 +2951,10 @@
     "revive": {
       "aqua": "mgechev/revive",
       "asdf": "bjw-s/asdf-revive"
+    },
+    "reylo": {
+      "aqua": "reylosql/reylo",
+      "github": "reylosql/reylo"
     },
     "rg": {
       "aqua": "BurntSushi/ripgrep",
