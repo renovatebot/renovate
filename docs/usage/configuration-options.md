@@ -3256,6 +3256,23 @@ For example, `workarounds:all` extends around twenty presets, but its `overrideD
 
 Renovate applies `overrideDescription` when it resolves presets, so the resolved config only ever has a `description`.
 
+## `osvVulnerabilityMinimumSeverity`
+
+Set this option with [`osvVulnerabilityAlerts`](#osvvulnerabilityalerts) to limit which OSV advisories can trigger vulnerability fix PRs.
+For example, this configuration only proposes OSV fixes for high and critical severity advisories:
+
+```json
+{
+  "osvVulnerabilityAlerts": true,
+  "osvVulnerabilityMinimumSeverity": "high"
+}
+```
+
+Renovate treats moderate severity as equivalent to medium severity.
+If you set a threshold, advisories with unknown severity do not trigger fix PRs.
+Use the default value of `null` to allow all severities.
+This setting does not change Dependency Dashboard reporting, malicious package detection, or GitHub Dependabot alerts.
+
 ## `packageRules`
 
 `packageRules` is a powerful feature that lets you apply rules to individual packages or to groups of packages using regex pattern matching.

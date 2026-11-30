@@ -31,6 +31,7 @@ import { datasourceToOsvEcosystem } from '../../../util/vulnerability/ecosystem.
 import {
   getFixedVersionConstraint,
   getLastAffectedVersionConstraint,
+  meetsVulnerabilitySeverityThreshold,
 } from '../../../util/vulnerability/utils.ts';
 import type {
   DependencyVulnerabilities,
@@ -638,6 +639,21 @@ export class Vulnerabilities {
       return null;
     }
 
+    const severityDetails = this.extractSeverityDetails(
+      vulnerability,
+      affected,
+    );
+    const { osvVulnerabilityMinimumSeverity } = packageFileConfig;
+    if (
+      osvVulnerabilityMinimumSeverity &&
+      !meetsVulnerabilitySeverityThreshold(
+        severityDetails.severityLevel,
+        osvVulnerabilityMinimumSeverity,
+      )
+    ) {
+      return null;
+    }
+
     // Prefer the `versioning` already assigned to the dependency by its manager
     const versioning = depVersioning ?? getDefaultVersioning(datasource);
 
@@ -648,11 +664,6 @@ export class Vulnerabilities {
       },
 
       `Setting allowed version ${fixedVersion} to fix vulnerability ${vulnerability.id} in ${packageName} ${depVersion}`,
-    );
-
-    const severityDetails = this.extractSeverityDetails(
-      vulnerability,
-      affected,
     );
 
     return {
@@ -769,6 +780,8 @@ export class Vulnerabilities {
     let score = 'Unknown';
 
     const cvssVector =
+      affected.severity?.find((e) => e.type === 'CVSS_V4')?.score ??
+      affected.severity?.find((e) => e.type === 'CVSS_V3')?.score ??
       vulnerability.severity?.find((e) => e.type === 'CVSS_V4')?.score ??
       vulnerability.severity?.find((e) => e.type === 'CVSS_V3')?.score ??
       (affected.database_specific?.cvss as string); // RUSTSEC

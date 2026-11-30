@@ -938,6 +938,65 @@ describe('workers/repository/process/vulnerabilities', () => {
       config.packageRules = [];
     });
 
+    it.each([
+      [null, ['CRITICAL', 'HIGH', 'LOW', 'MODERATE', 'UNKNOWN']],
+      ['medium', ['CRITICAL', 'HIGH', 'MODERATE']],
+      ['high', ['CRITICAL', 'HIGH']],
+      ['critical', ['CRITICAL']],
+    ] as const)(
+      'creates OSV rules at minimum severity %s',
+      async (minimum, expected) => {
+        config.osvVulnerabilityMinimumSeverity = minimum;
+        const packageFiles: Record<string, PackageFile[]> = {
+          npm: [
+            {
+              deps: [
+                {
+                  depName: 'lodash',
+                  packageName: 'lodash',
+                  currentValue: '4.17.10',
+                  datasource: 'npm',
+                },
+              ],
+              packageFile: 'package.json',
+            },
+          ],
+        };
+        getVulnerabilitiesMock.mockResolvedValueOnce([
+          lodashVulnerability,
+          ...['low', 'moderate', 'critical'].map((severity) => ({
+            ...lodashVulnerability,
+            id: `GHSA-${severity}`,
+            database_specific: { severity },
+          })),
+          {
+            ...lodashVulnerability,
+            id: 'GHSA-high',
+            affected: [
+              {
+                ...lodashVulnerability.affected![0],
+                severity: [
+                  {
+                    type: 'CVSS_V3',
+                    score: 'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H',
+                  },
+                ],
+              },
+            ],
+          },
+        ]);
+
+        await vulnerabilities.appendVulnerabilityPackageRules(
+          config,
+          packageFiles,
+        );
+
+        expect(
+          config.packageRules?.map((rule) => rule.vulnerabilitySeverity).sort(),
+        ).toEqual(expected);
+      },
+    );
+
     it('unsupported datasource', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         dockerfile: [

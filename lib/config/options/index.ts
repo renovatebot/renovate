@@ -2807,6 +2807,14 @@ const options: Readonly<RenovateOptions>[] = [
     experimentalIssues: [20542],
   },
   {
+    name: 'osvVulnerabilityMinimumSeverity',
+    scopes: ['repo'],
+    description: 'Minimum known severity required to propose an OSV fix.',
+    type: 'string',
+    allowedValues: ['low', 'medium', 'high', 'critical'],
+    default: null,
+  },
+  {
     name: 'pruneBranchAfterAutomerge',
     scopes: sharedScopes,
     description: 'Set to `true` to enable branch pruning after automerging.',
