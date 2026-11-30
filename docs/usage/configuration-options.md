@@ -3243,19 +3243,6 @@ If Renovate finds a dependency update available, and that dependency update is f
 
 <!-- markdownlint-enable MD001 -->
 
-## `overrideDescription`
-
-Use `overrideDescription` instead of [`description`](#description) if this config's description should replace, and not be added to, the descriptions collated from the presets which this config extends.
-
-This is useful for a preset which extends many other presets, and where a single line describes them better than one line per preset would.
-For example, `workarounds:all` extends around twenty presets, but its `overrideDescription` means the onboarding PR shows only:
-
-```
-- Apply crowd-sourced workarounds for known problems with packages.
-```
-
-Renovate applies `overrideDescription` when it resolves presets, so the resolved config only ever has a `description`.
-
 ## `osvVulnerabilityMinimumSeverity`
 
 Set this option with [`osvVulnerabilityAlerts`](#osvvulnerabilityalerts) to limit which OSV advisories can trigger vulnerability fix PRs.
@@ -3272,6 +3259,19 @@ Renovate treats moderate severity as equivalent to medium severity.
 If you set a threshold, advisories with unknown severity do not trigger fix PRs.
 Use the default value of `null` to allow all severities.
 This setting does not change Dependency Dashboard reporting, malicious package detection, or GitHub Dependabot alerts.
+
+## `overrideDescription`
+
+Use `overrideDescription` instead of [`description`](#description) if this config's description should replace, and not be added to, the descriptions collated from the presets which this config extends.
+
+This is useful for a preset which extends many other presets, and where a single line describes them better than one line per preset would.
+For example, `workarounds:all` extends around twenty presets, but its `overrideDescription` means the onboarding PR shows only:
+
+```
+- Apply crowd-sourced workarounds for known problems with packages.
+```
+
+Renovate applies `overrideDescription` when it resolves presets, so the resolved config only ever has a `description`.
 
 ## `packageRules`
 
