@@ -152,6 +152,28 @@ describe('modules/versioning/composer/index', () => {
     expect(semver.matches(a, b)).toBe(expected);
   });
 
+  // Positive and negative cases from composer/semver 3.6.0 SemverTest
+  it.each`
+    a                | b                  | expected
+    ${'1.3.0-beta'}  | ${'>1.2'}          | ${true}
+    ${'1.2.3-beta'}  | ${'<=1.2.3'}       | ${true}
+    ${'1.2.3-beta'}  | ${'^1.2.3'}        | ${true}
+    ${'2.4.3-alpha'} | ${'1.2.3 - 2.4.3'} | ${true}
+    ${'1.2.3-beta'}  | ${'>=1.2.3'}       | ${true}
+    ${'1.2.3-beta'}  | ${'~1.2.3'}        | ${true}
+    ${'1.2.0-beta'}  | ${'1.2.*'}         | ${true}
+    ${'1.5.0-RC1'}   | ${'^1.2 || ^2.0'}  | ${true}
+    ${'2.0.0-beta'}  | ${'^1.2.3'}        | ${false}
+    ${'1.2.3-beta'}  | ${'<1.2.3'}        | ${false}
+    ${'1.2.3-beta'}  | ${'>1.2.3'}        | ${false}
+    ${'1.2.2-beta'}  | ${'>=1.2.3'}       | ${false}
+    ${'3.0.0-beta'}  | ${'1.2.3 - 2.4.3'} | ${false}
+    ${'1.2.4-beta'}  | ${'>=1.2.4-alpha'} | ${true}
+    ${'1.0.0-beta'}  | ${'not a range'}   | ${false}
+  `('matches("$a", "$b") === $expected', ({ a, b, expected }) => {
+    expect(semver.matches(a, b)).toBe(expected);
+  });
+
   it.each`
     a                     | b                     | expected
     ${'1.0.0'}            | ${'1.0.0'}            | ${true}
