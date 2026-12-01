@@ -697,7 +697,7 @@ With the default `minimumReleaseAgeBehaviour=timestamp-required`, the `renovate/
 The `security:minimumReleaseAge*` presets set `minimumReleaseAge=null` for lock file maintenance, so these branches are not held back.
 The minimum release age from the configuration of your package manager does not hold back lock file maintenance on its own, as your package manager applies it itself.
 
-Lock file maintenance changes nothing for a package file without a lock file, so such a package file does not hold back the branch, with or without `minimumReleaseAgePackageManagerSync`.
+Lock file maintenance changes nothing for a package file without a lock file, so Renovate creates no lock file maintenance update for it, and it cannot hold back the branch.
 Renovate applies this only to managers which find every lock file during extraction.
 The "Lock File Maintenance" section of a manager's documentation says whether the manager does.
 

@@ -1,6 +1,7 @@
 import { isNumber } from '@sindresorhus/is';
 import { type RenovateConfig, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
+import { logger } from '../../../logger/index.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import type { SkipReason } from '../../../types/skip-reason.ts';
 import { calculateMinimumReleaseAgeMs } from '../../../util/minimum-release-age.ts';
@@ -381,6 +382,49 @@ describe('workers/repository/updates/flatten', () => {
       expect(lockFileUpdate!.branchName).toContain('lock-file-maintenance');
       expect(regularUpdate!.branchName).not.toContain('lock-file-maintenance');
       expect(lockFileUpdate!.branchName).not.toBe(regularUpdate!.branchName);
+    });
+
+    describe('lock file maintenance without lock files', () => {
+      const dep = {
+        depName: 'foo',
+        currentValue: '1.0.0',
+        updates: [{ newValue: '2.0.0' }],
+      };
+
+      beforeEach(() => {
+        config.lockFileMaintenance!.enabled = true;
+      });
+
+      it('creates no update if the manager lists lock files and there are none', async () => {
+        const res = await flattenUpdates(config, {
+          bundler: [{ packageFile: 'Gemfile', deps: [dep] }],
+        });
+        expect(res).toHaveLength(1);
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(false);
+        expect(logger.debug).toHaveBeenCalledWith(
+          'Skipping lock file maintenance of Gemfile: no lock file',
+        );
+      });
+
+      it('creates the update if the manager lists lock files and there are some', async () => {
+        const res = await flattenUpdates(config, {
+          bundler: [
+            {
+              packageFile: 'Gemfile',
+              lockFiles: ['Gemfile.lock'],
+              deps: [dep],
+            },
+          ],
+        });
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(true);
+      });
+
+      it('creates the update if the manager does not list lock files', async () => {
+        const res = await flattenUpdates(config, {
+          gradle: [{ packageFile: 'build.gradle', deps: [dep] }],
+        });
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(true);
+      });
     });
 
     describe('packageRules of the package file', () => {
