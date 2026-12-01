@@ -17,6 +17,7 @@ import { regEx } from '../../../util/regex.ts';
 import { matchRegexOrGlob } from '../../../util/string-match.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import { isPackageManagerDepType } from './dep-types.ts';
+import { getPnpmWorkspaceMinimumReleaseAge } from './extract/pnpm-minimum-release-age.ts';
 import type { NpmManagerData } from './types.ts';
 import { updateDependency } from './update/dependency/index.ts';
 
@@ -196,7 +197,7 @@ async function updatePnpmWorkspace(
   }
   const doc = parseDocument(packageFileContent);
 
-  const minimumReleaseAge = doc.get('minimumReleaseAge') as number;
+  const { minimumReleaseAge } = getPnpmWorkspaceMinimumReleaseAge(doc.toJS());
   if (!minimumReleaseAge) {
     return null;
   }
