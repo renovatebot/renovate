@@ -108,7 +108,7 @@ Local composite actions are still regenerated, as they can be transitive depende
   Digests that are already pinned will be updated by Renovate, until they are removed by `gh actions-lock`.
   <br><br>
   This also applies if your organization or repository enables the [_Require actions to be pinned to a full-length commit SHA_](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) policy, found in your Actions settings: the lockfile satisfies the policy for onboarded workflows.
-  Same-repository composite actions referenced with `uses: $/…` keep their digest pins.
+  Same-repository composite actions referenced with `uses: $/...` keep their digest pins.
 
 Renovate pins the version of the `actions-lock` extension to provide deterministic updates, which is then bumped in a later Renovate release.
 
