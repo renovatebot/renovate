@@ -2,14 +2,20 @@ import { isString } from '@sindresorhus/is';
 import semver from 'semver';
 import upath from 'upath';
 import { logger } from '../../../../../logger/index.ts';
+import { regEx } from '../../../../../util/regex.ts';
 import type { PackageFile } from '../../../types.ts';
+import {
+  isDevEnginesDepType,
+  isPackageManagerDepType,
+  isToolDepType,
+} from '../../dep-types.ts';
 import type { NpmManagerData } from '../../types.ts';
 import { getNpmLock } from '../npm.ts';
 import { getPnpmLock } from '../pnpm.ts';
 import type { LockFile } from '../types.ts';
 import { getYarnLock, getYarnVersionFromLock } from '../yarn.ts';
 
-const pnpmCatalogDepTypeRe = /pnpm\.catalog\.(?<version>.*)/;
+const pnpmCatalogDepTypeRe = regEx(/pnpm\.catalog\.(?<version>.*)/);
 
 export async function getLockedVersions(
   packageFiles: PackageFile<NpmManagerData>[],
@@ -18,7 +24,7 @@ export async function getLockedVersions(
   logger.debug('Finding locked versions');
   for (const packageFile of packageFiles) {
     const { managerData = {} } = packageFile;
-    const { yarnLock, npmLock, pnpmShrinkwrap } = managerData;
+    const { yarnLock, npmLock, pnpmLockFile } = managerData;
     const lockFiles: string[] = [];
     if (yarnLock) {
       logger.trace('Found yarnLock');
@@ -38,17 +44,17 @@ export async function getLockedVersions(
         packageFile.extractedConstraints.yarn = yarn;
       }
       for (const dep of packageFile.deps) {
-        dep.lockedVersion =
-          lockFileCache[yarnLock].lockedVersions?.[
-            // TODO: types (#22198)
-            `${dep.depName}@${dep.currentValue}`
-          ];
-        if (
-          (dep.depType === 'engines' || dep.depType === 'packageManager') &&
-          dep.depName === 'yarn' &&
-          !isYarn1
-        ) {
-          dep.packageName = '@yarnpkg/cli';
+        if (!isDevEnginesDepType(dep.depType)) {
+          dep.lockedVersion =
+            lockFileCache[yarnLock].lockedVersions?.[
+              // TODO: types (#22198)
+              `${dep.depName}@${dep.currentValue}`
+            ];
+        }
+        const isYarnVersionDepType =
+          dep.depType === 'engines' || isPackageManagerDepType(dep.depType);
+        if (isYarnVersionDepType && dep.depName === 'yarn' && !isYarn1) {
+          dep.packageName = '@yarnpkg/cli-dist';
         }
       }
     } else if (npmLock) {
@@ -57,7 +63,7 @@ export async function getLockedVersions(
       if (!lockFileCache[npmLock]) {
         logger.trace(`Retrieving/parsing ${npmLock}`);
         const cache = await getNpmLock(npmLock);
-        /* v8 ignore next 4 -- needs test */
+        /* v8 ignore next -- needs test */
         if (!cache) {
           logger.warn({ npmLock }, 'Npm: unable to get lockfile');
           return;
@@ -111,11 +117,7 @@ export async function getLockedVersions(
 
       for (const dep of packageFile.deps) {
         // Skip dependency types which are not locked in the lock file
-        if (
-          dep.depType === 'engines' ||
-          dep.depType === 'packageManager' ||
-          dep.depType === 'volta'
-        ) {
+        if (isToolDepType(dep.depType) || dep.depType === 'volta') {
           continue;
         }
 
@@ -129,16 +131,16 @@ export async function getLockedVersions(
           lockFileCache[npmLock].lockedVersions?.[lockedDepName],
         )!;
       }
-    } else if (pnpmShrinkwrap) {
+    } else if (pnpmLockFile) {
       logger.debug('Found pnpm lock-file');
-      lockFiles.push(pnpmShrinkwrap);
-      if (!lockFileCache[pnpmShrinkwrap]) {
-        logger.trace(`Retrieving/parsing ${pnpmShrinkwrap}`);
-        lockFileCache[pnpmShrinkwrap] = await getPnpmLock(pnpmShrinkwrap);
+      lockFiles.push(pnpmLockFile);
+      if (!lockFileCache[pnpmLockFile]) {
+        logger.trace(`Retrieving/parsing ${pnpmLockFile}`);
+        lockFileCache[pnpmLockFile] = await getPnpmLock(pnpmLockFile);
       }
 
       const packageDir = upath.dirname(packageFile.packageFile);
-      const pnpmRootDir = upath.dirname(pnpmShrinkwrap);
+      const pnpmRootDir = upath.dirname(pnpmLockFile);
       const relativeDir = upath.relative(pnpmRootDir, packageDir) || '.';
 
       for (const dep of packageFile.deps) {
@@ -149,7 +151,7 @@ export async function getLockedVersions(
 
         if (catalogName) {
           const lockedVersion = semver.valid(
-            lockFileCache[pnpmShrinkwrap].lockedVersionsWithCatalog?.[
+            lockFileCache[pnpmLockFile].lockedVersionsWithCatalog?.[
               catalogName
             ]?.[depName!],
           );
@@ -161,9 +163,9 @@ export async function getLockedVersions(
         } else {
           // TODO: types (#22198)
           const lockedVersion = semver.valid(
-            lockFileCache[pnpmShrinkwrap].lockedVersionsWithPath?.[
-              relativeDir
-            ]?.[depType!]?.[depName!],
+            lockFileCache[pnpmLockFile].lockedVersionsWithPath?.[relativeDir]?.[
+              depType!
+            ]?.[depName!],
           );
 
           // v8 ignore else -- TODO: add test #40625

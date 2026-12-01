@@ -79,6 +79,13 @@ describe('modules/manager/github-actions/parse', () => {
           path: '../other/action',
         });
       });
+
+      it('parses $/ local reference', () => {
+        expect(parseActionReference('$/.github/actions/setup-node')).toEqual({
+          kind: 'local',
+          path: '$/.github/actions/setup-node',
+        });
+      });
     });
 
     describe('repository references', () => {
@@ -215,6 +222,15 @@ describe('modules/manager/github-actions/parse', () => {
       expect(result).toEqual({
         index: 0,
         matchedString: 'ratchet:actions/checkout@v4',
+        pinnedVersion: 'v4',
+      });
+    });
+
+    it('parses ratchet pinned version for action in subdirectory', () => {
+      const result = parseComment('ratchet:actions/cache/restore@v4');
+      expect(result).toEqual({
+        index: 0,
+        matchedString: 'ratchet:actions/cache/restore@v4',
         pinnedVersion: 'v4',
       });
     });

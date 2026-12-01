@@ -1,31 +1,31 @@
-# syntax=docker/dockerfile:1.25.0@sha256:0adf442eae370b6087e08edc7c50b552d80ddf261576f4ebd6421006b2461f12
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 ARG BASE_IMAGE_TYPE=slim
 
 # --------------------------------------
 # slim image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.72.5@sha256:b7a220d07dd55e48454e99008946b4869d34181690e19ebbdb0e8b8a3993cd41 AS slim-base
+FROM ghcr.io/renovatebot/base-image:14.4.0@sha256:237424a6bbf18cdfa612a664ea1cdbf12aa7fad66e9e6bfb855b63670c67ba80 AS slim-base
 
 # --------------------------------------
 # full image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.72.5-full@sha256:1528328829ced5a19aa2f96f5140420d23cb06b1ce387c093bc8b896d8998c07 AS full-base
+FROM ghcr.io/renovatebot/base-image:14.4.0-full@sha256:ce289b2866b751c8714265a35ce1a7701c2f0b6d5b3387801209768eea612672 AS full-base
 
 ENV RENOVATE_BINARY_SOURCE=global
 
 # --------------------------------------
 # build image
 # --------------------------------------
-FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:13.72.5@sha256:b7a220d07dd55e48454e99008946b4869d34181690e19ebbdb0e8b8a3993cd41 AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.4.0@sha256:237424a6bbf18cdfa612a664ea1cdbf12aa7fad66e9e6bfb855b63670c67ba80 AS build
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
-RUN install-tool node 24.18.0
+RUN install-tool node 26.14.0
 
 # corepack is too buggy 😞
 # renovate: datasource=npm
-RUN install-tool pnpm 11.9.0
+RUN install-tool pnpm 11.29.0
 
 WORKDIR /usr/local/renovate
 
@@ -60,9 +60,6 @@ ENV ARCH=${TARGETARCH/amd64/x64}
 # set `npm_config_arch` for `prebuild-install`
 # set `npm_config_platform_arch` for `install-artifact-from-github`
 ENV npm_config_arch=${ARCH} npm_config_platform_arch=${ARCH}
-
-# TODO: remove this once https://github.com/pnpm/pnpm/pull/12400 lands
-ENV pnpm_config_platform_arch=${ARCH}
 
 COPY --link patches ./patches
 COPY --link pnpm-lock.yaml ./

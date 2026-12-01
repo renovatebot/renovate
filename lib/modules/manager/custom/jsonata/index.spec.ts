@@ -1,5 +1,5 @@
 import { codeBlock } from 'common-tags';
-import { logger } from '~test/util.ts';
+import { logger, partial } from '~test/util.ts';
 import { defaultConfig, extractPackageFile } from './index.ts';
 import type { JsonataExtractConfig } from './types.ts';
 
@@ -11,9 +11,13 @@ describe('modules/manager/custom/jsonata/index', () => {
   });
 
   it('returns null when content does not match specified file format', async () => {
-    const res = await extractPackageFile('not-json', 'foo-file', {
-      fileFormat: 'json',
-    } as JsonataExtractConfig);
+    const res = await extractPackageFile(
+      'not-json',
+      'foo-file',
+      partial<JsonataExtractConfig>({
+        fileFormat: 'json',
+      }),
+    );
     expect(res).toBeNull();
 
     expect(logger.logger.debug).toHaveBeenCalledWith(
@@ -28,7 +32,7 @@ describe('modules/manager/custom/jsonata/index', () => {
       matchStrings: [
         'packages.{ "depName": package, "currentValue": version, "versioning ": versioning }',
       ],
-    } as JsonataExtractConfig);
+    });
     expect(res).toBeNull();
   });
 
@@ -52,17 +56,19 @@ describe('modules/manager/custom/jsonata/index', () => {
     const config = {
       fileFormat: 'json',
       matchStrings: [
-        `packages.{
-            "depName": dep_name,
-            "packageName": package_name,
-            "currentValue": current_value,
-            "currentDigest": current_digest,
-            "datasource": data_source,
-            "versioning": versioning,
-            "extractVersion": extract_version,
-            "registryUrl": registry_url,
-            "depType": dep_type
-        }`,
+        codeBlock`
+          packages.{
+                      "depName": dep_name,
+                      "packageName": package_name,
+                      "currentValue": current_value,
+                      "currentDigest": current_digest,
+                      "datasource": data_source,
+                      "versioning": versioning,
+                      "extractVersion": extract_version,
+                      "registryUrl": registry_url,
+                      "depType": dep_type
+                  }
+        `,
       ],
     };
     const res = await extractPackageFile(json, 'unused', config);
@@ -105,17 +111,19 @@ describe('modules/manager/custom/jsonata/index', () => {
     const config = {
       fileFormat: 'yaml',
       matchStrings: [
-        `packages.{
-            "depName": dep_name,
-            "packageName": package_name,
-            "currentValue": current_value,
-            "currentDigest": current_digest,
-            "datasource": data_source,
-            "versioning": versioning,
-            "extractVersion": extract_version,
-            "registryUrl": registry_url,
-            "depType": dep_type
-        }`,
+        codeBlock`
+          packages.{
+                      "depName": dep_name,
+                      "packageName": package_name,
+                      "currentValue": current_value,
+                      "currentDigest": current_digest,
+                      "datasource": data_source,
+                      "versioning": versioning,
+                      "extractVersion": extract_version,
+                      "registryUrl": registry_url,
+                      "depType": dep_type
+                  }
+        `,
       ],
     };
     const res = await extractPackageFile(json, 'unused', config);
@@ -159,17 +167,19 @@ describe('modules/manager/custom/jsonata/index', () => {
     const config = {
       fileFormat: 'json',
       matchStrings: [
-        `packages.{
-            "depName": dep_name,
-            "packageName": package_name,
-            "currentValue": current_value,
-            "currentDigest": current_digest,
-            "datasource": data_source,
-            "versioning": versioning,
-            "extractVersion": extract_version,
-            "registryUrl": registry_url,
-            "depType": dep_type
-        }`,
+        codeBlock`
+          packages.{
+                      "depName": dep_name,
+                      "packageName": package_name,
+                      "currentValue": current_value,
+                      "currentDigest": current_digest,
+                      "datasource": data_source,
+                      "versioning": versioning,
+                      "extractVersion": extract_version,
+                      "registryUrl": registry_url,
+                      "depType": dep_type
+                  }
+        `,
       ],
       depNameTemplate:
         '{{#if depName}}{{depName}}{{else}}default-dep-name{{/if}}',
@@ -241,11 +251,13 @@ describe('modules/manager/custom/jsonata/index', () => {
     const config = {
       fileFormat: 'json',
       matchStrings: [
-        `packages.{
-            "depName": dep_name,
-            "currentValue": current_value,
-            "datasource": data_source
-        }`,
+        codeBlock`
+          packages.{
+                      "depName": dep_name,
+                      "currentValue": current_value,
+                      "datasource": data_source
+                  }
+        `,
       ],
     };
     const res = await extractPackageFile(json, 'unused', config);
@@ -337,6 +349,49 @@ describe('modules/manager/custom/jsonata/index', () => {
     });
   });
 
+  it('replace depName with registryAliases', async () => {
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [`{"depName": "old/bar"}`],
+      currentValueTemplate: '1.0.0',
+      datasourceTemplate: 'npm',
+      registryAliases: {
+        old: 'new',
+      },
+    };
+    const res = await extractPackageFile('{}', 'unused', config);
+    expect(res?.deps).toEqual([
+      {
+        depName: 'old/bar',
+        packageName: 'new/bar',
+        currentValue: '1.0.0',
+        datasource: 'npm',
+      },
+    ]);
+  });
+
+  it('replace registryUrl with registryAliases', async () => {
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [`{"depName": "foo"}`],
+      currentValueTemplate: '1.0.0',
+      datasourceTemplate: 'npm',
+      registryUrlTemplate: 'https://old.registry',
+      registryAliases: {
+        'https://old.registry': 'https://new.registry',
+      },
+    };
+    const res = await extractPackageFile('{}', 'unused', config);
+    expect(res?.deps).toEqual([
+      {
+        depName: 'foo',
+        registryUrls: ['https://new.registry/'],
+        currentValue: '1.0.0',
+        datasource: 'npm',
+      },
+    ]);
+  });
+
   it('extracts other matchStrings if one finds no match', async () => {
     const config = {
       fileFormat: 'json',
@@ -413,17 +468,19 @@ describe('modules/manager/custom/jsonata/index', () => {
     const config = {
       fileFormat: 'toml',
       matchStrings: [
-        `packages.{
-            "depName": dep_name,
-            "packageName": package_name,
-            "currentValue": current_value,
-            "currentDigest": current_digest,
-            "datasource": data_source,
-            "versioning": versioning,
-            "extractVersion": extract_version,
-            "registryUrl": registry_url,
-            "depType": dep_type
-        }`,
+        codeBlock`
+          packages.{
+                      "depName": dep_name,
+                      "packageName": package_name,
+                      "currentValue": current_value,
+                      "currentDigest": current_digest,
+                      "datasource": data_source,
+                      "versioning": versioning,
+                      "extractVersion": extract_version,
+                      "registryUrl": registry_url,
+                      "depType": dep_type
+                  }
+        `,
       ],
     };
     const res = await extractPackageFile(json, 'unused', config);

@@ -1,3 +1,4 @@
+import { isNullOrUndefined } from '@sindresorhus/is';
 import { glob } from 'glob';
 import type { DateTime } from 'luxon';
 import { logger } from '../../../logger/index.ts';
@@ -29,6 +30,9 @@ export class LocalFs implements PlatformScm {
   getBranchUpdateDate(_branchName: string): Promise<DateTime | null> {
     return Promise.resolve(null);
   }
+  getAllBranchUpdateDates(): Promise<Record<string, DateTime>> {
+    return Promise.resolve({});
+  }
   deleteBranch(_branchName: string): Promise<void> {
     return Promise.resolve();
   }
@@ -47,10 +51,12 @@ export class LocalFs implements PlatformScm {
       fileList = stdout.split('\n');
     } catch {
       logger.debug('Could not get file list using git, using glob instead');
-      fileList ??= await glob('**', {
-        dot: true,
-        nodir: true,
-      });
+      if (isNullOrUndefined(fileList)) {
+        fileList = await glob('**', {
+          dot: true,
+          nodir: true,
+        });
+      }
     }
 
     return fileList;
