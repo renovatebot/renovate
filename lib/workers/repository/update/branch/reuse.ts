@@ -151,6 +151,7 @@ export async function shouldReuseExistingBranch(
         return result;
       }
       logger.debug('Branch is unmodified, so can be rebased');
+      result.isBehindBase = true;
       return result;
     }
     logger.debug('Branch is up-to-date');
