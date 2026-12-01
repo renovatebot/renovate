@@ -144,7 +144,7 @@ export async function extractPackageFile(
   const deps = [...toolDeps, ...taskFileDeps, ...includeDeps];
   const result: PackageFileContent = { deps };
 
-  if (lockFileData) {
+  if (lockFileContent) {
     result.lockFiles = [lockFileName];
   }
 
