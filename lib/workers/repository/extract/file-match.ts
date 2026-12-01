@@ -11,11 +11,13 @@ export function getIncludedFiles(
   if (!includePaths?.length) {
     return [...fileList];
   }
+  const matchers = includePaths.map((includePath) =>
+    minimatch(includePath, { dot: true }),
+  );
   return fileList.filter((file) =>
     includePaths.some(
-      (includePath) =>
-        file === includePath ||
-        minimatch(includePath, { dot: true }).match(file),
+      (includePath, index) =>
+        file === includePath || matchers[index].match(file),
     ),
   );
 }
@@ -27,12 +29,14 @@ export function filterIgnoredFiles(
   if (!ignorePaths?.length) {
     return [...fileList];
   }
+  const matchers = ignorePaths.map((ignorePath) =>
+    minimatch(ignorePath, { dot: true }),
+  );
   return fileList.filter(
     (file) =>
       !ignorePaths.some(
-        (ignorePath) =>
-          file.includes(ignorePath) ||
-          minimatch(ignorePath, { dot: true }).match(file),
+        (ignorePath, index) =>
+          file.includes(ignorePath) || matchers[index].match(file),
       ),
   );
 }
@@ -51,12 +55,23 @@ export function getFilteredFileList(
   });
 }
 
+/**
+ * Returns the files of `allFiles` which match the `managerFilePatterns` of `config`.
+ *
+ * `filteredFileLists` holds the result of `getFilteredFileList()` per `includePaths` and `ignorePaths`, so callers which match the same file list for many managers filter it only once.
+ */
 export function getMatchingFiles(
   config: RenovateConfig,
   allFiles: string[],
+  filteredFileLists: Map<string, string[]>,
 ): string[] {
   return instrument('getMatchingFiles', () => {
-    const fileList = getFilteredFileList(config, allFiles);
+    const filterKey = JSON.stringify([config.includePaths, config.ignorePaths]);
+    let fileList = filteredFileLists.get(filterKey);
+    if (!fileList) {
+      fileList = getFilteredFileList(config, allFiles);
+      filteredFileLists.set(filterKey, fileList);
+    }
     const { managerFilePatterns, manager } = config;
     let matchedFiles: string[] = [];
     // TODO: types (#22198)
