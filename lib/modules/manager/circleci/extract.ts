@@ -29,6 +29,8 @@ function getFunctionDep(key: string, reference: string): PackageDependency {
     datasource: GithubReleasesDatasource.id,
     versioning: functionVersioning,
     packageName: reference,
+    // CircleCI does not accept a digest in a function reference
+    pinDigests: false,
   };
 
   const groups = functionReference.exec(reference)?.groups;
