@@ -22,7 +22,7 @@
     "clarity": ["/^@cds//", "/^@clr//"],
     "embroider": "/^@embroider//",
     "forge": "/^@forge//",
-    "fullcalendar": "/^@fullcalendar//",
+    "fullcalendar": ["/^@fullcalendar//", "fullcalendar"],
     "oracle-database": [
       "/^com.oracle.database.jdbc:/",
       "/^com.oracle.database.nls:/"
