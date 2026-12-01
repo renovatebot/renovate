@@ -1,5 +1,6 @@
 import {
   anyMatchRegexOrGlobList,
+  getRegexOrGlobPredicate,
   getRegexPredicate,
   matchRegexOrGlob,
   matchRegexOrGlobList,
@@ -58,6 +59,19 @@ describe('util/string-match', () => {
     it('returns false if not matching every negative pattern (glob)', () => {
       expect(matchRegexOrGlobList('test', ['!test3', '!te*'])).toBeFalse();
     });
+
+    it.each`
+      patterns                         | expected
+      ${['!/test3/', 'other', 'test']} | ${true}
+      ${['!/test3/', 'other']}         | ${false}
+      ${['other', '!/te/', 'test']}    | ${false}
+      ${['test', 'other', '!/te/']}    | ${false}
+    `(
+      'does not depend on the order of patterns: $patterns',
+      ({ patterns, expected }) => {
+        expect(matchRegexOrGlobList('test', patterns)).toBe(expected);
+      },
+    );
   });
 
   describe('anyMatchRegexOrGlobList()', () => {
@@ -101,6 +115,32 @@ describe('util/string-match', () => {
 
     it('does not allow non-regex input', () => {
       expect(getRegexPredicate('hello')).toBeNull();
+    });
+
+    it('reuses the predicate of a pattern', () => {
+      const predicate = getRegexPredicate('/^cached$/');
+
+      expect(getRegexPredicate('/^cached$/')).toBe(predicate);
+      expect(predicate?.('cached')).toBeTrue();
+    });
+
+    it('reuses the result for non-regex input', () => {
+      expect(getRegexPredicate('cached-glob')).toBeNull();
+      expect(getRegexPredicate('cached-glob')).toBeNull();
+    });
+  });
+
+  describe('getRegexOrGlobPredicate()', () => {
+    it.each`
+      pattern
+      ${'/^cached$/i'}
+      ${'cach*'}
+    `('reuses the predicate of $pattern', ({ pattern }) => {
+      const predicate = getRegexOrGlobPredicate(pattern);
+
+      expect(getRegexOrGlobPredicate(pattern)).toBe(predicate);
+      expect(predicate('CACHED')).toBeTrue();
+      expect(predicate('other')).toBeFalse();
     });
   });
 
