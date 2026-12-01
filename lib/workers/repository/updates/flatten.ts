@@ -212,9 +212,8 @@ export async function flattenUpdates(
             applyManagerScopedOptions(updateConfig, managerConfig);
             applyVulnerabilityConcurrentLimits(updateConfig);
             updateConfig = applyUpdateConfig(updateConfig);
-            updateConfig.baseDeps = packageFile.deps;
-            // A reused branch is extracted again with this flag, so its deps
-            // can match `baseDeps` from the extraction of the base branch
+            // A reused branch and its base package file are extracted again
+            // with this flag, like the extraction of the base branch
             if (hasAlertRules) {
               updateConfig.hasVulnerabilityAlertsRules = true;
             }
