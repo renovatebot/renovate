@@ -296,6 +296,97 @@ describe('modules/manager/bun/update', () => {
       expect(result).toBe(fileContent);
     });
 
+    it('renames the catalog key for replacement upgrades', () => {
+      const fileContent = codeBlock`
+        {
+          "workspaces": {
+            "catalogs": {
+              "testing": {
+                "jest": "29.0.0",
+                "old-pkg": "^1.0.0",
+                "vitest": "1.0.0"
+              }
+            }
+          }
+        }
+      `;
+
+      const result = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.testing',
+          depName: 'old-pkg',
+          newName: 'new-pkg',
+          newValue: '^2.0.0',
+        },
+      });
+
+      expect(result).toBe(codeBlock`
+        {
+          "workspaces": {
+            "catalogs": {
+              "testing": {
+                "jest": "29.0.0",
+                "new-pkg": "^2.0.0",
+                "vitest": "1.0.0"
+              }
+            }
+          }
+        }
+      `);
+    });
+
+    it('renames the catalog key when the version is unchanged', () => {
+      const fileContent = codeBlock`
+        {
+          "catalog": {
+            "old-pkg": "^1.0.0"
+          }
+        }
+      `;
+
+      const result = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'old-pkg',
+          newName: 'new-pkg',
+          newValue: '^1.0.0',
+        },
+      });
+
+      expect(result).toBe(codeBlock`
+        {
+          "catalog": {
+            "new-pkg": "^1.0.0"
+          }
+        }
+      `);
+    });
+
+    it('ignores newName equal to depName', () => {
+      const fileContent = codeBlock`
+        {
+          "catalog": { "react": "^19.0.0" }
+        }
+      `;
+
+      const result = updateDependency({
+        fileContent,
+        packageFile: 'package.json',
+        upgrade: {
+          depType: 'bun.catalog.default',
+          depName: 'react',
+          newName: 'react',
+          newValue: '^19.0.0',
+        },
+      });
+
+      expect(result).toBe(fileContent);
+    });
+
     it('returns null when dependency is not found in catalog', () => {
       const result = updateDependency({
         fileContent: '{ "catalog": { "react": "^18.0.0" } }',

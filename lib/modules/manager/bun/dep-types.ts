@@ -42,6 +42,16 @@ export const knownDepTypes = [
     description: 'Listed under `packageManager`',
   },
   {
+    depType: 'devEngines.runtime',
+    prettyDepType: 'devEngines.runtime',
+    description: 'Listed under `devEngines.runtime`',
+  },
+  {
+    depType: 'devEngines.packageManager',
+    prettyDepType: 'devEngines.packageManager',
+    description: 'Listed under `devEngines.packageManager`',
+  },
+  {
     depType: 'overrides',
     prettyDepType: 'overrides',
     description: 'Listed under `overrides`',

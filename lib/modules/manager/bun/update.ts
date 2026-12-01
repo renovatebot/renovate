@@ -45,6 +45,24 @@ function findCatalogWithDep(
   return null;
 }
 
+/**
+ * Renames `oldKey` to `newKey` in place, keeping the key's position so the
+ * woven output keeps the original property order.
+ */
+function renameKey(
+  object: Record<PropertyKey, unknown>,
+  oldKey: string,
+  newKey: string,
+): void {
+  const entries = Object.entries(object);
+  for (const [key] of entries) {
+    delete object[key];
+  }
+  for (const [key, value] of entries) {
+    object[key === oldKey ? newKey : key] = value;
+  }
+}
+
 export function updateDependency(
   config: UpdateDependencyConfig<NpmManagerData>,
 ): string | null {
@@ -74,11 +92,18 @@ export function updateDependency(
       logger.debug({ catalogName, depName }, 'Bun catalog entry not found');
       return null;
     }
-    if (catalog[depName] === newValue) {
+    const newName =
+      upgrade.newName && upgrade.newName !== depName
+        ? upgrade.newName
+        : undefined;
+    if (!newName && catalog[depName] === newValue) {
       logger.trace('Version is already updated');
       return fileContent;
     }
-    catalog[depName] = newValue;
+    if (newName) {
+      renameKey(catalog, depName, newName);
+    }
+    catalog[newName ?? depName] = newValue;
     return weave(fileContent, parsedContents);
   } catch (err) {
     logger.debug({ err }, 'Error updating bun catalog dependency');
