@@ -131,9 +131,11 @@ export async function confirmIfDepUpdated(
     }
   }
 
+  const isPinOrDigestUpdate =
+    upgrade.isPinDigest === true || upgrade.currentDigest;
   if (
     upgrade.newDigest &&
-    (upgrade.isPinDigest === true || upgrade.currentDigest) &&
+    isPinOrDigestUpdate &&
     upgrade.newDigest !== newUpgrade.currentDigest
   ) {
     logger.debug(
@@ -223,6 +225,13 @@ async function checkExistingBranch(
   return existingContent;
 }
 
+function isMissingDepName(
+  replaceString: string | undefined,
+  depName: string | undefined,
+): boolean {
+  return isUndefined(replaceString) || !replaceString.includes(depName!);
+}
+
 export async function doAutoReplace(
   upgrade: BranchUpgradeConfig,
   existingContent: string,
@@ -260,8 +269,7 @@ export async function doAutoReplace(
   let replaceWithoutReplaceString =
     isString(newName) &&
     newName !== depName &&
-    (isUndefined(upgrade.replaceString) ||
-      !upgrade.replaceString?.includes(depName!));
+    isMissingDepName(upgrade.replaceString, depName);
   // fallback must contain the field being updated, else the replacement is
   // a no-op for managers where value and digest live in separate tokens
   let replaceString = upgrade.replaceString;
@@ -358,12 +366,18 @@ export async function doAutoReplace(
         );
       }
     }
-    if (!firstUpdate && (await confirmIfDepUpdated(upgrade, existingContent))) {
-      logger.debug(
-        { packageFile, depName },
-        'Package file is already updated - no work to do',
+    if (!firstUpdate) {
+      const alreadyUpdated = await confirmIfDepUpdated(
+        upgrade,
+        existingContent,
       );
-      return existingContent;
+      if (alreadyUpdated) {
+        logger.debug(
+          { packageFile, depName },
+          'Package file is already updated - no work to do',
+        );
+        return existingContent;
+      }
     }
     logger.debug(
       { packageFile, depName },

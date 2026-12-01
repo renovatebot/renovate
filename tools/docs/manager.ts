@@ -53,6 +53,7 @@ export const CategoryNames: Record<Category, string> = {
   iac: 'Infrastructure as Code',
   java: 'Java',
   js: 'JavaScript',
+  julia: 'Julia',
   kubernetes: 'Kubernetes',
   node: 'Node.js',
   perl: 'Perl',
@@ -175,8 +176,10 @@ export async function generateManagers(
       if (definition.supportsDynamicDepTypesNote) {
         md += `${definition.supportsDynamicDepTypesNote}\n\n`;
       }
+      const hasNoKnownDepTypes =
+        !definition.knownDepTypes || definition.knownDepTypes.length === 0;
       if (
-        (!definition.knownDepTypes || definition.knownDepTypes.length === 0) &&
+        hasNoKnownDepTypes &&
         definition.supportsDynamicDepTypesNote === undefined
       ) {
         md += 'This manager has no documented `depType` values.\n';
@@ -192,19 +195,19 @@ export async function generateManagers(
       }/readme.md`,
     );
 
-    if (!isCustomMgr && definition.supportsLockFileMaintenance) {
+    const lockFileSupport = definition.lockFileMaintenanceSupport;
+    if (!isCustomMgr && lockFileSupport) {
       md += '\n## Lock File Maintenance\n\n';
 
       md +=
         'This manager supports [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) for the following file(s):\n';
       md += '\n';
-      for (const lockFile of definition.lockFileNames) {
+      for (const lockFile of lockFileSupport.fileNames) {
         md += `- \`${lockFile}\`\n`;
       }
       md += '\n';
 
-      const delegated =
-        definition.lockFileMaintenanceIsDelegatedToPackageManager;
+      const delegated = lockFileSupport.delegatedToPackageManager;
       if (typeof delegated === 'string') {
         md += `${delegated}\n\n`;
       } else if (delegated === true) {
@@ -213,6 +216,11 @@ export async function generateManagers(
       } else if (delegated === false) {
         md +=
           'Renovate performs lock file maintenance itself, without calling the underlying package manager.\n\n';
+      }
+
+      if (lockFileSupport.extractListsLockFiles) {
+        md +=
+          'A package file without a lock file does not hold back lock file maintenance for the [minimum release age](../../../key-concepts/minimum-release-age.md#lockfilemaintenance-updates), as lock file maintenance changes nothing for it.\n\n';
       }
     }
 
