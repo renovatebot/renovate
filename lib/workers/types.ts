@@ -209,6 +209,7 @@ export interface BranchConfig
   stabilityStatus?: BranchStatus;
   stopUpdating?: boolean;
   isConflicted?: boolean;
+  isBehindBase?: boolean;
   commitFingerprint?: string;
   cacheFingerprintMatch?: CacheFingerprintMatchResult;
   prNotPendingHours?: number;
