@@ -17,8 +17,10 @@ describe('modules/manager/gomod/integration', () => {
     baseConfig = partial<LookupUpdateConfig>(getConfig() as never);
     baseConfig.manager = 'gomod';
     baseConfig.constraintsFiltering = 'strict';
-    vi.spyOn(githubGraphql, 'queryReleases').mockResolvedValue([]);
-    vi.spyOn(githubGraphql, 'queryTags').mockResolvedValue([]);
+    vi.spyOn(githubGraphql, 'queryTagsAndReleasesByName').mockResolvedValue({
+      tags: [],
+      releases: [],
+    });
   });
 
   describe('when constraintsFiltering=strict', () => {

@@ -8,6 +8,18 @@ import { prepareQuery } from '../util.ts';
 
 const key = 'github-releases-datasource-v2';
 
+/** The fields of a `Release` which `transform` reads. */
+export const releaseFields = `
+  version: tagName
+  releaseTimestamp: publishedAt
+  isDraft
+  isPrerelease
+  url
+  id: databaseId
+  name
+  description
+`;
+
 const query = prepareQuery(`
   releases(
     first: $count
@@ -19,14 +31,7 @@ const query = prepareQuery(`
       endCursor
     }
     nodes {
-      version: tagName
-      releaseTimestamp: publishedAt
-      isDraft
-      isPrerelease
-      url
-      id: databaseId
-      name
-      description
+      ${releaseFields}
     }
   }
 `);
