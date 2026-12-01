@@ -88,7 +88,7 @@ source=("https://forgejo.example.com/owner/repo/archive/v${pkgver}.tar.gz")
 
 ### Generic Git Repositories
 
-For other Git hosting platforms (cgit, etc.) that don't match the above patterns:
+For other Git hosting platforms (cgit, etc.) that do not match the above patterns:
 
 ```bash
 # Archive URLs (falls back to git-tags datasource)
@@ -100,7 +100,7 @@ source=("https://git.example.com/org/repo.git")
 
 ### Unsupported Sources
 
-PKGBUILD files whose source URL doesn't match any of the above patterns are skipped. Use the [custom regex manager](../regex/index.md) to track them.
+PKGBUILD files whose source URL does not match any of the above patterns are skipped. Use the [custom regex manager](../regex/index.md) to track them.
 
 **Examples:**
 
@@ -189,6 +189,6 @@ The manager downloads the new source archive and computes all checksums automati
 
 **Limitations:**
 
-- Source URLs that don't match a supported datasource are skipped
+- Source URLs that do not match a supported datasource are skipped
 - If checksums cannot be computed for the new version, no update is made
 - Sources whose checksum is `SKIP` in any checksum array are not downloaded
