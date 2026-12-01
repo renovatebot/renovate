@@ -108,6 +108,27 @@ describe('modules/manager/mix/extract', () => {
       expect(result).toBeNull();
     });
 
+    it('extracts a tuple with only an app name', async () => {
+      const result = await extractPackageFile(
+        codeBlock`
+          defp deps do
+            [{:bare}]
+          end
+        `,
+        'mix.exs',
+      );
+
+      expect(result?.deps).toEqual([
+        {
+          currentValue: undefined,
+          datasource: 'hex',
+          depName: 'bare',
+          depType: 'prod',
+          packageName: 'bare',
+        },
+      ]);
+    });
+
     it('returns empty for invalid dependency file', async () => {
       const res = await extractPackageFile('nothing here', 'mix.exs');
       expect(res).toBeNull();

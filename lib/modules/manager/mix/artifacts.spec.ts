@@ -199,6 +199,46 @@ describe('modules/manager/mix/artifacts', () => {
       expect(exec).not.toHaveBeenCalled();
     });
 
+    it('ignores a rule which disables the registry for another host type', async () => {
+      GlobalConfig.set({ ...GlobalConfig.get(), internalHostAccess: 'block' });
+      mockDnsAddress('10.0.0.2');
+      hostRules.add({ hostType: 'npm', matchHost: url, enabled: false });
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+
+      const result = await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'company_dep' }],
+        newPackageFileContent: '{}',
+        config: { hexRepositories },
+      });
+
+      expect(result).toMatchObject([
+        { artifactError: { fileName: 'mix.lock', stderr: 'host-blocked' } },
+      ]);
+      expect(exec).not.toHaveBeenCalled();
+    });
+
+    it('fails before Mix when the registry hostname cannot be resolved', async () => {
+      vi.spyOn(dns, 'lookup').mockRejectedValue(new Error('ENOTFOUND'));
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      const resolve = vi.spyOn(hexRepository, 'resolveHexPublicKey');
+
+      const result = await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'company_dep' }],
+        newPackageFileContent: '{}',
+        config: { hexRepositories },
+      });
+
+      expect(result).toMatchObject([
+        { artifactError: { fileName: 'mix.lock', stderr: 'ENOTFOUND' } },
+      ]);
+      expect(resolve).not.toHaveBeenCalled();
+      expect(exec).not.toHaveBeenCalled();
+    });
+
     it('honors an internal-host veto scoped to registry packages', async () => {
       GlobalConfig.set({ ...GlobalConfig.get(), internalHostAccess: 'block' });
       mockDnsAddress('10.0.0.2');
