@@ -161,6 +161,30 @@ describe('modules/manager/bun/artifacts', () => {
         );
       });
 
+      it('updates a nested lockfile without copying the parent .npmrc', async () => {
+        const lockFile = 'app/bun.lockb';
+        const newLock = Buffer.from('new');
+        updateArtifact.packageFileName = 'app/package.json';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: [lockFile] },
+        ];
+        fs.findLocalSiblingOrParent.mockResolvedValueOnce('.npmrc');
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(
+          'registry=https://parent.example.com/',
+        );
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await expect(updateArtifacts(updateArtifact)).resolves.toEqual([
+          { file: { path: lockFile, type: 'addition', contents: newLock } },
+        ]);
+        expect(fs.writeLocalFile).not.toHaveBeenCalledWith(
+          'app/.npmrc',
+          expect.anything(),
+        );
+      });
+
       it('merges configured npmrc with repo .npmrc when npmrcMerge=true', async () => {
         updateArtifact.packageFileName = 'packages/workspace-a/package.json';
         updateArtifact.config.npmrc =
