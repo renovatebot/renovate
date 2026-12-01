@@ -3146,6 +3146,20 @@ describe('modules/platform/gitea/index', () => {
     });
   });
 
+  describe('extractRulesFromCodeOwnersLines', () => {
+    it('resolves teams of the repository organization', async () => {
+      const scope = httpMock.scope('https://gitea.com/api/v1');
+      await initFakeRepo(scope);
+
+      const [rule] = gitea.extractRulesFromCodeOwnersLines([
+        '.*\\.go @some/devs @other/devs @alice',
+      ]);
+
+      expect(rule.usernames).toEqual(['team:devs', '@alice']);
+      expect(rule.match('cmd/main.go')).toBeTrue();
+    });
+  });
+
   describe('massageMarkdown', () => {
     it('replaces pr links', () => {
       const body =
