@@ -34,6 +34,16 @@ describe('modules/manager/index', () => {
     }
   });
 
+  describe('lockFileMaintenanceSupport', () => {
+    for (const [name, mgr] of [...manager.getManagers()].filter(
+      ([_, mgr]) => mgr.lockFileMaintenanceSupport,
+    )) {
+      it(`has lock file names for ${name}`, () => {
+        expect(mgr.lockFileMaintenanceSupport?.fileNames).toBeNonEmptyArray();
+      });
+    }
+  });
+
   describe('minimumReleaseAgeSupport', () => {
     for (const [name, mgr] of manager.getManagers()) {
       for (const [tool, support] of Object.entries(
