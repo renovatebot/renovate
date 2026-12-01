@@ -1,18 +1,20 @@
-export interface ChecksumEntry {
+export type ChecksumType = 'sha256' | 'sha512' | 'b2' | 'md5';
+
+export type Checksums = Record<ChecksumType, string>;
+
+export interface ArrayEntry {
   value: string;
-  suffix?: string; // e.g., '_x86_64', '_aarch64', or undefined for plain checksums
+  /** Absolute offset of the value (without quotes) in the PKGBUILD */
+  start: number;
+  end: number;
 }
 
-export interface ChecksumData {
-  sha256?: string | ChecksumEntry[];
-  sha512?: string | ChecksumEntry[];
-  b2?: string | ChecksumEntry[];
-  md5?: string | ChecksumEntry[];
-}
-
-export interface SourceEntry {
-  url: string;
-  usesPkgver: boolean;
+export interface BashArray {
+  /** e.g. `source`, `sha256sums` */
+  name: string;
+  /** Architecture suffix, e.g. `_x86_64`, or empty string */
+  suffix: string;
+  entries: ArrayEntry[];
 }
 
 export interface SourceData {
@@ -25,20 +27,7 @@ export interface SourceData {
   registryUrl?: string;
 }
 
-export interface MultiSourceData {
-  sources: SourceEntry[];
-  checksums: {
-    sha256?: string[];
-    sha512?: string[];
-    b2?: string[];
-    md5?: string[];
-  };
-}
-
 export interface PkgbuildManagerData {
-  sourceUrl?: string | null;
-  checksums?: ChecksumData;
-  pkgver?: string | null;
-  versionVariables?: string[];
-  multiSource?: MultiSourceData;
+  pkgver: string;
+  versionVariables: string[];
 }

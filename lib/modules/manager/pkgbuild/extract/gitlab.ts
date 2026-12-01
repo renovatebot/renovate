@@ -36,5 +36,6 @@ export function parseGitLabUrl(
     repo,
     datasource: GitlabTagsDatasource.id,
     packageName: projectPath,
+    registryUrl: parsedUrl.origin,
   };
 }

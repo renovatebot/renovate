@@ -4,10 +4,9 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import * as fs from '../../../util/fs/index.ts';
 import { ensureCacheDir } from '../../../util/fs/index.ts';
-import { hashStream } from '../../../util/hash.ts';
+import { hashStream, toSha256 } from '../../../util/hash.ts';
 import { Http } from '../../../util/http/index.ts';
-import { parseUrl } from '../../../util/url.ts';
-import type { ChecksumData } from './types.ts';
+import type { Checksums } from './types.ts';
 
 const http = new Http('pkgbuild');
 
@@ -17,12 +16,11 @@ const hashCacheTTL = 10080; // in minutes == 1 week
  * Download file and compute checksums (internal implementation)
  * Downloads the file once to cache, then computes all hashes via streams
  */
-async function _computeChecksums(url: string): Promise<ChecksumData> {
+async function _computeChecksums(url: string): Promise<Checksums> {
   // Get cache directory for temporary file storage
   const cacheDir = await ensureCacheDir('pkgbuild');
-  const fileName =
-    parseUrl(url)?.pathname.split('/').findLast(Boolean) ?? 'download';
-  const downloadPath = upath.join(cacheDir, fileName);
+  // unique per URL, so concurrent downloads of equally named files don't collide
+  const downloadPath = upath.join(cacheDir, toSha256(url));
 
   logger.debug(
     { url, downloadPath },
@@ -44,7 +42,7 @@ async function _computeChecksums(url: string): Promise<ChecksumData> {
       hashStream(fs.createCacheReadStream(downloadPath), 'md5'),
     ]);
 
-    const checksums: ChecksumData = { sha256, sha512, b2, md5 };
+    const checksums: Checksums = { sha256, sha512, b2, md5 };
     logger.debug({ checksums }, 'Computed checksums for new version');
     return checksums;
   } finally {
@@ -56,7 +54,7 @@ async function _computeChecksums(url: string): Promise<ChecksumData> {
  * Download file and compute checksums with caching
  * Results are cached by URL to avoid repeated downloads
  */
-export function computeChecksums(url: string): Promise<ChecksumData> {
+export function computeChecksums(url: string): Promise<Checksums> {
   return withCache(
     {
       namespace: 'pkgbuild-hash',

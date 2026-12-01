@@ -35,7 +35,6 @@ describe('modules/manager/pkgbuild/index', () => {
       'github-tags',
       'gitlab-tags',
       'npm',
-      'packagist',
       'pypi',
     ]);
   });

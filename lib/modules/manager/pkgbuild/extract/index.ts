@@ -1,6 +1,5 @@
 import { logger } from '../../../../logger/index.ts';
 import { detectPlatform } from '../../../../util/common.ts';
-import { regEx } from '../../../../util/regex.ts';
 import { parseUrl } from '../../../../util/url.ts';
 import type { PackageDependency, PackageFileContent } from '../../types.ts';
 import type { PkgbuildManagerData, SourceData } from '../types.ts';
@@ -11,26 +10,14 @@ import { parseGiteaUrl } from './gitea.ts';
 import { parseGitHubUrl } from './github.ts';
 import { parseGitLabUrl } from './gitlab.ts';
 import { parseNpmUrl } from './npm.ts';
-import { parsePackagistUrl } from './packagist.ts';
 import { parsePyPIUrl } from './pypi.ts';
-import {
-  extractChecksums,
-  extractMultiSourceData,
-  extractPkgver,
-  extractSource,
-  extractVariables,
-} from './utils.ts';
+import { extractPkgver, extractSource, extractVariables } from './utils.ts';
 
 /**
  * Parse source URL to extract repository information from various sources
  */
-function parseSourceUrl(url: string, pkgver: string): SourceData | null {
+function parseSourceUrl(expandedUrl: string): SourceData | null {
   try {
-    // Replace ${pkgver} and $pkgver with actual version
-    const expandedUrl = url
-      .replace(regEx(/\$\{pkgver\}/g), pkgver)
-      .replace(regEx(/\$pkgver/g), pkgver);
-
     const parsedUrl = parseUrl(expandedUrl);
     if (!parsedUrl) {
       return null;
@@ -82,11 +69,6 @@ function parseSourceUrl(url: string, pkgver: string): SourceData | null {
       return parseCPANUrl(parsedUrl, expandedUrl);
     }
 
-    // Packagist detection
-    if (hostname === 'packagist.org' || hostname === 'repo.packagist.org') {
-      return parsePackagistUrl(parsedUrl, expandedUrl);
-    }
-
     // Generic Git repository (archive URL or .git URL)
     if (
       parsedUrl.pathname.includes('/archive/') ||
@@ -119,15 +101,10 @@ export function extractPackageFile(
     return null;
   }
 
-  const sourceData = parseSourceUrl(sourceUrl, pkgver);
+  const sourceData = parseSourceUrl(sourceUrl);
   if (!sourceData) {
     logger.debug('Unable to parse source URL or unsupported source');
     return null;
-  }
-
-  const checksums = extractChecksums(content);
-  if (Object.keys(checksums).length === 0) {
-    logger.debug('No checksums found in PKGBUILD');
   }
 
   // Find all underscore-prefixed variables whose value matches pkgver
@@ -143,19 +120,13 @@ export function extractPackageFile(
     logger.debug({ versionVariables }, 'Found version-aliasing variables');
   }
 
-  const multiSourceData = extractMultiSourceData(content, versionVariables);
-  logger.debug({ multiSourceData }, 'Extracted multi-source data');
-
   const dep: PackageDependency<PkgbuildManagerData> = {
     depName: sourceData.packageName ?? `${sourceData.owner}/${sourceData.repo}`,
     currentValue: sourceData.version,
     datasource: sourceData.datasource,
     managerData: {
-      sourceUrl,
-      checksums,
       pkgver,
       versionVariables,
-      multiSource: multiSourceData,
     },
   };
 

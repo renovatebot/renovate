@@ -63,12 +63,6 @@ source=("https://registry.npmjs.org/@angular/core/-/core-${pkgver}.tgz")
 source=("https://cpan.metacpan.org/authors/id/L/LE/LEONT/Module-Build-${pkgver}.tar.gz")
 ```
 
-### Packagist (PHP packages)
-
-```bash
-source=("https://packagist.org/packages/vendor/package/${pkgver}.tar.gz")
-```
-
 ### Gitea
 
 ```bash
@@ -149,8 +143,9 @@ pkgdesc="Multi-architecture package"
 arch=('x86_64' 'aarch64')
 url="https://github.com/owner/repo"
 license=('MIT')
-source=("https://github.com/owner/repo/archive/v${pkgver}.tar.gz")
-# Renovate will automatically update all architecture-specific checksums
+# Renovate downloads every architecture-specific source and updates its checksum
+source_x86_64=("https://github.com/owner/repo/releases/download/v${pkgver}/repo-x86_64.tar.gz")
+source_aarch64=("https://github.com/owner/repo/releases/download/v${pkgver}/repo-aarch64.tar.gz")
 sha256sums_x86_64=('abc123def456...')
 sha256sums_aarch64=('def456abc123...')
 ```
@@ -196,3 +191,4 @@ The manager downloads the new source archive and computes all checksums automati
 
 - Source URLs that don't match a supported datasource are skipped
 - If checksums cannot be computed for the new version, no update is made
+- Sources whose checksum is `SKIP` in any checksum array are not downloaded

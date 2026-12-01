@@ -1,6 +1,10 @@
 import { codeBlock } from 'common-tags';
 import { extractPackageFile } from './extract/index.ts';
-import { extractAllSources } from './extract/utils.ts';
+import {
+  extractArrays,
+  extractVariables,
+  sourceEntryToUrl,
+} from './extract/utils.ts';
 
 describe('modules/manager/pkgbuild/extract', () => {
   describe('extractPackageFile()', () => {
@@ -39,231 +43,14 @@ describe('modules/manager/pkgbuild/extract', () => {
             depName: 'example/example',
             currentValue: 'v1.2.3',
             datasource: 'github-tags',
+            registryUrls: ['https://github.com'],
             managerData: {
-              sourceUrl:
-                'https://github.com/example/example/archive/v1.2.3.tar.gz',
-              checksums: {
-                sha256:
-                  'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
-              },
               pkgver: '1.2.3',
+              versionVariables: [],
             },
           },
         ],
       });
-    });
-
-    it('extracts dependency with multiple checksums', () => {
-      const content = codeBlock`
-        pkgname=test-multi
-        pkgver=2.0.0
-        source=("https://github.com/test/multi/releases/download/v\${pkgver}/multi-\${pkgver}.tar.gz")
-        sha256sums=('1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef')
-        sha512sums=('fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321')
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toMatchObject({
-        deps: [
-          {
-            depName: 'test/multi',
-            currentValue: 'v2.0.0',
-            datasource: 'github-tags',
-            managerData: {
-              sourceUrl:
-                'https://github.com/test/multi/releases/download/v2.0.0/multi-2.0.0.tar.gz',
-              checksums: {
-                sha256:
-                  '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
-                sha512:
-                  'fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321',
-              },
-              pkgver: '2.0.0',
-            },
-          },
-        ],
-      });
-    });
-
-    it('extracts dependency without checksums', () => {
-      const content = codeBlock`
-        pkgname=test-nochecksum
-        pkgver=1.0.0
-        source=("https://github.com/test/nochecksum/archive/refs/tags/v\${pkgver}.tar.gz")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toMatchObject({
-        deps: [
-          {
-            depName: 'test/nochecksum',
-            currentValue: 'v1.0.0',
-            datasource: 'github-tags',
-            managerData: {
-              sourceUrl:
-                'https://github.com/test/nochecksum/archive/refs/tags/v1.0.0.tar.gz',
-              checksums: {},
-              pkgver: '1.0.0',
-            },
-          },
-        ],
-      });
-    });
-
-    it('extracts all checksum types', () => {
-      const content = codeBlock`
-        pkgname=test-allchecksums
-        pkgver=3.0.0
-        source=("https://github.com/test/allchecksums/archive/v\${pkgver}.tar.gz")
-        sha256sums=('1111111111111111111111111111111111111111111111111111111111111111')
-        sha512sums=('22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222')
-        b2sums=('33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333')
-        md5sums=('44444444444444444444444444444444')
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toMatchObject({
-        deps: [
-          {
-            depName: 'test/allchecksums',
-            currentValue: 'v3.0.0',
-            datasource: 'github-tags',
-            managerData: {
-              sourceUrl:
-                'https://github.com/test/allchecksums/archive/v3.0.0.tar.gz',
-              checksums: {
-                sha256:
-                  '1111111111111111111111111111111111111111111111111111111111111111',
-                sha512:
-                  '22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222',
-                b2: '33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333',
-                md5: '44444444444444444444444444444444',
-              },
-              pkgver: '3.0.0',
-            },
-          },
-        ],
-      });
-    });
-
-    it('extracts architecture-specific checksums', () => {
-      const content = codeBlock`
-        pkgname=test-arch
-        pkgver=1.0.0
-        arch=('x86_64' 'aarch64')
-        source=("https://github.com/test/arch/archive/v\${pkgver}.tar.gz")
-        sha256sums_x86_64=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-        sha256sums_aarch64=('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toMatchObject({
-        deps: [
-          {
-            depName: 'test/arch',
-            currentValue: 'v1.0.0',
-            datasource: 'github-tags',
-            managerData: {
-              sourceUrl: 'https://github.com/test/arch/archive/v1.0.0.tar.gz',
-              checksums: {
-                sha256: [
-                  {
-                    value:
-                      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                    suffix: '_x86_64',
-                  },
-                  {
-                    value:
-                      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-                    suffix: '_aarch64',
-                  },
-                ],
-              },
-              pkgver: '1.0.0',
-            },
-          },
-        ],
-      });
-    });
-
-    it('handles mixed architecture-specific and regular checksums', () => {
-      const content = codeBlock`
-        pkgname=test-mixed
-        pkgver=2.5.0
-        source=("https://github.com/test/mixed/archive/v\${pkgver}.tar.gz")
-        sha256sums=('1111111111111111111111111111111111111111111111111111111111111111')
-        sha512sums_x86_64=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1')
-        sha512sums_aarch64=('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toMatchObject({
-        deps: [
-          {
-            depName: 'test/mixed',
-            currentValue: 'v2.5.0',
-            datasource: 'github-tags',
-            managerData: {
-              sourceUrl: 'https://github.com/test/mixed/archive/v2.5.0.tar.gz',
-              checksums: {
-                sha256:
-                  '1111111111111111111111111111111111111111111111111111111111111111',
-                sha512: [
-                  {
-                    value:
-                      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1',
-                    suffix: '_x86_64',
-                  },
-                  {
-                    value:
-                      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-                    suffix: '_aarch64',
-                  },
-                ],
-              },
-              pkgver: '2.5.0',
-            },
-          },
-        ],
-      });
-    });
-
-    it('extracts double-quoted checksums', () => {
-      const content = codeBlock`
-        pkgname=test-dquote
-        pkgver=1.0.0
-        source=("https://github.com/test/dquote/archive/v\${pkgver}.tar.gz")
-        sha256sums=("abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890")
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0]).toMatchObject({
-        depName: 'test/dquote',
-        managerData: {
-          checksums: {
-            sha256:
-              'abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
-          },
-        },
-      });
-    });
-
-    it('extracts double-quoted architecture-specific checksums', () => {
-      const content = codeBlock`
-        pkgname=test-dquote-arch
-        pkgver=1.0.0
-        arch=('x86_64' 'aarch64')
-        source=("https://github.com/test/dquote-arch/archive/v\${pkgver}.tar.gz")
-        sha256sums_x86_64=("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-        sha256sums_aarch64=("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.checksums?.sha256).toEqual([
-        {
-          value:
-            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          suffix: '_x86_64',
-        },
-        {
-          value:
-            'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-          suffix: '_aarch64',
-        },
-      ]);
     });
 
     it('returns null when no source array found', () => {
@@ -320,13 +107,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             currentValue: '2.31.0',
             datasource: 'pypi',
             managerData: {
-              sourceUrl:
-                'https://files.pythonhosted.org/packages/source/r/requests/requests-2.31.0.tar.gz',
-              checksums: {
-                sha256:
-                  '942c5a758f98d5e4783a997e9c5b0e7e9c2d6f2e6d4e3b2c1a3f6e7d8a9b0c11',
-              },
               pkgver: '2.31.0',
+              versionVariables: [],
             },
           },
         ],
@@ -348,13 +130,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             currentValue: '5.3.2',
             datasource: 'npm',
             managerData: {
-              sourceUrl:
-                'https://registry.npmjs.org/typescript/-/typescript-5.3.2.tgz',
-              checksums: {
-                sha256:
-                  '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
-              },
               pkgver: '5.3.2',
+              versionVariables: [],
             },
           },
         ],
@@ -376,13 +153,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             currentValue: '17.0.5',
             datasource: 'npm',
             managerData: {
-              sourceUrl:
-                'https://registry.npmjs.org/@angular/core/-/core-17.0.5.tgz',
-              checksums: {
-                sha256:
-                  'abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234',
-              },
               pkgver: '17.0.5',
+              versionVariables: [],
             },
           },
         ],
@@ -404,13 +176,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             currentValue: '0.4234',
             datasource: 'cpan',
             managerData: {
-              sourceUrl:
-                'https://cpan.metacpan.org/authors/id/L/LE/LEONT/Module-Build-0.4234.tar.gz',
-              checksums: {
-                sha256:
-                  '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
-              },
               pkgver: '0.4234',
+              versionVariables: [],
             },
           },
         ],
@@ -432,13 +199,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             currentValue: 'v1.5.0',
             datasource: 'git-tags',
             managerData: {
-              sourceUrl:
-                'https://git.example.com/owner/custom-tool/archive/v1.5.0.tar.gz',
-              checksums: {
-                sha256:
-                  'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
-              },
               pkgver: '1.5.0',
+              versionVariables: [],
             },
           },
         ],
@@ -475,12 +237,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             datasource: 'gitea-tags',
             registryUrls: ['https://gitea.com'],
             managerData: {
-              sourceUrl: 'https://gitea.com/owner/repo/archive/v1.2.3.tar.gz',
-              checksums: {
-                sha256:
-                  '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
-              },
               pkgver: '1.2.3',
+              versionVariables: [],
             },
           },
         ],
@@ -503,13 +261,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             datasource: 'forgejo-tags',
             registryUrls: ['https://codeberg.org'],
             managerData: {
-              sourceUrl:
-                'https://codeberg.org/owner/repo/archive/v2.0.0.tar.gz',
-              checksums: {
-                sha256:
-                  'abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234',
-              },
               pkgver: '2.0.0',
+              versionVariables: [],
             },
           },
         ],
@@ -532,13 +285,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             datasource: 'forgejo-tags',
             registryUrls: ['https://code.forgejo.org'],
             managerData: {
-              sourceUrl:
-                'https://code.forgejo.org/owner/repo/archive/v3.1.0.tar.gz',
-              checksums: {
-                sha512:
-                  '11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111',
-              },
               pkgver: '3.1.0',
+              versionVariables: [],
             },
           },
         ],
@@ -561,13 +309,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             datasource: 'gitea-tags',
             registryUrls: ['https://gitea.mycompany.com'],
             managerData: {
-              sourceUrl:
-                'https://gitea.mycompany.com/team/project/archive/v1.0.0.tar.gz',
-              checksums: {
-                sha256:
-                  'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
-              },
               pkgver: '1.0.0',
+              versionVariables: [],
             },
           },
         ],
@@ -590,13 +333,8 @@ describe('modules/manager/pkgbuild/extract', () => {
             datasource: 'forgejo-tags',
             registryUrls: ['https://forgejo.example.org'],
             managerData: {
-              sourceUrl:
-                'https://forgejo.example.org/dev/tool/archive/2.5.0.tar.gz',
-              checksums: {
-                sha256:
-                  '0987654321fedcba0987654321fedcba0987654321fedcba0987654321fedcba',
-              },
               pkgver: '2.5.0',
+              versionVariables: [],
             },
           },
         ],
@@ -639,14 +377,10 @@ describe('modules/manager/pkgbuild/extract', () => {
             depName: 'test-owner/test-repo',
             currentValue: 'v1.2.3',
             datasource: 'gitlab-tags',
+            registryUrls: ['https://gitlab.com'],
             managerData: {
-              sourceUrl:
-                'https://gitlab.com/test-owner/test-repo/-/archive/v1.2.3/test-repo-v1.2.3.tar.gz',
-              checksums: {
-                sha256:
-                  '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
-              },
               pkgver: '1.2.3',
+              versionVariables: [],
             },
           },
         ],
@@ -665,10 +399,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         depName: 'owner/group/sub-group/repo',
         currentValue: 'v1.0.0',
         datasource: 'gitlab-tags',
-        managerData: {
-          sourceUrl:
-            'https://gitlab.com/owner/group/sub-group/repo/-/archive/v1.0.0/repo-v1.0.0.tar.gz',
-        },
+        registryUrls: ['https://gitlab.com'],
+        managerData: { pkgver: '1.0.0', versionVariables: [] },
       });
     });
 
@@ -683,18 +415,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         depName: 'myorg/myproject',
         currentValue: 'v2.5.0',
         datasource: 'gitlab-tags',
+        registryUrls: ['https://gitlab.example.com'],
       });
-    });
-
-    it('logs debug message when no checksums are found', () => {
-      const content = codeBlock`
-        pkgname=no-checksums
-        pkgver=1.0.0
-        source=("https://github.com/test/test/archive/v\${pkgver}.tar.gz")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).not.toBeNull();
-      expect(result?.deps[0].managerData?.checksums).toEqual({});
     });
 
     it('returns null for GitHub URLs with insufficient path parts', () => {
@@ -732,45 +454,6 @@ describe('modules/manager/pkgbuild/extract', () => {
         pkgname=no-archive
         pkgver=1.0.0
         source=("https://gitlab.com/owner/repo/somethingelse")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toBeNull();
-    });
-
-    it('extracts dependency from Packagist URL with packages path', () => {
-      const content = codeBlock`
-        pkgname=packagist-package
-        pkgver=1.0.0
-        source=("https://packagist.org/packages/vendor/package")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).not.toBeNull();
-      expect(result?.deps[0]).toMatchObject({
-        datasource: 'packagist',
-        depName: 'vendor/package',
-      });
-      expect(result?.deps[0].currentValue).toBeUndefined();
-    });
-
-    it('extracts dependency from Packagist download URL', () => {
-      const content = codeBlock`
-        pkgname=packagist-download
-        pkgver=2.5.0
-        source=("https://repo.packagist.org/downloads/vendor-package-2.5.0.tar.gz")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).not.toBeNull();
-      expect(result?.deps[0]).toMatchObject({
-        datasource: 'packagist',
-        currentValue: '2.5.0',
-      });
-    });
-
-    it('returns null for invalid Packagist URLs', () => {
-      const content = codeBlock`
-        pkgname=invalid-packagist
-        pkgver=1.0.0
-        source=("https://packagist.org/invalid")
       `;
       const result = extractPackageFile(content);
       expect(result).toBeNull();
@@ -1032,44 +715,6 @@ describe('modules/manager/pkgbuild/extract', () => {
       expect(result).toBeNull();
     });
 
-    it('extracts multiple architecture-specific b2sums', () => {
-      const content = codeBlock`
-        pkgname=test-b2
-        pkgver=1.0.0
-        source=("https://github.com/test/b2/archive/v\${pkgver}.tar.gz")
-        b2sums_x86_64=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1')
-        b2sums_aarch64=('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.checksums?.b2).toEqual([
-        {
-          value:
-            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1',
-          suffix: '_x86_64',
-        },
-        {
-          value:
-            'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-          suffix: '_aarch64',
-        },
-      ]);
-    });
-
-    it('extracts multiple architecture-specific md5sums', () => {
-      const content = codeBlock`
-        pkgname=test-md5
-        pkgver=1.0.0
-        source=("https://github.com/test/md5/archive/v\${pkgver}.tar.gz")
-        md5sums_x86_64=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-        md5sums_aarch64=('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.checksums?.md5).toEqual([
-        { value: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', suffix: '_x86_64' },
-        { value: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', suffix: '_aarch64' },
-      ]);
-    });
-
     it('returns null for PyPI URL with empty filename', () => {
       const content = codeBlock`
         pkgname=pypi-empty
@@ -1109,58 +754,6 @@ describe('modules/manager/pkgbuild/extract', () => {
       expect(result).toBeNull();
     });
 
-    it('extracts multiple sources with pkgver tracking', () => {
-      const content = codeBlock`
-        pkgname=multi-source
-        pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
-                "https://github.com/owner/repo/releases/download/v\${pkgver}/file.sig"
-                "local.patch")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
-                    'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc')
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.multiSource).toMatchObject({
-        sources: [
-          {
-            url: 'https://github.com/owner/repo/archive/v${pkgver}.tar.gz',
-            usesPkgver: true,
-          },
-          {
-            url: 'https://github.com/owner/repo/releases/download/v${pkgver}/file.sig',
-            usesPkgver: true,
-          },
-          { url: 'local.patch', usesPkgver: false },
-        ],
-        checksums: {
-          sha256: [
-            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-            'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-            'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
-          ],
-        },
-      });
-    });
-
-    it('extracts SKIP checksums in multi-source', () => {
-      const content = codeBlock`
-        pkgname=skip-source
-        pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
-                "local.patch")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-                    'SKIP')
-      `;
-      const result = extractPackageFile(content);
-      expect(
-        result?.deps[0].managerData?.multiSource?.checksums?.sha256,
-      ).toEqual([
-        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        'SKIP',
-      ]);
-    });
-
     it('extracts sources with unquoted URLs', () => {
       const content = codeBlock`
         pkgname=unquoted-source
@@ -1174,19 +767,6 @@ describe('modules/manager/pkgbuild/extract', () => {
         currentValue: 'v1.0.0',
         datasource: 'github-tags',
       });
-    });
-
-    it('handles empty checksums array', () => {
-      const content = codeBlock`
-        pkgname=empty-checksums
-        pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz")
-        sha256sums=()
-      `;
-      const result = extractPackageFile(content);
-      expect(
-        result?.deps[0].managerData?.multiSource?.checksums?.sha256,
-      ).toBeUndefined();
     });
 
     it('handles GitHub archive URL with version directly without refs/tags', () => {
@@ -1215,16 +795,6 @@ describe('modules/manager/pkgbuild/extract', () => {
         currentValue: 'v1.0.0',
         datasource: 'gitlab-tags',
       });
-    });
-
-    it('handles Packagist URL without filename in path', () => {
-      const content = codeBlock`
-        pkgname=packagist-nofn
-        pkgver=1.0.0
-        source=("https://repo.packagist.org/downloads/")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toBeNull();
     });
 
     it('handles Gitea archive URL without version', () => {
@@ -1273,77 +843,6 @@ describe('modules/manager/pkgbuild/extract', () => {
       });
     });
 
-    it('handles source with mixed quoted and unquoted entries', () => {
-      const content = codeBlock`
-        pkgname=mixed-quotes
-        pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
-                unquoted-local.patch
-                'single-quoted.patch')
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
-                    'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc')
-      `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.multiSource?.sources).toEqual([
-        {
-          url: 'https://github.com/owner/repo/archive/v${pkgver}.tar.gz',
-          usesPkgver: true,
-        },
-        { url: 'unquoted-local.patch', usesPkgver: false },
-        { url: 'single-quoted.patch', usesPkgver: false },
-      ]);
-    });
-
-    it('extracts sources with $_pkgver variable', () => {
-      const content = codeBlock`
-        pkgname=underscore-pkgver
-        pkgver=1.0.0
-        _pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/package-$_pkgver.tar.gz")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-      `;
-      const result = extractPackageFile(content);
-      expect(
-        result?.deps[0].managerData?.multiSource?.sources[0],
-      ).toMatchObject({
-        url: 'https://github.com/owner/repo/archive/package-$_pkgver.tar.gz',
-        usesPkgver: true,
-      });
-    });
-
-    it('extracts sources with ${_pkgver} variable', () => {
-      const content = codeBlock`
-        pkgname=braced-underscore-pkgver
-        pkgver=1.0.0
-        _pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/package-\${_pkgver}.tar.gz")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-      `;
-      const result = extractPackageFile(content);
-      expect(
-        result?.deps[0].managerData?.multiSource?.sources[0],
-      ).toMatchObject({
-        url: 'https://github.com/owner/repo/archive/package-${_pkgver}.tar.gz',
-        usesPkgver: true,
-      });
-    });
-
-    it('returns empty multiSource when no source block exists', () => {
-      // This tests the extractAllSources returning empty when no block match
-      // We use extractPackageFile which will fail anyway since we need a source
-      // but internal extractAllSources will be called and return empty array
-      const content = codeBlock`
-        pkgname=no-source-block
-        pkgver=1.0.0
-        # No source array at all - just a comment about source
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-      `;
-      const result = extractPackageFile(content);
-      // This should return null because there's no source
-      expect(result).toBeNull();
-    });
-
     it('returns null when variable does not exist in URL', () => {
       const content = codeBlock`
         pkgname=test-novar
@@ -1365,9 +864,10 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       const result = extractPackageFile(content);
       // Prefix 'v' doesn't match, should return original value
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: '1.0.0',
+      });
     });
 
     it('handles variable expansion with non-matching suffix', () => {
@@ -1379,9 +879,10 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       const result = extractPackageFile(content);
       // Suffix '-beta' doesn't match, should return original value
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: '1.0.0',
+      });
     });
 
     it('handles variable expansion with empty operator operand', () => {
@@ -1393,9 +894,10 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       const result = extractPackageFile(content);
       // Empty operand should just return the value
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: '1.0.0',
+      });
     });
 
     it('handles multiple variable expansions in one URL', () => {
@@ -1407,9 +909,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/package-1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'package-1.0.0',
+      });
     });
 
     it('handles simple $var expansion', () => {
@@ -1421,9 +924,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/package-1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'package-1.0.0',
+      });
     });
 
     it('handles mixed ${var} and $var in same URL', () => {
@@ -1435,9 +939,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/package-1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'package-1.0.0',
+      });
     });
 
     it('handles prefix removal with matching prefix', () => {
@@ -1448,9 +953,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: '1.0.0',
+      });
     });
 
     it('handles suffix removal with matching suffix', () => {
@@ -1461,9 +967,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: '1.0.0',
+      });
     });
 
     it('handles complex variable patterns with pkgname', () => {
@@ -1474,9 +981,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/complex-pkg-1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'complex-pkg-1.0.0',
+      });
     });
 
     it('handles pkgname variable expansion in sources', () => {
@@ -1488,9 +996,10 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       const result = extractPackageFile(content);
       expect(result?.deps[0].datasource).toBe('github-tags');
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/my-package-2.5.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'my-package-2.5.0',
+      });
     });
 
     it('expands _pkgname variable in sources', () => {
@@ -1502,9 +1011,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/actual-package-1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'actual-package-1.0.0',
+      });
     });
 
     it('handles variable expansion in filename extraction', () => {
@@ -1516,10 +1026,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      // Should use expanded _name in sourceUrl
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/myapp.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'myapp',
+      });
     });
 
     it('handles suffix removal at the beginning of string', () => {
@@ -1531,9 +1041,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/name/archive/v1.0.0.tar.gz',
-      );
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/name',
+        currentValue: 'v1.0.0',
+      });
     });
 
     it('handles source array with extra whitespace', () => {
@@ -1548,45 +1059,7 @@ describe('modules/manager/pkgbuild/extract', () => {
       expect(result?.deps[0].currentValue).toBe('v1.0.0');
     });
 
-    it('handles multiSource tracking with variable references', () => {
-      const content = codeBlock`
-        pkgname=multi-track
-        pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
-                "local-\${pkgver}.patch")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-                    'SKIP')
-      `;
-      const result = extractPackageFile(content);
-      // First source uses pkgver
-      expect(
-        result?.deps[0].managerData?.multiSource?.sources[0].usesPkgver,
-      ).toBe(true);
-      // Second source also references pkgver (even though it's local)
-      expect(
-        result?.deps[0].managerData?.multiSource?.sources[1].usesPkgver,
-      ).toBe(true);
-    });
-
-    it('tracks multi-source where a version variable is absent from one source', () => {
-      const content = codeBlock`
-        pkgname=multi-novar
-        pkgver=1.0.0
-        _pkgver=1.0.0
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
-                "https://example.com/static/extra-data.tar.gz")
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-                    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-      `;
-      const result = extractPackageFile(content);
-      const sources = result?.deps[0].managerData?.multiSource?.sources;
-      // First source references pkgver directly
-      expect(sources?.[0].usesPkgver).toBe(true);
-      // Second source references neither pkgver nor any version variable
-      expect(sources?.[1].usesPkgver).toBe(false);
-    });
-
-    it('preserves original URL format in managerData for simple expansion', () => {
+    it('extracts pkgver and version variables into managerData', () => {
       const content = codeBlock`
         pkgname=preserve-format
         pkgver=1.0.0
@@ -1594,27 +1067,56 @@ describe('modules/manager/pkgbuild/extract', () => {
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
-      // sourceUrl should be expanded for update function
-      expect(result?.deps[0].managerData?.sourceUrl).toBe(
-        'https://github.com/owner/repo/archive/v1.0.0.tar.gz',
-      );
-      expect(result?.deps[0].managerData?.pkgver).toBe('1.0.0');
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'owner/repo',
+        currentValue: 'v1.0.0',
+      });
+      expect(result?.deps[0].managerData).toEqual({
+        pkgver: '1.0.0',
+        versionVariables: [],
+      });
     });
 
-    it('handles variable in checksum line comment', () => {
+    it('extracts dependency from GitHub release download URL', () => {
       const content = codeBlock`
-        pkgname=checksum-comment
+        pkgname=test-multi
+        pkgver=2.0.0
+        source=("https://github.com/test/multi/releases/download/v\${pkgver}/multi-\${pkgver}.tar.gz")
+      `;
+      expect(extractPackageFile(content)?.deps[0]).toMatchObject({
+        depName: 'test/multi',
+        currentValue: 'v2.0.0',
+        datasource: 'github-tags',
+        registryUrls: ['https://github.com'],
+      });
+    });
+
+    it('uses the first definition of a variable', () => {
+      const content = codeBlock`
+        pkgname=first
         pkgver=1.0.0
-        _arch=x86_64
-        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz")
-        # Checksum for \${_arch}
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+        pkgname=second
+        source=("https://github.com/owner/repo/archive/$pkgname-$pkgver.tar.gz")
+      `;
+      expect(extractPackageFile(content)?.deps[0].currentValue).toBe(
+        'first-1.0.0',
+      );
+    });
+
+    it('collects underscore variables aliasing pkgver', () => {
+      const content = codeBlock`
+        pkgname=aliases
+        pkgver=1.0.0
+        _pkgver=1.0.0
+        _basever=1.0.0
+        _other=2.0
+        source=("https://github.com/owner/repo/archive/v$_pkgver.tar.gz")
       `;
       const result = extractPackageFile(content);
-      // Variables in comments should not affect extraction
-      expect(result?.deps[0].managerData?.checksums?.sha256).toBe(
-        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      );
+      expect(result?.deps[0].managerData).toEqual({
+        pkgver: '1.0.0',
+        versionVariables: ['_pkgver', '_basever'],
+      });
     });
 
     it('handles pkgver with inline comment', () => {
@@ -1749,16 +1251,6 @@ describe('modules/manager/pkgbuild/extract', () => {
       expect(result).toBeNull();
     });
 
-    it('handles Packagist URL with root-only path (no filename)', () => {
-      const content = codeBlock`
-        pkgname=packagist-rootonly
-        pkgver=1.0.0
-        source=("https://repo.packagist.org/")
-      `;
-      const result = extractPackageFile(content);
-      expect(result).toBeNull();
-    });
-
     it('handles GitHub refs/tags URL with missing tag version', () => {
       const content = codeBlock`
         pkgname=gh-refs-tags-noversion
@@ -1835,14 +1327,110 @@ describe('modules/manager/pkgbuild/extract', () => {
     });
   });
 
-  describe('extractAllSources()', () => {
-    it('returns empty array when content has no source block', () => {
+  describe('extractArrays()', () => {
+    it('returns empty array when content has no arrays', () => {
       const content = codeBlock`
         pkgname=no-source
         pkgver=1.0.0
-        sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
-      expect(extractAllSources(content)).toEqual([]);
+      expect(extractArrays(content)).toEqual([]);
+    });
+
+    it('extracts source and checksum arrays with arch suffixes', () => {
+      const content = codeBlock`
+        source=("a.tar.gz")
+        sha256sums=('aaa')
+        b2sums_x86_64=("bbb")
+        md5sums_aarch64=(ccc)
+      `;
+      expect(
+        extractArrays(content).map(({ name, suffix, entries }) => ({
+          name,
+          suffix,
+          values: entries.map((e) => e.value),
+        })),
+      ).toEqual([
+        { name: 'source', suffix: '', values: ['a.tar.gz'] },
+        { name: 'sha256sums', suffix: '', values: ['aaa'] },
+        { name: 'b2sums', suffix: '_x86_64', values: ['bbb'] },
+        { name: 'md5sums', suffix: '_aarch64', values: ['ccc'] },
+      ]);
+    });
+
+    it('handles mixed quoted and unquoted entries across lines', () => {
+      const content = codeBlock`
+        source=("https://github.com/owner/repo/archive/v\${pkgver}.tar.gz"
+                unquoted-local.patch
+                'single-quoted.patch')
+      `;
+      const [source] = extractArrays(content);
+      expect(source.entries.map((e) => e.value)).toEqual([
+        'https://github.com/owner/repo/archive/v${pkgver}.tar.gz',
+        'unquoted-local.patch',
+        'single-quoted.patch',
+      ]);
+    });
+
+    it('skips comments inside arrays', () => {
+      const content = codeBlock`
+        source=("a.tar.gz" # first comment
+                # whole line
+                "b.patch")
+      `;
+      const [source] = extractArrays(content);
+      expect(source.entries.map((e) => e.value)).toEqual([
+        'a.tar.gz',
+        'b.patch',
+      ]);
+    });
+
+    it('returns entry positions without quotes', () => {
+      const content = `source=("a.tar.gz" b.patch)`;
+      const [source] = extractArrays(content);
+      for (const { value, start, end } of source.entries) {
+        expect(content.slice(start, end)).toBe(value);
+      }
+      expect(source.entries).toHaveLength(2);
+    });
+
+    it('handles empty arrays', () => {
+      const [sums] = extractArrays('sha256sums=()');
+      expect(sums.entries).toEqual([]);
+    });
+  });
+
+  describe('sourceEntryToUrl()', () => {
+    it('strips name:: prefix', () => {
+      expect(
+        sourceEntryToUrl('custom.tar.gz::https://x.org/a.tar.gz', new Map()),
+      ).toBe('https://x.org/a.tar.gz');
+    });
+
+    it('expands variables with ${var%x}, ${var#x}, ${var} and $var', () => {
+      const vars = extractVariables(codeBlock`
+        pkgname=foo
+        pkgver=v1.0.0-rc1
+        _name=bar-pkg
+      `);
+      expect(
+        sourceEntryToUrl(
+          'https://x.org/${_name%-pkg}/$pkgname-${pkgver#v}/${pkgver%-rc1}/${pkgname}',
+          vars,
+        ),
+      ).toBe('https://x.org/bar/foo-1.0.0-rc1/v1.0.0/foo');
+    });
+
+    it('leaves unknown variables unexpanded', () => {
+      expect(
+        sourceEntryToUrl('https://x.org/${_unknown%x}/$_nope', new Map()),
+      ).toBe('https://x.org/${_unknown%x}/$_nope');
+    });
+
+    it('keeps value when pattern does not match or is empty', () => {
+      const vars = new Map([['pkgver', '1.0.0']]);
+      expect(
+        sourceEntryToUrl('${pkgver#v}-${pkgver%-beta}-${pkgver#}', vars),
+      ).toBe('1.0.0-1.0.0-1.0.0');
     });
   });
 });

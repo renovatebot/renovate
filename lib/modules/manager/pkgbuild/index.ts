@@ -5,7 +5,6 @@ import { GiteaTagsDatasource } from '../../datasource/gitea-tags/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
-import { PackagistDatasource } from '../../datasource/packagist/index.ts';
 import { PypiDatasource } from '../../datasource/pypi/index.ts';
 
 export { extractPackageFile } from './extract/index.ts';
@@ -27,6 +26,5 @@ export const supportedDatasources = [
   GithubTagsDatasource.id,
   GitlabTagsDatasource.id,
   NpmDatasource.id,
-  PackagistDatasource.id,
   PypiDatasource.id,
 ];

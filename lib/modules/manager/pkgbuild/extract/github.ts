@@ -22,6 +22,7 @@ export function parseGitHubUrl(
       owner,
       repo,
       datasource: GithubTagsDatasource.id,
+      registryUrl: parsedUrl.origin,
     };
   }
 
@@ -34,6 +35,7 @@ export function parseGitHubUrl(
       owner,
       repo,
       datasource: GithubTagsDatasource.id,
+      registryUrl: parsedUrl.origin,
     };
   }
 

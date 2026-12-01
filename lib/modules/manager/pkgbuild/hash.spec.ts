@@ -32,7 +32,7 @@ describe('modules/manager/pkgbuild/hash', () => {
     expect(result.md5).toHaveLength(32);
   });
 
-  it('computes correct sha256 checksum', async () => {
+  it('computes correct checksums', async () => {
     httpMock
       .scope('https://example.com')
       .get('/hello.tar.gz')
@@ -40,9 +40,14 @@ describe('modules/manager/pkgbuild/hash', () => {
 
     const result = await computeChecksums('https://example.com/hello.tar.gz');
 
-    expect(result.sha256).toBe(
-      '1a124a49ced790cba03d96887ddc64b24a2895d2c9963c61d9009d9670704417',
-    );
+    expect(result).toEqual({
+      sha256:
+        '1a124a49ced790cba03d96887ddc64b24a2895d2c9963c61d9009d9670704417',
+      sha512:
+        '8983ce5a20912e635429c58458860bd769c1f765127526d28e21c151573f259b8328362fc66a93c6bd390adb9fb4fb3244010e8609158d5f92f0b5958b28d892',
+      b2: '3b95bc15b56c3e3b08c25be0800856a95bd1d57d12fcfb6b341efbd501ba2300308b68b638a32eb87c549ef1a99733fe2c4ff30aa8eb89fcaa9a7e6809f2355d',
+      md5: '614dd37e85dfd7b657e76fe2f1e45fe5',
+    });
   });
 
   it('throws on HTTP error', async () => {
@@ -54,21 +59,5 @@ describe('modules/manager/pkgbuild/hash', () => {
     await expect(
       computeChecksums('https://example.com/error-1.0.0.tar.gz'),
     ).rejects.toThrow('connection refused');
-  });
-
-  it('handles URL with trailing slash', async () => {
-    httpMock.scope('https://example.com').get('/path/').reply(200, testContent);
-
-    const result = await computeChecksums('https://example.com/path/');
-
-    expect(result.sha256).toHaveLength(64);
-  });
-
-  it('falls back to "download" filename when URL has no path segments', async () => {
-    httpMock.scope('https://example.com').get('/').reply(200, testContent);
-
-    const result = await computeChecksums('https://example.com/');
-
-    expect(result.sha256).toHaveLength(64);
   });
 });
