@@ -1,14 +1,16 @@
 import type { Category } from '../../../constants/index.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { PypiDatasource } from '../../datasource/pypi/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractAllPackageFiles, extractPackageFile } from './extract.ts';
 
-export const supportsLockFileMaintenance = true;
-export const extractsLockFiles = true;
-export const lockFileNames = ['requirements.txt'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['requirements.txt'],
+  delegatedToPackageManager: true,
+  extractsLockFiles: true,
+};
 
 export const displayName = 'pip-compile';
 export const url =

@@ -5,7 +5,10 @@ import { GithubReleasesDatasource } from '../../datasource/github-releases/index
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import { PypiDatasource } from '../../datasource/pypi/index.ts';
-import type { MinimumReleaseAgeSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
 import { poetryMinReleaseAgeVersion } from './minimum-release-age.ts';
 
 export { bumpPackageVersion } from '../pep621/update.ts';
@@ -14,10 +17,11 @@ export { extractPackageFile } from './extract.ts';
 export { updateLockedDependency } from './update-locked.ts';
 
 export const supersedesManagers = ['pep621'];
-export const supportsLockFileMaintenance = true;
-export const extractsLockFiles = true;
-export const lockFileNames = ['poetry.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['poetry.lock'],
+  delegatedToPackageManager: true,
+  extractsLockFiles: true,
+};
 
 export const url = 'https://python-poetry.org/docs';
 export const categories: Category[] = ['python'];

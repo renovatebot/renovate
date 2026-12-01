@@ -1,4 +1,4 @@
-import { isBoolean, isString } from '@sindresorhus/is';
+import { isString } from '@sindresorhus/is';
 import upath from 'upath';
 import { partial } from '~test/util.ts';
 import { getToolConfig } from '../../util/exec/containerbase.ts';
@@ -30,28 +30,6 @@ describe('modules/manager/index', () => {
         supportedDatasources!.every((d) => {
           expect(datasources.includes(d)).toBeTrue();
         });
-      });
-    }
-  });
-
-  describe('lockFileNames', () => {
-    for (const [name, mgr] of [...manager.getManagers()].filter(
-      ([_, mgr]) => mgr.supportsLockFileMaintenance,
-    )) {
-      it(`has lockFileNames for ${name}`, () => {
-        expect(mgr.lockFileNames).toBeNonEmptyArray();
-      });
-    }
-  });
-
-  describe('lockFileMaintenanceIsDelegatedToPackageManager', () => {
-    for (const [name, mgr] of [...manager.getManagers()].filter(
-      ([_, mgr]) => mgr.supportsLockFileMaintenance,
-    )) {
-      it(`has lockFileMaintenanceIsDelegatedToPackageManager for ${name}`, () => {
-        expect(mgr.lockFileMaintenanceIsDelegatedToPackageManager).toSatisfy(
-          (value) => isBoolean(value) || isString(value),
-        );
       });
     }
   });

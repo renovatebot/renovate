@@ -22,10 +22,9 @@ The manager's `index.ts` file supports the following values or functions:
 | `extractAllPackageFiles`      | yes      | yes   |
 | `getRangeStrategy`            | yes      |       |
 | `categories`                  | yes      |       |
-| `extractsLockFiles`           | yes      |       |
 | `knownDepTypes`               | yes      |       |
+| `lockFileMaintenanceSupport`  | yes      |       |
 | `supportsDynamicDepTypesNote` | yes      |       |
-| `supportsLockFileMaintenance` | yes      |       |
 | `supportsNpmrc`               | yes      |       |
 | `updateArtifacts`             | yes      | yes   |
 | `updateDependency`            | yes      |       |
@@ -105,15 +104,18 @@ This note will be rendered after the `knownDepTypes` table (regardless of whethe
 
 This should be placed in `dep-types.ts`.
 
-### `supportsLockFileMaintenance` (optional)
+### `lockFileMaintenanceSupport` (optional)
 
-Set to `true` if this package manager needs to update lock files in addition to package files.
+Set this if this package manager needs to update lock files in addition to package files.
+A manager without it does not support lock file maintenance.
+The value is an object with these fields:
 
-### `extractsLockFiles` (optional)
-
-Set to `true` only if extraction sets `lockFiles` for every lock file that lock file maintenance of the package file would update.
-This includes lock files in parent directories, and lock files that fail to parse.
-Renovate then knows that lock file maintenance of a package file without `lockFiles` changes nothing, and does not hold back the branch for the minimum release age.
+- `fileNames`: the names of the lock files which lock file maintenance updates. They are listed in the docs.
+- `delegatedToPackageManager`: `true` if Renovate runs an external command or package manager to perform lock file maintenance, `false` if Renovate does it itself.
+  Use a `string` to give a Markdown note describing the nuance instead, for example when the support is partial or conditional.
+- `extractsLockFiles` (optional): set to `true` only if extraction sets `lockFiles` for every lock file that lock file maintenance of the package file would update.
+  This includes lock files in parent directories, and lock files that fail to parse.
+  Renovate then knows that lock file maintenance of a package file without `lockFiles` changes nothing, and does not hold back the branch for the minimum release age.
 
 ### `supportsNpmrc` (optional)
 
