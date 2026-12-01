@@ -205,9 +205,9 @@ function hasMinimumReleaseAge(upgrade: BranchUpgradeConfig): boolean {
 
 /**
  * Checks the minimum release age of `upgrade`. It is skipped for lock file
- * maintenance of a package file without lock files, if the manager extracts
- * every lock file, and if `minimumReleaseAgePackageManagerSync` is enabled and
- * the package manager enforces it itself.
+ * maintenance if the manager extracts every lock file and the package file has
+ * none, or if `minimumReleaseAgePackageManagerSync` is enabled and the package
+ * manager enforces it itself.
  */
 async function checkUpgradeMinimumReleaseAge(
   upgrade: BranchUpgradeConfig,
