@@ -22,6 +22,7 @@ The manager's `index.ts` file supports the following values or functions:
 | `extractAllPackageFiles`      | yes      | yes   |
 | `getRangeStrategy`            | yes      |       |
 | `categories`                  | yes      |       |
+| `extractsLockFiles`           | yes      |       |
 | `knownDepTypes`               | yes      |       |
 | `supportsDynamicDepTypesNote` | yes      |       |
 | `supportsLockFileMaintenance` | yes      |       |
@@ -107,6 +108,12 @@ This should be placed in `dep-types.ts`.
 ### `supportsLockFileMaintenance` (optional)
 
 Set to `true` if this package manager needs to update lock files in addition to package files.
+
+### `extractsLockFiles` (optional)
+
+Set to `true` only if extraction sets `lockFiles` for every lock file that lock file maintenance of the package file would update.
+This includes lock files in parent directories, and lock files that fail to parse.
+Renovate then knows that lock file maintenance of a package file without `lockFiles` changes nothing, and does not hold back the branch for the minimum release age.
 
 ### `supportsNpmrc` (optional)
 

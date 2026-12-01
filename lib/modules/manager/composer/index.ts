@@ -9,6 +9,7 @@ import { updateLockedDependency } from './update-locked.ts';
 import { composerVersioningId } from './utils.ts';
 
 export const supportsLockFileMaintenance = true;
+export const extractsLockFiles = true;
 export const lockFileNames = ['composer.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 

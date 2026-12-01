@@ -16,6 +16,7 @@ export const defaultConfig = {
 };
 
 export const supportsLockFileMaintenance = true;
+export const extractsLockFiles = true;
 export const lockFileNames = ['mix.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 export const supportedDatasources = [
