@@ -224,7 +224,7 @@ async function checkUpgradeMinimumReleaseAge(
     return result;
   }
   if (
-    get(upgrade.manager, 'extractListsLockFiles') &&
+    get(upgrade.manager, 'lockFileMaintenanceSupport')?.extractListsLockFiles &&
     !isNonEmptyArray(upgrade.lockFiles)
   ) {
     logger.debug(
