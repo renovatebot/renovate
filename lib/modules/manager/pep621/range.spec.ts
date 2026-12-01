@@ -9,8 +9,12 @@ describe('modules/manager/pep621/range', () => {
   });
 
   it('returns update-lockfile for in-range-only', () => {
-    const config: RangeConfig = { rangeStrategy: 'in-range-only' };
-    expect(getRangeStrategy(config)).toBe('update-lockfile');
+    expect(
+      getManagerRangeStrategy({
+        manager: 'pep621',
+        rangeStrategy: 'in-range-only',
+      }),
+    ).toBe('update-lockfile');
   });
 
   it('returns same otherwise', () => {
