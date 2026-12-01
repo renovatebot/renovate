@@ -131,8 +131,7 @@ describe('modules/manager/bun/artifacts', () => {
         await updateArtifacts(updateArtifact);
 
         expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
-        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
-          1,
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
           '.npmrc',
           'registry=https://registry.example.com/\n',
         );
@@ -156,8 +155,7 @@ describe('modules/manager/bun/artifacts', () => {
         await updateArtifacts(updateArtifact);
 
         expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
-        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
-          1,
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
           '.npmrc',
           '@scope:registry=https://registry.example.com/\n',
         );
@@ -195,8 +193,7 @@ describe('modules/manager/bun/artifacts', () => {
         await updateArtifacts(updateArtifact);
 
         expect(fs.writeLocalFile).toHaveBeenCalledTimes(3);
-        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
-          1,
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
           '.npmrc',
           '@scope:registry=https://registry.example.com/\nregistry=https://repo.example.com/\n',
         );
@@ -205,6 +202,27 @@ describe('modules/manager/bun/artifacts', () => {
           3,
           '.npmrc',
           'registry=https://repo.example.com/',
+        );
+      });
+
+      it('restores a repository .npmrc when every setting was filtered out', async () => {
+        const originalNpmrc = 'package-lock=false';
+        updateArtifact.packageFileName = 'package.json';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lockb'] },
+        ];
+        fs.findLocalSiblingOrParent.mockResolvedValueOnce('.npmrc');
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(originalNpmrc);
+        fs.readLocalFile.mockResolvedValueOnce(originalNpmrc);
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith('.npmrc', '\n');
+        expect(fs.writeLocalFile).toHaveBeenLastCalledWith(
+          '.npmrc',
+          originalNpmrc,
         );
       });
 
@@ -240,8 +258,7 @@ describe('modules/manager/bun/artifacts', () => {
         await updateArtifacts(updateArtifact);
 
         expect(fs.writeLocalFile).toHaveBeenCalledTimes(3);
-        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
-          1,
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
           '.npmrc',
           '@scope:registry=https://registry.example.com/\n',
         );

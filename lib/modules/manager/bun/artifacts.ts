@@ -1,4 +1,4 @@
-import { isEmptyArray, isString } from '@sindresorhus/is';
+import { isEmptyArray } from '@sindresorhus/is';
 import upath from 'upath';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
@@ -49,11 +49,9 @@ export async function updateArtifacts(
   const lockFileDir = upath.dirname(lockFileName);
   const { npmrc, npmrcFileName } = await resolveNpmrc(lockFileName, config);
   // Use the resolved npmrc unless it came from outside the lockfile directory.
-  const baseNpmrcContent =
-    isString(npmrc) &&
-    (!npmrcFileName || npmrcFileName === upath.join(lockFileDir, '.npmrc'))
-      ? npmrc
-      : undefined;
+  const isLockFileNpmrc =
+    !npmrcFileName || npmrcFileName === upath.join(lockFileDir, '.npmrc');
+  const baseNpmrcContent = isLockFileNpmrc ? npmrc : undefined;
   const { additionalNpmrcContent } = processHostRules();
 
   try {

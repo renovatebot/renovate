@@ -53,8 +53,8 @@ export async function updateNpmrcContent(
     ? [baseContent, ...additionalLines]
     : additionalLines;
   try {
-    const newContent = newNpmrc.length ? newNpmrc.join('\n') : null;
-    if (newContent && newContent !== originalContent) {
+    const newContent = newNpmrc.join('\n');
+    if (newContent !== (originalContent ?? '')) {
       logger.debug(`Writing updated .npmrc file to ${npmrcFilePath}`);
       await writeLocalFile(npmrcFilePath, `${newContent}\n`);
     }
@@ -97,12 +97,7 @@ export async function withNpmrcHostRules<T>(
   baseContent?: string,
 ): Promise<T> {
   const originalContent = await getNpmrcContent(dir);
-  await updateNpmrcContent(
-    dir,
-    originalContent,
-    additionalLines,
-    baseContent ?? originalContent,
-  );
+  await updateNpmrcContent(dir, originalContent, additionalLines, baseContent);
   try {
     return await fn(originalContent);
   } finally {
