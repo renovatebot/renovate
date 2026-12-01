@@ -97,7 +97,7 @@ export function extractPackageFile(
   const result = ElmJson.safeParse(content);
   if (!result.success) {
     logger.debug(
-      { packageFile, error: result.error },
+      { packageFile, err: result.error },
       'Failed to parse elm.json',
     );
     return null;
