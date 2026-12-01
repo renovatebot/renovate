@@ -11,6 +11,8 @@ import { logger } from '../../../../../logger/index.ts';
 import { getPkgReleases } from '../../../../../modules/datasource/index.ts';
 import type { Release } from '../../../../../modules/datasource/types.ts';
 import * as allVersioning from '../../../../../modules/versioning/index.ts';
+import { coerceArray } from '../../../../../util/array.ts';
+import * as memCache from '../../../../../util/cache/memory/index.ts';
 import * as packageCache from '../../../../../util/cache/package/index.ts';
 import { buildCacheKey } from '../../../../../util/cache/package/key.ts';
 import type { PackageCacheNamespace } from '../../../../../util/cache/package/types.ts';
@@ -40,6 +42,71 @@ import type {
 // e.g. `v7` (0) < `v7.0` (1) < `v7.0.0` (2).
 function tagPrecision(tag: string): number {
   return tag.split('.').length - 1;
+}
+
+interface TagIndexEntry {
+  tag: string;
+  stripped: string;
+  position: number;
+  precision: number;
+}
+
+/**
+ * The tags of a repository with their release prefix stripped and validated
+ * once, so that finding the tag of a release does not parse every tag again.
+ */
+interface TagIndex {
+  releaseRegexPrefix: string;
+  prefixedTags: string[];
+  entries: TagIndexEntry[];
+  byName: Map<string, TagIndexEntry[]>;
+}
+
+function buildTagIndex(
+  versioningApi: allVersioning.VersioningApi,
+  packageName: string,
+  depName: string,
+  tags: string[],
+): TagIndex {
+  const releaseRegexPrefix = `^(?:${packageName}|${depName}|release)[@_-]v?`;
+  const regex = regEx(releaseRegexPrefix);
+  const prefixedTags: string[] = [];
+  const entries: TagIndexEntry[] = [];
+  const byName = new Map<string, TagIndexEntry[]>();
+  for (const [position, tag] of tags.entries()) {
+    const stripped = tag.replace(regex, '');
+    // The prefix always consumes the separator, so only prefixed tags change
+    if (stripped !== tag) {
+      prefixedTags.push(tag);
+    }
+    if (!versioningApi.isVersion(stripped)) {
+      continue;
+    }
+    const entry = { tag, stripped, position, precision: tagPrecision(tag) };
+    entries.push(entry);
+    const named = byName.get(stripped);
+    if (named) {
+      named.push(entry);
+    } else {
+      byName.set(stripped, [entry]);
+    }
+  }
+  return { releaseRegexPrefix, prefixedTags, entries, byName };
+}
+
+// Some versioning schemes (e.g. `github-actions`) treat a floating tag like
+// `v7` as equal to a precise one like `v7.0.0` via coercion, so more than one
+// tag can match the same release. Prefer the most precise tag (most
+// dot-separated segments), else keep the first match found.
+function mostPreciseTag(candidates: string[]): string | undefined {
+  if (!candidates.length) {
+    return undefined;
+  }
+  return candidates.reduce((mostPrecise, candidate) =>
+    tagPrecision(candidate) > tagPrecision(mostPrecise)
+      ? candidate
+      : mostPrecise,
+  );
 }
 
 export abstract class ChangeLogSource {
@@ -185,7 +252,16 @@ export abstract class ChangeLogSource {
           );
         }
 
-        const getTags = memoize(() => this.getAllTags(apiBaseUrl, repository));
+        const getTagIndex = memoize(() =>
+          this.getTagIndex(
+            apiBaseUrl,
+            repository,
+            versioning,
+            versioningApi,
+            packageName,
+            depName,
+          ),
+        );
         // Fetch releases newest-first, matching the order they're shown in the PR body.
         for (let i = validReleases.length - 1; i >= 1; i -= 1) {
           const prev = validReleases[i - 1];
@@ -211,21 +287,9 @@ export abstract class ChangeLogSource {
               changes: [],
               compare: {},
             };
-            const tags = await getTags();
-            const prevHead = this.getRef(
-              versioningApi,
-              packageName,
-              depName,
-              prev,
-              tags,
-            );
-            const nextHead = this.getRef(
-              versioningApi,
-              packageName,
-              depName,
-              next,
-              tags,
-            );
+            const tagIndex = await getTagIndex();
+            const prevHead = this.getRef(versioningApi, prev, tagIndex);
+            const nextHead = this.getRef(versioningApi, next, tagIndex);
             if (isNonEmptyString(prevHead) && isNonEmptyString(nextHead)) {
               release.compare.url = this.getCompareURL(
                 baseUrl,
@@ -271,52 +335,96 @@ export abstract class ChangeLogSource {
     );
   }
 
-  private findTagOfRelease(
+  private async getTagIndex(
+    apiBaseUrl: string,
+    repository: string,
+    versioning: string,
     versioningApi: allVersioning.VersioningApi,
     packageName: string,
     depName: string,
-    depNewVersion: string,
-    tags: string[],
-  ): string | undefined {
-    const releaseRegexPrefix = `^(?:${packageName}|${depName}|release)[@_-]v?`;
-    const regex = regEx(releaseRegexPrefix, undefined, false);
-    const exactReleaseRegex = regEx(`${releaseRegexPrefix}${depNewVersion}`);
-    const exactTagsList = tags.filter((tag) => {
-      return exactReleaseRegex.test(tag);
-    });
-    const tagList = exactTagsList.length ? exactTagsList : tags;
-    const candidates = tagList
-      .filter((tag) => versioningApi.isVersion(tag.replace(regex, '')))
-      .filter((tag) =>
-        versioningApi.equals(tag.replace(regex, ''), depNewVersion),
-      );
-    if (!candidates.length) {
-      return undefined;
+  ): Promise<TagIndex> {
+    const cacheKey = buildCacheKey(
+      'changelog-tag-index',
+      this.platform,
+      apiBaseUrl,
+      repository,
+      versioning,
+      packageName,
+      depName,
+    );
+    const cached = memCache.get<Promise<TagIndex> | undefined>(cacheKey);
+    if (cached) {
+      return await cached;
     }
-    // Some versioning schemes (e.g. `github-actions`) treat a floating tag
-    // like `v7` as equal to a precise one like `v7.0.0` via coercion, so more
-    // than one tag can match the same release. Prefer the most precise tag
-    // (most dot-separated segments), else keep the first match found.
-    return candidates.reduce((mostPrecise, candidate) =>
-      tagPrecision(candidate) > tagPrecision(mostPrecise)
-        ? candidate
-        : mostPrecise,
+    const tagIndex = this.getAllTags(apiBaseUrl, repository).then((tags) =>
+      buildTagIndex(versioningApi, packageName, depName, tags),
+    );
+    // Share the promise so that concurrent changelogs of one repository build
+    // the index once
+    memCache.set(cacheKey, tagIndex);
+    try {
+      return await tagIndex;
+    } catch (err) {
+      memCache.set(cacheKey, undefined);
+      throw err;
+    }
+  }
+
+  private findTagOfRelease(
+    versioningApi: allVersioning.VersioningApi,
+    depNewVersion: string,
+    tagIndex: TagIndex,
+  ): string | undefined {
+    const { releaseRegexPrefix } = tagIndex;
+    const exactReleaseRegex = regEx(`${releaseRegexPrefix}${depNewVersion}`);
+    // Only tags with a release prefix can match it
+    const exactTagsList = tagIndex.prefixedTags.filter((tag) =>
+      exactReleaseRegex.test(tag),
+    );
+    if (exactTagsList.length) {
+      const regex = regEx(releaseRegexPrefix);
+      return mostPreciseTag(
+        exactTagsList
+          .filter((tag) => versioningApi.isVersion(tag.replace(regex, '')))
+          .filter((tag) =>
+            versioningApi.equals(tag.replace(regex, ''), depNewVersion),
+          ),
+      );
+    }
+
+    function isRelease(entry: TagIndexEntry): boolean {
+      return versioningApi.equals(entry.stripped, depNewVersion);
+    }
+    const hits = [depNewVersion, `v${depNewVersion}`]
+      .flatMap((name) => coerceArray(tagIndex.byName.get(name)))
+      .filter(isRelease);
+    if (!hits.length) {
+      return mostPreciseTag(
+        tagIndex.entries.filter(isRelease).map(({ tag }) => tag),
+      );
+    }
+    // A coerced match can only win over a tag named after the version when it
+    // is more precise, so only those tags need the versioning comparison
+    const minPrecision = Math.min(...hits.map(({ precision }) => precision));
+    const morePrecise = tagIndex.entries.filter(
+      (entry) => entry.precision > minPrecision && isRelease(entry),
+    );
+    return mostPreciseTag(
+      [...hits, ...morePrecise]
+        .sort((a, b) => a.position - b.position)
+        .map(({ tag }) => tag),
     );
   }
 
   private getRef(
     versioningApi: allVersioning.VersioningApi,
-    packageName: string,
-    depName: string,
     release: Release,
-    tags: string[],
+    tagIndex: TagIndex,
   ): string | null {
     const tagName = this.findTagOfRelease(
       versioningApi,
-      packageName,
-      depName,
       release.version,
-      tags,
+      tagIndex,
     );
     if (isNonEmptyString(tagName)) {
       return tagName;

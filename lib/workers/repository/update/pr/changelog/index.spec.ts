@@ -5,6 +5,7 @@ import { logger } from '../../../../../logger/index.ts';
 import * as githubActionsVersioning from '../../../../../modules/versioning/github-actions/index.ts';
 import * as semverVersioning from '../../../../../modules/versioning/semver/index.ts';
 import { ExternalHostError } from '../../../../../types/errors/external-host-error.ts';
+import * as memCache from '../../../../../util/cache/memory/index.ts';
 import * as githubGraphql from '../../../../../util/github/graphql/index.ts';
 import * as hostRules from '../../../../../util/host-rules.ts';
 import type { Timestamp } from '../../../../../util/timestamp.ts';
@@ -268,6 +269,106 @@ describe('workers/repository/update/pr/changelog/index', () => {
       expect(res?.versions?.[0].compare.url).toBe(
         'https://github.com/actions/upload-artifact/compare/v7...v7.0.1',
       );
+    });
+
+    it('prefers a more precise coerced tag over a tag named after the version', async () => {
+      httpMock.scope(githubApiHost).get(/.*/).reply(200, []).persist();
+      githubTagsMock.mockResolvedValue([
+        { version: 'v6.0.0' },
+        { version: 'v7' },
+        { version: 'v7.0.0' },
+      ] as never);
+      githubReleasesMock.mockResolvedValue([]);
+      const res = await getChangeLogJSON({
+        ...upgrade,
+        packageName: 'actions/upload-artifact',
+        versioning: githubActionsVersioning.id,
+        currentVersion: '6.0.0',
+        newVersion: '7',
+        sourceUrl: 'https://github.com/actions/upload-artifact',
+        releases: [{ version: '6.0.0' }, { version: '7' }],
+      });
+      expect(res?.versions?.[0].compare.url).toBe(
+        'https://github.com/actions/upload-artifact/compare/v6.0.0...v7.0.0',
+      );
+    });
+
+    it('keeps the first of several tags named after the version', async () => {
+      httpMock.scope(githubApiHost).get(/.*/).reply(200, []).persist();
+      githubTagsMock.mockResolvedValue([
+        { version: '2.4.2' },
+        { version: 'v2.5.2' },
+        { version: '2.5.2' },
+      ] as never);
+      githubReleasesMock.mockResolvedValue([]);
+      const res = await getChangeLogJSON({
+        ...upgrade,
+        currentVersion: '2.4.2',
+        newVersion: '2.5.2',
+        releases: [{ version: '2.4.2' }, { version: '2.5.2' }],
+      });
+      expect(res?.versions?.[0].compare.url).toBe(
+        'https://github.com/chalk/chalk/compare/2.4.2...v2.5.2',
+      );
+    });
+
+    describe('tag index', () => {
+      beforeEach(() => {
+        memCache.init();
+      });
+
+      afterEach(() => {
+        memCache.reset();
+      });
+
+      it('shares the tag index between changelogs of one repository', async () => {
+        httpMock.scope(githubApiHost).get(/.*/).reply(200, []).persist();
+        githubTagsMock.mockResolvedValue([
+          { version: '2.4.2' },
+          { version: '2.5.2' },
+        ] as never);
+        githubReleasesMock.mockResolvedValue([]);
+        const getAllTags = vi.spyOn(api.get('github')!, 'getAllTags');
+
+        await getChangeLogJSON({ ...upgrade });
+        const res = await getChangeLogJSON({
+          ...upgrade,
+          currentVersion: '2.4.2',
+          newVersion: '2.5.2',
+          releases: [{ version: '2.4.2' }, { version: '2.5.2' }],
+        });
+
+        expect(res?.versions?.[0].compare.url).toBe(
+          'https://github.com/chalk/chalk/compare/2.4.2...2.5.2',
+        );
+        expect(getAllTags).toHaveBeenCalledOnce();
+      });
+
+      it('fetches the tags again after a failure', async () => {
+        httpMock.scope(githubApiHost).get(/.*/).reply(200, []).persist();
+        githubTagsMock.mockResolvedValue([
+          { version: '2.4.2' },
+          { version: '2.5.2' },
+        ] as never);
+        githubReleasesMock.mockResolvedValue([]);
+        const getAllTags = vi
+          .spyOn(api.get('github')!, 'getAllTags')
+          .mockRejectedValueOnce(new Error('some error'));
+        const config = {
+          ...upgrade,
+          currentVersion: '2.4.2',
+          newVersion: '2.5.2',
+          releases: [{ version: '2.4.2' }, { version: '2.5.2' }],
+        };
+
+        await expect(getChangeLogJSON(config)).resolves.toBeNull();
+        const res = await getChangeLogJSON(config);
+
+        expect(res?.versions?.[0].compare.url).toBe(
+          'https://github.com/chalk/chalk/compare/2.4.2...2.5.2',
+        );
+        expect(getAllTags).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('filters unnecessary warns', async () => {
