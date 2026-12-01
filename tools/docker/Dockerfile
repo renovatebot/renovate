@@ -21,7 +21,7 @@ FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.2.0@sha256:9b6e
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
-RUN install-tool node 26.13.1
+RUN install-tool node 26.14.0
 
 # corepack is too buggy 😞
 # renovate: datasource=npm
