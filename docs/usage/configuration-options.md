@@ -3246,6 +3246,7 @@ If Renovate finds a dependency update available, and that dependency update is f
 ## `osvVulnerabilitySeverities`
 
 Set this option with [`osvVulnerabilityAlerts`](#osvvulnerabilityalerts) to limit which OSV advisories can trigger vulnerability fix PRs.
+Allowed severity levels are `low`, `medium`, `high`, `critical`, and `unknown`.
 For example, this configuration only proposes OSV fixes for high and critical severity advisories:
 
 ```json

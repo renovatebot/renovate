@@ -188,7 +188,10 @@ function genTable(obj: [string, string][], type: string, def: any): string {
 
   if (data.find((k) => k[0] === 'default') === undefined) {
     if (type === 'array') {
-      data.push(['default', '<code>[]</code>']);
+      data.push([
+        'default',
+        def === null ? '<code>null</code>' : '<code>[]</code>',
+      ]);
     }
     if (type === 'string' && def === undefined) {
       data.push(['default', '<code>null</code>']);
