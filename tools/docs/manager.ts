@@ -217,6 +217,11 @@ export async function generateManagers(
         md +=
           'Renovate performs lock file maintenance itself, without calling the underlying package manager.\n\n';
       }
+
+      if (definition.extractListsLockFiles) {
+        md +=
+          'A package file without a lock file does not hold back lock file maintenance for the [minimum release age](../../../key-concepts/minimum-release-age.md#lockfilemaintenance-updates), as lock file maintenance changes nothing for it.\n\n';
+      }
     }
 
     if (!isCustomMgr) {

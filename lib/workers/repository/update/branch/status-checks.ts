@@ -1,4 +1,4 @@
-import { isNonEmptyString } from '@sindresorhus/is';
+import { isNonEmptyArray, isNonEmptyString } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type {
   MinimumReleaseAgeBehaviour,
@@ -6,7 +6,10 @@ import type {
   UpdateType,
 } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
-import { enforcesMinimumReleaseAge } from '../../../../modules/manager/index.ts';
+import {
+  enforcesMinimumReleaseAge,
+  get,
+} from '../../../../modules/manager/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
 import type { BranchStatusConfig } from '../../../../modules/platform/types.ts';
 import type { BranchStatus } from '../../../../types/index.ts';
@@ -201,9 +204,10 @@ function hasMinimumReleaseAge(upgrade: BranchUpgradeConfig): boolean {
 }
 
 /**
- * Checks the minimum release age of `upgrade`, which is skipped for lock file
- * maintenance if `minimumReleaseAgePackageManagerSync` is enabled and the
- * package manager enforces it itself.
+ * Checks the minimum release age of `upgrade`. It is skipped for lock file
+ * maintenance if the manager extracts every lock file and the package file has
+ * none, or if `minimumReleaseAgePackageManagerSync` is enabled and the package
+ * manager enforces it itself.
  */
 async function checkUpgradeMinimumReleaseAge(
   upgrade: BranchUpgradeConfig,
@@ -216,11 +220,19 @@ async function checkUpgradeMinimumReleaseAge(
     },
     upgrade.releaseTimestamp,
   );
+  if (!result.minimumReleaseAgeMs || !upgrade.isLockFileMaintenance) {
+    return result;
+  }
   if (
-    !result.minimumReleaseAgeMs ||
-    !upgrade.isLockFileMaintenance ||
-    !upgrade.minimumReleaseAgePackageManagerSync
+    get(upgrade.manager, 'extractListsLockFiles') &&
+    !isNonEmptyArray(upgrade.lockFiles)
   ) {
+    logger.debug(
+      `Lock file maintenance of ${upgrade.packageFile}: no lock file, so lock file maintenance changes nothing`,
+    );
+    return { ...result, isPending: false, minimumReleaseAgeMs: 0 };
+  }
+  if (!upgrade.minimumReleaseAgePackageManagerSync) {
     return result;
   }
   if (!(await enforcesMinimumReleaseAge(upgrade.manager, upgrade))) {

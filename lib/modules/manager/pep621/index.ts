@@ -8,6 +8,7 @@ export { extractPackageFile } from './extract.ts';
 export { bumpPackageVersion } from './update.ts';
 
 export const supportsLockFileMaintenance = true;
+export const extractListsLockFiles = true;
 export const lockFileNames = ['pdm.lock', 'uv.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager =
   'Delegated to the underlying package manager CLI - `pdm` or `uv` - depending on which lockfile format the project uses.';

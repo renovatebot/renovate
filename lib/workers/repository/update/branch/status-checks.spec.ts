@@ -470,6 +470,49 @@ describe('workers/repository/update/branch/status-checks', () => {
         });
         expect(managers.enforcesMinimumReleaseAge).not.toHaveBeenCalled();
       });
+
+      describe('without lock files', () => {
+        const withoutSync: Partial<BranchUpgradeConfig> = {
+          ...upgrade,
+          minimumReleaseAgePackageManagerSync: false,
+        };
+
+        it('returns green for a package file without lock files of a manager which extracts lock files', async () => {
+          const config = branchConfig([
+            { ...withoutSync, manager: 'bundler', packageFile: 'Gemfile' },
+          ]);
+          await expect(computeInternalChecksStatus(config)).resolves.toEqual({
+            stabilityStatus: 'green',
+          });
+          expect(managers.enforcesMinimumReleaseAge).not.toHaveBeenCalled();
+          expect(logger.debug).toHaveBeenCalledWith(
+            'Lock file maintenance of Gemfile: no lock file, so lock file maintenance changes nothing',
+          );
+        });
+
+        it('returns yellow for a package file with lock files of a manager which extracts lock files', async () => {
+          const config = branchConfig([
+            {
+              ...withoutSync,
+              manager: 'bundler',
+              packageFile: 'Gemfile',
+              lockFiles: ['Gemfile.lock'],
+            },
+          ]);
+          await expect(computeInternalChecksStatus(config)).resolves.toEqual({
+            stabilityStatus: 'yellow',
+          });
+        });
+
+        it('returns yellow for a package file without lock files of a manager which does not extract lock files', async () => {
+          const config = branchConfig([
+            { ...withoutSync, manager: 'gradle', packageFile: 'build.gradle' },
+          ]);
+          await expect(computeInternalChecksStatus(config)).resolves.toEqual({
+            stabilityStatus: 'yellow',
+          });
+        });
+      });
     });
 
     it('returns null for a security update with only an extracted minimum release age', async () => {

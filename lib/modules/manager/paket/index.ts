@@ -8,6 +8,7 @@ export { getRangeStrategy } from './range.ts';
 export { updateLockedDependency } from './update-locked.ts';
 
 export const supportsLockFileMaintenance = true;
+export const extractListsLockFiles = true;
 export const lockFileNames = ['paket.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 

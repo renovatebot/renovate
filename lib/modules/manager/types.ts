@@ -559,6 +559,11 @@ export interface ManagerApiBase extends ModuleApi {
   lockFileMaintenanceIsDelegatedToPackageManager?: boolean | string;
 
   lockFileNames?: string[];
+
+  /**
+   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so lock file maintenance of a package file without `lockFiles` changes nothing.
+   */
+  extractListsLockFiles?: boolean;
   supersedesManagers?: string[];
   supportedDatasources: string[];
 
