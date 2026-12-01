@@ -5,27 +5,27 @@ ARG BASE_IMAGE_TYPE=slim
 # --------------------------------------
 # slim image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.172.1@sha256:b7b0d62dfa155add32f02f4f359927274a8acce46a915c8aaff3b0d5e8af553c AS slim-base
+FROM ghcr.io/renovatebot/base-image:14.4.0@sha256:237424a6bbf18cdfa612a664ea1cdbf12aa7fad66e9e6bfb855b63670c67ba80 AS slim-base
 
 # --------------------------------------
 # full image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.172.1-full@sha256:62c06cc9bc33ded161021ddcf28d55ff6846d72e4a1a9b7112d2db9b0bab4426 AS full-base
+FROM ghcr.io/renovatebot/base-image:14.4.0-full@sha256:ce289b2866b751c8714265a35ce1a7701c2f0b6d5b3387801209768eea612672 AS full-base
 
 ENV RENOVATE_BINARY_SOURCE=global
 
 # --------------------------------------
 # build image
 # --------------------------------------
-FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:13.172.1@sha256:b7b0d62dfa155add32f02f4f359927274a8acce46a915c8aaff3b0d5e8af553c AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.4.0@sha256:237424a6bbf18cdfa612a664ea1cdbf12aa7fad66e9e6bfb855b63670c67ba80 AS build
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
-RUN install-tool node 24.22.3
+RUN install-tool node 26.14.0
 
 # corepack is too buggy 😞
 # renovate: datasource=npm
-RUN install-tool pnpm 11.28.11
+RUN install-tool pnpm 11.29.0
 
 WORKDIR /usr/local/renovate
 
