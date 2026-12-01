@@ -946,6 +946,67 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    describe('argocd native OCI source', () => {
+      const digestA =
+        'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const digestB =
+        'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      function app(targetRevision: string): string {
+        return codeBlock`
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata:
+            name: test
+          spec:
+            sources:
+              - repoURL: https://git.example.com/foo/bar.git
+                targetRevision: 1.0.0
+              - repoURL: oci://registry.example.com/charts/chart
+                path: .
+                targetRevision: ${targetRevision}
+        `;
+      }
+
+      beforeEach(() => {
+        upgrade.manager = 'argocd';
+        upgrade.packageFile = 'app.yaml';
+        upgrade.depName = 'registry.example.com/charts/chart';
+        upgrade.depIndex = 1;
+        upgrade.autoReplaceStringTemplate =
+          '{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}';
+      });
+
+      it('pins digest on tag-only targetRevision', async () => {
+        upgrade.replaceString = '1.0.0';
+        upgrade.currentValue = '1.0.0';
+        upgrade.newValue = '1.0.0';
+        upgrade.newDigest = digestA;
+        upgrade.updateType = 'pinDigest';
+        upgrade.isPinDigest = true;
+        const res = await doAutoReplace(
+          upgrade,
+          app('1.0.0'),
+          reuseExistingBranch,
+        );
+        expect(res).toBe(app(`1.0.0@${digestA}`));
+      });
+
+      it('updates tag and digest together', async () => {
+        upgrade.replaceString = `1.0.0@${digestA}`;
+        upgrade.currentValue = '1.0.0';
+        upgrade.currentDigest = digestA;
+        upgrade.newValue = '1.1.0';
+        upgrade.newDigest = digestB;
+        upgrade.updateType = 'minor';
+        const res = await doAutoReplace(
+          upgrade,
+          app(`1.0.0@${digestA}`),
+          reuseExistingBranch,
+        );
+        expect(res).toBe(app(`1.1.0@${digestB}`));
+      });
+    });
+
     it('updates with helm value image/repository wrong version', async () => {
       const yml = codeBlock`
         parser:
