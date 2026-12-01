@@ -2608,6 +2608,8 @@ Each `registryType` has a default:
 
 | `registryType` | Default API base URL                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------- |
+| `forgejo`      | The registry host + `/api/v1`                                                             |
+| `gitea`        | The registry host + `/api/v1`                                                             |
 | `gitlab`       | `https://gitlab.com/api/v4` for `registry.gitlab.com`, else the registry host + `/api/v4` |
 
 You usually need this for self-managed GitLab, where the registry and the GitLab API are served from different hosts.
@@ -2621,9 +2623,16 @@ This lets features like [`minimumReleaseAge`](#minimumreleaseage) work for image
 
 Supported values:
 
+- `forgejo`: Forgejo container registry. Renovate reads each tag's `created_at` time with the Forgejo packages API
+- `gitea`: Gitea container registry. Renovate reads each tag's `created_at` time with the Gitea packages API
 - `gitlab`: GitLab container registry. Renovate reads each tag's `publishedAt` time with the GitLab API. Requests use `gitlab` host rules that match the API URL, so an existing token for your GitLab platform also works here
 
-`registry.gitlab.com` is detected automatically, so it does not need this option.
+For `forgejo` and `gitea`, re-pushing a tag replaces its package version, so `created_at` is the time of the last push.
+Requests use `forgejo` or `gitea` host rules that match the API URL.
+If none of those has credentials, and the API is on the registry host, Renovate uses the registry's credentials instead, because a Forgejo or Gitea access token works for both.
+Forgejo and Gitea store tags in lower case, so tags with upper case letters get no timestamp.
+
+`registry.gitlab.com` and `codeberg.org` are detected automatically, so they do not need this option.
 If the registry's API fails, Renovate still returns the tags, but without release timestamps.
 
 ```json
@@ -2638,6 +2647,21 @@ If the registry's API fails, Renovate still returns the tags, but without releas
       "matchHost": "gitlab.example.com",
       "hostType": "gitlab",
       "token": "{{ secrets.GITLAB_TOKEN }}"
+    }
+  ]
+}
+```
+
+For a self-hosted Forgejo, one host rule with an access token covers both the registry and its API:
+
+```json
+{
+  "hostRules": [
+    {
+      "matchHost": "forgejo.example.com",
+      "registryType": "forgejo",
+      "username": "renovate-bot",
+      "password": "{{ secrets.FORGEJO_TOKEN }}"
     }
   ]
 }

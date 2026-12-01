@@ -4,10 +4,13 @@ import * as hostRules from '../../../util/host-rules.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
 import type { Release } from '../types.ts';
 import { dockerDatasourceId } from './common.ts';
+import { getForgejoTagTimestamps, getGiteaTagTimestamps } from './forgejo.ts';
 import { getGitlabTagTimestamps } from './gitlab.ts';
 import type { RegistryTimestampsFetcher } from './types.ts';
 
 const fetchers: Record<RegistryType, RegistryTimestampsFetcher> = {
+  forgejo: getForgejoTagTimestamps,
+  gitea: getGiteaTagTimestamps,
   gitlab: getGitlabTagTimestamps,
 };
 
@@ -15,6 +18,7 @@ const fetchers: Record<RegistryType, RegistryTimestampsFetcher> = {
  * Registry hosts whose `registryType` is known without configuration.
  */
 const wellKnownRegistryTypes: Record<string, RegistryType> = {
+  'https://codeberg.org': 'forgejo',
   'https://registry.gitlab.com': 'gitlab',
 };
 

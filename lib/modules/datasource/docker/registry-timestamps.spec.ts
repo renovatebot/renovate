@@ -47,6 +47,12 @@ describe('modules/datasource/docker/registry-timestamps', () => {
       });
     });
 
+    it('detects codeberg.org without a host rule', () => {
+      expect(getRegistryType('https://codeberg.org')).toEqual({
+        registryType: 'forgejo',
+      });
+    });
+
     it('returns null for unknown registries', () => {
       expect(getRegistryType(registryHost)).toBeNull();
     });
@@ -156,6 +162,34 @@ describe('modules/datasource/docker/registry-timestamps', () => {
     const res = await getPkgReleases({
       datasource: DockerDatasource.id,
       packageName: 'registry.example.com/group/app',
+    });
+
+    expect(res?.releases).toEqual([
+      { version: '1.0.0' },
+      { version: '2.0.0', releaseTimestamp: '2026-02-01T00:00:00.000Z' },
+    ]);
+  });
+
+  it('sets release timestamps in getReleases for codeberg.org', async () => {
+    vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
+    httpMock
+      .scope('https://codeberg.org')
+      .get('/v2/owner/app/tags/list?n=10000')
+      .reply(200)
+      .get('/v2/owner/app/tags/list?n=10000')
+      .reply(200, { tags: ['1.0.0', '2.0.0'] })
+      .get('/v2/')
+      .reply(200)
+      .get('/v2/owner/app/manifests/2.0.0')
+      .reply(404)
+      .get('/api/v1/packages/owner?type=container&q=app&limit=50&page=1')
+      .reply(200, [
+        { name: 'app', version: '2.0.0', created_at: '2026-02-01T00:00:00Z' },
+      ]);
+
+    const res = await getPkgReleases({
+      datasource: DockerDatasource.id,
+      packageName: 'codeberg.org/owner/app',
     });
 
     expect(res?.releases).toEqual([

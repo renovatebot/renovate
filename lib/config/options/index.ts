@@ -3319,7 +3319,7 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'string',
     stage: 'repository',
     parents: ['hostRules'],
-    allowedValues: ['gitlab'],
+    allowedValues: ['forgejo', 'gitea', 'gitlab'],
     cli: false,
     env: false,
     advancedUse: true,

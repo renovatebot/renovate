@@ -1,4 +1,4 @@
-export type RegistryType = 'gitlab';
+export type RegistryType = 'forgejo' | 'gitea' | 'gitlab';
 
 export interface HostRule {
   authType?: string;
