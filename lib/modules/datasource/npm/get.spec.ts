@@ -260,15 +260,34 @@ describe('modules/datasource/npm/get', () => {
     ).resolves.toBeNull();
   });
 
-  it('throw ExternalHostError when error happens on registry.npmjs.org', async () => {
+  it('limits a public npm registry failure to the affected dependency by default', async () => {
     httpMock
       .scope(defaultRegistryUrl)
       .get('/npm-parse-error')
       .reply(200, 'not-a-json');
     const registryUrl = resolveRegistryUrl('npm-parse-error');
+
     await expect(
       getDependency(http, registryUrl, 'npm-parse-error'),
-    ).rejects.toThrow(ExternalHostError);
+    ).rejects.toMatchObject({ onlyThisDependencyAffected: true });
+  });
+
+  it('honors an explicit repository abort rule for the public npm registry', async () => {
+    hostRules.add({
+      hostType: 'npm',
+      matchHost: defaultRegistryUrl,
+      abortOnError: true,
+      readOnly: true,
+    });
+    httpMock
+      .scope(defaultRegistryUrl)
+      .get('/npm-parse-error')
+      .reply(200, 'not-a-json');
+    const registryUrl = resolveRegistryUrl('npm-parse-error');
+
+    await expect(
+      getDependency(http, registryUrl, 'npm-parse-error'),
+    ).rejects.toMatchObject({ onlyThisDependencyAffected: false });
   });
 
   it('redact body for ExternalHostError when error happens on registry.npmjs.org', async () => {
@@ -301,6 +320,7 @@ describe('modules/datasource/npm/get', () => {
 
   it('do not throw ExternalHostError when error happens on registry.npmjs.org when hostRules disables abortOnError', async () => {
     hostRules.add({
+      hostType: 'npm',
       matchHost: defaultRegistryUrl,
       abortOnError: false,
     });

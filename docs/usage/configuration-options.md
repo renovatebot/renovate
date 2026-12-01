@@ -2290,6 +2290,8 @@ For example to also skip 404 responses then configure the following:
 
 Use this field to configure Renovate to abort runs for custom hosts.
 By default, Renovate will only abort for known public hosts, which has the downside that transient errors for other hosts can cause autoclosing of PRs.
+For package lookups on the public npm registry, Renovate marks the dependency as failed, preserves existing update PRs, and continues the rest of the repository run.
+Set `abortOnError` to `true` for this host to abort the repository run on failure.
 
 To abort Renovate runs for HTTP failures from _any_ host:
 
