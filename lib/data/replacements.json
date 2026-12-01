@@ -844,6 +844,53 @@
       }
     ]
   },
+  "kaniko-to-community-fork": {
+    "description": "replaces the archived `GoogleContainerTools/kaniko` images with the `osscontainertools/kaniko` community fork",
+    "packageRules": [
+      {
+        "matchCurrentValue": "/^v\\d[^-]*$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/executor"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersion": "v1.24.1"
+      },
+      {
+        "matchCurrentValue": "/^v\\d[^-]*-debug$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/executor"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersion": "v1.24.1-debug"
+      },
+      {
+        "matchCurrentValue": "/^v\\d[^-]*-slim$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/executor"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersion": "v1.24.1-slim"
+      },
+      {
+        "matchCurrentValue": "/^v\\d[^-]*$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/warmer"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersion": "v1.24.1-warmer"
+      },
+      {
+        "matchCurrentValue": "/^(latest|debug|slim)$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/executor"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersionTemplate": "{{{currentValue}}}"
+      },
+      {
+        "matchCurrentValue": "/^latest$/",
+        "matchDatasources": ["docker"],
+        "matchPackageNames": ["gcr.io/kaniko-project/warmer"],
+        "replacementName": "ghcr.io/osscontainertools/kaniko",
+        "replacementVersion": "warmer"
+      }
+    ]
+  },
   "kotlin-logging-to-oshai": {
     "description": "replaces kotlin-logging github organization and maven group from MicroUtils to oshai",
     "packageRules": [
@@ -1254,6 +1301,12 @@
         "matchPackageNames": ["@tsconfig/node22", "@tsconfig/node23"],
         "replacementName": "@tsconfig/node24",
         "replacementVersion": "24.0.0"
+      },
+      {
+        "matchDatasources": ["npm"],
+        "matchPackageNames": ["@tsconfig/node24"],
+        "replacementName": "@tsconfig/node26",
+        "replacementVersion": "26.0.0"
       }
     ]
   },
