@@ -2807,11 +2807,12 @@ const options: Readonly<RenovateOptions>[] = [
     experimentalIssues: [20542],
   },
   {
-    name: 'osvVulnerabilityMinimumSeverity',
+    name: 'osvVulnerabilitySeverities',
     scopes: ['repo'],
-    description: 'Minimum known severity required to propose an OSV fix.',
-    type: 'string',
-    allowedValues: ['low', 'medium', 'high', 'critical'],
+    description: 'Severity levels that can trigger OSV vulnerability fix PRs.',
+    type: 'array',
+    subType: 'string',
+    allowedValues: ['low', 'medium', 'high', 'critical', 'unknown'],
     default: null,
   },
   {

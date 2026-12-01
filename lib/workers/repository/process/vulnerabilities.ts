@@ -31,7 +31,6 @@ import { datasourceToOsvEcosystem } from '../../../util/vulnerability/ecosystem.
 import {
   getFixedVersionConstraint,
   getLastAffectedVersionConstraint,
-  meetsVulnerabilitySeverityThreshold,
 } from '../../../util/vulnerability/utils.ts';
 import type {
   DependencyVulnerabilities,
@@ -643,12 +642,12 @@ export class Vulnerabilities {
       vulnerability,
       affected,
     );
-    const { osvVulnerabilityMinimumSeverity } = packageFileConfig;
+    const { osvVulnerabilitySeverities } = packageFileConfig;
+    const severity = severityDetails.severityLevel.toLowerCase();
     if (
-      osvVulnerabilityMinimumSeverity &&
-      !meetsVulnerabilitySeverityThreshold(
-        severityDetails.severityLevel,
-        osvVulnerabilityMinimumSeverity,
+      osvVulnerabilitySeverities &&
+      !osvVulnerabilitySeverities.includes(
+        severity === 'moderate' ? 'medium' : severity,
       )
     ) {
       return null;
