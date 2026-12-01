@@ -62,7 +62,7 @@ workflows:
     '.github/workflows/pr-size-labeler-apply.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        - 'cbrgm/pr-size-labeler-action@371213a8a3de4b4c8f107ec8adcbb7ca293e970f'
+        - 'cbrgm/pr-size-labeler-action@f5c8c510e089e72b67eb2bf04995ba45b546d7e4'
     '.github/workflows/pr-size-labeler.yml':
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
     '.github/workflows/scorecard.yml':
@@ -142,9 +142,9 @@ dependencies:
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
         owner_id: 115962839
         repo_id: 846733598
-    'cbrgm/pr-size-labeler-action@371213a8a3de4b4c8f107ec8adcbb7ca293e970f':
-        ref: 'v1.4.1'
-        commit: 'sha1-371213a8a3de4b4c8f107ec8adcbb7ca293e970f'
+    'cbrgm/pr-size-labeler-action@f5c8c510e089e72b67eb2bf04995ba45b546d7e4':
+        ref: 'v1.4.2'
+        commit: 'sha1-f5c8c510e089e72b67eb2bf04995ba45b546d7e4'
         owner_id: 24737434
         repo_id: 724591626
     'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5':
