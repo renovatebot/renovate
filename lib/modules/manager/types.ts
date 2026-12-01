@@ -539,6 +539,21 @@ export type MinimumReleaseAgeSupport = Partial<
   Record<ToolName, MinimumReleaseAgeToolSupport>
 >;
 
+export interface LockFileMaintenanceSupport {
+  /** The lock files which lock file maintenance updates, listed in the docs. */
+  fileNames: string[];
+  /**
+   * Whether Renovate delegates to external command(s)/package manager to perform lock file maintenance.
+   * A `string` value is a Markdown note describing the nuance of the support, e.g. when it's partial
+   * or conditional, instead of a plain `true`/`false`.
+   */
+  delegatedToPackageManager: boolean | string;
+  /**
+   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so lock file maintenance of a package file without `lockFiles` changes nothing.
+   */
+  extractListsLockFiles?: boolean;
+}
+
 export interface ManagerApiBase extends ModuleApi {
   defaultConfig: Record<string, unknown>;
 
@@ -546,24 +561,12 @@ export interface ManagerApiBase extends ModuleApi {
   knownDepTypes?: readonly DepTypeMetadata[];
   /** Markdown note about dynamically generated depTypes not covered by `knownDepTypes` */
   supportsDynamicDepTypesNote?: string;
-  supportsLockFileMaintenance?: boolean;
   /** How the package managers used by this manager handle `minimumReleaseAge`, used for docs */
   minimumReleaseAgeSupport?: MinimumReleaseAgeSupport;
   /** Whether the package files carry an `npmrc` resolved from the repository `.npmrc` and the config, see `NpmrcPackageFile` */
   supportsNpmrc?: boolean;
-  /**
-   * Whether Renovate delegates to external command(s)/package manager to perform lockFileMaintenance.
-   * A `string` value is a Markdown note describing the nuance of the support, e.g. when it's partial
-   * or conditional, instead of a plain `true`/`false`.
-   */
-  lockFileMaintenanceIsDelegatedToPackageManager?: boolean | string;
-
-  lockFileNames?: string[];
-
-  /**
-   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so lock file maintenance of a package file without `lockFiles` changes nothing.
-   */
-  extractListsLockFiles?: boolean;
+  /** Lock file maintenance support of the manager; a manager without it does not support lock file maintenance. */
+  lockFileMaintenanceSupport?: LockFileMaintenanceSupport;
   supersedesManagers?: string[];
   supportedDatasources: string[];
 
@@ -619,22 +622,6 @@ export interface ManagerApiBase extends ModuleApi {
 }
 
 export type ManagerApi = ManagerApiBase &
-  // this ensures at compile time that lockFileNames are set when manager has supportsLockFileMaintenance=true
-  (
-    | { supportsLockFileMaintenance: true; lockFileNames: string[] }
-    | { supportsLockFileMaintenance?: false; lockFileNames?: string[] }
-  ) &
-  // this ensures at compile time that lockFileMaintenanceIsDelegatedToPackageManager is set when manager has supportsLockFileMaintenance=true
-  (
-    | {
-        supportsLockFileMaintenance: true;
-        lockFileMaintenanceIsDelegatedToPackageManager: boolean | string;
-      }
-    | {
-        supportsLockFileMaintenance?: false;
-        lockFileMaintenanceIsDelegatedToPackageManager?: boolean | string;
-      }
-  ) &
   // this ensures at compile time that only a manager with supportsNpmrc=true returns package files carrying an `npmrc`
   (
     | {

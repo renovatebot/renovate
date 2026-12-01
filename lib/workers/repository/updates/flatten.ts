@@ -229,7 +229,7 @@ export async function flattenUpdates(
         depIndex += 1;
       }
       if (
-        get(manager, 'supportsLockFileMaintenance') &&
+        get(manager, 'lockFileMaintenanceSupport') &&
         packageFileConfig.lockFileMaintenance!.enabled
       ) {
         // Apply lockFileMaintenance config before packageRules
