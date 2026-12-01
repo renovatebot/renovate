@@ -22,6 +22,8 @@ import type { ChangeLogFile, ChangeLogProject } from '../types.ts';
 
 export const id = 'azure-changelog';
 
+const tagRefPrefixRegex = regEx(/^refs\/tags\//);
+
 const repositoryPathRegex = regEx(
   /^(?<base>.+)\/_git\/(?<repository>[^/]+)\/?$/,
 );
@@ -96,7 +98,9 @@ export class AzureChangeLogSource extends ChangeLogSource {
       async () => {
         const client = await azureApi.gitApi();
         const tags = await client.getRefs(repository, project, 'tags');
-        return tags.flatMap((tag) => (is.string(tag.name) ? [tag.name] : []));
+        return tags.flatMap((tag) =>
+          is.string(tag.name) ? [tag.name.replace(tagRefPrefixRegex, '')] : [],
+        );
       },
     ).catch((err: unknown) => {
       memCache.set(key, undefined);
@@ -211,11 +215,7 @@ export class AzureChangeLogSource extends ChangeLogSource {
     prevHead: string,
     nextHead: string,
   ): string {
-    const regex = regEx(`^refs/tags/`, undefined);
-    return `${baseUrl}_git/${encodeURIComponent(repository)}/branchCompare?baseVersion=GT${prevHead.replace(
-      regex,
-      '',
-    )}&targetVersion=GT${nextHead.replace(regex, '')}`;
+    return `${baseUrl}_git/${encodeURIComponent(repository)}/branchCompare?baseVersion=GT${prevHead}&targetVersion=GT${nextHead}`;
   }
 
   override getBaseUrl(config: BranchUpgradeConfig): string {

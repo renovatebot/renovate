@@ -115,12 +115,7 @@ describe('workers/repository/update/pr/changelog/azure/source', () => {
 
     it('encodes decoded repository names in compare links once', () => {
       expect(
-        changelogSource.getCompareURL(
-          baseUrl,
-          'My Repo',
-          'refs/tags/1.0.0',
-          'refs/tags/2.0.0',
-        ),
+        changelogSource.getCompareURL(baseUrl, 'My Repo', '1.0.0', '2.0.0'),
       ).toBe(
         `${baseUrl}_git/My%20Repo/branchCompare?baseVersion=GT1.0.0&targetVersion=GT2.0.0`,
       );
@@ -199,10 +194,10 @@ describe('workers/repository/update/pr/changelog/azure/source', () => {
       ).rejects.toThrow('temporary failure');
       await expect(
         changelogSource.getAllTags(apiBaseUrl, 'repo'),
-      ).resolves.toEqual(['refs/tags/1.0.0']);
+      ).resolves.toEqual(['1.0.0']);
       await expect(
         changelogSource.getAllTags(apiBaseUrl, 'repo'),
-      ).resolves.toEqual(['refs/tags/1.0.0']);
+      ).resolves.toEqual(['1.0.0']);
 
       expect(getRefs).toHaveBeenCalledTimes(2);
     });
@@ -217,8 +212,8 @@ describe('workers/repository/update/pr/changelog/azure/source', () => {
       const first = changelogSource.getAllTags(apiBaseUrl, 'repo');
       const second = changelogSource.getAllTags(apiBaseUrl, 'repo');
       await expect(Promise.all([first, second])).resolves.toEqual([
-        ['refs/tags/1.0.0'],
-        ['refs/tags/1.0.0'],
+        ['1.0.0'],
+        ['1.0.0'],
       ]);
 
       expect(getRefs).toHaveBeenCalledTimes(1);
@@ -286,22 +281,45 @@ describe('workers/repository/update/pr/changelog/azure/source', () => {
           'https://dev.azure.com/org/project-A/_apis/',
           'common',
         ),
-      ).resolves.toEqual(['refs/tags/1.0.0']);
+      ).resolves.toEqual(['1.0.0']);
       await expect(
         changelogSource.getAllTags(
           'https://dev.azure.com/org/project-B/_apis/',
           'common',
         ),
-      ).resolves.toEqual(['refs/tags/2.0.0']);
+      ).resolves.toEqual(['2.0.0']);
       await expect(
         changelogSource.getAllTags(
           'https://dev.azure.com/org/project-A/_apis/',
           'common',
         ),
-      ).resolves.toEqual(['refs/tags/1.0.0']);
+      ).resolves.toEqual(['1.0.0']);
       expect(getRefs).toHaveBeenNthCalledWith(1, 'common', 'project-A', 'tags');
       expect(getRefs).toHaveBeenNthCalledWith(2, 'common', 'project-B', 'tags');
       expect(getRefs).toHaveBeenCalledTimes(2);
+    });
+    it('builds compare links from Azure tag refs for releases without gitRef', async () => {
+      GlobalConfig.set({ cachePrivatePackages: false });
+      azureApi.setEndpoint('https://dev.azure.com/some-org/');
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValue({});
+      vi.spyOn(azureApi, 'gitApi').mockResolvedValue(
+        partial<IGitApi>({
+          getRefs: vi.fn().mockResolvedValue(
+            ['5.2.0', '5.4.0', '5.5.0', '5.6.0', '5.6.1'].map((version) => ({
+              name: `refs/tags/${version}`,
+            })),
+          ),
+        }),
+      );
+
+      const res = await changelogSource.getChangeLogJSON(upgrade);
+
+      expect(res?.versions?.[0]).toMatchObject({
+        version: '5.6.1',
+        compare: {
+          url: `${baseUrl}_git/some-repo/branchCompare?baseVersion=GT5.6.0&targetVersion=GT5.6.1`,
+        },
+      });
     });
   });
 
@@ -877,6 +895,22 @@ describe('workers/repository/update/pr/changelog/azure/source', () => {
         `${baseUrl}_git/some-repo/branchCompare?baseVersion=GTabc&targetVersion=GTxyz`,
       );
     });
+
+    it.each`
+      heading                  | expected
+      ${'## v1.2.3'}           | ${'v1.2.3'}
+      ${'  ###  Release  1.0'} | ${'release-1.0'}
+      ${'# Fix: a & b'}        | ${'fix%3A-a-%26-b'}
+    `(
+      'getReleaseNotesMdAnchorUrl builds anchor for "$heading"',
+      ({ heading, expected }) => {
+        const notesSourceUrl = `${baseUrl}_git/some-repo?path=/CHANGELOG.md`;
+
+        expect(
+          changelogSource.getReleaseNotesMdAnchorUrl(notesSourceUrl, heading),
+        ).toBe(`${notesSourceUrl}&anchor=${expected}`);
+      },
+    );
 
     describe('hasValidRepository', () => {
       it('validates Azure repository names correctly', () => {
