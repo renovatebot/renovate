@@ -3151,7 +3151,7 @@ describe('modules/platform/gitea/index', () => {
       const scope = httpMock.scope('https://gitea.com/api/v1');
       await initFakeRepo(scope);
 
-      const [rule] = gitea.extractRulesFromCodeOwnersLines([
+      const [rule] = gitea.extractRulesFromCodeOwnersLines!([
         '.*\\.go @some/devs @other/devs @alice',
       ]);
 
