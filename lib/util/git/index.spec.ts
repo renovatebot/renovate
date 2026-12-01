@@ -881,6 +881,77 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
 
+    describe('diffCommitFiles', () => {
+      it('returns changed files with old and new blob information', async () => {
+        const parentCommit = git.getBranchCommit('develop')!;
+        const commit = git.getBranchCommit(defaultBranch)!;
+
+        const diff = await git.diffCommitFiles(parentCommit, commit);
+
+        expect(diff).toContainEqual({
+          path: 'master_file',
+          status: 'A',
+          oldMode: '000000',
+          newMode: '100644',
+          oldSha: '0000000000000000000000000000000000000000',
+          newSha: expect.stringMatching(/^[0-9a-f]{40}$/),
+        });
+      });
+
+      it('does not detect renames', async () => {
+        const parentCommit = git.getBranchCommit('develop')!;
+        const commit = git.getBranchCommit(defaultBranch)!;
+        const rawSpy = vi
+          .spyOn(SimpleGit.prototype, 'raw')
+          .mockResolvedValueOnce(
+            ':100644 000000 aaa0000000000000000000000000000000000000 0000000000000000000000000000000000000000 D\told.txt\n' +
+              ':000000 100644 0000000000000000000000000000000000000000 bbb0000000000000000000000000000000000000 A\tnew.txt\n',
+          );
+
+        const diff = await git.diffCommitFiles(parentCommit, commit);
+
+        expect(rawSpy).toHaveBeenCalledExactlyOnceWith([
+          'diff-tree',
+          '-r',
+          '--no-renames',
+          '--no-commit-id',
+          parentCommit,
+          commit,
+        ]);
+        expect(diff).toEqual([
+          {
+            path: 'old.txt',
+            status: 'D',
+            oldMode: '100644',
+            newMode: '000000',
+            oldSha: 'aaa0000000000000000000000000000000000000',
+            newSha: '0000000000000000000000000000000000000000',
+          },
+          {
+            path: 'new.txt',
+            status: 'A',
+            oldMode: '000000',
+            newMode: '100644',
+            oldSha: '0000000000000000000000000000000000000000',
+            newSha: 'bbb0000000000000000000000000000000000000',
+          },
+        ]);
+      });
+    });
+
+    describe('getBlobContents', () => {
+      it('returns the blob contents', async () => {
+        const parentCommit = git.getBranchCommit('develop')!;
+        const commit = git.getBranchCommit(defaultBranch)!;
+        const diff = await git.diffCommitFiles(parentCommit, commit);
+        const masterFile = diff.find(({ path }) => path === 'master_file')!;
+
+        const contents = await git.getBlobContents(masterFile.newSha);
+
+        expect(contents).toEqual(Buffer.from(defaultBranch));
+      });
+    });
+
     describe('getSubmodules', () => {
       it('should return empty array', async () => {
         await expect(git.getSubmodules()).resolves.toHaveLength(0);

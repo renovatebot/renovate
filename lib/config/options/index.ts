@@ -3888,7 +3888,7 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'string',
     default: 'auto',
     allowedValues: ['auto', 'disabled', 'enabled'],
-    supportedPlatforms: ['github'],
+    supportedPlatforms: ['forgejo', 'github'],
   },
   {
     name: 'branchNameStrict',
