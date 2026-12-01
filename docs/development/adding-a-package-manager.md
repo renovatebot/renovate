@@ -22,7 +22,7 @@ The manager's `index.ts` file supports the following values or functions:
 | `extractAllPackageFiles`      | yes      | yes   |
 | `getRangeStrategy`            | yes      |       |
 | `categories`                  | yes      |       |
-| `extractsLockFiles`           | yes      |       |
+| `extractListsLockFiles`       | yes      |       |
 | `knownDepTypes`               | yes      |       |
 | `supportsDynamicDepTypesNote` | yes      |       |
 | `supportsLockFileMaintenance` | yes      |       |
@@ -109,7 +109,7 @@ This should be placed in `dep-types.ts`.
 
 Set to `true` if this package manager needs to update lock files in addition to package files.
 
-### `extractsLockFiles` (optional)
+### `extractListsLockFiles` (optional)
 
 Set to `true` only if extraction sets `lockFiles` for every lock file that lock file maintenance of the package file would update.
 This includes lock files in parent directories, and lock files that fail to parse.

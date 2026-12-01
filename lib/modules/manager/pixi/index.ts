@@ -6,7 +6,7 @@ export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 
 export const supportsLockFileMaintenance = true;
-export const extractsLockFiles = true;
+export const extractListsLockFiles = true;
 export const lockFileNames = ['pixi.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 

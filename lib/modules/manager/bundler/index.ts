@@ -7,7 +7,7 @@ import { extractPackageFile } from './extract.ts';
 import { updateLockedDependency } from './update-locked.ts';
 
 export const supportsLockFileMaintenance = true;
-export const extractsLockFiles = true;
+export const extractListsLockFiles = true;
 export const lockFileNames = ['Gemfile.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 

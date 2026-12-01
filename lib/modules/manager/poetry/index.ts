@@ -15,7 +15,7 @@ export { updateLockedDependency } from './update-locked.ts';
 
 export const supersedesManagers = ['pep621'];
 export const supportsLockFileMaintenance = true;
-export const extractsLockFiles = true;
+export const extractListsLockFiles = true;
 export const lockFileNames = ['poetry.lock'];
 export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 
