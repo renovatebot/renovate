@@ -895,6 +895,44 @@ describe('modules/platform/azure/index', () => {
       },
     );
 
+    it.each([false, true])(
+      'returns the current account PR for retargeting with legacy lookup enabled (branch exists: %s)',
+      async (branchExists) => {
+        GlobalConfig.set({ azureLegacyPrAuthorIds: ['legacy-author'] });
+        azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
+        await azure.initPlatform({
+          endpoint: 'https://azure.test',
+          token: 'token',
+        });
+        await initRepo();
+        git.branchExists.mockReturnValue(branchExists);
+        const getPullRequests = vi
+          .fn()
+          .mockResolvedValue([])
+          .mockResolvedValueOnce([
+            {
+              pullRequestId: 1,
+              sourceRefName: 'refs/heads/renovate/update',
+              targetRefName: 'refs/heads/old-base',
+              status: PullRequestStatus.Active,
+              createdBy: { id: 'current-author' },
+            },
+          ]);
+        azureApi.gitApi.mockResolvedValue(
+          partial<IGitApi>({
+            getPullRequests,
+            getPullRequestById: vi.fn().mockResolvedValue({}),
+            getPullRequestLabels: vi.fn().mockResolvedValue([]),
+          }),
+        );
+
+        const pr = await azure.getBranchPr('renovate/update', 'main');
+
+        expect(pr).toMatchObject({ number: 1, targetBranch: 'old-base' });
+        expect(getPullRequests).toHaveBeenCalledTimes(branchExists ? 3 : 2);
+      },
+    );
+
     it.each(['branch-b', 'other-base'])(
       'preserves existing PR lookup for target %s when legacy lookup is disabled',
       async (targetBranch) => {

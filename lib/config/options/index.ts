@@ -3802,6 +3802,7 @@ const options: Readonly<RenovateOptions>[] = [
     subType: 'string',
     globalOnly: true,
     default: [],
+    supportedPlatforms: ['azure'],
   },
   {
     name: 'allowedUnsafeExecutions',

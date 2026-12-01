@@ -475,7 +475,7 @@ export async function getBranchPr(
   const sourceRefName = getNewBranchName(branchName);
   const targetRefName = getNewBranchName(targetBranch);
   if (!git.branchExists(branchName)) {
-    return null;
+    return existingPr ? getPr(existingPr.number) : null;
   }
   const [legacyPr] = await getRepoPullRequests({
     gitApi: await azureApi.gitApi(),
@@ -497,7 +497,7 @@ export async function getBranchPr(
   ) {
     return hydratePr(getRenovatePRFormat(legacyPr));
   }
-  return null;
+  return existingPr ? getPr(existingPr.number) : null;
 }
 
 async function getStatusCheck(branchName: string): Promise<GitStatus[]> {
