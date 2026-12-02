@@ -5730,6 +5730,23 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // no crate of this name, so not the crates.io fallback
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'yq@4.54.1' },
+      },
+      expected: [
+        {
+          currentValue: '4.54.1',
+          datasource: 'github-releases',
+          depName: 'yq',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'mikefarah/yq',
+        },
+      ],
+    },
+    {
       step: {
         uses: 'taiki-e/install-action@v2.87.27',
         with: { tool: 'rust@1.90.0 + rustfmt' },

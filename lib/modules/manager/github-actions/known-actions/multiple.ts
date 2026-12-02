@@ -192,19 +192,20 @@ const installActionTools: Record<string, PackageDependency | undefined> = {
   biome: installActionRelease('biomejs/biome', '(?:@biomejs/biome@|cli/v)'),
   cosign: installActionRelease('sigstore/cosign'),
   cyclonedx: installActionRelease('CycloneDX/cyclonedx-cli'),
-  d2: installActionRelease('terrastruct/d2'),
+  d2: installActionRelease('d2lang/d2'),
   deepsource: installActionRelease('DeepSourceCorp/cli'),
   earthly: installActionRelease('earthly/earthly'),
   'editorconfig-checker': installActionRelease(
     'editorconfig-checker/editorconfig-checker',
   ),
   kingfisher: installActionRelease('mongodb/kingfisher'),
+  mold: installActionRelease('rui314/mold'),
   nextest: installActionCrate('cargo-nextest'),
   'osv-scanner': installActionRelease('google/osv-scanner'),
   oxfmt: installActionRelease('oxc-project/oxc', 'apps_v'),
   protoc: installActionRelease('protocolbuffers/protobuf'),
   'protoc-gen-connect-openapi': installActionRelease(
-    'sudorandom/protoc-gen-connect-openapi',
+    'connectrpc/protoc-gen-connect-openapi',
   ),
   rclone: installActionRelease('rclone/rclone'),
   rust: { datasource: RustVersionDatasource.id, packageName: 'rust' },
@@ -219,6 +220,7 @@ const installActionTools: Record<string, PackageDependency | undefined> = {
   'wasm-bindgen': installActionCrate('wasm-bindgen-cli'),
   wasmtime: installActionCrate('wasmtime-cli'),
   wild: installActionCrate('wild-linker'),
+  yq: installActionRelease('mikefarah/yq'),
   zola: installActionRelease('getzola/zola'),
 };
 
