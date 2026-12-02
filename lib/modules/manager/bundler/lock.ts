@@ -141,7 +141,7 @@ export async function runBundlerLock(
     );
     const vendorCacheDirExists = await localPathExists(vendorCacheDir);
     if (vendorCacheDirExists) {
-      commands.push('bundler cache --no-install --all-platforms');
+      commands.push('bundler cache --no-install');
     }
 
     const bundlerHostRules = findAllAuthenticatable({

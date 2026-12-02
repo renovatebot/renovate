@@ -284,7 +284,7 @@ describe('modules/manager/bundler/artifacts', () => {
       ]);
       expect(execSnapshots).toMatchObject([
         { cmd: 'bundler lock --update foo' },
-        { cmd: 'bundler cache --no-install --all-platforms' },
+        { cmd: 'bundler cache --no-install' },
       ]);
     });
 
@@ -340,7 +340,7 @@ describe('modules/manager/bundler/artifacts', () => {
           options: { cwd: '/tmp/github/some/repo/teamA' },
         },
         {
-          cmd: 'bundler cache --no-install --all-platforms',
+          cmd: 'bundler cache --no-install',
           options: { cwd: '/tmp/github/some/repo/teamA' },
         },
       ]);
