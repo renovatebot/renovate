@@ -362,6 +362,34 @@ describe('modules/manager/npm/extract/pnpm-includes', () => {
       );
     });
 
+    it('ignores a duplicate claim of a named catalog', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'config/a.yaml' || fileName === 'config/b.yaml') {
+          return Promise.resolve('catalogs:\n  react18:\n    react: ^18.0.0\n');
+        }
+        return Promise.resolve(null);
+      });
+
+      const res = await resolvePnpmIncludes(workspaceYamlPath, {
+        './config/a.yaml': ['catalogs.react18'],
+        './config/b.yaml': ['catalogs.react18'],
+      });
+
+      expect(res.claims.catalogs).toBeFalse();
+      expect([...res.claims.catalogNames]).toEqual(['react18']);
+      expect(res.sources).toEqual([
+        {
+          fileName: 'config/a.yaml',
+          catalogs: { react18: { react: '^18.0.0' } },
+          ownsPackages: false,
+        },
+        { fileName: 'config/b.yaml', ownsPackages: false },
+      ]);
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Ignoring pnpm include source ./config/b.yaml claiming the react18 catalog, which ./config/a.yaml already owns',
+      );
+    });
+
     it('ignores duplicate claims of overrides and packages', async () => {
       fs.readLocalFile.mockImplementation((fileName: string) => {
         if (fileName === 'config/a.yaml' || fileName === 'config/b.yaml') {
