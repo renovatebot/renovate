@@ -17,6 +17,7 @@ import * as template from '../../../util/template/index.ts';
 import { parseUrl, withoutUrlCredentials } from '../../../util/url.ts';
 import type { BranchUpgradeConfig } from '../../types.ts';
 import { replacementAlreadyExists } from '../common.ts';
+import { hasVulnerabilityAlertsRules } from '../extract/vulnerability-alerts.ts';
 import { generateBranchName } from './branch-name.ts';
 
 function upper(str: string): string {
@@ -109,6 +110,8 @@ function applyManagerScopedOptions(
   updateConfig: RenovateConfig,
   managerConfig: RenovateConfig,
 ): void {
+  updateConfig.minimumReleaseAgePackageManager =
+    managerConfig.minimumReleaseAgePackageManager;
   updateConfig.minimumReleaseAgePackageManagerSync =
     managerConfig.minimumReleaseAgePackageManagerSync;
 }
@@ -118,6 +121,7 @@ export async function flattenUpdates(
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<BranchUpgradeConfig[]> {
   const updates = [];
+  const hasAlertRules = hasVulnerabilityAlertsRules(config);
   const updateTypes = [
     'major',
     'minor',
@@ -151,6 +155,13 @@ export async function flattenUpdates(
       for (const dep of packageFile.deps) {
         if (dep.updates!.length) {
           const depConfig = mergeChildConfig(packageFileConfig, dep);
+          // dependency managerData extends the package file's, it must not replace it
+          if (packageFileConfig.managerData && dep.managerData) {
+            depConfig.managerData = {
+              ...packageFileConfig.managerData,
+              ...dep.managerData,
+            };
+          }
           // @ts-expect-error -- not easily typed
           delete depConfig.deps;
           depConfig.depIndex = depIndex; // used for autoreplace
@@ -202,6 +213,11 @@ export async function flattenUpdates(
             applyVulnerabilityConcurrentLimits(updateConfig);
             updateConfig = applyUpdateConfig(updateConfig);
             updateConfig.baseDeps = packageFile.deps;
+            // A reused branch is extracted again with this flag, so its deps
+            // can match `baseDeps` from the extraction of the base branch
+            if (hasAlertRules) {
+              updateConfig.hasVulnerabilityAlertsRules = true;
+            }
             update.branchName = updateConfig.branchName;
 
             // make sure that we use the dependency's current state of attestation, rather than using the new update's value
@@ -213,7 +229,7 @@ export async function flattenUpdates(
         depIndex += 1;
       }
       if (
-        get(manager, 'supportsLockFileMaintenance') &&
+        get(manager, 'lockFileMaintenanceSupport') &&
         packageFileConfig.lockFileMaintenance!.enabled
       ) {
         // Apply lockFileMaintenance config before packageRules
