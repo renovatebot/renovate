@@ -33,6 +33,9 @@ const NONTERM = [
   'SIGWINCH',
 ];
 
+// Grace period to wait for Execa's result after exit in case a surviving child
+// still holds stdout/stderr open, followed by a brief window after destroying
+// those streams so Execa can settle with timeout metadata.
 const EXEC_RESULT_TIMEOUT_MS = 1000;
 const EXEC_POST_CLEANUP_TIMEOUT_MS = 100;
 const encoding = 'utf8';
