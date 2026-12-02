@@ -1,6 +1,6 @@
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
-import { HttpError } from '../../../util/http/index.ts';
+import { isRateLimited } from '../../../util/http/status.ts';
 import { parseUrl } from '../../../util/url.ts';
 import { id as versioning } from '../../versioning/python/index.ts';
 import { Datasource } from '../datasource.ts';
