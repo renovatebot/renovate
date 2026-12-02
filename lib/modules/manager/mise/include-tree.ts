@@ -1,27 +1,30 @@
 import upath from 'upath';
 import { coerceArray } from '../../../util/array.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
-import {
-  getMatchingFiles,
-  resolveRelativePathToRoot,
-} from '../../../util/fs/util.ts';
+import { getMatchingFiles } from '../../../util/fs/util.ts';
+import { regEx } from '../../../util/regex.ts';
 import { scm } from '../../platform/scm.ts';
 import { configFileLocations, getConfigFilePattern } from './config-files.ts';
 import { parseTomlFile } from './utils.ts';
 
+const remoteIncludeRegex = regEx(/^(?:git|oci|zip)::/);
+
 /**
- * Remote `include` entries have a `<scheme>::` prefix, like `git::` or `oci::`.
+ * Resolves a local `include` entry of `configFile` to a repository path, or
+ * returns `null` for a remote or absolute entry.
  */
-function isLocalInclude(include: string): boolean {
-  return !include.includes('::');
+function resolveLocalInclude(
+  configFile: string,
+  include: string,
+): string | null {
+  if (remoteIncludeRegex.test(include) || upath.isAbsolute(include)) {
+    return null;
+  }
+  return upath.join(upath.dirname(configFile), include);
 }
 
 /**
- * Get the mise config files which include `packageFileName` with a local
- * `include` entry. mise locks the tools of an included file in the lock file
- * of the config file which includes it, not in a lock file of its own.
- *
- * Absolute `include` paths are ignored, as they point outside the repository.
+ * Gets the mise config files which include `packageFileName` with a local `include` entry.
  *
  * @see https://mise.jdx.dev/configuration.html#include
  */
@@ -44,15 +47,10 @@ export async function getIncludingConfigFiles(
     }
     const misefile = parseTomlFile(content, configFile);
     if (
-      coerceArray(misefile?.include)
-        .map((include) => include.trim())
-        .filter(
-          (include) => isLocalInclude(include) && !upath.isAbsolute(include),
-        )
-        .some(
-          (include) =>
-            resolveRelativePathToRoot(configFile, include) === packageFileName,
-        )
+      coerceArray(misefile?.include).some(
+        (include) =>
+          resolveLocalInclude(configFile, include) === packageFileName,
+      )
     ) {
       includingConfigFiles.push(configFile);
     }

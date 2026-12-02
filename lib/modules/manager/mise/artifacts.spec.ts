@@ -1083,7 +1083,48 @@ describe('modules/manager/mise/artifacts', () => {
       ]);
     });
 
-    it('skips the lock files of including config files in safe mode', async () => {
+    it('returns each sidecar once when sidecar directories are nested', async () => {
+      mockRepository(
+        {
+          'mise.toml': 'include = ["tools/shared.toml"]',
+          'mise.test.toml': 'include = ["tools/shared.toml"]',
+          '.mise/locks/mise.test/npm-prettier/3.9.9/package.json':
+            'new package.json',
+        },
+        ['mise.lock', 'mise.test.lock'],
+      );
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: [],
+          not_added: ['.mise/locks/mise.test/npm-prettier/3.9.9/package.json'],
+          deleted: [],
+        }),
+      );
+      mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'npm:prettier' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks');
+      expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks/mise.test');
+      expect(res).toEqual([
+        lockFileAddition('mise.lock'),
+        lockFileAddition('mise.test.lock'),
+        {
+          file: {
+            contents: 'new package.json',
+            path: '.mise/locks/mise.test/npm-prettier/3.9.9/package.json',
+            type: 'addition',
+          },
+        },
+      ]);
+    });
+
+    it('does not look for including config files in safe mode', async () => {
       GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
       mockRepository({ 'mise.toml': 'include = ["tools/shared.toml"]' }, [
         'mise.lock',
@@ -1098,7 +1139,8 @@ describe('modules/manager/mise/artifacts', () => {
       });
 
       expect(res).toBeNull();
-      expect(execSnapshots).toMatchObject([{ cmd: miseVersionCmd }]);
+      expect(scm.getFileList).not.toHaveBeenCalled();
+      expect(execSnapshots).toEqual([]);
     });
 
     it('does not look for including config files for lock file maintenance', async () => {

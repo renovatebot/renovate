@@ -12,8 +12,10 @@ describe('modules/manager/mise/include-tree', () => {
         'apps/b/mise.toml': codeBlock`
           include = [
             "git::https://github.com/org/cfg.git//toolsets/node.toml?ref=v1.0.0",
+            "zip::https://example.com/toolsets/node.toml",
             "/toolsets/node.toml",
             " ../../toolsets/node.toml ",
+            "../../toolsets/node.toml",
           ]
         `,
         'apps/c/mise.toml': 'include = ["../../toolsets/python.toml"]',
@@ -21,6 +23,12 @@ describe('modules/manager/mise/include-tree', () => {
         'apps/e/mise.toml': 'include = "not an array"',
         'apps/f/mise.toml': 'not toml = = =',
         'apps/g/mise.toml': null,
+        'apps/h/mise.toml': codeBlock`
+          include = [
+            " ../../toolsets/node.toml ",
+            "../../../toolsets/node.toml",
+          ]
+        `,
         'toolsets/node.toml': 'include = ["node.toml"]',
       };
       scm.getFileList.mockResolvedValue([...Object.keys(files), 'README.md']);

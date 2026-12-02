@@ -70,11 +70,11 @@ include = [
 - `oci::` entries with a digest but no tag do not support comment hints.
 
 Renovate does not fetch the included files, so the tools they define are not updated.
-`include` entries are not locked by `mise.lock`.
+Remote `include` references are not locked by `mise.lock`.
 
 ### Local `include` files
 
-Renovate does not follow local `include` entries, such as `include = ["../toolsets/node.toml"]`, so it only updates the tools of an included file if the file matches the `managerFilePatterns` of the `mise` manager:
+Renovate does not extract the tools of local `include` files, such as `include = ["../toolsets/node.toml"]`, so it only updates them if the file matches the `managerFilePatterns` of the `mise` manager:
 
 ```json
 {
