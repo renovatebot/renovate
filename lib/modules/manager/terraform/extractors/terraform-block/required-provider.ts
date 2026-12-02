@@ -19,35 +19,54 @@ export class RequiredProviderExtractor extends TerraformProviderExtractor {
     locks: ProviderLock[],
     config: ExtractConfig,
   ): PackageDependency[] {
-    const dependencies: PackageDependency[] = [];
+    return [
+      ...this.extractWorkspaceRequiredProviders(hclRoot, locks, config),
+      ...this.extractStacksRequiredProviders(hclRoot, locks, config),
+    ];
+  }
 
-    // Classic Terraform: terraform { required_providers { ... } }
+  /**
+   * Classic Terraform workspaces: `terraform { required_providers { ... } }`.
+   */
+  private extractWorkspaceRequiredProviders(
+    hclRoot: TerraformDefinitionFile,
+    locks: ProviderLock[],
+    config: ExtractConfig,
+  ): PackageDependency[] {
     const terraformBlocks = hclRoot.terraform;
-    if (!isNullOrUndefined(terraformBlocks)) {
-      for (const terraformBlock of terraformBlocks) {
-        dependencies.push(
-          ...this.extractRequiredProviders(
-            terraformBlock.required_providers,
-            locks,
-            config,
-          ),
-        );
-      }
+    if (isNullOrUndefined(terraformBlocks)) {
+      return [];
     }
 
-    // Terraform Stacks: top-level required_providers in .tfcomponent.hcl
-    dependencies.push(
-      ...this.extractRequiredProviders(
-        hclRoot.required_providers,
-        locks,
-        config,
-      ),
-    );
-
+    const dependencies: PackageDependency[] = [];
+    for (const terraformBlock of terraformBlocks) {
+      dependencies.push(
+        ...this.parseRequiredProviderBlocks(
+          terraformBlock.required_providers,
+          locks,
+          config,
+        ),
+      );
+    }
     return dependencies;
   }
 
-  private extractRequiredProviders(
+  /**
+   * Terraform Stacks: top-level `required_providers` in `.tfcomponent.hcl`.
+   */
+  private extractStacksRequiredProviders(
+    hclRoot: TerraformDefinitionFile,
+    locks: ProviderLock[],
+    config: ExtractConfig,
+  ): PackageDependency[] {
+    return this.parseRequiredProviderBlocks(
+      hclRoot.required_providers,
+      locks,
+      config,
+    );
+  }
+
+  private parseRequiredProviderBlocks(
     requiredProviders: TerraformRequiredProviderBlock[] | undefined,
     locks: ProviderLock[],
     config: ExtractConfig,
