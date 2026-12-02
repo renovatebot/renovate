@@ -82,6 +82,22 @@ export const PnpmCatalogs = z.object({
 });
 export type PnpmCatalogs = z.infer<typeof PnpmCatalogs>;
 
+/**
+ * The `include` setting of a `pnpm-workspace.yaml`, which delegates settings to
+ * other files or config dependencies. Each source maps to the settings it may
+ * define, or `'*'` for any setting.
+ *
+ * An invalid shape is ignored, so that it does not cost us the catalogs of the
+ * same file.
+ *
+ * https://pnpm.io/config-includes
+ */
+export const PnpmWorkspaceInclude = z.record(
+  z.string(),
+  z.union([z.literal('*'), z.array(z.string())]),
+);
+export type PnpmWorkspaceInclude = z.infer<typeof PnpmWorkspaceInclude>;
+
 export const YarnCatalogs = z.object({
   catalog: z.optional(z.record(z.string(), z.string())),
   catalogs: z
@@ -115,6 +131,8 @@ export const PnpmWorkspaceFile = Yaml.pipe(
       minimumReleaseAgeExclude: z.array(z.string()).optional(),
       overrides: z.record(z.string(), z.string()).optional(),
       registry: Nullish(z.string()),
+      // an invalid shape is ignored, like the one of `registries` below
+      include: z.optional(PnpmWorkspaceInclude.catch(undefined)),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.
       // The two shapes cannot be mixed, and an unparseable one is ignored so
       // that it does not cost us the catalogs of the same file.
