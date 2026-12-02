@@ -45,13 +45,12 @@ export async function prepare(
   await generateDocs(undefined, undefined, version);
 
   logger.log('Building Mkdocs site ...');
-  await run('pnpm', [
-    'mkdocs',
-    'build',
-    '--no-announcement',
-    '--version',
-    version,
-  ]);
+  // the build downloads external assets, so retry on temporary server errors
+  await run(
+    'pnpm',
+    ['mkdocs', 'build', '--no-announcement', '--version', version],
+    { tries: 3, delay: 30_000 },
+  );
   await fs.ensureDir('tmp');
   await run('tar', [
     '-czf',
