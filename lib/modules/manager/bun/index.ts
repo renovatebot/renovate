@@ -19,6 +19,14 @@ export const lockFileMaintenanceIsDelegatedToPackageManager = true;
 
 export const defaultConfig = {
   managerFilePatterns: ['/(^|/)bun\\.lockb?$/', '/(^|/)package\\.json$/'],
+  packageRules: [
+    {
+      // Replacing a catalog entry would break the workspace packages referencing it
+      matchDepTypes: ['/^bun\\.catalog\\./'],
+      matchUpdateTypes: ['replacement'],
+      enabled: false,
+    },
+  ],
   digest: {
     prBodyDefinitions: {
       Change:

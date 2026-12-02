@@ -31,3 +31,5 @@ When the same dependency appears more than once in a catalog, Renovate keeps one
 1. `workspaces.catalogs`
 1. top-level `catalog`
 1. top-level `catalogs`
+
+Renovate does not create `replacement` updates for catalog entries, because workspace packages reference each entry by its package name.

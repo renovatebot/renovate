@@ -296,75 +296,27 @@ describe('modules/manager/bun/update', () => {
       expect(result).toBe(fileContent);
     });
 
-    it('renames the catalog key for replacement upgrades', () => {
-      const fileContent = codeBlock`
-        {
-          "workspaces": {
-            "catalogs": {
-              "testing": {
-                "jest": "29.0.0",
-                "old-pkg": "^1.0.0",
-                "vitest": "1.0.0"
-              }
-            }
-          }
-        }
-      `;
+    it.each`
+      newValue
+      ${'^1.0.0'}
+      ${'^2.0.0'}
+    `(
+      'returns null for a package replacement with newValue $newValue',
+      ({ newValue }: { newValue: string }) => {
+        const result = updateDependency({
+          fileContent: '{ "catalog": { "old-pkg": "^1.0.0" } }',
+          packageFile: 'package.json',
+          upgrade: {
+            depType: 'bun.catalog.default',
+            depName: 'old-pkg',
+            newName: 'new-pkg',
+            newValue,
+          },
+        });
 
-      const result = updateDependency({
-        fileContent,
-        packageFile: 'package.json',
-        upgrade: {
-          depType: 'bun.catalog.testing',
-          depName: 'old-pkg',
-          newName: 'new-pkg',
-          newValue: '^2.0.0',
-        },
-      });
-
-      expect(result).toBe(codeBlock`
-        {
-          "workspaces": {
-            "catalogs": {
-              "testing": {
-                "jest": "29.0.0",
-                "new-pkg": "^2.0.0",
-                "vitest": "1.0.0"
-              }
-            }
-          }
-        }
-      `);
-    });
-
-    it('renames the catalog key when the version is unchanged', () => {
-      const fileContent = codeBlock`
-        {
-          "catalog": {
-            "old-pkg": "^1.0.0"
-          }
-        }
-      `;
-
-      const result = updateDependency({
-        fileContent,
-        packageFile: 'package.json',
-        upgrade: {
-          depType: 'bun.catalog.default',
-          depName: 'old-pkg',
-          newName: 'new-pkg',
-          newValue: '^1.0.0',
-        },
-      });
-
-      expect(result).toBe(codeBlock`
-        {
-          "catalog": {
-            "new-pkg": "^1.0.0"
-          }
-        }
-      `);
-    });
+        expect(result).toBeNull();
+      },
+    );
 
     it('ignores newName equal to depName', () => {
       const fileContent = codeBlock`

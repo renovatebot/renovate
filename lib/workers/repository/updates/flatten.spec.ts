@@ -1,7 +1,10 @@
 import { isNumber } from '@sindresorhus/is';
 import { type RenovateConfig, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
-import type { PackageFile } from '../../../modules/manager/types.ts';
+import type {
+  LookupUpdate,
+  PackageFile,
+} from '../../../modules/manager/types.ts';
 import type { SkipReason } from '../../../types/skip-reason.ts';
 import { calculateMinimumReleaseAgeMs } from '../../../util/minimum-release-age.ts';
 import { flattenUpdates, sanitizeDepName } from './flatten.ts';
@@ -752,6 +755,36 @@ describe('workers/repository/updates/flatten', () => {
         res.find((update) => update.depName === 'old-pkg'),
       ).toBeUndefined();
       expect(res.find((update) => update.depName === 'alias')).toBeDefined();
+    });
+
+    it('skips replacement updates for bun catalog entries only', async () => {
+      const updates: LookupUpdate[] = [
+        { newName: 'new-pkg', newValue: '^2.0.0', updateType: 'replacement' },
+        { newValue: '^1.1.0', updateType: 'minor' },
+      ];
+      const packageFiles: Record<string, PackageFile[]> = {
+        bun: [
+          {
+            packageFile: 'package.json',
+            deps: [
+              { depName: 'a', depType: 'bun.catalog.default', updates },
+              { depName: 'b', depType: 'bun.catalog.testing', updates },
+              { depName: 'c', depType: 'dependencies', updates },
+            ],
+          },
+        ],
+      };
+
+      const res = await flattenUpdates(config, packageFiles);
+
+      expect(
+        res.map(({ depName, updateType }) => ({ depName, updateType })),
+      ).toEqual([
+        { depName: 'a', updateType: 'minor' },
+        { depName: 'b', updateType: 'minor' },
+        { depName: 'c', updateType: 'replacement' },
+        { depName: 'c', updateType: 'minor' },
+      ]);
     });
 
     it('does not detect semantic commits when they are already decided', async () => {
