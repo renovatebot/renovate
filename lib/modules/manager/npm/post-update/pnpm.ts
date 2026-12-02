@@ -5,7 +5,7 @@ import { GlobalConfig } from '../../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
-import { exec, getToolSettingsOptions } from '../../../../util/exec/index.ts';
+import { getToolSettingsOptions } from '../../../../util/exec/index.ts';
 import type {
   ExecOptions,
   ExtraEnv,
@@ -18,7 +18,7 @@ import {
   localPathExists,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
-import { getGitEnvironmentVariables } from '../../../../util/git/auth.ts';
+import { withGitEnvironment } from '../../../../util/git/exec.ts';
 import {
   calculatePackageManagerMinimumReleaseAgeMs,
   getMinimumReleaseAgeExemption,
@@ -56,6 +56,8 @@ import {
   getPackageManagerVersion,
   lazyLoadPackageJson,
 } from './utils.ts';
+
+const gitExec = withGitEnvironment();
 
 function getPnpmConstraintFromUpgrades(upgrades: Upgrade[]): string | null {
   for (const upgrade of upgrades) {
@@ -305,8 +307,6 @@ export async function generateLockFile(
       // pnpm stops reading npm_config_* env vars since v11
       pnpm_config_cache_dir: pnpmConfigCacheDir,
       pnpm_config_store_dir: pnpmConfigStoreDir,
-      // allows pnpm to resolve git-hosted private packages
-      ...getGitEnvironmentVariables(),
     };
 
     const { nodeMaxMemory } = getToolSettingsOptions(config.toolSettings);
@@ -422,7 +422,7 @@ export async function generateLockFile(
       }
     }
 
-    await exec(commands, execOptions);
+    await gitExec(commands, execOptions);
     lockFile = await readLocalFile(lockFileName, 'utf8');
   } catch (err) {
     // v8 ignore if -- TODO: add test #40625
