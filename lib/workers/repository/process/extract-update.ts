@@ -183,7 +183,7 @@ function needsCachedExtractCheckout(
   if (needsNpmrcFromDisk(cachedPackageFiles)) {
     return true;
   }
-  const customDatasources = config.customDatasources ?? {};
+  const customDatasources = coerceObject(config.customDatasources);
   return Object.values(customDatasources).some((ds) =>
     ds.defaultRegistryUrlTemplate?.startsWith('file://'),
   );
