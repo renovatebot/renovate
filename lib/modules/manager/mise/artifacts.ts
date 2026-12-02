@@ -29,6 +29,7 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
+import { getIncludingConfigFiles } from './include-tree.ts';
 import { getConfigType, getLockFileName, getSidecarDir } from './lockfile.ts';
 
 /**
@@ -143,10 +144,47 @@ async function getSidecarChanges(
   const status = await getRepoStatus(getSidecarDir(lockFileName));
   return fileChangesToArtifactResults(await collectFileChanges(status));
 }
+/**
+ * A mise config file whose lock file `mise lock` updates.
+ */
+interface LockTarget {
+  configFileName: string;
+  lockFileName: string;
+  originalLockFileContent: string | null;
+}
+
+/**
+ * Gets the config files which include `packageFileName` and have a lock file.
+ * mise locks the tools of an included file in the including config's lock
+ * file, so updating an included file has to update those lock files as well.
+ * Lock files which another target already updates are skipped.
+ *
+ * @see https://mise.jdx.dev/configuration.html#include
+ */
+async function getIncludingLockTargets(
+  packageFileName: string,
+  ownLockFileName: string,
+): Promise<LockTarget[]> {
+  const targets: LockTarget[] = [];
+  const lockFileNames = new Set([ownLockFileName]);
+  for (const configFileName of await getIncludingConfigFiles(packageFileName)) {
+    const lockFileName = getLockFileName(configFileName);
+    if (lockFileNames.has(lockFileName)) {
+      continue;
+    }
+    const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
+    if (originalLockFileContent) {
+      lockFileNames.add(lockFileName);
+      targets.push({ configFileName, lockFileName, originalLockFileContent });
+    }
+  }
+  return targets;
+}
 
 /**
  * Updates mise lock files when dependencies are updated.
- * Runs `mise lock` for lock file maintenance or `mise lock <tools>` for targeted updates.
+ * Runs `mise lock` for lock file maintenance or `mise lock <tools>` for targeted updates,
+ * for the lock file of the package file and the lock files of the config files which include it.
  */
 export async function updateArtifacts({
   packageFileName,
@@ -157,8 +195,24 @@ export async function updateArtifacts({
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
   const lockFileName = getLockFileName(packageFileName);
   const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
-  const currentLockFileContent = newLockFileContent ?? originalLockFileContent;
-  if (!currentLockFileContent) {
+  const targets: LockTarget[] = [];
+  if (newLockFileContent ?? originalLockFileContent) {
+    targets.push({
+      configFileName: packageFileName,
+      lockFileName,
+      originalLockFileContent,
+    });
+  }
+  // lock file maintenance already updates the lock files of the including
+  // config files, which are package files of their own
+  let includingTargets: LockTarget[] = [];
+  if (!config.isLockFileMaintenance) {
+    includingTargets = await getIncludingLockTargets(
+      packageFileName,
+      lockFileName,
+    );
+  }
+  if (!targets.length && !includingTargets.length) {
     logger.debug({ lockFileName }, 'No mise lock file found');
     return null;
   }
@@ -195,33 +249,40 @@ export async function updateArtifacts({
     return null;
   }
 
-  const { isLocal, env } = getConfigType(packageFileName);
-  const localFlag = isLocal ? ' --local' : '';
+  if (safeMode && includingTargets.length) {
+    // safe mode skips `include` entries, so `mise lock` would not find the
+    // tools of the package file in the config files which include it
+    logger.debug(
+      {
+        lockFileNames: includingTargets.map((target) => target.lockFileName),
+      },
+      'Skipping mise lock files of including config files in safe mode',
+    );
+  } else {
+    targets.push(...includingTargets);
+  }
+  if (!targets.length) {
+    return null;
+  }
 
-  let lockCmd: string;
+  let lockArgs: string;
   if (config.isLockFileMaintenance) {
     // Lock file maintenance means "update to the latest versions". Plain
     // `mise lock` only refreshes metadata for already-locked versions, so use
     // `mise lock --bump` to also advance fuzzy selectors (e.g. `node = "22"`)
     // to the latest matching version. `--bump` requires a new enough mise, so
     // fall back to a plain refresh when the version cannot be guaranteed.
-    const bumpFlag = miseSupportsSafeFeatures ? ' --bump' : '';
-    lockCmd = `mise lock${localFlag}${bumpFlag}`;
+    lockArgs = miseSupportsSafeFeatures ? ' --bump' : '';
   } else {
     const tools = updatedDeps
       .map(({ depName }) => depName)
       .filter(isNonEmptyStringAndNotWhitespace)
       .map(quote)
       .join(' ');
-    lockCmd = tools
-      ? `mise lock${localFlag} ${tools}`
-      : `mise lock${localFlag}`;
+    lockArgs = tools ? ` ${tools}` : '';
   }
 
   const extraEnv: ExtraEnv = {};
-  if (env) {
-    extraEnv.MISE_ENV = env;
-  }
   if (safeMode) {
     extraEnv.MISE_SAFE = '1';
   }
@@ -234,48 +295,59 @@ export async function updateArtifacts({
   if (token) {
     extraEnv.GITHUB_TOKEN = token;
   }
+  const toolConstraints = await getMiseLockToolConstraints(
+    config,
+    miseConstraint,
+    safeMode,
+  );
 
-  const execOptions: ExecOptions = {
-    cwdFile: packageFileName,
-    extraEnv,
-    toolConstraints: await getMiseLockToolConstraints(
-      config,
-      miseConstraint,
-      safeMode,
-    ),
-    docker: {},
-  };
+  const results: UpdateArtifactsResult[] = [];
+  for (const target of targets) {
+    const { isLocal, env } = getConfigType(target.configFileName);
+    const localFlag = isLocal ? ' --local' : '';
+    const lockCmd = `mise lock${localFlag}${lockArgs}`;
 
-  // `mise trust` is only needed on the allowlisted path. In safe mode mise
-  // loads untrusted config without a trust prompt (the config is inert — it
-  // can neither execute code nor inject environment), so the trust step is
-  // unnecessary and is skipped.
-  const commands = safeMode
-    ? [lockCmd]
-    : [`mise trust ${quote(upath.basename(packageFileName))}`, lockCmd];
+    const execOptions: ExecOptions = {
+      cwdFile: target.configFileName,
+      extraEnv: env ? { ...extraEnv, MISE_ENV: env } : extraEnv,
+      toolConstraints,
+      docker: {},
+    };
 
-  try {
-    if (newLockFileContent) {
-      await writeLocalFile(lockFileName, newLockFileContent);
+    // `mise trust` is only needed on the allowlisted path. In safe mode mise
+    // loads untrusted config without a trust prompt (the config is inert — it
+    // can neither execute code nor inject environment), so the trust step is
+    // unnecessary and is skipped.
+    const commands = safeMode
+      ? [lockCmd]
+      : [`mise trust ${quote(upath.basename(target.configFileName))}`, lockCmd];
+
+    try {
+      if (newLockFileContent && target.configFileName === packageFileName) {
+        await writeLocalFile(target.lockFileName, newLockFileContent);
+      }
+      const lockFileResults = await updateLockFile({
+        lockFileName: target.lockFileName,
+        existingLockFileContent: target.originalLockFileContent,
+        packageFile: { path: packageFileName, contents: newPackageFileContent },
+        run: () => exec(commands, execOptions),
+      });
+      results.push(
+        ...coerceArray(lockFileResults),
+        ...(await getSidecarChanges(target.lockFileName)),
+      );
+    } catch (err) {
+      /* v8 ignore if -- defensive rethrow, not worth testing */
+      if (err.message === TEMPORARY_ERROR) {
+        throw err;
+      }
+
+      logger.warn(
+        { err, lockFileName: target.lockFileName },
+        'Error updating mise lock file',
+      );
+      results.push(...artifactErrorResult(target.lockFileName, err));
     }
-    const lockFileResults = await updateLockFile({
-      lockFileName,
-      existingLockFileContent: originalLockFileContent,
-      packageFile: { path: packageFileName, contents: newPackageFileContent },
-      run: () => exec(commands, execOptions),
-    });
-    const results = [
-      ...coerceArray(lockFileResults),
-      ...(await getSidecarChanges(lockFileName)),
-    ];
-    return results.length ? results : null;
-  } catch (err) {
-    /* v8 ignore if -- defensive rethrow, not worth testing */
-    if (err.message === TEMPORARY_ERROR) {
-      throw err;
-    }
-
-    logger.warn({ err, lockFileName }, 'Error updating mise lock file');
-    return artifactErrorResult(lockFileName, err);
   }
+  return results.length ? results : null;
 }

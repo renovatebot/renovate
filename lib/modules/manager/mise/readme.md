@@ -72,6 +72,23 @@ include = [
 Renovate does not fetch the included files, so the tools they define are not updated.
 `include` entries are not locked by `mise.lock`.
 
+### Local `include` files
+
+Renovate does not follow local `include` entries, such as `include = ["../toolsets/node.toml"]`, so it only updates the tools of an included file if the file matches the `managerFilePatterns` of the `mise` manager:
+
+```json
+{
+  "mise": {
+    "managerFilePatterns": ["/^toolsets/[^/]+\\.toml$/"]
+  }
+}
+```
+
+mise locks the tools of an included file in the lock file of the config file which includes it.
+When Renovate updates a tool in an included file, it also runs `mise lock` for each mise config file that includes it with a relative path and has a lock file.
+This requires `mise` in `allowedUnsafeExecutions`, as safe mode skips `include` entries.
+Lock file maintenance updates those lock files through their own config files.
+
 ### Lock file support
 
 Renovate supports mise lock files (`mise.lock`).
