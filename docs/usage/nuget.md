@@ -9,6 +9,7 @@ Renovate can upgrade dependencies in these files:
 
 - `.csproj`
 - `.fsproj`
+- `.sqlproj` (SSDT SQL projects)
 - `.vbproj`
 
 ## Version Support
@@ -24,8 +25,8 @@ To convert your .NET Framework `.csproj`, `.fsproj` or `.vbproj` files into an S
 
 ## How it works
 
-1. Renovate searches in each repository for any files with a `.csproj`, `.fsproj`, or `.vbproj` extension
-1. Existing dependencies are extracted from `<PackageReference>` and `<PackageVersion>` tags
+1. Renovate searches in each repository for any files with a `.csproj`, `.fsproj`, `.sqlproj`, or `.vbproj` extension
+1. Existing dependencies are extracted from `<PackageReference>` and `<PackageVersion>` tags, and MSBuild SDK versions from `<Sdk>`, `<Import Sdk>`, and `<Project Sdk="name/version">` elements
 1. Renovate looks up the latest version on [nuget.org](https://nuget.org) (or an alternative feed if configured) to see if any upgrades are available
 1. If the source package includes a GitHub URL as its source, and has either:
    - a "changelog" file, or
@@ -59,7 +60,7 @@ You can set alternative feeds:
 }
 ```
 
-In the example above we've set three NuGet feeds.
+In the example above we have set three NuGet feeds.
 The package resolving process uses the `merge` strategy to handle the three feeds.
 All feeds are checked for dependency updates, and duplicate updates are merged into a single dependency update.
 
@@ -134,7 +135,7 @@ If you use Azure DevOps:
 
 ## Ignoring package files when using presets
 
-Because `nuget` manager has a dedicated `ignorePaths` entry in the `:ignoreModulesAndTests` preset, if you're using any presets that extend it (like `config:recommended`), you need to put your `ignorePaths` inside the `nuget` section for it to be merged.
+Because `nuget` manager has a dedicated `ignorePaths` entry in the `:ignoreModulesAndTests` preset, if you are using any presets that extend it (like `config:recommended`), you need to put your `ignorePaths` inside the `nuget` section for it to be merged.
 For example:
 
 ```json

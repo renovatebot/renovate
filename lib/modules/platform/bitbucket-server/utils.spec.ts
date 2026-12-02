@@ -11,6 +11,7 @@ import {
   BITBUCKET_INVALID_REVIEWERS_EXCEPTION,
   getExtraCloneOpts,
   getInvalidReviewers,
+  getMergeStrategyId,
   getRepoGitUrl,
 } from './utils.ts';
 
@@ -70,23 +71,20 @@ function infoMock(
       origin: { name: repositorySlug, slug: repositorySlug },
       links,
     };
-  } else {
-    // This mimics the behavior of bb-server which does not include the clone property at all
-    // if ssh and https are both turned off
-    return {
-      id: 1,
-      slug: repositorySlug,
-      project: { key: projectKey },
-      origin: { name: repositorySlug, slug: repositorySlug },
-      links: { clone: undefined },
-    };
   }
+  // This mimics the behavior of bb-server which does not include the clone property at all
+  // if ssh and https are both turned off
+  return {
+    id: 1,
+    slug: repositorySlug,
+    project: { key: projectKey },
+    origin: { name: repositorySlug, slug: repositorySlug },
+    links: { clone: undefined },
+  };
 }
 
 describe('modules/platform/bitbucket-server/utils', () => {
-  function createError(
-    body: Partial<BitbucketErrorResponse> | undefined = undefined,
-  ) {
+  function createError(body?: Partial<BitbucketErrorResponse>) {
     return partial<BitbucketError>({
       response: partial<Response<BitbucketErrorResponse>>({ body }),
     });
@@ -341,6 +339,19 @@ describe('modules/platform/bitbucket-server/utils', () => {
         ),
       ).toThrow('Invalid Bitbucket Server endpoint: not-a-valid-url');
     });
+  });
+
+  it.each`
+    value             | expected
+    ${'auto'}         | ${undefined}
+    ${undefined}      | ${undefined}
+    ${'fast-forward'} | ${'ff-only'}
+    ${'merge-commit'} | ${'no-ff'}
+    ${'rebase'}       | ${'rebase-ff-only'}
+    ${'rebase-merge'} | ${'rebase-no-ff'}
+    ${'squash'}       | ${'squash'}
+  `('getMergeStrategyId("$value") == "$expected"', ({ value, expected }) => {
+    expect(getMergeStrategyId(value)).toBe(expected);
   });
 
   describe('getExtraCloneOpts', () => {

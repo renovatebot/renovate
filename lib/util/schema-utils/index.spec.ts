@@ -12,6 +12,8 @@ import {
   MultidocYaml,
   NotCircular,
   Nullish,
+  StringOrStringArray,
+  StringOrStringArrayOption,
   Toml,
   UtcDate,
   Yaml,
@@ -163,7 +165,9 @@ describe('util/schema-utils/index', () => {
 
     it('rejects wrong types', () => {
       const s = Nullish(z.string());
-      expect(() => s.parse(42)).toThrow();
+      expect(() => s.parse(42)).toThrow(
+        'Invalid input: expected string, received number',
+      );
     });
   });
 
@@ -181,7 +185,9 @@ describe('util/schema-utils/index', () => {
       });
 
       it('rejects wrong types', () => {
-        expect(() => s.parse({ a: 42 })).toThrow();
+        expect(() => s.parse({ a: 42 })).toThrow(
+          'Invalid input: expected string, received number',
+        );
       });
     });
 
@@ -290,7 +296,9 @@ describe('util/schema-utils/index', () => {
     });
 
     it('rejects wrong types on leaf', () => {
-      expect(() => DeepNullish(z.string()).parse(42)).toThrow();
+      expect(() => DeepNullish(z.string()).parse(42)).toThrow(
+        'Invalid input: expected string, received number',
+      );
     });
 
     it.each`
@@ -503,7 +511,7 @@ describe('util/schema-utils/index', () => {
     });
 
     it('rejects invalid date', () => {
-      expect(() => UtcDate.parse('foobar')).toThrow();
+      expect(() => UtcDate.parse('foobar')).toThrow('Invalid date');
     });
   });
 
@@ -663,6 +671,12 @@ describe('util/schema-utils/index', () => {
 
     it('returns false for invalid email', () => {
       expect(isEmailAdress('not-an-email')).toBe(false);
+    });
+
+    it('returns true for GitHub app style email', () => {
+      expect(isEmailAdress('211370388+foo[bot]@users.noreply.github.com')).toBe(
+        true,
+      );
     });
   });
 
@@ -910,6 +924,36 @@ describe('util/schema-utils/index', () => {
           ],
         },
       });
+    });
+  });
+
+  describe('StringOrStringArray', () => {
+    it.each`
+      value         | expected
+      ${'a'}        | ${true}
+      ${['a', 'b']} | ${true}
+      ${[]}         | ${true}
+      ${['a', 1]}   | ${false}
+      ${1}          | ${false}
+      ${undefined}  | ${false}
+    `('returns $expected for $value', ({ value, expected }) => {
+      expect(StringOrStringArray.safeParse(value).success).toBe(expected);
+    });
+  });
+
+  describe('StringOrStringArrayOption', () => {
+    it.each`
+      option                                   | expected
+      ${{ type: 'string' }}                    | ${true}
+      ${{ type: 'array', subType: 'string' }}  | ${true}
+      ${{ type: 'array', subType: 'object' }}  | ${false}
+      ${{ type: 'array' }}                     | ${false}
+      ${{ type: 'object', subType: 'string' }} | ${false}
+      ${undefined}                             | ${false}
+    `('returns $expected for $option', ({ option, expected }) => {
+      expect(StringOrStringArrayOption.safeParse(option).success).toBe(
+        expected,
+      );
     });
   });
 });

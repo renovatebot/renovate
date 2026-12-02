@@ -1,3 +1,4 @@
+import semver from 'semver';
 import { logger } from '../../../logger/index.ts';
 import {
   findLocalSiblingOrParent,
@@ -7,11 +8,13 @@ import { newlineRegex, regEx } from '../../../util/regex.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HexDatasource } from '../../datasource/hex/index.ts';
+import { hex2npm } from '../../versioning/hex/index.ts';
+import { api as semverExtended } from '../../versioning/semver-extended/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 
 const depSectionRegExp = regEx(/defp\s+deps.*do/g);
 const depMatchRegExp = regEx(
-  /{:(?<app>\w+)(\s*,\s*"(?<requirement>[^"]+)")?(\s*,\s*(?<opts>[^}]+))?}/gm,
+  /{:(?<app>\w+)(?:\s*,\s*"(?<requirement>[^"]+)")?(?:\s*,\s*(?<opts>[^}]+))?}/gm,
 );
 const gitRegexp = regEx(/git:\s*"(?<value>[^"]+)"/);
 const githubRegexp = regEx(/github:\s*"(?<value>[^"]+)"/);
@@ -24,7 +27,34 @@ const lockedVersionRegExp = regEx(
 );
 const hexRegexp = regEx(/hex:\s*(?:"(?<strValue>[^"]+)"|:(?<atomValue>\w+))/);
 const onlyValueRegexp = regEx(/only:\s*(?<only>\[[^\]]*\]|:\w+)/);
-const onlyEnvironmentsRegexp = regEx(/:(\w+)/gm);
+const onlyEnvironmentsRegexp = regEx(/:(?<env>\w+)/gm);
+const projectSectionRegExp = regEx(/def\s+project\b/);
+const nextDefinitionRegExp = regEx(/\n\s*defp?\s/);
+const elixirRequirementRegExp = regEx(/\belixir:\s*"(?<requirement>[^"]+)"/);
+
+/**
+ * Returns the `elixir` requirement of the `project/0` keyword list as a range, if it can be converted.
+ */
+function extractElixirConstraint(content: string): string | null {
+  const start = projectSectionRegExp.exec(content)?.index;
+  if (start === undefined) {
+    return null;
+  }
+  const projectSection = content.slice(start);
+  const end = nextDefinitionRegExp.exec(projectSection)?.index;
+  const requirement = elixirRequirementRegExp.exec(projectSection.slice(0, end))
+    ?.groups?.requirement;
+  if (!requirement) {
+    return null;
+  }
+
+  const range = semver.validRange(hex2npm(requirement));
+  if (!range || !semverExtended.isValid(range)) {
+    logger.debug(`Skipping unsupported elixir requirement ${requirement}`);
+    return null;
+  }
+  return range;
+}
 
 export async function extractPackageFile(
   content: string,
@@ -42,9 +72,8 @@ export async function extractPackageFile(
         depBuffer += `${contentArr[lineNumber]}\n`;
         lineNumber += 1;
       } while (contentArr[lineNumber].trim() !== 'end');
-      let depMatchGroups = depMatchRegExp.exec(depBuffer)?.groups;
-      while (depMatchGroups) {
-        const { app, requirement, opts } = depMatchGroups;
+      for (const depMatch of depBuffer.matchAll(depMatchRegExp)) {
+        const { app, requirement, opts } = depMatch.groups!;
         const github = githubRegexp.exec(opts)?.groups?.value;
         const git = gitRegexp.exec(opts)?.groups?.value;
         const ref = refRegexp.exec(opts)?.groups?.value;
@@ -55,10 +84,9 @@ export async function extractPackageFile(
 
         const onlyValue = onlyValueRegexp.exec(opts)?.groups?.only;
         const onlyEnvironments = [];
-        let match;
         if (onlyValue) {
-          while ((match = onlyEnvironmentsRegexp.exec(onlyValue)) !== null) {
-            onlyEnvironments.push(match[1]);
+          for (const match of onlyValue.matchAll(onlyEnvironmentsRegexp)) {
+            onlyEnvironments.push(match.groups!.env);
           }
         }
 
@@ -94,7 +122,6 @@ export async function extractPackageFile(
 
         deps.set(app, dep);
         logger.trace({ dep }, `setting ${app}`);
-        depMatchGroups = depMatchRegExp.exec(depBuffer)?.groups;
       }
     }
   }
@@ -121,8 +148,13 @@ export async function extractPackageFile(
   if (depsArray.length === 0) {
     return null;
   }
-  return {
+  const packageFileContent: PackageFileContent = {
     deps: depsArray,
     lockFiles: lockFileContent ? [lockFileName] : undefined,
   };
+  const elixirConstraint = extractElixirConstraint(contentArr.join('\n'));
+  if (elixirConstraint) {
+    packageFileContent.extractedConstraints = { elixir: elixirConstraint };
+  }
+  return packageFileContent;
 }
