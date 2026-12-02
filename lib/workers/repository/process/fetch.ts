@@ -88,16 +88,13 @@ async function lookup(
     return Result.ok(dep);
   }
 
-  // Most lock file only deps match no alert, and applying the package rules
-  // to each of them costs far more than ruling them out by name
-  if (
-    mayBeAVulnerabilityAlert &&
-    !mayMatchVulnerabilityAlert(packageFileConfig, {
-      packageName: dep.packageName,
-      datasource: dep.datasource,
-    })
-  ) {
-    return Result.ok(dep);
+  // Most lock file only deps match no alert, and merging the config of each
+  // and applying every package rule to it costs far more than ruling it out
+  if (mayBeAVulnerabilityAlert) {
+    const mayMatch = await mayMatchVulnerabilityAlert(packageFileConfig, dep);
+    if (!mayMatch) {
+      return Result.ok(dep);
+    }
   }
 
   if (dep.isInternal && !packageFileConfig.updateInternalDeps) {
