@@ -132,7 +132,7 @@ export const PnpmWorkspaceFile = Yaml.pipe(
       overrides: z.record(z.string(), z.string()).optional(),
       registry: Nullish(z.string()),
       // an invalid shape is ignored, like the one of `registries` below
-      include: z.optional(PnpmWorkspaceInclude.catch(undefined)),
+      include: PnpmWorkspaceInclude.optional().catch(undefined),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.
       // The two shapes cannot be mixed, and an unparseable one is ignored so
       // that it does not cost us the catalogs of the same file.
