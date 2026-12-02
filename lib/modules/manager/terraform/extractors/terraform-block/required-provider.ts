@@ -1,13 +1,12 @@
 import { isNullOrUndefined, isString } from '@sindresorhus/is';
-import { coerceArray } from '../../../../../util/array.ts';
 import type { ExtractConfig, PackageDependency } from '../../../types.ts';
 import { TerraformProviderExtractor } from '../../base.ts';
 import type {
   TerraformDefinitionFile,
   TerraformRequiredProvider,
-  TerraformRequiredProviderBlock,
 } from '../../hcl/types.ts';
 import type { ProviderLock } from '../../lockfile/types.ts';
+import type { TerraformManagerData } from '../../types.ts';
 
 export class RequiredProviderExtractor extends TerraformProviderExtractor {
   getCheckList(): string[] {
@@ -19,18 +18,10 @@ export class RequiredProviderExtractor extends TerraformProviderExtractor {
     locks: ProviderLock[],
     config: ExtractConfig,
   ): PackageDependency[] {
-    const workspaceProviders = this.extractWorkspaceRequiredProviders(
-      hclRoot,
-      locks,
-      config,
-    );
-    const stackProviders = this.extractStacksRequiredProviders(
-      hclRoot,
-      locks,
-      config,
-    );
-
-    return workspaceProviders.concat(stackProviders);
+    return [
+      ...this.extractWorkspaceRequiredProviders(hclRoot, locks, config),
+      ...this.extractStacksRequiredProviders(hclRoot, locks, config),
+    ];
   }
 
   private extractWorkspaceRequiredProviders(
@@ -38,20 +29,49 @@ export class RequiredProviderExtractor extends TerraformProviderExtractor {
     locks: ProviderLock[],
     config: ExtractConfig,
   ): PackageDependency[] {
-    const terraformBlocks = hclRoot.terraform;
+    const terraformBlocks = hclRoot?.terraform;
     if (isNullOrUndefined(terraformBlocks)) {
       return [];
     }
 
     const dependencies: PackageDependency[] = [];
     for (const terraformBlock of terraformBlocks) {
-      dependencies.push(
-        ...this.parseRequiredProviderBlocks(
-          terraformBlock.required_providers,
-          locks,
-          config,
-        ),
-      );
+      const requiredProviders = terraformBlock.required_providers;
+      if (isNullOrUndefined(requiredProviders)) {
+        continue;
+      }
+
+      const entries: [string, TerraformRequiredProvider | string][] =
+        requiredProviders.flatMap(Object.entries);
+      for (const [requiredProviderName, value] of entries) {
+        // name = version declaration method
+        let dep: PackageDependency<TerraformManagerData>;
+        if (isString(value)) {
+          dep = {
+            currentValue: value,
+            managerData: {
+              moduleName: requiredProviderName,
+            },
+          };
+        } else {
+          // block declaration aws = { source = 'aws', version = '2.0.0' }
+          dep = {
+            currentValue: value.version,
+            managerData: {
+              moduleName: requiredProviderName,
+              source: value.source,
+            },
+          };
+        }
+        dependencies.push(
+          this.analyzeTerraformProvider(
+            dep,
+            locks,
+            'required_provider',
+            config,
+          ),
+        );
+      }
     }
     return dependencies;
   }
@@ -61,36 +81,38 @@ export class RequiredProviderExtractor extends TerraformProviderExtractor {
     locks: ProviderLock[],
     config: ExtractConfig,
   ): PackageDependency[] {
-    return this.parseRequiredProviderBlocks(
-      hclRoot.required_providers,
-      locks,
-      config,
-    );
-  }
+    const requiredProviders = hclRoot.required_providers;
+    if (isNullOrUndefined(requiredProviders)) {
+      return [];
+    }
 
-  private parseRequiredProviderBlocks(
-    requiredProviders: TerraformRequiredProviderBlock[] | undefined,
-    locks: ProviderLock[],
-    config: ExtractConfig,
-  ): PackageDependency[] {
-    return coerceArray(requiredProviders)
-      .flatMap(Object.entries)
-      .map(([requiredProviderName, value]) => {
-        const provider: TerraformRequiredProvider = isString(value)
-          ? { version: value }
-          : value;
-        return this.analyzeTerraformProvider(
-          {
-            currentValue: provider.version,
-            managerData: {
-              moduleName: requiredProviderName,
-              source: provider.source,
-            },
+    const dependencies: PackageDependency[] = [];
+    const entries: [string, TerraformRequiredProvider | string][] =
+      requiredProviders.flatMap(Object.entries);
+    for (const [requiredProviderName, value] of entries) {
+      // name = version declaration method
+      let dep: PackageDependency<TerraformManagerData>;
+      if (isString(value)) {
+        dep = {
+          currentValue: value,
+          managerData: {
+            moduleName: requiredProviderName,
           },
-          locks,
-          'required_provider',
-          config,
-        );
-      });
+        };
+      } else {
+        // block declaration aws = { source = 'aws', version = '2.0.0' }
+        dep = {
+          currentValue: value.version,
+          managerData: {
+            moduleName: requiredProviderName,
+            source: value.source,
+          },
+        };
+      }
+      dependencies.push(
+        this.analyzeTerraformProvider(dep, locks, 'required_provider', config),
+      );
+    }
+    return dependencies;
   }
 }

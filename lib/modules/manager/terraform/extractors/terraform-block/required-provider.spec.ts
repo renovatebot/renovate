@@ -28,6 +28,7 @@ describe('modules/manager/terraform/extractors/terraform-block/required-provider
               source: 'hashicorp/null',
               version: '>= 3.3.0',
             },
+            docker: '2.7.2',
           },
         ],
       },
@@ -55,6 +56,16 @@ describe('modules/manager/terraform/extractors/terraform-block/required-provider
         managerData: {
           moduleName: 'null',
           source: 'hashicorp/null',
+        },
+      },
+      {
+        currentValue: '2.7.2',
+        datasource: 'terraform-provider',
+        depName: 'docker',
+        packageName: 'hashicorp/docker',
+        depType: 'required_provider',
+        managerData: {
+          moduleName: 'docker',
         },
       },
     ]);
