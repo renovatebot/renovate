@@ -195,19 +195,19 @@ export async function generateManagers(
       }/readme.md`,
     );
 
-    if (!isCustomMgr && definition.supportsLockFileMaintenance) {
+    const lockFileSupport = definition.lockFileMaintenanceSupport;
+    if (!isCustomMgr && lockFileSupport) {
       md += '\n## Lock File Maintenance\n\n';
 
       md +=
         'This manager supports [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) for the following file(s):\n';
       md += '\n';
-      for (const lockFile of definition.lockFileNames) {
+      for (const lockFile of lockFileSupport.fileNames) {
         md += `- \`${lockFile}\`\n`;
       }
       md += '\n';
 
-      const delegated =
-        definition.lockFileMaintenanceIsDelegatedToPackageManager;
+      const delegated = lockFileSupport.delegatedToPackageManager;
       if (typeof delegated === 'string') {
         md += `${delegated}\n\n`;
       } else if (delegated === true) {
@@ -216,6 +216,11 @@ export async function generateManagers(
       } else if (delegated === false) {
         md +=
           'Renovate performs lock file maintenance itself, without calling the underlying package manager.\n\n';
+      }
+
+      if (lockFileSupport.extractListsLockFiles) {
+        md +=
+          'Renovate creates no lock file maintenance update for a package file without a lock file, as it would change nothing.\n\n';
       }
     }
 
