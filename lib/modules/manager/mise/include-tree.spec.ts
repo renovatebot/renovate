@@ -21,7 +21,7 @@ describe('modules/manager/mise/include-tree', () => {
         'apps/c/mise.toml': 'include = ["../../toolsets/python.toml"]',
         'apps/d/mise.toml': '[tools]\nnode = "24"',
         'apps/e/mise.toml': 'include = "not an array"',
-        'apps/f/mise.toml': 'not toml = = =',
+        'apps/f/mise.toml': 'include = = =',
         'apps/g/mise.toml': null,
         'apps/h/mise.toml': codeBlock`
           include = [
@@ -29,7 +29,6 @@ describe('modules/manager/mise/include-tree', () => {
             "../../../toolsets/node.toml",
           ]
         `,
-        'toolsets/node.toml': 'include = ["node.toml"]',
       };
       scm.getFileList.mockResolvedValue([...Object.keys(files), 'README.md']);
       fs.readLocalFile.mockImplementation((file) =>
@@ -39,10 +38,6 @@ describe('modules/manager/mise/include-tree', () => {
       const res = await getIncludingConfigFiles('toolsets/node.toml');
 
       expect(res).toEqual(['apps/a/.config/mise.toml', 'apps/b/mise.toml']);
-      expect(fs.readLocalFile).not.toHaveBeenCalledWith(
-        'toolsets/node.toml',
-        'utf8',
-      );
     });
 
     it('returns an empty list when nothing includes the file', async () => {

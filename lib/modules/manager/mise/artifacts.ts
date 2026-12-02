@@ -212,9 +212,16 @@ export async function updateArtifacts({
   // config file which includes it. Safe mode skips `include` entries, and lock
   // file maintenance updates those lock files through their own config files.
   if (miseAllowlisted && !config.isLockFileMaintenance) {
-    targets.push(
-      ...(await getIncludingLockTargets(packageFileName, lockFileName)),
+    const includingTargets = await getIncludingLockTargets(
+      packageFileName,
+      lockFileName,
     );
+    if (includingTargets.length) {
+      logger.debug(
+        `Updating the mise lock files of the config files which include ${packageFileName}: ${includingTargets.map((target) => target.lockFileName).join(', ')}`,
+      );
+      targets.push(...includingTargets);
+    }
   }
   if (!targets.length) {
     logger.debug({ lockFileName }, 'No mise lock file found');

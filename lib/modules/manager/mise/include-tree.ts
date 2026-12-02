@@ -37,12 +37,11 @@ export async function getIncludingConfigFiles(
       getMatchingFiles(getConfigFilePattern(location), fileList),
     ),
   );
-  configFiles.delete(packageFileName);
 
   const includingConfigFiles: string[] = [];
   for (const configFile of configFiles) {
     const content = await readLocalFile(configFile, 'utf8');
-    if (!content) {
+    if (!content?.includes('include')) {
       continue;
     }
     const misefile = parseTomlFile(content, configFile);
