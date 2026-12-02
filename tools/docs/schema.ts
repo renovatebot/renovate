@@ -421,6 +421,24 @@ function createSchemaForChildConfigs(
   }
 }
 
+/**
+ * An option which nests a config refers back to the whole schema, which would otherwise also allow the option inside itself, like `onboardingConfig.onboardingConfig` or `dockerfile.dockerfile`.
+ */
+function excludeSelfNesting(
+  options: RenovateOptions[],
+  definitions: Record<string, any>,
+): void {
+  for (const option of options) {
+    const definition = definitions[option.name];
+    const canNestItself = getAllowedParents(option)?.includes(
+      option.name as AllowedParents,
+    );
+    if (definition.$ref === '#' && !canNestItself) {
+      definition.not = { required: [option.name] };
+    }
+  }
+}
+
 interface BuildSchemaOpts {
   version?: string;
   isInherit?: boolean;
@@ -524,6 +542,7 @@ export async function buildSchema({
   createSchemaForParentConfigs(configurationOptions, properties, definitions);
   addChildrenToParents(configurationOptions, properties, definitions);
   createSchemaForChildConfigs(configurationOptions, properties, definitions);
+  excludeSelfNesting(configurationOptions, definitions);
 
   return schema;
 }
