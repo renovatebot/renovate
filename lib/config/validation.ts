@@ -18,7 +18,7 @@ import { isCustomManager } from '../modules/manager/custom/index.ts';
 import type { CustomManager } from '../modules/manager/custom/types.ts';
 import type { HostRule } from '../types/index.ts';
 import { coerceArray } from '../util/array.ts';
-import { packageCacheNamespaces } from '../util/cache/package/namespaces.ts';
+import { cacheTtlOverrideNamespaces } from '../util/cache/package/namespaces.ts';
 import { clone } from '../util/clone.ts';
 import { getToolConfig } from '../util/exec/containerbase.ts';
 import { isConstraintName, isToolName } from '../util/exec/types.ts';
@@ -27,6 +27,7 @@ import { getExpression } from '../util/jsonata.ts';
 import { regEx } from '../util/regex.ts';
 import {
   anyMatchRegexOrGlobList,
+  getRegexOrGlobPredicate,
   getRegexPredicate,
   isRegexMatch,
   matchRegexOrGlobList,
@@ -114,6 +115,13 @@ const tzRe = regEx(/^:timezone\((?<timezone>.+)\)$/);
 const rulesRe = regEx(/p.*Rules\[\d+\]$/);
 const repoEntryRe = regEx(/^repositories\[\d+\]$/);
 
+function isRepoRootPath(parentPath: string | undefined): boolean {
+  if (!parentPath) {
+    return false;
+  }
+  return parentPath === 'onboardingConfig' || repoEntryRe.test(parentPath);
+}
+
 function isIgnored(key: string): boolean {
   return ignoredNodes.includes(key);
 }
@@ -173,7 +181,8 @@ function initOptions(): void {
     optionsByName.set(option.name, option);
 
     const parents = getAllowedParents(option);
-    if (parents) {
+    /* an option which can be used anywhere is valid in any object, even one which `any` doesn't (yet) expand to */
+    if (parents && !option.scopes?.includes('any')) {
       optionParents[option.name] = parents;
       // TODO: types (#22198)
       optionLocations[option.name] = describeAllowedLocations(option)!;
@@ -375,12 +384,12 @@ export async function validateConfig(
               });
             }
           }
-          const parentName =
-            parentOptionName ??
-            (parentPath &&
-            (parentPath === 'onboardingConfig' || repoEntryRe.test(parentPath))
+          let parentName = parentOptionName;
+          if (is.undefined(parentName)) {
+            parentName = isRepoRootPath(parentPath)
               ? '.'
-              : getParentName(parentPath));
+              : getParentName(parentPath);
+          }
           if (
             !isPreset &&
             parentName &&
@@ -389,10 +398,16 @@ export async function validateConfig(
             /* an object which may only be top-level is already reported above, with a message which says so more precisely */
             !topLevelObjects.includes(key)
           ) {
+            /* the path of the parent, like `packageRules[1]`, naming a custom manager like we do in `enabledManagers` */
+            const { customType } = config as Partial<CustomManager>;
+            const parent =
+              parentName === 'customManagers' && isString(customType)
+                ? parentPath?.replace('customManagers', `custom.${customType}`)
+                : parentPath;
             const usedIn =
               parentName === '.'
                 ? 'at the top level of a config'
-                : `in "${parentName}"`;
+                : `in "${parent}"`;
             const message = `"${key}" can't be used ${usedIn}, as it can only be used ${optionLocations[key]}.`;
             warnings.push({
               topic: `${parentPath ? `${parentPath}.` : ''}${key}`,
@@ -772,13 +787,18 @@ export async function validateConfig(
                     }
                   }
                 }
+                const isSelectorKey =
+                  selectors.includes(key) ||
+                  key === 'matchCurrentVersion' ||
+                  key === 'matchCurrentValue';
+                // top level in a preset
+                const isStringPathOrNotPreset =
+                  isString(parentPath) || !isPreset;
                 if (
-                  (selectors.includes(key) ||
-                    key === 'matchCurrentVersion' ||
-                    key === 'matchCurrentValue') &&
+                  isSelectorKey &&
                   // TODO: can be undefined ? #22198
                   !rulesRe.test(parentPath!) && // Inside a packageRule
-                  (isString(parentPath) || !isPreset) // top level in a preset
+                  isStringPathOrNotPreset
                 ) {
                   errors.push({
                     topic: ConfigValidationTopic.Error,
@@ -1309,11 +1329,8 @@ async function validateGlobalConfig(
             );
 
             if (
-              !(packageCacheNamespaces as readonly string[]).includes(subKey) &&
-              !anyMatchRegexOrGlobList(
-                packageCacheNamespaces as unknown as string[],
-                [subKey],
-              )
+              !cacheTtlOverrideNamespaces.includes(subKey) &&
+              !anyMatchRegexOrGlobList(cacheTtlOverrideNamespaces, [subKey])
             ) {
               errors.push({
                 message: `${currentPath}: namespace \`${subKey}\` does not exist`,
@@ -1385,9 +1402,32 @@ function describeAllowedValues(option: RenovateOptions): string {
     const page = option.globalOnly
       ? 'self-hosted-configuration'
       : 'configuration-options';
-    return `allowedValues, which are listed at ${GlobalConfig.get('productLinks').documentation}${page}/#${option.name.toLowerCase()}`;
+    // options which can only be used in one parent, like `packageRules`, are documented under it
+    const heading =
+      option.parents?.length === 1
+        ? `${option.parents[0]}${option.name}`
+        : option.name;
+    return `allowedValues, which are listed at ${GlobalConfig.get('productLinks').documentation}${page}/#${heading.toLowerCase()}`;
   }
   return `allowedValues: ${JSON.stringify(allowedValues)}`;
+}
+
+function isAllowedValue(
+  option: RenovateOptions,
+  allowedValues: readonly string[],
+  val: string,
+): boolean {
+  if (allowedValues.includes(val)) {
+    return true;
+  }
+  if (!option.patternMatch) {
+    return false;
+  }
+  // pattern matching options also accept negation, globs and regexes, which are valid if they can match any of the allowed values
+  const predicate = getRegexOrGlobPredicate(
+    val.startsWith('!') ? val.slice(1) : val,
+  );
+  return allowedValues.some((allowed) => predicate(allowed));
 }
 
 function validateAllowedValues(
@@ -1406,7 +1446,9 @@ function validateAllowedValues(
     if (val === null && option.default === null) {
       // do nothing
     } else if (isArray(val, isString)) {
-      const invalidOptions = val.filter((v) => !allowedValues.includes(v));
+      const invalidOptions = val.filter(
+        (v) => !isAllowedValue(option, allowedValues, v),
+      );
       if (invalidOptions.length) {
         errors.push({
           topic: ConfigValidationTopic.Error,
@@ -1422,7 +1464,7 @@ function validateAllowedValues(
           });
         }
       } else if (
-        !allowedValues.includes(val) &&
+        !isAllowedValue(option, allowedValues, val) &&
         // a templated value can't be checked until it's been rendered
         !(option.supportsTemplating && val.includes('{{'))
       ) {
