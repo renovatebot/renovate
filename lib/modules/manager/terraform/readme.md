@@ -1,3 +1,10 @@
+### Terraform Stacks
+
+Renovate matches Terraform Stacks component files (`.tfcomponent.hcl`) in addition to classic `.tf` / `.tofu` files.
+Provider constraints declared in a top-level `required_providers` block are updated the same way as constraints nested under `terraform { required_providers { ... } }`.
+
+Stacks-style `provider "name" "alias" { config { ... } }` blocks do not carry versions, so Renovate does not extract dependencies from them.
+
 ### Terraform vs OpenTofu
 
 Renovate can not know if you want to use the Terraform or OpenTofu registry.

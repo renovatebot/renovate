@@ -1030,5 +1030,72 @@ describe('modules/manager/terraform/extract', () => {
       );
       expect(res).toBeNull();
     });
+
+    it('extracts top-level required_providers from Terraform Stacks tfcomponent files', async () => {
+      const src = codeBlock`
+        required_providers {
+          google = {
+            source  = "hashicorp/google"
+            version = ">= 7.14.0, < 8.0.0"
+          }
+
+          null = {
+            source  = "hashicorp/null"
+            version = ">= 3.3.0"
+          }
+
+          tfe = {
+            source  = "hashicorp/tfe"
+            version = "0.78.0"
+          }
+        }
+
+        provider "null" "this" {}
+
+        provider "google" "this" {
+          config {
+            region      = var.primary_region
+            credentials = var.GOOGLE_CREDENTIALS
+            project     = var.gcp_project_id
+          }
+        }
+
+        provider "tfe" "this" {
+          config {
+            organization = "example"
+            token        = var.TFE_TOKEN
+          }
+        }
+      `;
+      const res = await extractPackageFile(
+        src,
+        'providers.tfcomponent.hcl',
+        {},
+      );
+      expect(res?.deps).toHaveLength(3);
+      expect(res?.deps).toIncludeAllPartialMembers([
+        {
+          currentValue: '>= 7.14.0, < 8.0.0',
+          datasource: 'terraform-provider',
+          depName: 'google',
+          packageName: 'hashicorp/google',
+          depType: 'required_provider',
+        },
+        {
+          currentValue: '>= 3.3.0',
+          datasource: 'terraform-provider',
+          depName: 'null',
+          packageName: 'hashicorp/null',
+          depType: 'required_provider',
+        },
+        {
+          currentValue: '0.78.0',
+          datasource: 'terraform-provider',
+          depName: 'tfe',
+          packageName: 'hashicorp/tfe',
+          depType: 'required_provider',
+        },
+      ]);
+    });
   });
 });
