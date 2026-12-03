@@ -623,7 +623,7 @@
     "okio": [
       "https://github.com/lysine-dev/okio",
       "https://github.com/square/okio"
-    ]
+    ],
     "openapi-dotnet": "https://github.com/microsoft/OpenAPI.NET",
     "opencost": [
       "https://github.com/opencost/opencost",
