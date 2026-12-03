@@ -115,11 +115,15 @@ export const ATTR_RENOVATE_REGISTRY_URL = 'renovate.registryUrl';
 
 /**
  * The package name of a package.
+ *
+ * @link https://docs.renovatebot.com/faq/#what-is-the-difference-between-depname-and-packagename
  */
 export const ATTR_RENOVATE_PACKAGE_NAME = 'renovate.packageName';
 
 /**
- * The name of a dependency.
+ * The "pretty" name of a dependency.
+ *
+ * @link https://docs.renovatebot.com/faq/#what-is-the-difference-between-depname-and-packagename
  */
 export const ATTR_RENOVATE_DEP_NAME = 'renovate.depName';
 
