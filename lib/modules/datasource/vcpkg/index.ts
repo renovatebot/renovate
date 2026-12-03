@@ -208,10 +208,19 @@ export class VcpkgDatasource extends Datasource {
       return timestamps;
     }
 
-    const { body } = await this.githubHttp.postJson(githubGraphqlUrl, {
-      body: { query: blameQuery, variables: { path: portFile } },
-      readOnly: true,
-    });
+    let body: unknown;
+    try {
+      ({ body } = await this.githubHttp.postJson(githubGraphqlUrl, {
+        body: { query: blameQuery, variables: { path: portFile } },
+        readOnly: true,
+      }));
+    } catch (err) {
+      logger.debug(
+        { err, portFile },
+        'vcpkg datasource: GitHub blame of the versions file failed',
+      );
+      return timestamps;
+    }
     const blame = VcpkgBlameResponse.safeParse(body);
     if (!blame.success) {
       logger.debug(

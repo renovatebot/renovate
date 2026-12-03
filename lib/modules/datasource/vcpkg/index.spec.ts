@@ -255,6 +255,24 @@ describe('modules/datasource/vcpkg/index', () => {
       expect(res?.releases).toHaveLength(zlibReleases.length);
     });
 
+    it('returns undated releases when the GitHub blame request fails', async () => {
+      hostRules.add({
+        hostType: 'github',
+        matchHost: 'github.com',
+        token: 't',
+      });
+      httpMock
+        .scope(defaultRegistryFiles)
+        .get('/versions/z-/zlib.json')
+        .reply(200, Fixtures.get('zlib.json'));
+      httpMock.scope('https://api.github.com').post('/graphql').reply(500);
+
+      const res = await getPkgReleases({ datasource, packageName: 'zlib' });
+
+      expect(res?.releases).toEqual(expect.arrayContaining(zlibReleases));
+      expect(res?.releases).toHaveLength(zlibReleases.length);
+    });
+
     it('returns null when the registry has no such port', async () => {
       httpMock
         .scope(defaultRegistryFiles)
