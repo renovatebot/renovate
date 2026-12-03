@@ -2,14 +2,16 @@ import type { Category } from '../../../constants/index.ts';
 import { DockerDatasource } from '../../datasource/docker/index.ts';
 import { DotnetVersionDatasource } from '../../datasource/dotnet-version/index.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 export { bumpPackageVersion } from './update.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['packages.lock.json'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['packages.lock.json'],
+  delegatedToPackageManager: true,
+};
 
 export const displayName = 'NuGet';
 export const url = 'https://learn.microsoft.com/nuget';
