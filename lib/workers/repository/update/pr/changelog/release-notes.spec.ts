@@ -9,6 +9,7 @@ import * as packageCache from '../../../../../util/cache/package/index.ts';
 import { clone } from '../../../../../util/clone.ts';
 import * as githubGraphql from '../../../../../util/github/graphql/index.ts';
 import type { GithubReleaseItem } from '../../../../../util/github/graphql/types.ts';
+import * as markdown from '../../../../../util/markdown.ts';
 import { toBase64 } from '../../../../../util/string.ts';
 import type { Timestamp } from '../../../../../util/timestamp.ts';
 import type { BranchUpgradeConfig } from '../../../../types.ts';
@@ -224,6 +225,8 @@ const bitbucketServerProject = partial<ChangeLogProject>({
   apiBaseUrl: 'https://bitbucket.domain.org/rest/api/1.0/',
   baseUrl: 'https://bitbucket\\.domain.org/',
 });
+
+vi.mock('../../../../../util/markdown.ts', { spy: true });
 
 const githubProject = partial<ChangeLogProject>({
   type: 'github',
@@ -2787,6 +2790,116 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       it('should continue for other repository', () => {
         expect(shouldSkipChangelogMd('some/repo')).toBeFalse();
+      });
+    });
+  });
+
+  describe('error handling', () => {
+    const release = partial<ChangeLogRelease>({
+      version: '1.6.9',
+      gitRef: '1.6.9',
+    });
+
+    function mockAngularChangelog(): void {
+      httpMock
+        .scope('https://api.github.com')
+        .get('/repos/angular/angular.js')
+        .reply(200)
+        .get('/repos/angular/angular.js/git/trees/HEAD')
+        .reply(200, githubTreeResponse)
+        .get('/repos/angular/angular.js/git/blobs/abcd')
+        .reply(200, { content: toBase64(angularJsChangelogMd) });
+    }
+
+    describe('getReleaseList()', () => {
+      it.each([
+        ['not found', { statusCode: 404 }],
+        ['other errors', new Error('boom')],
+      ])('returns an empty list on %s', async (_, err) => {
+        githubReleasesMock.mockRejectedValueOnce(err);
+
+        const res = await getReleaseList(
+          { ...githubProject, repository: 'some/repository' },
+          partial(),
+        );
+
+        expect(res).toEqual([]);
+      });
+    });
+
+    describe('getReleaseNotesMd()', () => {
+      it.each([404, 500])(
+        'returns null when fetching the changelog fails with %s',
+        async (statusCode) => {
+          httpMock
+            .scope('https://api.github.com')
+            .get('/repos/chalk')
+            .reply(statusCode);
+
+          const res = await getReleaseNotesMd(
+            { ...githubProject, repository: 'chalk' },
+            release,
+          );
+
+          expect(res).toBeNull();
+        },
+      );
+
+      it('returns null when parsing the changelog fails', async () => {
+        mockAngularChangelog();
+        const project = { ...githubProject, repository: 'angular/angular.js' };
+        const source = getChangeLogSourceFor(project.type)!;
+
+        const anchorUrl = vi
+          .spyOn(source, 'getReleaseNotesMdAnchorUrl')
+          .mockImplementation(() => {
+            throw new Error('boom');
+          });
+
+        const res = await getReleaseNotesMdRaw(project, release, source);
+
+        anchorUrl.mockRestore();
+        expect(res).toBeNull();
+      });
+
+      it('keeps the body when linkifying fails', async () => {
+        mockAngularChangelog();
+        vi.mocked(markdown.linkify).mockRejectedValueOnce(new Error('boom'));
+
+        const res = await getReleaseNotesMd(
+          { ...githubProject, repository: 'angular/angular.js' },
+          release,
+        );
+
+        expect(res?.body).toStartWith('#### Bug Fixes\n');
+      });
+    });
+
+    describe('getReleaseNotes()', () => {
+      it('keeps the body when linkifying fails', async () => {
+        githubReleasesMock.mockResolvedValueOnce([
+          {
+            version: '1.0.0',
+            releaseTimestamp: '2020-01-01' as Timestamp,
+            id: 1,
+            url: 'https://github.com/some/other-repository/releases/1.0.0',
+            name: 'some/dep',
+            description: 'some body',
+          },
+        ]);
+        vi.mocked(markdown.linkify).mockRejectedValueOnce(new Error('boom'));
+
+        const res = await getReleaseNotes(
+          {
+            ...githubProject,
+            repository: 'some/repository',
+            packageName: 'some',
+          },
+          partial<ChangeLogRelease>({ version: '1.0.0', gitRef: '1.0.0' }),
+          partial<BranchUpgradeConfig>(),
+        );
+
+        expect(res?.body).toBe('some body');
       });
     });
   });
