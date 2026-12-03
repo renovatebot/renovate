@@ -2,7 +2,10 @@ import type { Category } from '../../../constants/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { NodeVersionDatasource } from '../../datasource/node-version/index.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
-import type { MinimumReleaseAgeSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
 import {
   minReleaseAgeNpmRange,
   minimumReleaseAgeEnforcedPnpmRange,
@@ -21,15 +24,12 @@ export {
   updateLockedDependency,
 } from './update/index.ts';
 
-export const supportsLockFileMaintenance = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'],
+  delegatedToPackageManager:
+    'Delegated to the underlying package manager CLI - `npm`, `pnpm`, or Yarn - depending on which lock file is present.',
+};
 export const supportsNpmrc = true;
-export const lockFileNames = [
-  'package-lock.json',
-  'pnpm-lock.yaml',
-  'yarn.lock',
-];
-export const lockFileMaintenanceIsDelegatedToPackageManager =
-  'Delegated to the underlying package manager CLI - `npm`, `pnpm`, or Yarn - depending on which lock file is present.';
 
 export const displayName = 'npm';
 export const url = 'https://docs.npmjs.com';

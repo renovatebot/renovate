@@ -299,7 +299,7 @@ jobs:
         run: pnpm lint-documentation
 
       - name: Install Vale
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           # only install Vale; Node.js and pnpm come from the setup-node action
           install_args: vale
@@ -825,9 +825,9 @@ jobs:
           os: ${{ runner.os }}
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.10
+          version: 0.13.12
           enable-cache: true
           cache-python: true
 
@@ -996,9 +996,9 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$REPOSITORY_OWNER" --password-stdin
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.10
+          version: 0.13.12
           # ensure that the release job installs fresh, with installed pacakges verified against the lockfile's integrity hashes
           enable-cache: false
           cache-python: true
@@ -1031,6 +1031,17 @@ jobs:
             gh run cancel "$RUN_ID"
             sleep 5
           fi
+
+      - name: Get month
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      # the mkdocs builds use the cached external assets instead of downloading them
+      - name: Restore mkdocs assets cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/mkdocs/.cache/plugin/privacy
+          key: mkdocs-privacy-${{ steps.month.outputs.month }}-${{ hashFiles('uv.lock', 'tools/mkdocs/mkdocs.yml') }}
 
       - name: semantic-release
         id: release
@@ -1076,18 +1087,6 @@ jobs:
           subject-name: docker.io/renovate/renovate
           subject-digest: ${{ steps.release.outputs.full-digest }}
           push-to-registry: true
-
-      - name: Get month
-        if: github.ref_name == 'main'
-        id: month
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore mkdocs assets cache
-        if: github.ref_name == 'main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tools/mkdocs/.cache/plugin/privacy
-          key: mkdocs-privacy-${{ steps.month.outputs.month }}-${{ hashFiles('uv.lock', 'tools/mkdocs/mkdocs.yml') }}
 
       - name: Build mkdocs site for deployment
         if: github.ref_name == 'main'
