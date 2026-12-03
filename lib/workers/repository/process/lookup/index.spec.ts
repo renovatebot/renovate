@@ -30,6 +30,7 @@ import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
 import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
+import { id as semverCoercedVersioningId } from '../../../../modules/versioning/semver-coerced/index.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
 import * as McApi from '../../../../util/merge-confidence/index.ts';
@@ -1566,6 +1567,38 @@ describe('workers/repository/process/lookup/index', () => {
         newVersion: '1.4.1',
       });
     });
+
+    it.each`
+      currentValue | lockedVersion | newVersion
+      ${'2'}       | ${'2.36.50'}  | ${'2.43.1'}
+      ${'3.12'}    | ${'3.12.13'}  | ${'3.12.16'}
+    `(
+      'keeps lockfile-only upgrades for partial selector $currentValue',
+      async ({ currentValue, lockedVersion, newVersion }) => {
+        config.currentValue = currentValue;
+        config.lockedVersion = lockedVersion;
+        config.rangeStrategy = 'update-lockfile';
+        config.isLockfileOnly = true;
+        config.versioning = semverCoercedVersioningId;
+        config.packageName = 'my-package';
+        config.datasource = CustomDatasource.id;
+        getCustomDatasourceReleases.mockResolvedValueOnce({
+          releases: [{ version: lockedVersion }, { version: newVersion }],
+        });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          { isLockfileUpdate: true, newValue: currentValue, newVersion },
+        ]);
+        expect(logger.logger.warn).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'Unexpected downgrade detected: skipping',
+        );
+      },
+    );
 
     it('uses lockedVersion to look up an unversioned lockfile-only selector', async () => {
       config.currentValue = 'latest';
