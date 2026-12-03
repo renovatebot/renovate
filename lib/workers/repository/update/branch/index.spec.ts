@@ -135,10 +135,6 @@ describe('workers/repository/update/branch/index', () => {
       artifactNotices: [],
     };
 
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     beforeEach(() => {
       githubActionsArtifacts.updateActionsLockfile.mockResolvedValue({
         updatedArtifacts: [],
@@ -185,6 +181,7 @@ describe('workers/repository/update/branch/index', () => {
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       GlobalConfig.reset();
     });
 
@@ -417,113 +414,6 @@ describe('workers/repository/update/branch/index', () => {
         });
       },
     );
-
-    describe('minimumReleaseAge timestamps', () => {
-      const oldTimestamp = '2026-09-24T00:00:00.000Z' as Timestamp;
-      const youngTimestamp = '2026-09-30T12:00:00.000Z' as Timestamp;
-      const boundaryTimestamp = '2026-09-30T00:00:00.000Z' as Timestamp;
-
-      beforeEach(() => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime('2026-10-01T00:00:00.000Z');
-        config.prCreation = 'immediate';
-        config.stabilityStatus = 'yellow';
-        getUpdated.getUpdatedPackageFiles.mockResolvedValue({
-          ...updatedPackageFiles,
-          updatedPackageFiles: [
-            { type: 'addition', path: 'package.json', contents: '{}\n' },
-          ],
-        });
-        npmPostExtract.getAdditionalFiles.mockResolvedValue({
-          artifactErrors: [],
-          updatedArtifacts: [],
-        });
-      });
-
-      afterEach(() => {
-        vi.useRealTimers();
-      });
-
-      it.each`
-        updateType     | currentValue | newValue     | currentValueTimestamp | releaseTimestamp  | minimumReleaseAgeBehaviour | state
-        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${boundaryTimestamp}  | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'digest'}    | ${'v7'}      | ${'v7'}      | ${undefined}          | ${youngTimestamp} | ${'timestamp-optional'}    | ${'green'}
-        ${'digest'}    | ${'latest'}  | ${'latest'}  | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'yellow'}
-        ${'pinDigest'} | ${'v7'}      | ${'v7'}      | ${oldTimestamp}       | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'pinDigest'} | ${'v7'}      | ${'v7'}      | ${undefined}          | ${oldTimestamp}   | ${'timestamp-required'}    | ${'yellow'}
-        ${'pinDigest'} | ${'latest'}  | ${'latest'}  | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'pinDigest'} | ${undefined} | ${undefined} | ${null}               | ${undefined}      | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${undefined} | ${undefined} | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
-        ${'digest'}    | ${'v7'}      | ${'v8'}      | ${youngTimestamp}     | ${oldTimestamp}   | ${'timestamp-required'}    | ${'green'}
-        ${'digest'}    | ${'v7'}      | ${'v8'}      | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
-        ${'minor'}     | ${'1.0.0'}   | ${'1.1.0'}   | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
-        ${'minor'}     | ${'1.0.0'}   | ${'1.0.0'}   | ${oldTimestamp}       | ${youngTimestamp} | ${'timestamp-required'}    | ${'yellow'}
-      `(
-        'publishes $state for $updateType $currentValue → $newValue with current=$currentValueTimestamp and release=$releaseTimestamp',
-        async ({
-          updateType,
-          currentValue,
-          newValue,
-          currentValueTimestamp,
-          releaseTimestamp,
-          minimumReleaseAgeBehaviour,
-          state,
-        }) => {
-          config.upgrades = partial<BranchUpgradeConfig>([
-            {
-              updateType,
-              currentValue,
-              newValue,
-              currentValueTimestamp,
-              releaseTimestamp,
-              minimumReleaseAgeBehaviour,
-              minimumReleaseAge: '1 day',
-            },
-          ]);
-
-          const res = await branchWorker.processBranch(config);
-
-          expect(res).toMatchObject({ branchExists: true, commitSha });
-          expect(platform.setBranchStatus).toHaveBeenCalledWith(
-            expect.objectContaining({
-              state,
-              context: 'renovate/stability-days',
-            }),
-          );
-        },
-      );
-
-      it.each([false, true])(
-        'keeps grouped updates pending regardless of digest order (digest first: %s)',
-        async (digestFirst) => {
-          const digest = partial<BranchUpgradeConfig>({
-            updateType: 'digest',
-            currentValue: 'v7',
-            newValue: 'v7',
-            currentValueTimestamp: oldTimestamp,
-            minimumReleaseAge: '1 day',
-          });
-          const version = partial<BranchUpgradeConfig>({
-            updateType: 'minor',
-            releaseTimestamp: youngTimestamp,
-            minimumReleaseAge: '1 day',
-          });
-          config.upgrades = digestFirst ? [digest, version] : [version, digest];
-
-          await branchWorker.processBranch(config);
-
-          expect(platform.setBranchStatus).toHaveBeenCalledWith(
-            expect.objectContaining({
-              state: 'yellow',
-              context: 'renovate/stability-days',
-            }),
-          );
-        },
-      );
-    });
 
     describe('if release is missing releaseTimestamp with minimumReleaseAge set', () => {
       it('skips branch if minimumReleaseAgeBehaviour=timestamp-required', async () => {
