@@ -4715,6 +4715,30 @@ Renovate still creates the _branch_ immediately.
 !!! warning
   If you set `prCreation=approval` you must _not_ use `dependencyDashboardApproval=true`!
 
+## `prCreationComment`
+
+Post this comment when Renovate creates a PR, for example to trigger another bot:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchPackageNames": ["example-package"],
+      "prCreationComment": "/example-review"
+    }
+  ]
+}
+```
+
+The comment is only posted during PR creation.
+It is not added to existing PRs or repeated when a PR is updated or rebased.
+The existing comment helper avoids posting identical content twice.
+Failed delivery is not retried on later runs for an existing PR.
+
+This option does not change `automerge` or `automergeType`.
+Unlike `automergeComment`, it does not wait for merge readiness or delegate merging to another bot.
+Posting a command does not wait for the other bot to process it or enforce an approval requirement.
+
 ## `prFooter`
 
 ## `prHeader`
