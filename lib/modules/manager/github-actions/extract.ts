@@ -236,7 +236,7 @@ const runnerVersionRegex = regEx(
 );
 
 const blacksmithRunnerVersionRegex = regEx(
-  /^\s*(?<prefix>blacksmith-\d+vcpu-)(?<depName>ubuntu)-(?<currentValue>\d{2})(?<minor>\d{2})(?<suffix>-arm)?\s*$/,
+  /^\s*(?<prefix>blacksmith-\d+vcpu-ubuntu-)(?<major>\d{2})(?<minor>\d{2})(?<suffix>-arm)?\s*$/,
 );
 
 function extractBlacksmithRunner(runner: string): PackageDependency | null {
@@ -245,26 +245,21 @@ function extractBlacksmithRunner(runner: string): PackageDependency | null {
     return null;
   }
 
-  const {
-    depName,
-    currentValue,
-    minor,
-    prefix,
-    suffix = '',
-  } = runnerVersionGroups;
-  const version = `${currentValue}.${minor}${suffix}`;
+  const { prefix, major, minor, suffix = '' } = runnerVersionGroups;
+  const currentValue = `${major}.${minor}${suffix}`;
+  const depName = 'blacksmith-ubuntu';
 
-  if (!GithubRunnersDatasource.isValidRunner(depName, version)) {
+  if (!GithubRunnersDatasource.isValidRunner(depName, currentValue)) {
     return null;
   }
 
   return {
     depName,
-    currentValue: version,
-    replaceString: `${prefix}${depName}-${currentValue}${minor}${suffix}`,
-    depType: 'github-runner',
+    currentValue,
+    replaceString: `${prefix}${major}${minor}${suffix}`,
+    depType: 'blacksmith-runner',
     datasource: GithubRunnersDatasource.id,
-    autoReplaceStringTemplate: `${prefix}${depName}-{{replace "[.]" "" newValue}}`,
+    autoReplaceStringTemplate: `${prefix}{{replace "[.]" "" newValue}}`,
   };
 }
 

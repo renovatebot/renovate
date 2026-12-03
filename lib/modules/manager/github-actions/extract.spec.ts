@@ -1089,7 +1089,7 @@ describe('modules/manager/github-actions/extract', () => {
       ).toHaveLength(3);
     });
 
-    it('extracts Blacksmith ubuntu action runners', async () => {
+    it('distinguishes Blacksmith Ubuntu runners from GitHub-hosted Ubuntu runners', async () => {
       const runnerTestWorkflowUbuntu = codeBlock`
       jobs:
         test1:
@@ -1098,6 +1098,8 @@ describe('modules/manager/github-actions/extract', () => {
           runs-on: blacksmith-4vcpu-ubuntu-2404-arm
         test3:
           runs-on: blacksmith-8vcpu-ubuntu-2604
+        test4:
+          runs-on: ubuntu-22.04
       `;
       const res = await extractPackageFile(
         runnerTestWorkflowUbuntu,
@@ -1106,31 +1108,38 @@ describe('modules/manager/github-actions/extract', () => {
 
       expect(res?.deps).toMatchObject([
         {
-          depName: 'ubuntu',
+          depName: 'blacksmith-ubuntu',
           currentValue: '22.04',
           replaceString: 'blacksmith-2vcpu-ubuntu-2204',
-          depType: 'github-runner',
+          depType: 'blacksmith-runner',
           datasource: 'github-runners',
           autoReplaceStringTemplate:
             'blacksmith-2vcpu-ubuntu-{{replace "[.]" "" newValue}}',
         },
         {
-          depName: 'ubuntu',
+          depName: 'blacksmith-ubuntu',
           currentValue: '24.04-arm',
           replaceString: 'blacksmith-4vcpu-ubuntu-2404-arm',
-          depType: 'github-runner',
+          depType: 'blacksmith-runner',
           datasource: 'github-runners',
           autoReplaceStringTemplate:
             'blacksmith-4vcpu-ubuntu-{{replace "[.]" "" newValue}}',
         },
         {
-          depName: 'ubuntu',
+          depName: 'blacksmith-ubuntu',
           currentValue: '26.04',
           replaceString: 'blacksmith-8vcpu-ubuntu-2604',
-          depType: 'github-runner',
+          depType: 'blacksmith-runner',
           datasource: 'github-runners',
           autoReplaceStringTemplate:
             'blacksmith-8vcpu-ubuntu-{{replace "[.]" "" newValue}}',
+        },
+        {
+          depName: 'ubuntu',
+          currentValue: '22.04',
+          replaceString: 'ubuntu-22.04',
+          depType: 'github-runner',
+          datasource: 'github-runners',
         },
       ]);
     });
