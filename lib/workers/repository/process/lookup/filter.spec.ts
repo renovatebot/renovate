@@ -1,4 +1,5 @@
 import { partial } from '~test/util.ts';
+import { getConfig } from '../../../../config/defaults.ts';
 import type { Release } from '../../../../modules/datasource/types.ts';
 import * as allVersioning from '../../../../modules/versioning/index.ts';
 import type { Timestamp } from '../../../../util/timestamp.ts';
@@ -211,6 +212,94 @@ describe('workers/repository/process/lookup/filter', () => {
         { version: '20.0.0' },
         { version: '21.0.0' },
       ]);
+    });
+
+    it.each([
+      {
+        scheme: 'azure-rest-api',
+        current: '2024-11-01',
+        releases: ['2025-05-01', '2026-03-01-preview'],
+        expected: ['2025-05-01', '2026-03-01-preview'],
+      },
+      {
+        scheme: 'maven',
+        current: '20241101',
+        releases: ['20250501', '20250230', '99999999'],
+        expected: ['20250501'],
+      },
+      {
+        scheme: 'maven',
+        current: '20240229-SNAPSHOT',
+        releases: [
+          '20250301-RC1',
+          '20250301rc1',
+          '20250301.Final',
+          '20250301-rc.1',
+          '20250301.1.2',
+        ],
+        expected: [
+          '20250301-RC1',
+          '20250301rc1',
+          '20250301.Final',
+          '20250301-rc.1',
+        ],
+      },
+      {
+        scheme: 'maven',
+        current: '20240230',
+        releases: ['20250501'],
+        expected: [],
+      },
+      {
+        scheme: 'maven',
+        current: '1500-01-01',
+        releases: ['2500-01-01'],
+        expected: [],
+      },
+      {
+        scheme: 'maven',
+        current: '5.0.0',
+        releases: ['6.0.0', '20250501'],
+        expected: ['6.0.0'],
+      },
+      {
+        scheme: 'semver',
+        current: '19.0.0',
+        releases: ['22.0.0', '999.0.0', '2025.0.0'],
+        expected: ['22.0.0'],
+      },
+    ])(
+      'applies the default major increment limit to $scheme from $current',
+      ({ scheme, current, releases, expected }) => {
+        const config = partial<FilterConfig>({
+          maxMajorIncrement: getConfig().maxMajorIncrement,
+          ignoreUnstable: false,
+        });
+        expect(
+          filterVersions(
+            config,
+            current,
+            releases[0],
+            releases.map((version) => ({ version })),
+            allVersioning.get(scheme),
+          ).map((r) => r.version),
+        ).toEqual(expected);
+      },
+    );
+
+    it('honors an explicit major increment limit for calendar versions', () => {
+      const releases = ['2024-12-01', '2025-05-01'].map((version) => ({
+        version,
+      }));
+      expect(
+        filterVersions(
+          partial<FilterConfig>({ maxMajorIncrement: 500 }),
+          '2024-11-01',
+          '2025-05-01',
+          releases,
+          allVersioning.get('azure-rest-api'),
+        ),
+      ).toEqual([{ version: '2024-12-01' }]);
     });
 
     it('allows all versions when maxMajorIncrement is 0', () => {
