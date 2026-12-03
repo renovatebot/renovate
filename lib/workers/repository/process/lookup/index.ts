@@ -37,6 +37,7 @@ import {
   applyMinimumReleaseAgeToDigestUpdate,
   couldApplyMinimumReleaseAgeToDigest,
   resolveUpdateDigests,
+  shouldPinDigests,
 } from './digest.ts';
 import { filterVersions } from './filter.ts';
 import { filterInternalChecks } from './filter-checks.ts';
@@ -356,7 +357,7 @@ export async function lookupUpdates(
       if (
         config.currentDigest
           ? couldApplyMinimumReleaseAgeToDigest(config, 'digest')
-          : config.pinDigests &&
+          : shouldPinDigests(config) &&
             couldApplyMinimumReleaseAgeToDigest(config, 'pinDigest')
       ) {
         const newestMatchingVersion = getNewestMatchingVersion(
@@ -556,7 +557,7 @@ export async function lookupUpdates(
         `Dependency ${config.packageName} has unsupported/unversioned value ${compareValue} (versioning=${config.versioning})`,
       );
 
-      if (!config.pinDigests && !config.currentDigest) {
+      if (!shouldPinDigests(config) && !config.currentDigest) {
         logger.debug(
           `Skipping ${config.packageName} because no currentDigest or pinDigests`,
         );
@@ -601,7 +602,7 @@ export async function lookupUpdates(
           res.updates.push(digestUpdate);
         }
       } else if (
-        config.pinDigests &&
+        shouldPinDigests(config) &&
         // only update the digest in the package file if it's managed by us
         !config.digestManagedExternally &&
         // Create a pin only if one doesn't already exists

@@ -48,6 +48,12 @@ You may use any of these items:
 - `registryUrl`, _or_ use the `registryUrlTemplate` template field. If it is a valid URL, it will be converted to the `registryUrls` field as a single-length array
 - `indentation`. Must be empty, _or_ whitespace. Else Renovate restes only `indentation` to an empty string
 
+#### Digest pinning
+
+Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
+For a dependency without a `currentDigest`, set an `autoReplaceStringTemplate` that writes `newDigest`.
+Otherwise Renovate skips the digest pinning for that dependency.
+
 ### Usage
 
 When you configure a JSONata manager, use the following syntax:

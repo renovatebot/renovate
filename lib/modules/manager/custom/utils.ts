@@ -54,6 +54,22 @@ export function substituteRegistryAliases(
   }
 }
 
+/**
+ * Marks the dependencies without a digest as not pinnable, unless an
+ * `autoReplaceStringTemplate` writes the new digest.
+ */
+export function markDigestPinningUnsupported(
+  deps: PackageDependency[],
+  autoReplaceStringTemplate: string | undefined,
+): void {
+  if (autoReplaceStringTemplate?.includes('newDigest')) {
+    return;
+  }
+  for (const dep of deps.filter((dep) => !dep.currentDigest)) {
+    dep.digestPinningUnsupported = true;
+  }
+}
+
 export function isValidDependency({
   depName,
   currentValue,

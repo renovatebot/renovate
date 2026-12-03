@@ -50,6 +50,13 @@ You may use any of these items:
 - A `registryUrl` capture group, or a `registryUrlTemplate` config field. If it is a valid URL, it will be converted to the `registryUrls` field as a single-length array
 - An `indentation` capture group. It must be either empty, or whitespace only (otherwise `indentation` will be reset to an empty string)
 
+### Digest pinning
+
+Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
+It updates a captured `currentDigest` in place.
+For a dependency without a digest, set an `autoReplaceStringTemplate` that writes `newDigest`, for example `{{#if newDigest}}@{{{newDigest}}}{{/if}}`.
+Otherwise Renovate skips the digest pinning for that dependency.
+
 ### Regular Expression Capture Groups
 
 To be effective with the regex manager, you should understand regular expressions and named capture groups.

@@ -366,6 +366,7 @@ describe('modules/manager/custom/jsonata/index', () => {
         packageName: 'new/bar',
         currentValue: '1.0.0',
         datasource: 'npm',
+        digestPinningUnsupported: true,
       },
     ]);
   });
@@ -388,6 +389,7 @@ describe('modules/manager/custom/jsonata/index', () => {
         registryUrls: ['https://new.registry/'],
         currentValue: '1.0.0',
         datasource: 'npm',
+        digestPinningUnsupported: true,
       },
     ]);
   });
@@ -526,6 +528,7 @@ describe('modules/manager/custom/jsonata/index', () => {
           currentValue: '1.5.14',
           datasource: 'docker',
           depName: 'bitnamicharts/cert-manager',
+          digestPinningUnsupported: true,
           packageName: 'public.ecr.aws/bitnamicharts/cert-manager',
         },
       ],

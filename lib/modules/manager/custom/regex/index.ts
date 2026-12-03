@@ -8,7 +8,7 @@ import type {
   PackageDependency,
   PackageFileContent,
 } from '../../types.ts';
-import { validMatchFields } from '../utils.ts';
+import { markDigestPinningUnsupported, validMatchFields } from '../utils.ts';
 import { handleAny, handleCombination, handleRecursive } from './strategies.ts';
 import type {
   PackageFileInfo,
@@ -75,6 +75,7 @@ export function extractPackageFile(
     if (config.autoReplaceStringTemplate) {
       res.autoReplaceStringTemplate = config.autoReplaceStringTemplate;
     }
+    markDigestPinningUnsupported(deps, config.autoReplaceStringTemplate);
     return res;
   }
   logger.debug(

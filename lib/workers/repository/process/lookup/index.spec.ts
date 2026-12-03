@@ -3552,6 +3552,48 @@ describe('workers/repository/process/lookup/index', () => {
       });
     });
 
+    describe('digest pinning unsupported', () => {
+      beforeEach(() => {
+        config.packageName = 'angular/angular';
+        config.pinDigests = true;
+        // for instance, a custom manager that can't write a digest
+        config.digestPinningUnsupported = true;
+        config.datasource = GithubTagsDatasource.id;
+        getGithubTags.mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v1.0.0',
+              gitRef: 'v1.0.0',
+              releaseTimestamp: '2022-01-01' as Timestamp,
+            },
+          ],
+        });
+      });
+
+      it('does not create a pinDigest update', async () => {
+        config.currentValue = 'v1.0.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toBeEmptyArray();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('skips an unversioned value', async () => {
+        config.currentValue = 'latest';
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.skipReason).toBe('invalid-value');
+        expect(res.updates).toBeEmptyArray();
+      });
+    });
+
     describe('pinning enabled but no existing digest', () => {
       it('should not warn if no new digest could be found', async () => {
         config.currentValue = 'v1.0.0';
