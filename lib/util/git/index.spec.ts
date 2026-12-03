@@ -6,7 +6,7 @@ import { DateTime } from 'luxon';
 import type { PushResult, SimpleGit as SimpleGitApi } from 'simple-git';
 import { simpleGit as createGit } from 'simple-git';
 import tmp from 'tmp-promise';
-import { logger, partial } from '~test/util.ts';
+import { fakeSha, logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../config/global.ts';
 import {
   CONFIG_VALIDATION,
@@ -777,16 +777,35 @@ describe('util/git/index', { timeout: 30000 }, () => {
         expect(treeSha).toMatch(regEx(/^[0-9a-f]{40}$/));
       });
 
-      it('throws if commit output does not contain a tree SHA', async () => {
+      it('returns a 64-character SHA-256 tree SHA', async () => {
         const commit = git.getBranchCommit('develop')!;
+        const sha256Tree = fakeSha('tree', 'sha256');
         vi.spyOn(SimpleGit.prototype, 'catFile').mockResolvedValueOnce(
-          'parent deadbeef',
+          `tree ${sha256Tree}\nparent ${fakeSha('parent', 'sha256')}\n`,
         );
 
-        await expect(git.getCommitTreeSha(commit)).rejects.toThrow(
-          `Could not extract tree SHA from commit ${commit}: parent deadbeef`,
-        );
+        const treeSha = await git.getCommitTreeSha(commit);
+        expect(treeSha).toBe(sha256Tree);
       });
+
+      it.each([
+        'parent deadbeef',
+        `tree ${fakeSha('tree')}-invalid\n`,
+        `parent deadbeef\n\ntree ${fakeSha('tree')}\n`,
+      ])(
+        'throws if commit output does not contain a valid tree header (%j)',
+        async (commitOutput) => {
+          const commit = git.getBranchCommit('develop')!;
+          vi.spyOn(SimpleGit.prototype, 'catFile').mockResolvedValueOnce(
+            commitOutput,
+          );
+
+          const snippet = commitOutput.split(newlineRegex)[0];
+          await expect(git.getCommitTreeSha(commit)).rejects.toThrow(
+            `Could not extract tree SHA from commit ${commit}: ${snippet}`,
+          );
+        },
+      );
     });
 
     describe('diffCommitTree', () => {
@@ -822,29 +841,35 @@ describe('util/git/index', { timeout: 30000 }, () => {
         expect(fileToDelete?.sha).toBeNull();
       });
 
-      it('parses R status lines from diff-tree output', async () => {
-        const parentCommit = git.getBranchCommit('develop')!;
-        const commit = git.getBranchCommit(defaultBranch)!;
-        vi.spyOn(SimpleGit.prototype, 'raw').mockResolvedValueOnce(
-          ':100644 100644 aaa0000000000000000000000000000000000000 bbb0000000000000000000000000000000000000 R100\told.txt\tnew.txt\n',
-        );
+      it.each(['sha1', 'sha256'] as const)(
+        'parses R status lines from %s diff-tree output',
+        async (algorithm) => {
+          const parentCommit = git.getBranchCommit('develop')!;
+          const commit = git.getBranchCommit(defaultBranch)!;
+          const oldSha = fakeSha('old-blob', algorithm);
+          const newSha = fakeSha('new-blob', algorithm);
+          vi.spyOn(SimpleGit.prototype, 'raw').mockResolvedValueOnce(
+            `:100644 100644 ${oldSha} ${newSha} R095\told.txt\tnew.txt\n`,
+          );
 
-        const diff = await git.diffCommitTree(parentCommit, commit);
+          const diff = await git.diffCommitTree(parentCommit, commit);
 
-        expect(diff).toHaveLength(2);
-        expect(diff).toContainEqual({
-          path: 'old.txt',
-          mode: '100644',
-          type: 'blob',
-          sha: null,
-        });
-        expect(diff).toContainEqual({
-          path: 'new.txt',
-          mode: '100644',
-          type: 'blob',
-          sha: 'bbb0000000000000000000000000000000000000',
-        });
-      });
+          expect(diff).toEqual([
+            {
+              path: 'old.txt',
+              mode: '100644',
+              type: 'blob',
+              sha: null,
+            },
+            {
+              path: 'new.txt',
+              mode: '100644',
+              type: 'blob',
+              sha: newSha,
+            },
+          ]);
+        },
+      );
 
       it('maps mode 160000 to type commit for submodules', async () => {
         const parentCommit = git.getBranchCommit('develop')!;

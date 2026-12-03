@@ -1745,10 +1745,12 @@ export async function clearRenovateRefs(): Promise<void> {
 }
 
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{64}|[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{64}|[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
 );
 
-const treeShaRegex = regEx(/tree\s+(?<treeSha>[0-9a-f]{40})\s*/);
+const treeShaRegex = regEx(
+  /^tree (?<treeSha>[0-9a-f]{64}|[0-9a-f]{40})(?:\r?\n|$)/,
+);
 
 /**
  * Get the tree SHA for a commit.
