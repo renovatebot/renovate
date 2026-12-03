@@ -364,8 +364,6 @@ describe('modules/manager/custom/jsonata/index', () => {
         'images.{ "depName": name, "currentValue": tag, "currentDigest": digest }',
       ],
       datasourceTemplate: 'docker',
-      autoReplaceStringTemplate:
-        '{{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
     };
     const res = await extractPackageFile(json, 'images.json', config);
 
@@ -374,6 +372,26 @@ describe('modules/manager/custom/jsonata/index', () => {
       { depName: 'node', currentDigest: 'sha256:abcdef' },
     ]);
     expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
+  });
+
+  it('keeps dependencies pinnable when the template writes the digest', async () => {
+    const json = codeBlock`
+      { "images": [{ "name": "node", "tag": "22.11.0" }] }
+    `;
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [
+        'images.{ "depName": name, "currentValue": $split(tag, "@")[0], "currentDigest": $split(tag, "@")[1] }',
+      ],
+      datasourceTemplate: 'docker',
+      autoReplaceStringTemplate:
+        '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+    };
+    const res = await extractPackageFile(json, 'images.json', config);
+
+    expect(res?.deps).toEqual([
+      { depName: 'node', currentValue: '22.11.0', datasource: 'docker' },
+    ]);
   });
 
   it('replace depName with registryAliases', async () => {

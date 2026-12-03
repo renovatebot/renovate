@@ -1594,6 +1594,52 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('regex: pins a digest via autoReplaceStringTemplate', async () => {
+      const yml = 'image: node:22.11.0\n';
+      upgrade.manager = 'regex';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.newDigest = 'sha256:abcdef';
+      upgrade.isPinDigest = true;
+      upgrade.depIndex = 0;
+      upgrade.replaceString = 'image: node:22.11.0';
+      upgrade.packageFile = 'pipeline.yml';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+      expect(res).toBe('image: node:22.11.0@sha256:abcdef\n');
+    });
+
+    it('jsonata: pins a digest via autoReplaceStringTemplate', async () => {
+      const source = '{ "images": [{ "name": "node", "tag": "22.11.0" }] }';
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.newDigest = 'sha256:abcdef';
+      upgrade.isPinDigest = true;
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'images.json';
+      upgrade.fileFormat = 'json';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'images.{ "depName": name, "currentValue": $split(tag, "@")[0], "currentDigest": $split(tag, "@")[1] }',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, source, reuseExistingBranch);
+      expect(res).toBe(
+        '{ "images": [{ "name": "node", "tag": "22.11.0@sha256:abcdef" }] }',
+      );
+    });
+
     it('jsonata: reformats newValue via autoReplaceStringTemplate', async () => {
       const source = '[ { "version": "26.0.0.1", "package": "foo" } ]';
       upgrade.manager = 'jsonata';

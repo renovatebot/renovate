@@ -3566,12 +3566,17 @@ describe('workers/repository/process/lookup/index', () => {
               gitRef: 'v1.0.0',
               releaseTimestamp: '2022-01-01' as Timestamp,
             },
+            {
+              version: 'v1.1.0',
+              gitRef: 'v1.1.0',
+              releaseTimestamp: '2022-02-01' as Timestamp,
+            },
           ],
         });
       });
 
       it('does not create a pinDigest update', async () => {
-        config.currentValue = 'v1.0.0';
+        config.currentValue = 'v1.1.0';
         const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
 
         const { updates } = await Result.wrap(
@@ -3579,6 +3584,21 @@ describe('workers/repository/process/lookup/index', () => {
         ).unwrapOrThrow();
 
         expect(updates).toBeEmptyArray();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('does not resolve a new digest for a version update', async () => {
+        config.currentValue = 'v1.0.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          { updateType: 'minor', newValue: 'v1.1.0' },
+        ]);
+        expect(updates[0].newDigest).toBeUndefined();
         expect(getDigest).not.toHaveBeenCalled();
       });
 

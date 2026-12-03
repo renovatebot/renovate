@@ -69,7 +69,7 @@ export async function extractPackageFile(
   if (config.autoReplaceStringTemplate) {
     res.autoReplaceStringTemplate = config.autoReplaceStringTemplate;
   }
-  markDigestPinningUnsupported(deps);
+  markDigestPinningUnsupported(deps, config, 'currentDigest');
 
   return res;
 }

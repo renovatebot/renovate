@@ -1176,7 +1176,7 @@ image: my.new.registry/aRepository/andImage:1.21-alpine
 ```
 
 !!! note
-  Can only be used with the custom regex manager.
+  With the custom JSONata manager, the template replaces the extracted `currentValue`, or the `currentDigest` on digest-only updates.
 
 ### `customManagers.currentValueTemplate`
 
@@ -4269,7 +4269,7 @@ Add to this object if you wish to define rules that apply only to PRs that pin d
 
 If enabled Renovate will pin Docker images or GitHub Actions by means of their SHA256 digest and not only by tag so that they are immutable.
 
-Renovate skips dependencies from custom managers that can't write a digest into the file.
+Renovate does not pin digests for dependencies from custom managers that cannot write a digest into the file.
 Read the [regex](modules/manager/regex/index.md#digest-pinning) and [JSONata](modules/manager/jsonata/index.md#digest-pinning) manager docs to learn more.
 
 ## `platformAutomerge`

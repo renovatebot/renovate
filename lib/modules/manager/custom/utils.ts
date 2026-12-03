@@ -1,7 +1,7 @@
 import { isNonEmptyStringAndNotWhitespace } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import { coerceObject } from '../../../util/object.ts';
-import type { PackageDependency } from '../types.ts';
+import type { ExtractConfig, PackageDependency } from '../types.ts';
 
 export const validMatchFields = [
   'depName',
@@ -55,9 +55,23 @@ export function substituteRegistryAliases(
 }
 
 /**
- * Marks the dependencies without a digest as not pinnable.
+ * Marks the dependencies without a digest as not pinnable, unless the
+ * `autoReplaceStringTemplate` writes `newDigest` and a match string contains
+ * `currentDigestMatch`, so the digest can be extracted again.
  */
-export function markDigestPinningUnsupported(deps: PackageDependency[]): void {
+export function markDigestPinningUnsupported(
+  deps: PackageDependency[],
+  config: ExtractConfig,
+  currentDigestMatch: string,
+): void {
+  const canWriteDigest =
+    !!config.autoReplaceStringTemplate?.includes('newDigest') &&
+    !!config.matchStrings?.some((matchString) =>
+      matchString.includes(currentDigestMatch),
+    );
+  if (canWriteDigest) {
+    return;
+  }
   for (const dep of deps.filter((dep) => !dep.currentDigest)) {
     dep.digestPinningUnsupported = true;
   }

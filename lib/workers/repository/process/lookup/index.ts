@@ -558,9 +558,10 @@ export async function lookupUpdates(
       );
 
       if (!shouldPinDigests(config) && !config.currentDigest) {
-        const reason = config.digestPinningUnsupported
-          ? 'the manager cannot pin a digest'
-          : 'no currentDigest or pinDigests';
+        const reason =
+          config.pinDigests && config.digestPinningUnsupported
+            ? 'the manager cannot pin a digest'
+            : 'no currentDigest or pinDigests';
         logger.debug(`Skipping ${config.packageName} because ${reason}`);
         res.skipReason = 'invalid-value';
       } else {
@@ -602,6 +603,10 @@ export async function lookupUpdates(
           };
           res.updates.push(digestUpdate);
         }
+      } else if (config.pinDigests && config.digestPinningUnsupported) {
+        logger.debug(
+          `Not pinning the digest of ${config.packageName} because the manager cannot write it`,
+        );
       } else if (
         shouldPinDigests(config) &&
         // only update the digest in the package file if it's managed by us
