@@ -7,6 +7,7 @@ import type { PackageFile } from '../modules/manager/types.ts';
 import type { BranchCache } from '../util/cache/repository/types.ts';
 import type { GitOperationType } from '../util/git/types.ts';
 import type { ProcessStatus } from '../workers/repository/result.ts';
+import type { ChangeLogPlatform } from '../workers/repository/update/pr/changelog/types.ts';
 
 export type RenovateSpanOptions = {
   attributes?: RenovateSpanAttributes;
@@ -19,6 +20,8 @@ export type RenovateSpanAttributes = {
   [ATTR_RENOVATE_DATASOURCE]?: string;
   [ATTR_RENOVATE_REGISTRY_URL]?: string;
   [ATTR_RENOVATE_PACKAGE_NAME]?: string;
+  [ATTR_RENOVATE_DEP_NAME]?: string;
+  [ATTR_RENOVATE_CHANGELOG_PLATFORM]?: ChangeLogPlatform | undefined;
 } & Attributes;
 
 /**
@@ -112,8 +115,22 @@ export const ATTR_RENOVATE_REGISTRY_URL = 'renovate.registryUrl';
 
 /**
  * The package name of a package.
+ *
+ * @link https://docs.renovatebot.com/faq/#what-is-the-difference-between-depname-and-packagename
  */
 export const ATTR_RENOVATE_PACKAGE_NAME = 'renovate.packageName';
+
+/**
+ * The "pretty" name of a dependency.
+ *
+ * @link https://docs.renovatebot.com/faq/#what-is-the-difference-between-depname-and-packagename
+ */
+export const ATTR_RENOVATE_DEP_NAME = 'renovate.depName';
+
+/**
+ * The platform hosting a changelog source (ex: `github`, `gitlab`).
+ */
+export const ATTR_RENOVATE_CHANGELOG_PLATFORM = 'renovate.changelog.platform';
 
 /**
  * the Git Version Control System (VCS)'s Operation Type
