@@ -271,10 +271,11 @@ describe('workers/repository/process/lookup/filter', () => {
     ])(
       'applies the default major increment limit to $scheme from $current',
       ({ scheme, current, releases, expected }) => {
-        const config = partial<FilterConfig>({
-          maxMajorIncrement: getConfig().maxMajorIncrement,
+        const config: FilterConfig = {
+          ...getConfig(),
           ignoreUnstable: false,
-        });
+          respectLatest: false,
+        };
         expect(
           filterVersions(
             config,
