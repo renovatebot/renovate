@@ -525,14 +525,18 @@ export async function lookupUpdates(
         // #29921. A versioning which reports each value as greater than the
         // other has no order between them (e.g. aws-machine-image relies on the
         // datasource order), so no downgrade can be claimed.
+        // Lockfile updates preserve the manifest selector in newValue.
+        const newCompareValue = update.isLockfileUpdate
+          ? update.newVersion
+          : update.newValue;
         if (
           update.updateType !== 'rollback' &&
-          update.newValue &&
-          versioningApi.isVersion(update.newValue) &&
+          newCompareValue &&
+          versioningApi.isVersion(newCompareValue) &&
           compareValue &&
           versioningApi.isVersion(compareValue) &&
-          versioningApi.isGreaterThan(compareValue, update.newValue) &&
-          !versioningApi.isGreaterThan(update.newValue, compareValue)
+          versioningApi.isGreaterThan(compareValue, newCompareValue) &&
+          !versioningApi.isGreaterThan(newCompareValue, compareValue)
         ) {
           logger.warn(
             {
