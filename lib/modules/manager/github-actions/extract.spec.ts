@@ -1170,12 +1170,19 @@ describe('modules/manager/github-actions/extract', () => {
       },
     );
 
-    it('ignores Blacksmith runners with unknown Ubuntu versions', async () => {
+    it.each([
+      'blacksmith-2vcpu-ubuntu-2004',
+      'blacksmith-2vcpu-ubuntu-24.04',
+      'blacksmith-2vcpu-ubuntu-2404-arm-extra',
+      'blacksmith-4vcpu-windows-2025',
+      'blacksmith-6vcpu-macos-26',
+      'blacksmith-2vcpu-ubuntu-2404;scheduling=flex',
+    ])('ignores malformed or unsupported runner label %s', async (runner) => {
       const res = await extractPackageFile(
         codeBlock`
           jobs:
             test:
-              runs-on: blacksmith-2vcpu-ubuntu-9999
+              runs-on: ${runner}
         `,
         'workflow.yml',
       );
