@@ -6,17 +6,19 @@ import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { isHttpUrl } from '../../../util/url.ts';
 import { ApkDatasource } from '../../datasource/apk/index.ts';
-import { parseApkPackageSpec } from '../apk-package-spec.ts';
+import { parseApkPackageSpecWithSuffixTag } from '../apk-package-spec.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
-
-type ApkPackageSpec = Exclude<ReturnType<typeof parseApkPackageSpec>, null>;
-
 import { ApkoConfig, ApkoLock, type ApkoLockPackage } from './schema.ts';
+
+type ApkPackageSpec = Exclude<
+  ReturnType<typeof parseApkPackageSpecWithSuffixTag>,
+  null
+>;
 
 interface RepositoryIndex {
   untaggedHttp: string[];
   httpByTag: Map<string, string[]>;
-  fileTags: Set<string>;
+  localRepositoryTags: Set<string>;
 }
 
 const taggedRepositoryRegex = regEx(/^@(?<tag>[\w.-]+)\s+(?<url>\S+)$/);
@@ -55,7 +57,7 @@ function indexRepositories(entries: string[]): RepositoryIndex {
   const index: RepositoryIndex = {
     untaggedHttp: [],
     httpByTag: new Map(),
-    fileTags: new Set(),
+    localRepositoryTags: new Set(),
   };
   for (const entry of entries) {
     const tagged = taggedRepositoryRegex.exec(entry)?.groups;
@@ -66,7 +68,7 @@ function indexRepositories(entries: string[]): RepositoryIndex {
     }
     if (!isHttpUrl(url)) {
       if (tag) {
-        index.fileTags.add(tag);
+        index.localRepositoryTags.add(tag);
       }
       continue;
     }
@@ -196,10 +198,10 @@ export async function extractPackageFile(
   ];
   const repositories = indexRepositories(repositoryEntries);
   const specs = contents.packages.flatMap((spec) => {
-    const parsed = parseApkPackageSpec(spec, {
-      suffixRepositoryTag: true,
-      fileTags: repositories.fileTags,
-    });
+    const parsed = parseApkPackageSpecWithSuffixTag(
+      spec,
+      repositories.localRepositoryTags,
+    );
     return parsed ? [parsed] : [];
   });
   if (!specs.length) {
