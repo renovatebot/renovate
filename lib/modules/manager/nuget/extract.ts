@@ -54,12 +54,18 @@ function extractRuntimeVersions(
         if (property.name.toLowerCase() !== 'runtimeframeworkversion') {
           continue;
         }
-        const currentValue = property.val.trim();
-        if (semver.isVersion(currentValue)) {
+        // The runtime host reads this value verbatim, including whitespace.
+        const currentValue = property.val;
+        if (
+          currentValue === currentValue.trim() &&
+          !currentValue.startsWith('v') &&
+          semver.isVersion(currentValue)
+        ) {
           deps.push({
             datasource: DotnetVersionDatasource.id,
             depName: 'dotnet-runtime',
             depType: 'dotnet-runtime',
+            versioning: semver.id,
             currentValue,
           });
         }

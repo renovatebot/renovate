@@ -82,7 +82,7 @@ describe('modules/manager/nuget/extract', () => {
           <PropertyGroup>
             <!-- The runtime is independent of the target framework. -->
             <TargetFramework>net8.0</TargetFramework>
-            <RuntimeFrameworkVersion> 8.0.14 </RuntimeFrameworkVersion>
+            <RuntimeFrameworkVersion>8.0.14</RuntimeFrameworkVersion>
           </PropertyGroup>
           <Choose>
             <When Condition="'$(TargetFramework)' == 'net9.0'">
@@ -113,10 +113,21 @@ describe('modules/manager/nuget/extract', () => {
           datasource: 'dotnet-version',
           depName: 'dotnet-runtime',
           depType: 'dotnet-runtime',
+          versioning: 'semver',
           currentValue,
         })),
       );
     });
+
+    it.each([' 8.0.14 ', '8.0.14\n', 'v8.0.14', '8.0', '8.0.14.1'])(
+      'ignores a version that the runtime host cannot load: %j',
+      async (value) => {
+        const content = `<Project><PropertyGroup><RuntimeFrameworkVersion>${value}</RuntimeFrameworkVersion></PropertyGroup></Project>`;
+        await expect(
+          extractPackageFile(content, 'Directory.Build.props', config),
+        ).resolves.toBeNull();
+      },
+    );
 
     it('ignores runtime metadata outside an MSBuild project', async () => {
       const content =
