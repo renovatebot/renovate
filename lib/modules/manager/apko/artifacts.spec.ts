@@ -26,10 +26,6 @@ const adminConfig: RepoGlobalConfig & InternalGlobalConfigOptions = {
   binarySource: 'global',
 };
 
-function lockCwd(packageFileName: string): string {
-  return upath.join(repoDir, upath.dirname(packageFileName));
-}
-
 function artifact(overrides: Partial<UpdateArtifact> = {}): UpdateArtifact {
   return {
     packageFileName: 'apko.yaml',
@@ -178,8 +174,8 @@ describe('modules/manager/apko/artifacts', () => {
     ]);
     expect(execSnapshots).toMatchObject([
       {
-        cmd: `apko lock ${quote('my file.yaml')}`,
-        options: { cwd: lockCwd(packageFileName) },
+        cmd: `apko lock ${quote(packageFileName)}`,
+        options: { cwd: repoDir },
       },
     ]);
   });
@@ -300,8 +296,8 @@ describe('modules/manager/apko/artifacts', () => {
     ]);
     expect(execSnapshots).toMatchObject([
       {
-        cmd: 'apko lock image.yaml',
-        options: { cwd: lockCwd('dir/image.yaml') },
+        cmd: 'apko lock dir/image.yaml',
+        options: { cwd: repoDir },
       },
     ]);
   });
@@ -334,8 +330,38 @@ describe('modules/manager/apko/artifacts', () => {
     );
     expect(execSnapshots).toMatchObject([
       {
-        cmd: 'apko lock apko.yaml',
-        options: { cwd: lockCwd(packageFileName) },
+        cmd: 'apko lock images/apko.yaml',
+        options: { cwd: repoDir },
+      },
+    ]);
+  });
+
+  it('runs apko lock on curl/apko.yaml from the repo root', async () => {
+    const packageFileName = 'curl/apko.yaml';
+    fs.readLocalFile.mockResolvedValueOnce('old\n');
+    fs.readLocalFile.mockResolvedValueOnce('new\n');
+    const execSnapshots = mockExecAll();
+
+    await expect(
+      updateArtifacts(
+        artifact({
+          packageFileName,
+          updatedDeps: [{ depName: 'curl', newValue: '8.12.1-r1' }],
+        }),
+      ),
+    ).resolves.toEqual([
+      {
+        file: {
+          type: 'addition',
+          path: 'curl/apko.lock.json',
+          contents: 'new\n',
+        },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      {
+        cmd: 'apko lock curl/apko.yaml',
+        options: { cwd: repoDir },
       },
     ]);
   });
