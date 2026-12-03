@@ -205,11 +205,12 @@ async function updatePnpmWorkspace(
   let updated = false;
 
   for (const upgrade of upgrades) {
+    // Past the gate pnpm no longer holds the version, so an exclude is a no-op.
     if (
       upgrade.releaseTimestamp &&
       getElapsedMs(upgrade.releaseTimestamp) >= minimumReleaseAge * 60_000
     ) {
-      continue; // past the gate — pnpm won't block, exclude is a no-op
+      continue;
     }
     let excludeNode = doc.getIn(['minimumReleaseAgeExclude']) as YAMLSeq | null;
     // v8 ignore next -- TODO: add test #40625
