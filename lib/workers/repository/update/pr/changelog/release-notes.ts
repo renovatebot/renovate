@@ -54,7 +54,7 @@ export async function getReleaseList(
   const { apiBaseUrl, repository, type } = project;
   try {
     return await source.getReleaseList(project, release);
-  } catch (err) /* istanbul ignore next */ {
+  } catch (err) {
     if (isNotFound(err)) {
       logger.debug({ repository, type, apiBaseUrl }, 'getReleaseList 404');
     } else {
@@ -272,7 +272,7 @@ async function releaseNotesResult(
           repository: `${baseUrl}${repository}`,
         });
       }
-    } catch (err) /* istanbul ignore next */ {
+    } catch (err) {
       logger.warn({ err, baseUrl, repository }, 'Error linkifying');
     }
   } else {
@@ -317,7 +317,7 @@ export async function getReleaseNotesMdFileInner(
       apiBaseUrl,
       sourceDirectory,
     );
-  } catch (err) /* istanbul ignore next */ {
+  } catch (err) {
     if (isNotFound(err)) {
       logger.debug(
         { repository, type, apiBaseUrl },
@@ -436,7 +436,7 @@ export async function getReleaseNotesMd(
               };
             }
           }
-        } catch (err) /* istanbul ignore next */ {
+        } catch (err) {
           logger.warn(
             { file: changelogFile, err },
             `Error parsing changelog file`,
@@ -590,7 +590,7 @@ async function linkifyBody(
       return await linkify(body, {
         repository: `${baseUrl}${repository}`,
       });
-    } catch (err) /* istanbul ignore next */ {
+    } catch (err) {
       logger.warn({ body, err }, 'linkify error');
     }
   }
