@@ -1,7 +1,6 @@
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
-import { stripVersionPrefix } from '../../../util/string.ts';
 import { isHttpUrl } from '../../../util/url.ts';
 import type { UpdateDependencyConfig } from '../types.ts';
 import {
@@ -30,12 +29,12 @@ function replaceAssignment(
   newValue: string,
 ): string | null {
   const assignmentRegex = regEx(
-    `^(${RegExp.escape(name)}=["']?)${RegExp.escape(oldValue)}(["']?[ \\t]*(?:#[^\\r\\n]*)?\\r?)$`,
+    `^(?<prefix>${RegExp.escape(name)}=["']?)${RegExp.escape(oldValue)}(?<suffix>["']?[ \\t]*(?:#[^\\r\\n]*)?\\r?)$`,
     'm',
   );
   const result = content.replace(
     assignmentRegex,
-    (_match, prefix: string, suffix: string) => `${prefix}${newValue}${suffix}`,
+    `$<prefix>${newValue}$<suffix>`,
   );
   return result === content ? null : result;
 }
@@ -97,16 +96,14 @@ export async function updateDependency({
     return null;
   }
 
-  const newPkgver = stripVersionPrefix(newValue);
-
-  let content = replaceAssignment(fileContent, 'pkgver', pkgver, newPkgver);
+  let content = replaceAssignment(fileContent, 'pkgver', pkgver, newValue);
   if (!content) {
     logger.debug({ pkgver }, 'pkgver assignment not found');
     return null;
   }
 
   for (const varName of coerceArray(managerData.versionVariables)) {
-    content = replaceAssignment(content, varName, pkgver, newPkgver);
+    content = replaceAssignment(content, varName, pkgver, newValue);
     if (!content) {
       logger.debug({ varName }, 'Version variable assignment not found');
       return null;
@@ -114,7 +111,7 @@ export async function updateDependency({
   }
 
   content = resetPkgrel(content);
-  content = updateLiteralSources(content, pkgver, newPkgver);
+  content = updateLiteralSources(content, pkgver, newValue);
 
   // Compare every source entry before and after the version bump: entries
   // whose download URL changed need new checksums.

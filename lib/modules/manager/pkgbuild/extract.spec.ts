@@ -1,4 +1,5 @@
 import { codeBlock } from 'common-tags';
+import { regEx } from '../../../util/regex.ts';
 import { extractPackageFile } from './extract/index.ts';
 import {
   extractArrays,
@@ -41,7 +42,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'example/example',
-            currentValue: 'v1.2.3',
+            currentValue: '1.2.3',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'github-tags',
             registryUrls: ['https://github.com'],
             managerData: {
@@ -51,6 +53,62 @@ describe('modules/manager/pkgbuild/extract', () => {
           },
         ],
       });
+    });
+
+    it('extracts OpenSSL release download with prefixed tag', () => {
+      const content = codeBlock`
+        pkgver=4.1.0
+        source=("https://github.com/openssl/openssl/releases/download/openssl-$pkgver/openssl-$pkgver.tar.gz")
+      `;
+      const dep = extractPackageFile(content)?.deps[0];
+      expect(dep).toMatchObject({
+        depName: 'openssl/openssl',
+        currentValue: '4.1.0',
+        datasource: 'github-tags',
+        extractVersion: '^openssl-(?<version>.+)$',
+      });
+      const re = regEx(dep!.extractVersion!);
+      expect(re.exec('openssl-4.1.1')?.groups?.version).toBe('4.1.1');
+    });
+
+    it('extracts SDL archive with release- prefix', () => {
+      const content = codeBlock`
+        pkgver=2.30.0
+        source=("https://github.com/libsdl-org/SDL/archive/release-\${pkgver}.tar.gz")
+      `;
+      const dep = extractPackageFile(content)?.deps[0];
+      expect(dep).toMatchObject({
+        depName: 'libsdl-org/SDL',
+        currentValue: '2.30.0',
+        datasource: 'github-tags',
+        extractVersion: '^release-(?<version>.+)$',
+      });
+      const re = regEx(dep!.extractVersion!);
+      expect(re.exec('release-2.30.1')?.groups?.version).toBe('2.30.1');
+    });
+
+    it('extracts FFmpeg archive with n prefix', () => {
+      const content = codeBlock`
+        pkgver=7.1
+        source=("https://github.com/FFmpeg/FFmpeg/archive/n\${pkgver}.tar.gz")
+      `;
+      const dep = extractPackageFile(content)?.deps[0];
+      expect(dep).toMatchObject({
+        depName: 'FFmpeg/FFmpeg',
+        currentValue: '7.1',
+        datasource: 'github-tags',
+        extractVersion: '^n(?<version>.+)$',
+      });
+      const re = regEx(dep!.extractVersion!);
+      expect(re.exec('n7.2')?.groups?.version).toBe('7.2');
+    });
+
+    it('returns null when tag does not end with pkgver', () => {
+      const content = codeBlock`
+        pkgver=1.0.0
+        source=("https://github.com/owner/repo/archive/v1.0.1.tar.gz")
+      `;
+      expect(extractPackageFile(content)).toBeNull();
     });
 
     it('returns null when no source array found', () => {
@@ -66,7 +124,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
       });
     });
 
@@ -79,7 +138,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
       });
     });
 
@@ -196,7 +256,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'https://git.example.com/owner/custom-tool.git',
-            currentValue: 'v1.5.0',
+            currentValue: '1.5.0',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'git-tags',
             managerData: {
               pkgver: '1.5.0',
@@ -207,18 +268,14 @@ describe('modules/manager/pkgbuild/extract', () => {
       });
     });
 
-    it('extracts dependency from direct .git URL', () => {
+    it('skips bare .git source without version', () => {
       const content = codeBlock`
         pkgname=gitea-package
         pkgver=2.0.0
         source=("https://gitea.example.com/org/repo.git")
         sha256sums=('1111111111111111111111111111111111111111111111111111111111111111')
       `;
-      const result = extractPackageFile(content);
-      expect(result?.deps[0]).toMatchObject({
-        depName: 'https://gitea.example.com/org/repo.git',
-        datasource: 'git-tags',
-      });
+      expect(extractPackageFile(content)).toBeNull();
     });
 
     it('extracts dependency from Gitea archive URL', () => {
@@ -233,7 +290,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'owner/repo',
-            currentValue: 'v1.2.3',
+            currentValue: '1.2.3',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'gitea-tags',
             registryUrls: ['https://gitea.com'],
             managerData: {
@@ -257,7 +315,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'owner/repo',
-            currentValue: 'v2.0.0',
+            currentValue: '2.0.0',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'forgejo-tags',
             registryUrls: ['https://codeberg.org'],
             managerData: {
@@ -281,7 +340,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'owner/repo',
-            currentValue: 'v3.1.0',
+            currentValue: '3.1.0',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'forgejo-tags',
             registryUrls: ['https://code.forgejo.org'],
             managerData: {
@@ -305,7 +365,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'team/project',
-            currentValue: 'v1.0.0',
+            currentValue: '1.0.0',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'gitea-tags',
             registryUrls: ['https://gitea.mycompany.com'],
             managerData: {
@@ -375,7 +436,8 @@ describe('modules/manager/pkgbuild/extract', () => {
         deps: [
           {
             depName: 'test-owner/test-repo',
-            currentValue: 'v1.2.3',
+            currentValue: '1.2.3',
+            extractVersion: '^v(?<version>.+)$',
             datasource: 'gitlab-tags',
             registryUrls: ['https://gitlab.com'],
             managerData: {
@@ -397,7 +459,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/group/sub-group/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'gitlab-tags',
         registryUrls: ['https://gitlab.com'],
         managerData: { pkgver: '1.0.0', versionVariables: [] },
@@ -413,7 +476,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'myorg/myproject',
-        currentValue: 'v2.5.0',
+        currentValue: '2.5.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'gitlab-tags',
         registryUrls: ['https://gitlab.example.com'],
       });
@@ -467,7 +531,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });
@@ -480,7 +545,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });
@@ -493,7 +559,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });
@@ -764,7 +831,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });
@@ -792,7 +860,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'gitlab-tags',
       });
     });
@@ -808,7 +877,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       // URL has version without extension, should work
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'gitea-tags',
       });
     });
@@ -823,7 +893,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'forgejo-tags',
       });
     });
@@ -838,7 +909,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'https://git.example.com/owner/repo.git',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'git-tags',
       });
     });
@@ -911,7 +983,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'package-1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^package-(?<version>.+)$',
       });
     });
 
@@ -926,7 +999,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'package-1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^package-(?<version>.+)$',
       });
     });
 
@@ -941,35 +1015,40 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'package-1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^package-(?<version>.+)$',
       });
     });
 
     it('handles prefix removal with matching prefix', () => {
       const content = codeBlock`
         pkgname=prefix-match
-        pkgver=v1.0.0
-        source=("https://github.com/owner/repo/archive/\${pkgver#v}.tar.gz")
+        pkgver=1.0.0
+        _marker=xv
+        source=("https://github.com/owner/repo/archive/\${_marker#x}\${pkgver}.tar.gz")
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
         currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
       });
     });
 
     it('handles suffix removal with matching suffix', () => {
       const content = codeBlock`
         pkgname=suffix-match
-        pkgver=1.0.0-rc1
-        source=("https://github.com/owner/repo/archive/\${pkgver%-rc1}.tar.gz")
+        pkgver=1.0.0
+        _name=repo-bin
+        source=("https://github.com/owner/repo/archive/\${_name%-bin}-\${pkgver}.tar.gz")
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
         currentValue: '1.0.0',
+        extractVersion: '^repo-(?<version>.+)$',
       });
     });
 
@@ -983,7 +1062,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'complex-pkg-1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^complex-pkg-(?<version>.+)$',
       });
     });
 
@@ -998,7 +1078,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       expect(result?.deps[0].datasource).toBe('github-tags');
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'my-package-2.5.0',
+        currentValue: '2.5.0',
+        extractVersion: '^my-package-(?<version>.+)$',
       });
     });
 
@@ -1013,7 +1094,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'actual-package-1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^actual-package-(?<version>.+)$',
       });
     });
 
@@ -1022,13 +1104,14 @@ describe('modules/manager/pkgbuild/extract', () => {
         pkgname=filename-var
         pkgver=3.2.1
         _name=myapp
-        source=("https://github.com/owner/repo/archive/\${_name}.tar.gz")
+        source=("https://github.com/owner/repo/archive/\${_name}-\${pkgver}.tar.gz")
         sha256sums=('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
       `;
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'myapp',
+        currentValue: '3.2.1',
+        extractVersion: '^myapp-(?<version>.+)$',
       });
     });
 
@@ -1043,7 +1126,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/name',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
       });
     });
 
@@ -1056,7 +1140,7 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       const result = extractPackageFile(content);
       expect(result?.deps[0].depName).toBe('owner/repo');
-      expect(result?.deps[0].currentValue).toBe('v1.0.0');
+      expect(result?.deps[0].currentValue).toBe('1.0.0');
     });
 
     it('extracts pkgver and version variables into managerData', () => {
@@ -1069,7 +1153,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
       });
       expect(result?.deps[0].managerData).toEqual({
         pkgver: '1.0.0',
@@ -1085,7 +1170,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       `;
       expect(extractPackageFile(content)?.deps[0]).toMatchObject({
         depName: 'test/multi',
-        currentValue: 'v2.0.0',
+        currentValue: '2.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
         registryUrls: ['https://github.com'],
       });
@@ -1098,9 +1184,10 @@ describe('modules/manager/pkgbuild/extract', () => {
         pkgname=second
         source=("https://github.com/owner/repo/archive/$pkgname-$pkgver.tar.gz")
       `;
-      expect(extractPackageFile(content)?.deps[0].currentValue).toBe(
-        'first-1.0.0',
-      );
+      expect(extractPackageFile(content)?.deps[0]).toMatchObject({
+        currentValue: '1.0.0',
+        extractVersion: '^first-(?<version>.+)$',
+      });
     });
 
     it('collects underscore variables aliasing pkgver', () => {
@@ -1129,7 +1216,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });
@@ -1176,7 +1264,8 @@ describe('modules/manager/pkgbuild/extract', () => {
       const result = extractPackageFile(content);
       expect(result?.deps[0]).toMatchObject({
         depName: 'owner/repo',
-        currentValue: 'v1.0.0',
+        currentValue: '1.0.0',
+        extractVersion: '^v(?<version>.+)$',
         datasource: 'github-tags',
       });
     });

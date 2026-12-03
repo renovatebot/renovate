@@ -74,8 +74,7 @@ describe('modules/manager/pkgbuild/update', () => {
       md5sums=('${'a'.repeat(32)}')
     `;
 
-    await expect(update(content, defaultData, 'v2.0.0')).resolves
-      .toBe(codeBlock`
+    await expect(update(content, defaultData)).resolves.toBe(codeBlock`
       pkgname=test
       pkgver=2.0.0
       pkgrel=1
@@ -87,6 +86,25 @@ describe('modules/manager/pkgbuild/update', () => {
     `);
     expect(mockComputeChecksums).toHaveBeenCalledExactlyOnceWith(
       'https://github.com/test/test/archive/v2.0.0.tar.gz',
+    );
+  });
+
+  it('updates pkgver for prefixed tag sources without touching the source line', async () => {
+    const content = codeBlock`
+      pkgver=4.1.0
+      source=("https://github.com/openssl/openssl/releases/download/openssl-$pkgver/openssl-$pkgver.tar.gz")
+      sha256sums=('${sha256('a')}')
+    `;
+
+    await expect(
+      update(content, { pkgver: '4.1.0', versionVariables: [] }, '4.1.1'),
+    ).resolves.toBe(codeBlock`
+      pkgver=4.1.1
+      source=("https://github.com/openssl/openssl/releases/download/openssl-$pkgver/openssl-$pkgver.tar.gz")
+      sha256sums=('${sha256('f')}')
+    `);
+    expect(mockComputeChecksums).toHaveBeenCalledExactlyOnceWith(
+      'https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz',
     );
   });
 

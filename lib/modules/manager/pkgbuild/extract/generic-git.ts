@@ -4,12 +4,11 @@ import type { SourceData } from '../types.ts';
 
 /**
  * Parse generic Git repository URLs
- * Example: https://git.example.com/repo.git or gitea/forgejo archive URLs
+ * Example: https://git.example.com/owner/repo/archive/v1.0.0.tar.gz
  */
 const archiveRegex = regEx(
   /^\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/archive\/(?<versionWithExt>.+)$/,
 );
-const gitRegex = regEx(/\/(?<owner>[^/]+)\/(?<repo>[^/]+)\.git$/);
 
 export function parseGenericGitUrl(
   parsedUrl: URL,
@@ -36,19 +35,6 @@ export function parseGenericGitUrl(
       repo,
       datasource: GitTagsDatasource.id,
       packageName: gitUrl,
-    };
-  }
-
-  const gitMatch = gitRegex.exec(parsedUrl.pathname);
-  if (gitMatch?.groups) {
-    const { owner, repo } = gitMatch.groups;
-
-    return {
-      url: expandedUrl,
-      owner,
-      repo,
-      datasource: GitTagsDatasource.id,
-      packageName: expandedUrl,
     };
   }
 

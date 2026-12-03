@@ -1,5 +1,6 @@
 import { logger } from '../../../../logger/index.ts';
 import { detectPlatform } from '../../../../util/common.ts';
+import { regEx } from '../../../../util/regex.ts';
 import { parseUrl } from '../../../../util/url.ts';
 import type { PackageDependency, PackageFileContent } from '../../types.ts';
 import type { PkgbuildManagerData, SourceData } from '../types.ts';
@@ -69,11 +70,8 @@ function parseSourceUrl(expandedUrl: string): SourceData | null {
       return parseCPANUrl(parsedUrl, expandedUrl);
     }
 
-    // Generic Git repository (archive URL or .git URL)
-    if (
-      parsedUrl.pathname.includes('/archive/') ||
-      parsedUrl.pathname.endsWith('.git')
-    ) {
+    // Generic Git repository archive URL
+    if (parsedUrl.pathname.includes('/archive/')) {
       return parseGenericGitUrl(parsedUrl, expandedUrl);
     }
 
@@ -107,6 +105,17 @@ export function extractPackageFile(
     return null;
   }
 
+  // Tags may carry a prefix (`v1.0.0`, `openssl-4.1.0`, `n9.1.0`) that is not part of pkgver
+  const { version } = sourceData;
+  if (!version?.endsWith(pkgver)) {
+    logger.debug(
+      { pkgver, version },
+      'Source version does not end with pkgver - skipping',
+    );
+    return null;
+  }
+  const versionPrefix = version.slice(0, -pkgver.length);
+
   // Find all underscore-prefixed variables whose value matches pkgver
   // These are version aliases (e.g., _pkgver, _basever) that need updating
   const vars = extractVariables(content);
@@ -122,13 +131,21 @@ export function extractPackageFile(
 
   const dep: PackageDependency<PkgbuildManagerData> = {
     depName: sourceData.packageName ?? `${sourceData.owner}/${sourceData.repo}`,
-    currentValue: sourceData.version,
+    currentValue: pkgver,
     datasource: sourceData.datasource,
     managerData: {
       pkgver,
       versionVariables,
     },
   };
+
+  if (versionPrefix) {
+    const escapedPrefix = versionPrefix.replace(
+      regEx(/[.*+?^${}()|[\]\\]/g),
+      '\\$&',
+    );
+    dep.extractVersion = `^${escapedPrefix}(?<version>.+)$`;
+  }
 
   if (sourceData.registryUrl) {
     dep.registryUrls = [sourceData.registryUrl];

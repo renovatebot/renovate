@@ -93,9 +93,6 @@ For other Git hosting platforms (cgit, etc.) that do not match the above pattern
 ```bash
 # Archive URLs (falls back to git-tags datasource)
 source=("https://git.example.com/owner/repo/archive/v${pkgver}.tar.gz")
-
-# Direct Git URLs
-source=("https://git.example.com/org/repo.git")
 ```
 
 ### Unsupported Sources
