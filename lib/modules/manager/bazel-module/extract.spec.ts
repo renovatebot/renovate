@@ -291,7 +291,8 @@ describe('modules/manager/bazel-module/extract', () => {
           {
             depType: 'single_version_override',
             depName: 'rules_foo',
-            skipReason: 'ignored',
+            datasource: BazelDatasource.id,
+            enabled: false,
             currentValue: '1.2.5',
             registryUrls: ['https://example.com/custom_registry'],
           },
@@ -323,9 +324,45 @@ describe('modules/manager/bazel-module/extract', () => {
           {
             depType: 'single_version_override',
             depName: 'rules_foo',
-            skipReason: 'ignored',
+            datasource: BazelDatasource.id,
+            enabled: false,
             currentValue: '1.2.3',
             registryUrls: ['https://example.com/custom_registry'],
+          },
+        ],
+      });
+    });
+
+    it('extracts a versioned override for a transitive module', async () => {
+      const input = codeBlock`
+        single_version_override(module_name = "rules_foo", version = "1.2.3", patches = ["//:fix.patch"])
+        single_version_override(module_name = "rules_bar", registry = "https://example.com/registry")
+      `;
+      await expect(extractPackageFile(input, 'MODULE.bazel')).resolves.toEqual({
+        deps: [
+          {
+            depType: 'single_version_override',
+            depName: 'rules_foo',
+            datasource: BazelDatasource.id,
+            enabled: false,
+            currentValue: '1.2.3',
+          },
+        ],
+      });
+    });
+
+    it('keeps the bazel_dep version when the override version is empty', async () => {
+      const input = codeBlock`
+        bazel_dep(name = "rules_foo", version = "1.2.3")
+        single_version_override(module_name = "rules_foo", version = "", registry = "")
+      `;
+      await expect(extractPackageFile(input, 'MODULE.bazel')).resolves.toEqual({
+        deps: [
+          {
+            depType: 'bazel_dep',
+            depName: 'rules_foo',
+            datasource: BazelDatasource.id,
+            currentValue: '1.2.3',
           },
         ],
       });
