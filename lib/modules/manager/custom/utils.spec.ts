@@ -4,18 +4,13 @@ import * as utils from './utils.ts';
 
 describe('modules/manager/custom/utils', () => {
   describe('markDigestPinningUnsupported', () => {
-    function getDeps(): PackageDependency[] {
-      return [
+    it('marks only dependencies without a digest', () => {
+      const deps: PackageDependency[] = [
         { depName: 'foo', currentValue: '1.0.0' },
         { depName: 'bar', currentValue: '1.0.0', currentDigest: 'sha256:abc' },
       ];
-    }
-    const template = '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
 
-    it('marks only dependencies without a digest', () => {
-      const deps = getDeps();
-
-      utils.markDigestPinningUnsupported(deps, {}, 'currentDigest');
+      utils.markDigestPinningUnsupported(deps);
 
       expect(deps).toEqual([
         {
@@ -25,33 +20,6 @@ describe('modules/manager/custom/utils', () => {
         },
         { depName: 'bar', currentValue: '1.0.0', currentDigest: 'sha256:abc' },
       ]);
-    });
-
-    it('marks dependencies when no match string extracts a digest', () => {
-      const deps = getDeps();
-
-      utils.markDigestPinningUnsupported(
-        deps,
-        { autoReplaceStringTemplate: template, matchStrings: ['currentValue'] },
-        'currentDigest',
-      );
-
-      expect(deps[0].digestPinningUnsupported).toBe(true);
-    });
-
-    it('keeps dependencies pinnable when the digest can be written and extracted again', () => {
-      const deps = getDeps();
-
-      utils.markDigestPinningUnsupported(
-        deps,
-        {
-          autoReplaceStringTemplate: template,
-          matchStrings: ['currentDigest'],
-        },
-        'currentDigest',
-      );
-
-      expect(deps).toEqual(getDeps());
     });
   });
 

@@ -56,12 +56,11 @@ Renovate only pins a digest (for example with `docker:pinDigests`) when it can w
 It updates a captured `currentDigest` in place.
 To pin a dependency without a digest, you need both:
 
-- An optional `currentDigest` capture group in `matchStrings`, for example `(?:@(?<currentDigest>sha256:[a-f0-9]+))?`
-  The `currentValue` capture group must not match the `@` and the digest.
-- An [`autoReplaceStringTemplate`](../../../configuration-options.md#custommanagersautoreplacestringtemplate) that writes `newDigest`.
-  The template replaces the whole matched string, for example `image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}`
+- An optional `currentDigest` capture group in the same match string as `currentValue`, for example `(?:@(?<currentDigest>sha256:[a-f0-9]+))?`. The `currentValue` capture group must not match the `@` and the digest
+- An [`autoReplaceStringTemplate`](../../../configuration-options.md#custommanagersautoreplacestringtemplate) that writes `newDigest`. The template replaces the whole matched string, for example `image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}`
 
 Otherwise Renovate does not pin or update digests for dependencies without a digest.
+If your match string matches a digest without capturing it, version updates drop that digest.
 
 ### Regular Expression Capture Groups
 

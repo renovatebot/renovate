@@ -374,7 +374,7 @@ describe('modules/manager/custom/jsonata/index', () => {
     expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
   });
 
-  it('keeps dependencies pinnable when the template writes the digest', async () => {
+  it('marks dependencies as not pinnable even when the template writes the digest', async () => {
     const json = codeBlock`
       { "images": [{ "name": "node", "tag": "22.11.0" }] }
     `;
@@ -390,7 +390,12 @@ describe('modules/manager/custom/jsonata/index', () => {
     const res = await extractPackageFile(json, 'images.json', config);
 
     expect(res?.deps).toEqual([
-      { depName: 'node', currentValue: '22.11.0', datasource: 'docker' },
+      {
+        depName: 'node',
+        currentValue: '22.11.0',
+        datasource: 'docker',
+        digestPinningUnsupported: true,
+      },
     ]);
   });
 

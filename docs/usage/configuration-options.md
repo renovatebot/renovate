@@ -1176,7 +1176,8 @@ image: my.new.registry/aRepository/andImage:1.21-alpine
 ```
 
 !!! note
-  With the custom JSONata manager, the template replaces the extracted `currentValue`, or the `currentDigest` on digest-only updates.
+  With the custom JSONata manager, the template replaces only the extracted `currentValue`, or the `currentDigest` on digest-only updates.
+  Renovate does not use the template when both change, or for replacements.
 
 ### `customManagers.currentValueTemplate`
 
