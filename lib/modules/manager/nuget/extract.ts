@@ -5,6 +5,7 @@ import { logger } from '../../../logger/index.ts';
 import { getSiblingFileName, localPathExists } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
+import { DotnetVersionDatasource } from '../../datasource/dotnet-version/index.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
 import * as semver from '../../versioning/semver/index.ts';
 import { getDep } from '../dockerfile/extract.ts';
@@ -35,6 +36,39 @@ const elemNames = new Set([
   'DotNetCliToolReference',
   'GlobalPackageReference',
 ]);
+
+const propertyGroupContainers = new Set([
+  'Choose',
+  'When',
+  'Otherwise',
+  'Target',
+]);
+
+function extractRuntimeVersions(
+  element: XmlElement,
+  deps: PackageDependency[],
+): void {
+  for (const child of element.children.filter(isXmlElement)) {
+    if (child.name === 'PropertyGroup') {
+      for (const property of child.children.filter(isXmlElement)) {
+        if (property.name.toLowerCase() !== 'runtimeframeworkversion') {
+          continue;
+        }
+        const currentValue = property.val.trim();
+        if (semver.isVersion(currentValue)) {
+          deps.push({
+            datasource: DotnetVersionDatasource.id,
+            depName: 'dotnet-runtime',
+            depType: 'dotnet-runtime',
+            currentValue,
+          });
+        }
+      }
+    } else if (propertyGroupContainers.has(child.name)) {
+      extractRuntimeVersions(child, deps);
+    }
+  }
+}
 
 function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
   const results: NugetPackageDependency[] = [];
@@ -230,6 +264,9 @@ export async function extractPackageFile(
     deps = extractDepsFromXml(parsedXml).map((dep) =>
       applyRegistries(dep, registries),
     );
+    if (parsedXml.name === 'Project') {
+      extractRuntimeVersions(parsedXml, deps);
+    }
     packageFileVersion = findVersion(parsedXml)?.val;
   } catch (err) {
     logger.debug({ err, packageFile }, `Failed to parse XML`);
