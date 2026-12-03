@@ -1,6 +1,7 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
 import { logger } from '../../../../logger/index.ts';
+import type { PackageDependency } from '../../types.ts';
 import type { CustomExtractConfig } from '../types.ts';
 import { defaultConfig, displayName, extractPackageFile } from './index.ts';
 
@@ -358,6 +359,19 @@ describe('modules/manager/custom/regex/index', () => {
     const matchStrings = [
       'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
     ];
+    const awsCli: PackageDependency = {
+      depName: 'amazon/aws-cli',
+      currentValue: 'latest',
+      datasource: 'docker',
+      replaceString: 'image: amazon/aws-cli:latest',
+    };
+    const node: PackageDependency = {
+      depName: 'node',
+      currentValue: '22.11.0',
+      currentDigest: 'sha256:abcdef',
+      datasource: 'docker',
+      replaceString: 'image: node:22.11.0@sha256:abcdef',
+    };
 
     it('marks dependencies without a digest as not pinnable', async () => {
       const res = await extractPackageFile(content, 'pipeline.yml', {
@@ -365,11 +379,10 @@ describe('modules/manager/custom/regex/index', () => {
         datasourceTemplate: 'docker',
       });
 
-      expect(res?.deps).toMatchObject([
-        { depName: 'amazon/aws-cli', digestPinningUnsupported: true },
-        { depName: 'node', currentDigest: 'sha256:abcdef' },
+      expect(res?.deps).toEqual([
+        { ...awsCli, digestPinningUnsupported: true },
+        node,
       ]);
-      expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
     });
 
     it('keeps dependencies pinnable when the template writes the digest', async () => {
@@ -380,22 +393,28 @@ describe('modules/manager/custom/regex/index', () => {
           'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
       });
 
-      expect(res?.deps).toHaveLength(2);
-      expect(
-        res?.deps.filter((dep) => dep.digestPinningUnsupported),
-      ).toBeEmptyArray();
+      expect(res?.deps).toEqual([awsCli, node]);
     });
 
-    it('marks dependencies as not pinnable when the template has no digest', async () => {
-      const res = await extractPackageFile(content, 'pipeline.yml', {
-        matchStrings,
-        datasourceTemplate: 'docker',
-        autoReplaceStringTemplate: 'image: {{{depName}}}:{{{newValue}}}',
-      });
+    it.each`
+      description                       | autoReplaceStringTemplate
+      ${'has no digest'}                | ${'image: {{{depName}}}:{{{newValue}}}'}
+      ${'only writes the short digest'} | ${'image: {{{depName}}}:{{{newValue}}}{{#if newDigestShort}}@{{{newDigestShort}}}{{/if}}'}
+    `(
+      'marks dependencies as not pinnable when the template $description',
+      async ({ autoReplaceStringTemplate }) => {
+        const res = await extractPackageFile(content, 'pipeline.yml', {
+          matchStrings,
+          datasourceTemplate: 'docker',
+          autoReplaceStringTemplate,
+        });
 
-      expect(res?.deps[0].digestPinningUnsupported).toBe(true);
-      expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
-    });
+        expect(res?.deps).toEqual([
+          { ...awsCli, digestPinningUnsupported: true },
+          node,
+        ]);
+      },
+    );
 
     it('marks dependencies as not pinnable without a currentDigest capture group', async () => {
       const res = await extractPackageFile(content, 'pipeline.yml', {
@@ -405,9 +424,15 @@ describe('modules/manager/custom/regex/index', () => {
           'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
       });
 
-      expect(res?.deps).toMatchObject([
-        { depName: 'amazon/aws-cli', digestPinningUnsupported: true },
-        { depName: 'node', digestPinningUnsupported: true },
+      expect(res?.deps).toEqual([
+        { ...awsCli, digestPinningUnsupported: true },
+        {
+          depName: 'node',
+          currentValue: '22.11.0',
+          datasource: 'docker',
+          digestPinningUnsupported: true,
+          replaceString: 'image: node:22.11.0',
+        },
       ]);
     });
   });

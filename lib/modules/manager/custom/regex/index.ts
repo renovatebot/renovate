@@ -3,6 +3,7 @@ import upath from 'upath';
 import type { Category } from '../../../../constants/index.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { MaybePromise } from '../../../../types/index.ts';
+import { regEx } from '../../../../util/regex.ts';
 import type {
   ExtractConfig,
   PackageDependency,
@@ -24,13 +25,16 @@ export const defaultConfig = {
 export const supportedDatasources = ['*'];
 export const displayName = 'Regex';
 
+const newDigestRegex = regEx(/\bnewDigest\b/);
+
 /**
  * Whether the `autoReplaceStringTemplate` writes `newDigest` and a
  * `currentDigest` capture group can extract it again.
  */
 function canWriteDigest(config: ExtractConfig): boolean {
   return (
-    !!config.autoReplaceStringTemplate?.includes('newDigest') &&
+    !!config.autoReplaceStringTemplate &&
+    newDigestRegex.test(config.autoReplaceStringTemplate) &&
     !!config.matchStrings?.some((matchString) =>
       matchString.includes('(?<currentDigest>'),
     )

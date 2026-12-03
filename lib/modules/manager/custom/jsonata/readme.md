@@ -51,7 +51,7 @@ You may use any of these items:
 #### Digest pinning
 
 Renovate updates an extracted `currentDigest` in place.
-The JSONata manager cannot add a digest, so Renovate does not pin or update digests for dependencies without a `currentDigest`, even with `docker:pinDigests`.
+The JSONata manager cannot add a digest, so Renovate never adds a digest to dependencies without a `currentDigest`, not with `docker:pinDigests` and not on version updates either.
 
 ### Usage
 

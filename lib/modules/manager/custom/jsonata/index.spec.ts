@@ -367,11 +367,20 @@ describe('modules/manager/custom/jsonata/index', () => {
     };
     const res = await extractPackageFile(json, 'images.json', config);
 
-    expect(res?.deps).toMatchObject([
-      { depName: 'amazon/aws-cli', digestPinningUnsupported: true },
-      { depName: 'node', currentDigest: 'sha256:abcdef' },
+    expect(res?.deps).toEqual([
+      {
+        depName: 'amazon/aws-cli',
+        currentValue: 'latest',
+        datasource: 'docker',
+        digestPinningUnsupported: true,
+      },
+      {
+        depName: 'node',
+        currentValue: '22.11.0',
+        currentDigest: 'sha256:abcdef',
+        datasource: 'docker',
+      },
     ]);
-    expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
   });
 
   it('marks dependencies as not pinnable even when the template writes the digest', async () => {
