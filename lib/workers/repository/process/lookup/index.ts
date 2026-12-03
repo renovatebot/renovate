@@ -524,15 +524,20 @@ export async function lookupUpdates(
         // downgrade means the lookup went wrong and the update is dropped - see
         // #29921. A versioning which reports each value as greater than the
         // other has no order between them (e.g. aws-machine-image relies on the
-        // datasource order), so no downgrade can be claimed.
+        // datasource order), so no downgrade can be claimed. For lockfile-only
+        // updates, compare against `newVersion` because `newValue` preserves
+        // the unchanged manifest selector (e.g. a partial numeric selector).
+        const targetValue = update.isLockfileUpdate
+          ? update.newVersion
+          : update.newValue;
         if (
           update.updateType !== 'rollback' &&
-          update.newValue &&
-          versioningApi.isVersion(update.newValue) &&
+          targetValue &&
+          versioningApi.isVersion(targetValue) &&
           compareValue &&
           versioningApi.isVersion(compareValue) &&
-          versioningApi.isGreaterThan(compareValue, update.newValue) &&
-          !versioningApi.isGreaterThan(update.newValue, compareValue)
+          versioningApi.isGreaterThan(compareValue, targetValue) &&
+          !versioningApi.isGreaterThan(targetValue, compareValue)
         ) {
           logger.warn(
             {

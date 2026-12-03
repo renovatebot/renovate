@@ -3740,6 +3740,66 @@ describe('workers/repository/process/lookup/index', () => {
       );
     });
 
+    it('keeps a lockfile-only update when a partial numeric selector upgrades the locked version', async () => {
+      config.currentValue = '2';
+      config.lockedVersion = '2.36.50';
+      config.rangeStrategy = 'update-lockfile';
+      config.isLockfileOnly = true;
+      config.allowedVersions = '/^2(?:\\.|-|\\+|$)/';
+      config.packageName = 'my-package';
+      config.datasource = CustomDatasource.id;
+      getCustomDatasourceReleases.mockResolvedValueOnce({
+        releases: [{ version: '2.36.50' }, { version: '2.43.1' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toMatchObject([
+        {
+          isLockfileUpdate: true,
+          newValue: '2',
+          newVersion: '2.43.1',
+          updateType: 'minor',
+        },
+      ]);
+      expect(logger.logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Unexpected downgrade detected: skipping',
+      );
+    });
+
+    it('keeps a lockfile-only update when a major.minor partial selector upgrades the locked version', async () => {
+      config.currentValue = '3.12';
+      config.lockedVersion = '3.12.13';
+      config.rangeStrategy = 'update-lockfile';
+      config.isLockfileOnly = true;
+      config.allowedVersions = '/^3\\.12(?:\\.|-|\\+|$)/';
+      config.packageName = 'my-package';
+      config.datasource = CustomDatasource.id;
+      getCustomDatasourceReleases.mockResolvedValueOnce({
+        releases: [{ version: '3.12.13' }, { version: '3.12.16' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toMatchObject([
+        {
+          isLockfileUpdate: true,
+          newValue: '3.12',
+          newVersion: '3.12.16',
+          updateType: 'patch',
+        },
+      ]);
+      expect(logger.logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Unexpected downgrade detected: skipping',
+      );
+    });
+
     it('keeps an update when the versioning cannot order the values', async () => {
       // aws-machine-image reports every AMI as greater than any other and
       // relies on the datasource order instead.
