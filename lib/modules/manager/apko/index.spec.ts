@@ -1,10 +1,8 @@
 import { regEx } from '../../../util/regex.ts';
 import {
   defaultConfig,
-  lockFileMaintenanceIsDelegatedToPackageManager,
-  lockFileNames,
+  lockFileMaintenanceSupport,
   supportedDatasources,
-  supportsLockFileMaintenance,
 } from './index.ts';
 
 describe('modules/manager/apko/index', () => {
@@ -25,8 +23,9 @@ describe('modules/manager/apko/index', () => {
   });
 
   it('delegates lock file maintenance for apko.lock.json', () => {
-    expect(supportsLockFileMaintenance).toBe(true);
-    expect(lockFileNames).toEqual(['apko.lock.json']);
-    expect(lockFileMaintenanceIsDelegatedToPackageManager).toBe(true);
+    expect(lockFileMaintenanceSupport).toEqual({
+      fileNames: ['apko.lock.json'],
+      delegatedToPackageManager: true,
+    });
   });
 });
