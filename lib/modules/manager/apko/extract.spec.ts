@@ -806,6 +806,29 @@ archs:
     });
   });
 
+  it('keeps a repository tag that follows the version', async () => {
+    await expect(
+      extractPackageFile(
+        yaml({
+          repositories: [wolfi, `@edge ${edgeMain}`],
+          packages: ['curl=8.12.1-r0@edge'],
+          archs: ['amd64'],
+        }),
+        'apko.yaml',
+      ),
+    ).resolves.toEqual({
+      deps: [
+        pin(
+          'curl=8.12.1-r0@edge',
+          'curl',
+          '8.12.1-r0',
+          [registryUrl(edgeMain, 'x86_64'), wolfiX86],
+          'curl={{{newValue}}}@edge',
+        ),
+      ],
+    });
+  });
+
   it('sets lockedVersion when every arch agrees', async () => {
     fs.readLocalFile.mockResolvedValue(lockAgreeJson);
 

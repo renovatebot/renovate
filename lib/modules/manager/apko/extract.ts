@@ -6,46 +6,18 @@ import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { isHttpUrl } from '../../../util/url.ts';
 import { ApkDatasource } from '../../datasource/apk/index.ts';
-import { api as apkVersioning } from '../../versioning/apk/index.ts';
+import { parseApkPackageSpec } from '../apk-package-spec.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
+
+type ApkPackageSpec = Exclude<ReturnType<typeof parseApkPackageSpec>, null>;
+
 import { ApkoConfig, ApkoLock, type ApkoLockPackage } from './schema.ts';
-
-type SpecSkipReason =
-  | 'unspecified-version'
-  | 'contains-variable'
-  | 'unsupported-version'
-  | 'local-dependency';
-
-interface DroppedSpec {
-  kind: 'drop';
-}
-
-interface SkippedSpec {
-  kind: 'skip';
-  depName: string;
-  skipReason: SpecSkipReason;
-}
-
-interface VersionedSpec {
-  kind: 'versioned';
-  depName: string;
-  currentValue: string;
-  replaceString: string;
-  autoReplaceStringTemplate: string;
-  tag: string | null;
-}
-
-type PackageSpec = DroppedSpec | SkippedSpec | VersionedSpec;
 
 interface RepositoryIndex {
   untaggedHttp: string[];
   httpByTag: Map<string, string[]>;
   fileTags: Set<string>;
 }
-
-const packageSpecRegex = regEx(
-  /^(?<name>[a-zA-Z0-9][\w.+-]*)(?:@(?<prefixTag>[\w.-]+))?(?:(?<operator>[<>=~]+)(?<version>[^@]+))?(?:@(?<suffixTag>[\w.-]+))?$/,
-);
 
 const taggedRepositoryRegex = regEx(/^@(?<tag>[\w.-]+)\s+(?<url>\S+)$/);
 
@@ -77,48 +49,6 @@ export function getLockFileName(packageFileName: string): string {
     .basename(packageFileName)
     .replace(yamlExtensionRegex, '');
   return getSiblingFileName(packageFileName, `${baseName}.lock.json`);
-}
-
-function parsePackageSpec(
-  spec: string,
-  fileTags: ReadonlySet<string>,
-): PackageSpec {
-  const groups = packageSpecRegex.exec(spec)?.groups;
-  if (!groups) {
-    return { kind: 'drop' };
-  }
-
-  const { name: depName, operator, version } = groups;
-  const tag = groups.prefixTag ?? groups.suffixTag ?? null;
-  if (tag && fileTags.has(tag)) {
-    return { kind: 'skip', depName, skipReason: 'local-dependency' };
-  }
-  if (!operator) {
-    return { kind: 'skip', depName, skipReason: 'unspecified-version' };
-  }
-  if (version.includes('$')) {
-    return { kind: 'skip', depName, skipReason: 'contains-variable' };
-  }
-
-  const constraint = `${operator}${version}`;
-  if (!apkVersioning.isValid(constraint)) {
-    return { kind: 'skip', depName, skipReason: 'unsupported-version' };
-  }
-
-  const currentValue = apkVersioning.isSingleVersion(constraint)
-    ? version
-    : constraint;
-  const valueEnd = spec.indexOf(constraint) + constraint.length;
-  const valuePrefix = spec.slice(0, valueEnd - currentValue.length);
-  const tagSuffix = spec.slice(valueEnd);
-  return {
-    kind: 'versioned',
-    depName,
-    currentValue,
-    replaceString: spec,
-    autoReplaceStringTemplate: `${valuePrefix}{{{newValue}}}${tagSuffix}`,
-    tag,
-  };
 }
 
 function indexRepositories(entries: string[]): RepositoryIndex {
@@ -189,7 +119,7 @@ function lockedVersionOf(
 }
 
 function toDependency(
-  spec: SkippedSpec | VersionedSpec,
+  spec: ApkPackageSpec,
   repositories: RepositoryIndex,
   apkArchs: string[],
   lockPackages: ApkoLockPackage[],
@@ -209,7 +139,11 @@ function toDependency(
     replaceString: spec.replaceString,
     autoReplaceStringTemplate: spec.autoReplaceStringTemplate,
   };
-  const registryUrls = registryUrlsFor(spec.tag, repositories, apkArchs);
+  const registryUrls = registryUrlsFor(
+    spec.repositoryTag,
+    repositories,
+    apkArchs,
+  );
   if (isNonEmptyArray(registryUrls)) {
     dep.registryUrls = registryUrls;
   } else {
@@ -261,9 +195,13 @@ export async function extractPackageFile(
     ...coerceArray(contents.build_repositories),
   ];
   const repositories = indexRepositories(repositoryEntries);
-  const specs = contents.packages
-    .map((spec) => parsePackageSpec(spec, repositories.fileTags))
-    .filter((spec) => spec.kind !== 'drop');
+  const specs = contents.packages.flatMap((spec) => {
+    const parsed = parseApkPackageSpec(spec, {
+      suffixRepositoryTag: true,
+      fileTags: repositories.fileTags,
+    });
+    return parsed ? [parsed] : [];
+  });
   if (!specs.length) {
     logger.debug(`No apk packages found in ${packageFile}`);
     return null;
