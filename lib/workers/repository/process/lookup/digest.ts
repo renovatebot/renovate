@@ -220,6 +220,7 @@ async function resolveUpdateDigest(
 /**
  * Whether digests should be pinned for this dependency: `pinDigests` is on and
  * the manager can write a digest into the package file.
+ * Doesn't check `digestManagedExternally`.
  */
 export function shouldPinDigests(config: LookupUpdateConfig): boolean {
   return config.pinDigests === true && !config.digestPinningUnsupported;

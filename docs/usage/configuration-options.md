@@ -4269,6 +4269,9 @@ Add to this object if you wish to define rules that apply only to PRs that pin d
 
 If enabled Renovate will pin Docker images or GitHub Actions by means of their SHA256 digest and not only by tag so that they are immutable.
 
+Renovate skips dependencies from custom managers that can't write a digest into the file.
+Read the [regex](modules/manager/regex/index.md#digest-pinning) and [JSONata](modules/manager/jsonata/index.md#digest-pinning) manager docs to learn more.
+
 ## `platformAutomerge`
 
 !!! note

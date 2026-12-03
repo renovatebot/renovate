@@ -349,6 +349,33 @@ describe('modules/manager/custom/jsonata/index', () => {
     });
   });
 
+  it('marks dependencies without a digest as not pinnable', async () => {
+    const json = codeBlock`
+      {
+        "images": [
+          { "name": "amazon/aws-cli", "tag": "latest" },
+          { "name": "node", "tag": "22.11.0", "digest": "sha256:abcdef" }
+        ]
+      }
+    `;
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [
+        'images.{ "depName": name, "currentValue": tag, "currentDigest": digest }',
+      ],
+      datasourceTemplate: 'docker',
+      autoReplaceStringTemplate:
+        '{{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+    };
+    const res = await extractPackageFile(json, 'images.json', config);
+
+    expect(res?.deps).toMatchObject([
+      { depName: 'amazon/aws-cli', digestPinningUnsupported: true },
+      { depName: 'node', currentDigest: 'sha256:abcdef' },
+    ]);
+    expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
+  });
+
   it('replace depName with registryAliases', async () => {
     const config = {
       fileFormat: 'json',

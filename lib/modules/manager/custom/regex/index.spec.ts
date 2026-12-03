@@ -394,6 +394,21 @@ describe('modules/manager/custom/regex/index', () => {
       });
 
       expect(res?.deps[0].digestPinningUnsupported).toBe(true);
+      expect(res?.deps[1].digestPinningUnsupported).toBeUndefined();
+    });
+
+    it('marks dependencies as not pinnable without a currentDigest capture group', async () => {
+      const res = await extractPackageFile(content, 'pipeline.yml', {
+        matchStrings: ['image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)'],
+        datasourceTemplate: 'docker',
+        autoReplaceStringTemplate:
+          'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+      });
+
+      expect(res?.deps).toMatchObject([
+        { depName: 'amazon/aws-cli', digestPinningUnsupported: true },
+        { depName: 'node', digestPinningUnsupported: true },
+      ]);
     });
   });
 

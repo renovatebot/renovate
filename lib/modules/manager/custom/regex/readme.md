@@ -54,8 +54,12 @@ You may use any of these items:
 
 Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
 It updates a captured `currentDigest` in place.
-For a dependency without a digest, set an `autoReplaceStringTemplate` that writes `newDigest`, for example `{{#if newDigest}}@{{{newDigest}}}{{/if}}`.
-Otherwise Renovate skips the digest pinning for that dependency.
+To pin a dependency without a digest, you need both:
+
+- An optional `currentDigest` capture group in `matchStrings`, for example `(?:@(?<currentDigest>sha256:[a-f0-9]+))?`
+- An `autoReplaceStringTemplate` that writes `newDigest`, for example `{{#if newDigest}}@{{{newDigest}}}{{/if}}`
+
+Otherwise Renovate doesn't pin or update digests for dependencies without a digest.
 
 ### Regular Expression Capture Groups
 

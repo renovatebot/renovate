@@ -50,9 +50,8 @@ You may use any of these items:
 
 #### Digest pinning
 
-Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
-For a dependency without a `currentDigest`, set an `autoReplaceStringTemplate` that writes `newDigest`.
-Otherwise Renovate skips the digest pinning for that dependency.
+Renovate updates an extracted `currentDigest` in place.
+The JSONata manager can't add a digest, so Renovate doesn't pin or update digests for dependencies without a `currentDigest`, even with `docker:pinDigests`.
 
 ### Usage
 

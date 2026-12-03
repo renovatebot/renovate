@@ -24,6 +24,19 @@ export const defaultConfig = {
 export const supportedDatasources = ['*'];
 export const displayName = 'Regex';
 
+/**
+ * Whether the `autoReplaceStringTemplate` writes `newDigest` and a
+ * `currentDigest` capture group can extract it again.
+ */
+function canWriteDigest(config: ExtractConfig): boolean {
+  return (
+    !!config.autoReplaceStringTemplate?.includes('newDigest') &&
+    !!config.matchStrings?.some((matchString) =>
+      matchString.includes('(?<currentDigest>'),
+    )
+  );
+}
+
 export function extractPackageFile(
   content: string,
   packageFile: string,
@@ -75,7 +88,9 @@ export function extractPackageFile(
     if (config.autoReplaceStringTemplate) {
       res.autoReplaceStringTemplate = config.autoReplaceStringTemplate;
     }
-    markDigestPinningUnsupported(deps, config.autoReplaceStringTemplate);
+    if (!canWriteDigest(config)) {
+      markDigestPinningUnsupported(deps);
+    }
     return res;
   }
   logger.debug(
