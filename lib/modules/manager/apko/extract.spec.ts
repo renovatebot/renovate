@@ -1,6 +1,5 @@
 import { codeBlock } from 'common-tags';
 import upath from 'upath';
-import { Fixtures } from '~test/fixtures.ts';
 import { fs } from '~test/util.ts';
 import type { PackageDependency } from '../types.ts';
 import { extractPackageFile } from './index.ts';
@@ -34,6 +33,36 @@ function wolfiArchs(archs: readonly string[]): string[] {
 }
 
 const wolfiX86 = registryUrl(wolfi, 'x86_64');
+
+const lockAgreeJson = codeBlock`
+  {
+    "version": "v1",
+    "contents": {
+      "packages": [
+        {
+          "name": "bash",
+          "version": "5.2.37-r2",
+          "architecture": "x86_64",
+          "url": "https://example.com/bash-x86_64.apk",
+          "checksum": "a"
+        },
+        {
+          "name": "bash",
+          "version": "5.2.37-r2",
+          "architecture": "aarch64",
+          "url": "https://example.com/bash-aarch64.apk",
+          "checksum": "b"
+        }
+      ]
+    }
+  }
+`;
+
+const includeChildYaml = codeBlock`
+  contents:
+    packages:
+      - bash=5.2.37-r2
+`;
 
 function yaml(options: {
   include?: string;
@@ -213,9 +242,22 @@ archs:
   });
 
   it('orders repositories, then build repositories, then YAML archs, and drops query URLs', async () => {
-    await expect(
-      extractPackageFile(Fixtures.get('order.yaml'), 'apko.yaml'),
-    ).resolves.toEqual({
+    const orderYaml = codeBlock`
+      contents:
+        repositories:
+          - https://dl-cdn.alpinelinux.org/alpine/v3.22/main
+          - https://mirror.example.com/os?token=secret
+          - https://dl-cdn.alpinelinux.org/alpine/v3.22/community
+        build_repositories:
+          - https://packages.wolfi.dev/os
+        packages:
+          - bash=5.2.37-r2
+      archs:
+        - arm64
+        - amd64
+    `;
+
+    await expect(extractPackageFile(orderYaml, 'apko.yaml')).resolves.toEqual({
       deps: [
         pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', [
           registryUrl(alpineMain, 'aarch64'),
@@ -249,18 +291,36 @@ archs: []
   });
 
   it('uses AllArchs order when archs is omitted', async () => {
-    await expect(
-      extractPackageFile(Fixtures.get('no-archs.yaml'), 'apko.yaml'),
-    ).resolves.toEqual({
-      deps: [
-        pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', wolfiArchs(defaultArchs)),
-      ],
-    });
+    const noArchsYaml = codeBlock`
+      contents:
+        repositories:
+          - https://packages.wolfi.dev/os
+        packages:
+          - bash=5.2.37-r2
+    `;
+
+    await expect(extractPackageFile(noArchsYaml, 'apko.yaml')).resolves.toEqual(
+      {
+        deps: [
+          pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', wolfiArchs(defaultArchs)),
+        ],
+      },
+    );
   });
 
   it('uses AllArchs order when archs is all', async () => {
+    const allArchsYaml = codeBlock`
+      contents:
+        repositories:
+          - https://packages.wolfi.dev/os
+        packages:
+          - bash=5.2.37-r2
+      archs:
+        - all
+    `;
+
     await expect(
-      extractPackageFile(Fixtures.get('all-archs.yaml'), 'apko.yaml'),
+      extractPackageFile(allArchsYaml, 'apko.yaml'),
     ).resolves.toEqual({
       deps: [
         pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', wolfiArchs(defaultArchs)),
@@ -396,8 +456,22 @@ archs:
   });
 
   it('ignores runtime_repositories', async () => {
+    const reposRuntimeYaml = codeBlock`
+      contents:
+        repositories:
+          - https://packages.wolfi.dev/os
+        build_repositories:
+          - https://apk.cgr.dev/chainguard
+        runtime_repositories:
+          - https://dl-cdn.alpinelinux.org/alpine/v3.22/main
+        packages:
+          - bash=5.2.37-r2
+      archs:
+        - amd64
+    `;
+
     await expect(
-      extractPackageFile(Fixtures.get('repos-runtime.yaml'), 'apko.yaml'),
+      extractPackageFile(reposRuntimeYaml, 'apko.yaml'),
     ).resolves.toEqual({
       deps: [
         pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', [
@@ -680,6 +754,23 @@ archs:
   });
 
   it('limits untagged packages to untagged repositories and puts a declared tag before them', async () => {
+    const tagsYaml = codeBlock`
+      contents:
+        repositories:
+          - https://packages.wolfi.dev/os
+          - '@edge https://dl-cdn.alpinelinux.org/alpine/edge/main'
+          - https://dl-cdn.alpinelinux.org/alpine/v3.22/community
+          - '@local /packages'
+        packages:
+          - bash=5.2.37-r2
+          - nodejs@edge=22.13.1-r0
+          - libpcap=1.9.1-r0@local
+          - busybox@missing=1.36.1-r0
+      archs:
+        - amd64
+        - arm64
+    `;
+
     const untagged = [wolfi, alpineCommunity].flatMap((repository) => [
       registryUrl(repository, 'x86_64'),
       registryUrl(repository, 'aarch64'),
@@ -689,9 +780,7 @@ archs:
       registryUrl(edgeMain, 'aarch64'),
     ];
 
-    await expect(
-      extractPackageFile(Fixtures.get('tags.yaml'), 'apko.yaml'),
-    ).resolves.toEqual({
+    await expect(extractPackageFile(tagsYaml, 'apko.yaml')).resolves.toEqual({
       deps: [
         pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', untagged),
         pin(
@@ -718,7 +807,7 @@ archs:
   });
 
   it('sets lockedVersion when every arch agrees', async () => {
-    fs.readLocalFile.mockResolvedValue(Fixtures.get('lock-agree.json'));
+    fs.readLocalFile.mockResolvedValue(lockAgreeJson);
 
     await expect(
       extractPackageFile(
@@ -744,7 +833,31 @@ archs:
   });
 
   it('omits lockedVersion when archs disagree', async () => {
-    fs.readLocalFile.mockResolvedValue(Fixtures.get('lock-disagree.json'));
+    const lockDisagreeJson = codeBlock`
+      {
+        "version": "v1",
+        "contents": {
+          "packages": [
+            {
+              "name": "bash",
+              "version": "5.2.37-r2",
+              "architecture": "x86_64",
+              "url": "https://example.com/bash-x86_64.apk",
+              "checksum": "a"
+            },
+            {
+              "name": "bash",
+              "version": "5.2.37-r3",
+              "architecture": "aarch64",
+              "url": "https://example.com/bash-aarch64.apk",
+              "checksum": "b"
+            }
+          ]
+        }
+      }
+    `;
+
+    fs.readLocalFile.mockResolvedValue(lockDisagreeJson);
 
     await expect(
       extractPackageFile(
@@ -767,7 +880,31 @@ archs:
   });
 
   it('does not add packages that appear only in the lock', async () => {
-    fs.readLocalFile.mockResolvedValue(Fixtures.get('lock-transitive.json'));
+    const lockTransitiveJson = codeBlock`
+      {
+        "version": "v1",
+        "contents": {
+          "packages": [
+            {
+              "name": "bash",
+              "version": "5.2.37-r2",
+              "architecture": "x86_64",
+              "url": "https://example.com/bash.apk",
+              "checksum": "a"
+            },
+            {
+              "name": "nginx",
+              "version": "1.24.0-r0",
+              "architecture": "x86_64",
+              "url": "https://example.com/nginx.apk",
+              "checksum": "c"
+            }
+          ]
+        }
+      }
+    `;
+
+    fs.readLocalFile.mockResolvedValue(lockTransitiveJson);
 
     await expect(
       extractPackageFile(
@@ -810,9 +947,7 @@ archs:
     fs.readLocalFile.mockImplementation(
       (fileName: string): Promise<string | null> =>
         Promise.resolve(
-          fileName === 'dir/image.lock.json'
-            ? Fixtures.get('lock-agree.json')
-            : null,
+          fileName === 'dir/image.lock.json' ? lockAgreeJson : null,
         ),
     );
 
@@ -837,7 +972,7 @@ archs:
   });
 
   it('returns an unversioned package and its lock file', async () => {
-    fs.readLocalFile.mockResolvedValue(Fixtures.get('lock-agree.json'));
+    fs.readLocalFile.mockResolvedValue(lockAgreeJson);
 
     await expect(
       extractPackageFile(
@@ -861,21 +996,31 @@ archs:
   });
 
   it('does not follow include', async () => {
-    const child = Fixtures.get('include-child.yaml');
+    const includeParentYaml = codeBlock`
+      include: pkgs/apko.yaml
+      contents:
+        repositories:
+          - https://packages.wolfi.dev/os
+        packages:
+          - curl=8.12.1-r0
+      archs:
+        - amd64
+    `;
+
     fs.readLocalFile.mockImplementation(
       (fileName: string): Promise<string | null> => {
         if (
           fileName === 'pkgs/apko.yaml' ||
           fileName === 'app/pkgs/apko.yaml'
         ) {
-          return Promise.resolve(child);
+          return Promise.resolve(includeChildYaml);
         }
         return Promise.resolve(null);
       },
     );
 
     await expect(
-      extractPackageFile(Fixtures.get('include-parent.yaml'), 'app/apko.yaml'),
+      extractPackageFile(includeParentYaml, 'app/apko.yaml'),
     ).resolves.toEqual({
       deps: [pin('curl=8.12.1-r0', 'curl', '8.12.1-r0', [wolfiX86])],
     });
@@ -883,7 +1028,7 @@ archs:
 
   it('skips an included file extracted alone when it has no repositories', async () => {
     await expect(
-      extractPackageFile(Fixtures.get('include-child.yaml'), 'pkgs/apko.yaml'),
+      extractPackageFile(includeChildYaml, 'pkgs/apko.yaml'),
     ).resolves.toEqual({
       deps: [
         {
