@@ -10,8 +10,6 @@ import { type ElmApplicationJson, ElmJson, ElmPackageJson } from './schema.ts';
 
 const http = new Http(ElmPackageDatasource.id);
 
-const registryUrl = 'https://package.elm-lang.org';
-
 /**
  * Fetches the `elm.json` which was published with a package version.
  */
@@ -28,7 +26,7 @@ function getPublishedElmJson(
       public: true,
     },
     async () => {
-      const url = `${registryUrl}/packages/${name}/${version}/elm.json`;
+      const url = `${ElmPackageDatasource.defaultRegistryUrl}/packages/${name}/${version}/elm.json`;
       const { body } = await http.getJson(url, ElmPackageJson);
       return body;
     },
