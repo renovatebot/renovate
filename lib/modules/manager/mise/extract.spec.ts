@@ -1451,7 +1451,7 @@ describe('modules/manager/mise/extract', () => {
       expect(result?.lockFiles).toBeUndefined();
     });
 
-    it('handles malformed lock file gracefully', async () => {
+    it('lists a malformed lock file without locked versions', async () => {
       fs.readLocalFile.mockResolvedValueOnce('invalid toml {{{{');
       const content = codeBlock`
         [tools]
@@ -1459,7 +1459,7 @@ describe('modules/manager/mise/extract', () => {
       `;
       const result = await extractPackageFile(content, 'mise.toml');
       expect(result?.deps[0]).not.toHaveProperty('lockedVersion');
-      expect(result?.lockFiles).toBeUndefined();
+      expect(result?.lockFiles).toEqual(['mise.lock']);
     });
 
     it('works with environment-specific lock files', async () => {
