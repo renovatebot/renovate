@@ -17,4 +17,7 @@ Packages in an included file are extracted only when that file is read on its ow
 When `apko.lock.json` (or `<name>.lock.json` beside another YAML name) already exists, Renovate runs `apko lock` to regenerate it.
 Renovate does not create a lock file that is absent.
 
+`apko lock` moves every unversioned package and every transitive package to the newest version.
+[`minimumReleaseAge`](../../../configuration-options.md#minimumreleaseage) does not apply to those packages.
+
 Set [`constraints.apko`](../../../configuration-options.md#constraints) to the apko release Renovate should install.
