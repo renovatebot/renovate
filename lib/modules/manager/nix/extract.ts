@@ -4,24 +4,12 @@ import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
 import { getHttpUrl, parseGitUrl } from '../../../util/git/url.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
+import { isLongCommitSha } from '../../../util/schema-utils/git.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { id as nixpkgsVersioning } from '../../versioning/nixpkgs/index.ts';
-import type {
-  LookupUpdate,
-  PackageDependency,
-  PackageFileContent,
-} from '../types.ts';
+import type { PackageDependency, PackageFileContent } from '../types.ts';
 import { NixFlakeLock } from './schema.ts';
-
-interface NixDependency extends PackageDependency {
-  digest?: Pick<LookupUpdate, 'isLockfileUpdate'>;
-}
-
-// as documented upstream
-// https://github.com/NixOS/nix/blob/master/doc/manual/source/protocols/tarball-fetcher.md#gitea-and-forgejo-support
-const lockableHTTPTarballProtocol = regEx(
-  '^https://(?<domain>[^/]+)/(?<owner>[^/]+)/(?<repo>[^/]+)/archive/(?<rev>.+)\\.tar\\.gz$',
-);
+import { archiveTarballUrl } from './url.ts';
 
 const lockableChannelOriginalUrl = regEx(
   '^https://(?:channels\\.nixos\\.org|nixos\\.org/channels)/(?<channel>[^/]+)/nixexprs\\.tar\\.(?:xz|zst)$',
@@ -113,30 +101,16 @@ export async function extractPackageFile(
       continue;
     }
 
-    // if no rev is being tracked, we cannot update this input
-    if (flakeLocked.rev === undefined) {
-      logger.debug(
-        { flakeLockFile, flakeInput },
-        'locked input is not tracking a rev, skipping',
-      );
-      continue;
-    }
-
-    const dep: NixDependency = {
+    const dep: PackageDependency = {
       depName: rootInputs.get(node),
       datasource: GitRefsDatasource.id,
+      currentValue: flakeOriginal.ref?.replace(
+        regEx(/^refs\/(?:heads|tags)\//),
+        '',
+      ),
+      currentDigest: flakeOriginal.rev,
+      replaceString: flakeOriginal.rev,
     };
-
-    dep.currentValue = flakeOriginal.ref?.replace(
-      regEx(/^refs\/(?:heads|tags)\//),
-      '',
-    );
-    dep.currentDigest = flakeLocked.rev;
-    if (flakeOriginal.rev === undefined) {
-      // Only digest updates use this override. Version updates must still
-      // rewrite flake.nix, as must digests explicitly pinned there.
-      dep.digest = { isLockfileUpdate: true };
-    }
 
     switch (flakeLocked.type) {
       case 'git': {
@@ -172,8 +146,12 @@ export async function extractPackageFile(
         dep.packageName = `https://${flakeOriginal.host ?? 'git.sr.ht'}/${flakeOriginal.owner}/${flakeOriginal.repo}`;
         break;
 
-      case 'tarball':
-        if (flakeOriginal.url && flakeHubOriginalUrl.test(flakeOriginal.url)) {
+      case 'tarball': {
+        const url = flakeOriginal.url;
+        if (!url) {
+          continue;
+        }
+        if (flakeHubOriginalUrl.test(url)) {
           logger.debug(
             { flakeLockFile, flakeInput },
             'FlakeHub input is not supported, skipping',
@@ -182,32 +160,33 @@ export async function extractPackageFile(
         }
 
         // set to nixpkgs if it is a lockable channel URL
-        if (
-          flakeOriginal.url &&
-          lockableChannelOriginalUrl.test(flakeOriginal.url)
-        ) {
+        const channel = lockableChannelOriginalUrl.exec(url)?.groups?.channel;
+        if (channel) {
           dep.packageName = 'https://github.com/NixOS/nixpkgs';
-          dep.currentValue = flakeOriginal.url.replace(
-            lockableChannelOriginalUrl,
-            '$<channel>',
-          );
+          dep.currentValue = channel;
           dep.versioning = nixpkgsVersioning;
           break;
         }
 
-        dep.packageName = flakeOriginal.url!.replace(
-          lockableHTTPTarballProtocol,
-          'https://$<domain>/$<owner>/$<repo>',
-        );
+        const archive = archiveTarballUrl.exec(url)?.groups;
+        if (!archive || isLongCommitSha(archive.ref)) {
+          continue;
+        }
+        dep.packageName = archive.repository;
+        dep.currentValue = archive.ref;
         break;
+      }
+
+      case 'file':
+        continue;
     }
 
     if (flakeLocked.type !== 'tarball') {
-      dep.sourceUrl = getHttpUrl(dep.packageName!).replace(regEx(/\.git$/), '');
+      dep.sourceUrl = getHttpUrl(dep.packageName).replace(regEx(/\.git$/), '');
     }
 
     deps.push(dep);
   }
 
-  return { deps };
+  return { deps, lockFiles: [flakeLockFile] };
 }

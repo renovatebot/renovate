@@ -6069,7 +6069,7 @@ describe('workers/repository/process/lookup/index', () => {
       ${'nixpkgs'}      | ${'nixos-26.05'}   | ${'nixpkgs'}        | ${['nixos-26.05']}
       ${'disko'}        | ${'v1.13.0'}       | ${'semver-coerced'} | ${['v1.13.0']}
     `(
-      'refreshes the $depName flake digest with rangeStrategy=pin',
+      'refreshes the explicitly pinned $depName flake digest with rangeStrategy=pin',
       async ({ depName, currentValue, versioning, versions }) => {
         config.manager = 'nix';
         config.packageFile = 'flake.nix';
@@ -6100,6 +6100,32 @@ describe('workers/repository/process/lookup/index', () => {
             updateType: 'digest',
           },
         ]);
+      },
+    );
+
+    it.each`
+      currentValue
+      ${'main'}
+      ${undefined}
+    `(
+      'does not propose a digest update for an unpinned flake ref ($currentValue)',
+      async ({ currentValue }) => {
+        config.manager = 'nix';
+        config.packageFile = 'flake.nix';
+        config.depName = 'disko';
+        config.packageName = 'https://github.com/nix-community/disko';
+        config.datasource = GitRefsDatasource.id;
+        config.versioning = 'semver-coerced';
+        config.currentValue = currentValue;
+        vi.spyOn(GitRefsDatasource.prototype, 'getReleases')
+          .mockReset()
+          .mockResolvedValue({ releases: [{ version: 'main' }] });
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.updates).toEqual([]);
       },
     );
 

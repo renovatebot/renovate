@@ -1,7 +1,8 @@
 The [`nix`](https://github.com/NixOS/nix) manager supports:
 
 - [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) updates for `flake.lock`
-- root input updates in `flake.nix` and `flake.lock` for Git, GitHub, GitLab, SourceHut, supported HTTP tarball, and Nix channel sources
+- root input updates in `flake.nix` and `flake.lock` for Git, GitHub, GitLab, SourceHut, and Nix channel sources
+- versioned refs in HTTPS tarball archives of the form `https://host/owner/repo/archive/<ref>.tar.gz`
 
 Renovate can update URLs declared directly:
 
@@ -20,28 +21,8 @@ inputs.nixpkgs = {
 Complex Nix expressions and attribute sets where another member appears before `url` are not updated.
 FlakeHub inputs are not supported because FlakeHub version constraints require registry-specific version lookup.
 
-Renovate also proposes digest updates for root inputs that track a branch, such as `nixos-unstable`, or a repository's default branch, such as `github:owner/repo`.
-These updates refresh the revision in `flake.lock` without changing the URL in `flake.nix`, so a moving branch can produce a new update whenever its upstream revision changes.
-Previously, these revisions were refreshed only by lock file maintenance.
-
-For nix inputs, the `pin` range strategy is treated as `update-lockfile`, matching the default `auto` strategy. If you prefer to refresh those revisions through lock file maintenance, disable individual Nix digest updates:
-
-```json
-{
-  "packageRules": [
-    {
-      "matchManagers": ["nix"],
-      "matchUpdateTypes": ["digest"],
-      "enabled": false
-    }
-  ],
-  "lockFileMaintenance": {
-    "enabled": true
-  }
-}
-```
-
-This rule leaves version updates enabled and does not disable lock file maintenance.
+When Renovate changes an input's ref or pinned revision in `flake.nix`, it updates `flake.lock` for that input.
+For inputs tracking a branch whose ref stays the same, use `lockFileMaintenance` to refresh the locked revision.
 
 For specifying `packageRules` it is important to know how `depName` and `packageName` are defined for nix updates:
 

@@ -69,10 +69,9 @@ describe('modules/manager/nix/extract', () => {
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
 
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [
         {
-          currentDigest: 'fb7944c166a3b630f177938e478f0378e64ce108',
-          digest: { isLockfileUpdate: true },
           currentValue: 'nixos-unstable',
           datasource: GitRefsDatasource.id,
           depName: 'nixpkgs',
@@ -114,6 +113,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
   });
@@ -140,6 +140,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -182,6 +183,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -228,6 +230,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -280,6 +283,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -332,6 +336,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -354,7 +359,7 @@ describe('modules/manager/nix/extract', () => {
     );
   });
 
-  it('ignores locked inputs not tracking a rev', async () => {
+  it('extracts an archive tag when the lock file has no rev', async () => {
     const flakeLock = codeBlock`{
       "nodes": {
         "nixpkgs-lib": {
@@ -362,11 +367,11 @@ describe('modules/manager/nix/extract', () => {
             "lastModified": 1733096140,
             "narHash": "sha256-1qRH7uAUsyQI7R1Uwl4T+XvdNv778H0Nb5njNrqvylY=",
             "type": "tarball",
-            "url": "https://github.com/NixOS/nixpkgs/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz"
+            "url": "https://codeberg.org/owner/example/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz"
           },
           "original": {
             "type": "tarball",
-            "url": "https://github.com/NixOS/nixpkgs/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz"
+            "url": "https://codeberg.org/owner/example/archive/v1.2.3.tar.gz"
           }
         },
         "root": {
@@ -378,25 +383,23 @@ describe('modules/manager/nix/extract', () => {
       "root": "root",
       "version": 7
     }`;
+    fs.getSiblingFileName.mockReturnValueOnce('nested/flake.lock');
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
-    await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
-      deps: [],
-    });
-    expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
-      {
-        flakeLockFile: 'flake.lock',
-        flakeInput: {
-          locked: {
-            type: 'tarball',
-            url: 'https://github.com/NixOS/nixpkgs/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz',
-          },
-          original: {
-            type: 'tarball',
-            url: 'https://github.com/NixOS/nixpkgs/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz',
-          },
+
+    await expect(extractPackageFile('', 'nested/flake.nix')).resolves.toEqual({
+      lockFiles: ['nested/flake.lock'],
+      deps: [
+        {
+          currentValue: 'v1.2.3',
+          datasource: GitRefsDatasource.id,
+          depName: 'nixpkgs-lib',
+          packageName: 'https://codeberg.org/owner/example',
         },
-      },
-      'locked input is not tracking a rev, skipping',
+      ],
+    });
+    expect(fs.readLocalFile).toHaveBeenCalledExactlyOnceWith(
+      'nested/flake.lock',
+      'utf8',
     );
   });
 
@@ -429,6 +432,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
     expect(logger.logger.debug).toHaveBeenCalledExactlyOnceWith(
@@ -477,10 +481,9 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [
         {
-          currentDigest: 'ff81ac966bb2cae68946d5ed5fc4994f96d0ffec',
-          digest: { isLockfileUpdate: true },
           datasource: GitRefsDatasource.id,
           depName: 'flake-compat',
           packageName: 'https://github.com/edolstra/flake-compat',
@@ -521,6 +524,7 @@ describe('modules/manager/nix/extract', () => {
     }`;
     fs.readLocalFile.mockResolvedValueOnce(flakeLock);
     await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+      lockFiles: ['flake.lock'],
       deps: [],
     });
   });
@@ -552,6 +556,7 @@ describe('modules/manager/nix/extract', () => {
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
 
       await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [],
       });
     });
@@ -590,10 +595,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
-            digest: { isLockfileUpdate: true },
             currentValue: 'v1.7.2',
             datasource: GitRefsDatasource.id,
             depName: 'cachix',
@@ -604,7 +608,7 @@ describe('modules/manager/nix/extract', () => {
       });
     });
 
-    it('supports input with rev', async () => {
+    it('uses the declared rev when it differs from the locked rev', async () => {
       const flakeNix = codeBlock`{
         inputs = {
           cachix.url = "git+https://github.com/cachix/cachix.git?rev=be97b37989f11b724197b5f4c7ffd78f12c8c4bf";
@@ -617,7 +621,7 @@ describe('modules/manager/nix/extract', () => {
               "lastModified": 1709700175,
               "narHash": "sha256-A0/6ZjLmT9qdYzKHmevnEIC7G+GiZ4UCr8v0poRPzds=",
               "ref": "refs/heads/master",
-              "rev": "be97b37989f11b724197b5f4c7ffd78f12c8c4bf",
+              "rev": "4524271976b625a4a605beefd893f270620fd751",
               "type": "git",
               "url": "https://github.com/cachix/cachix.git"
             },
@@ -638,9 +642,11 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
             currentDigest: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
+            replaceString: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
             datasource: GitRefsDatasource.id,
             depName: 'cachix',
             packageName: 'https://github.com/cachix/cachix.git',
@@ -685,9 +691,11 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
             currentDigest: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
+            replaceString: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
             currentValue: 'v1.7.2',
             datasource: GitRefsDatasource.id,
             depName: 'cachix',
@@ -731,10 +739,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: 'be97b37989f11b724197b5f4c7ffd78f12c8c4bf',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'cachix',
             packageName: 'https://github.com/cachix/cachix.git',
@@ -796,9 +803,11 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
             currentDigest: '64334fda8d632bec7c80c9bef668ad9633a8dd64',
+            replaceString: '64334fda8d632bec7c80c9bef668ad9633a8dd64',
             datasource: GitRefsDatasource.id,
             depName: 'nixpkgs-https',
             packageName: 'https://github.com/NixOS/nixpkgs.git',
@@ -806,6 +815,7 @@ describe('modules/manager/nix/extract', () => {
           },
           {
             currentDigest: '64334fda8d632bec7c80c9bef668ad9633a8dd64',
+            replaceString: '64334fda8d632bec7c80c9bef668ad9633a8dd64',
             datasource: GitRefsDatasource.id,
             depName: 'nixpkgs-ssh',
             packageName: 'git@github.com:NixOS/nixpkgs.git',
@@ -852,9 +862,11 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
             currentDigest: '4524271976b625a4a605beefd893f270620fd751',
+            replaceString: '4524271976b625a4a605beefd893f270620fd751',
             datasource: GitRefsDatasource.id,
             depName: 'flake-parts',
             packageName: 'https://github.com/hercules-ci/flake-parts',
@@ -898,10 +910,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '4524271976b625a4a605beefd893f270620fd751',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'flake-parts',
             packageName: 'https://github.com/hercules-ci/flake-parts',
@@ -946,10 +957,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '9f4128e00b0ae8ec65918efeba59db998750ead6',
-            digest: { isLockfileUpdate: true },
             currentValue: 'nixos-unstable',
             datasource: GitRefsDatasource.id,
             depName: 'nixpkgs',
@@ -995,10 +1005,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '612ee628421ba2c1abca4c99684862f76cb3b089',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'nixpkgs',
             packageName: 'https://github.com/NixOS/nixpkgs',
@@ -1047,10 +1056,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '6bf2706348447df6f8b86b1c3e54f87b0afda84f',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'nixpkgs-extra-pkgs',
             packageName:
@@ -1098,10 +1106,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '26993d87fd0d3b14f7667b74ad82235f120d986e',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'home-manager',
             packageName: 'https://gitlab.com/rycee/home-manager',
@@ -1149,10 +1156,9 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: '2dcb371b407ba4009e27a8e8adf88e6f93d40bfb',
-            digest: { isLockfileUpdate: true },
             datasource: GitRefsDatasource.id,
             depName: 'firefox-addons',
             packageName: 'https://git.sr.ht/~rycee/nur-expressions',
@@ -1164,6 +1170,31 @@ describe('modules/manager/nix/extract', () => {
   });
 
   describe('Tarball inputs', () => {
+    it.each`
+      url
+      ${undefined}
+      ${'https://example.com/downloads/source.tar.gz'}
+      ${'https://codeberg.org/owner/example/archive/5487e69da40cbd611ab2cadee0b4637225f7cfae.tar.gz'}
+    `('skips tarballs without a supported ref ($url)', async ({ url }) => {
+      const flakeLock = {
+        nodes: {
+          root: { inputs: { source: 'source' } },
+          source: {
+            locked: { type: 'tarball' },
+            original: { type: 'tarball', url },
+          },
+        },
+        root: 'root',
+        version: 7,
+      };
+      fs.readLocalFile.mockResolvedValueOnce(JSON.stringify(flakeLock));
+
+      await expect(extractPackageFile('', 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
+        deps: [],
+      });
+    });
+
     it('supports locked input', async () => {
       const flakeNix = codeBlock`{
         inputs = {
@@ -1200,10 +1231,10 @@ describe('modules/manager/nix/extract', () => {
       }`;
       fs.readLocalFile.mockResolvedValueOnce(flakeLock);
       await expect(extractPackageFile(flakeNix, 'flake.nix')).resolves.toEqual({
+        lockFiles: ['flake.lock'],
         deps: [
           {
-            currentDigest: 'f4bdddf0fdaabc68546cf561c5343b83d95d2466',
-            digest: { isLockfileUpdate: true },
+            currentValue: 'main',
             datasource: GitRefsDatasource.id,
             depName: 'lix',
             packageName: 'https://git.lix.systems/lix-project/lix',
@@ -1252,10 +1283,9 @@ describe('modules/manager/nix/extract', () => {
         await expect(
           extractPackageFile(flakeNix, 'flake.nix'),
         ).resolves.toEqual({
+          lockFiles: ['flake.lock'],
           deps: [
             {
-              currentDigest: '0e6684e6c5755325f801bda1751a8a4038145d7d',
-              digest: { isLockfileUpdate: true },
               currentValue: 'nixpkgs-unstable',
               datasource: GitRefsDatasource.id,
               depName: 'nixpkgs',

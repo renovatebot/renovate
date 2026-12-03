@@ -61,6 +61,33 @@ describe('modules/manager/nix/update', () => {
       );
     });
 
+    it.each`
+      currentValue | newValue     | expectedRef
+      ${'v1.2.3'}  | ${'v1.3.0'}  | ${'v1.3.0'}
+      ${'v1.2'}    | ${'v1.3.0'}  | ${'v1.2.3'}
+      ${'v1.2.3'}  | ${undefined} | ${'v1.2.3'}
+    `(
+      'updates the archive ref from $currentValue to $expectedRef',
+      ({ currentValue, newValue, expectedRef }) => {
+        const fileContent = codeBlock`
+          {
+            inputs.source.url = "https://codeberg.org/owner/example/archive/v1.2.3.tar.gz?ref=v1.2.3#download";
+          }
+        `;
+
+        const result = updateDependency({
+          fileContent,
+          upgrade: { depName: 'source', currentValue, newValue },
+        });
+
+        expect(result).toBe(codeBlock`
+          {
+            inputs.source.url = "https://codeberg.org/owner/example/archive/${expectedRef}.tar.gz?ref=v1.2.3#download";
+          }
+        `);
+      },
+    );
+
     describe('GitHub sources', () => {
       it('updates branch', () => {
         const fileContent = codeBlock`

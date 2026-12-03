@@ -2,6 +2,7 @@ import { logger } from '../../../logger/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { parseUrl } from '../../../util/url.ts';
 import type { UpdateDependencyConfig } from '../types.ts';
+import { archiveTarballUrl } from './url.ts';
 
 type NixUpdateDependencyConfig = Pick<
   UpdateDependencyConfig,
@@ -110,6 +111,14 @@ function updateUrl(
   const parsedUrl = parseUrl(oldUrl);
   if (!parsedUrl) {
     return null;
+  }
+
+  const archive = archiveTarballUrl.exec(oldUrl)?.groups;
+  if (archive) {
+    if (archive.ref === currentValue && newValue) {
+      return `${archive.repository}/archive/${newValue}${archive.suffix}`;
+    }
+    return oldUrl;
   }
 
   let newUrl = oldUrl;
