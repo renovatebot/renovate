@@ -3200,7 +3200,7 @@ const options: Readonly<RenovateOptions>[] = [
     name: 'excludeReviewers',
     scopes: sharedScopes,
     description:
-      'Reviewers to exclude from resolved list (`reviewers`, `reviewersFromCodeOwners` and `additionalReviewers`) before determining who to assign.',
+      'Reviewers to exclude from resolved list (`reviewers`, `reviewersFromCodeOwners` and `additionalReviewers`) before determining who to request a review from.',
     type: 'array',
     subType: 'string',
     mergeable: true,
