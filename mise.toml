@@ -1,0 +1,15 @@
+[tools]
+node = "26.14.0"
+pnpm = "11.29.0"
+uv   = "0.13.12"
+vale = "3.29.0"
+
+[hooks]
+postinstall = '''
+pnpm install
+uv sync
+'''
+
+[settings]
+# needed for hooks
+experimental = true

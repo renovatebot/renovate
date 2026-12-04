@@ -1,3 +1,4 @@
+import { isNullOrUndefined } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import type { UpdateDependencyConfig } from '../types.ts';
 
@@ -8,7 +9,7 @@ export function updateDependency({
 }: UpdateDependencyConfig): string | null {
   const { depName, currentValue, newValue, fileReplacePosition } = upgrade;
 
-  if (fileReplacePosition === undefined || fileReplacePosition === null) {
+  if (isNullOrUndefined(fileReplacePosition)) {
     logger.debug({ depName }, 'No fileReplacePosition for ant dependency');
     return null;
   }
@@ -22,9 +23,26 @@ export function updateDependency({
   if (quoteChar === '"' || quoteChar === "'") {
     endIndex = rightPart.indexOf(quoteChar);
   } else {
-    // .properties file: value ends at newline or EOF
+    // Could be a .properties file or a substring inside a coords attribute
     const newlineIndex = rightPart.indexOf('\n');
-    endIndex = newlineIndex === -1 ? rightPart.length : newlineIndex;
+    const lineEnd = newlineIndex === -1 ? rightPart.length : newlineIndex;
+
+    // Check for closing quote before newline (indicates coords attribute)
+    const nearestQuote = [
+      rightPart.indexOf('"'),
+      rightPart.indexOf("'"),
+    ].filter((i) => i !== -1 && i < lineEnd);
+
+    if (nearestQuote.length > 0) {
+      // Inside a quoted attribute (coords) - version ends at : or closing quote
+      const quoteEnd = Math.min(...nearestQuote);
+      const colonIndex = rightPart.indexOf(':');
+      endIndex =
+        colonIndex !== -1 && colonIndex < quoteEnd ? colonIndex : quoteEnd;
+    } else {
+      // .properties file: value ends at newline or EOF
+      endIndex = lineEnd;
+    }
   }
 
   const currentFound = rightPart.slice(0, endIndex);

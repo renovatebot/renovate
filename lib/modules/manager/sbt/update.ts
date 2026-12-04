@@ -1,7 +1,7 @@
 import type { ReleaseType } from 'semver';
 import semver from 'semver';
 import { logger } from '../../../logger/index.ts';
-import { escapeRegExp, regEx } from '../../../util/regex.ts';
+import { regEx } from '../../../util/regex.ts';
 import type {
   BumpPackageVersionResult,
   UpdateDependencyConfig,
@@ -23,8 +23,8 @@ export function bumpPackageVersion(
     return { bumpedContent };
   }
   bumpedContent = content.replace(
-    regEx(/^(version\s*:=\s*).*$/m),
-    `$1"${bumpedVersion}"`,
+    regEx(/^(?<prefix>version\s*:=\s*).*$/m),
+    `$<prefix>"${bumpedVersion}"`,
   );
 
   if (bumpedContent === content) {
@@ -58,7 +58,7 @@ export function updateDependency({
         );
 
         const patternSharedVariable = regEx(
-          `${escapeRegExp(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
+          `${RegExp.escape(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
           'g',
         );
 
@@ -74,7 +74,7 @@ export function updateDependency({
           'Updating Scala version',
         );
         const pattern = regEx(
-          `(scalaVersion\\s*:=\\s*)"${escapeRegExp(currentValue)}"`,
+          `(scalaVersion\\s*:=\\s*)"${RegExp.escape(currentValue)}"`,
           'g',
         );
         updatedContent = updatedContent.replaceAll(pattern, `$1"${newValue}"`);
@@ -90,7 +90,7 @@ export function updateDependency({
       );
 
       const patternSharedVariable = regEx(
-        `${escapeRegExp(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
+        `${RegExp.escape(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
         'g',
       );
 
@@ -107,7 +107,7 @@ export function updateDependency({
       );
 
       const pattern = regEx(
-        `"${escapeRegExp(groupId)}"\\s*(%|%%|%%%)\\s*"${escapeRegExp(artifactId)}"\\s*%\\s*"${escapeRegExp(currentValue)}"`,
+        `"${RegExp.escape(groupId)}"\\s*(%|%%|%%%)\\s*"${RegExp.escape(artifactId)}"\\s*%\\s*"${RegExp.escape(currentValue)}"`,
         'g',
       );
 
@@ -127,7 +127,7 @@ export function updateDependency({
     const [newGroupId, newArtifactId] = newName.split(':', 2);
 
     const pattern = regEx(
-      `"${escapeRegExp(groupId)}"\\s*(%|%%|%%%)\\s*"${escapeRegExp(artifactId)}"`,
+      `"${RegExp.escape(groupId)}"\\s*(%|%%|%%%)\\s*"${RegExp.escape(artifactId)}"`,
       'g',
     );
 

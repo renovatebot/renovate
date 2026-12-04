@@ -1,3 +1,4 @@
+import { ZodError } from 'zod/v4';
 import { logger } from '~test/util.ts';
 import { GithubContentResponse, GithubVulnerabilityAlerts } from './schema.ts';
 
@@ -113,6 +114,8 @@ describe('modules/platform/github/schema', () => {
       {
         dismissed_reason: null,
         security_advisory: {
+          ghsa_id: 'GHSA-1111-2222-3333',
+          summary: 'Test advisory',
           description: 'Test advisory',
           identifiers: [{ type: 'CVE', value: 'CVE-2024-1234' }],
           severity: 'high',
@@ -128,6 +131,8 @@ describe('modules/platform/github/schema', () => {
       {
         dismissed_reason: null,
         security_advisory: {
+          ghsa_id: 'GHSA-4444-5555-6666',
+          summary: 'Test advisory',
           description: 'Test advisory',
           identifiers: [{ type: 'CVE', value: 'CVE-2024-5678' }],
           severity: 'medium',
@@ -150,6 +155,8 @@ describe('modules/platform/github/schema', () => {
       {
         dismissed_reason: null,
         security_advisory: {
+          ghsa_id: 'GHSA-1111-2222-3333',
+          summary: 'Test advisory',
           description: 'Test advisory',
           identifiers: [{ type: 'CVE', value: 'CVE-2024-1234' }],
           severity: 'high',
@@ -166,7 +173,7 @@ describe('modules/platform/github/schema', () => {
     expect(data).toBeEmptyArray();
     expect(logger.logger.debug).toHaveBeenCalledWith(
       expect.objectContaining({
-        error: expect.any(Error),
+        err: expect.any(ZodError),
       }),
       'Vulnerability Alert: Failed to parse some alerts',
     );
@@ -177,6 +184,8 @@ describe('modules/platform/github/schema', () => {
       {
         dismissed_reason: null,
         security_advisory: {
+          ghsa_id: 'GHSA-4444-5555-6666',
+          summary: 'Test advisory',
           description: 'Test advisory',
           identifiers: [{ type: 'CVE', value: 'CVE-2024-5678' }],
           severity: 'high',
@@ -189,7 +198,7 @@ describe('modules/platform/github/schema', () => {
     expect(data).toBeEmptyArray();
     expect(logger.logger.debug).not.toHaveBeenCalledWith(
       expect.objectContaining({
-        error: expect.any(Error),
+        err: expect.any(ZodError),
       }),
       'Vulnerability Alert: Failed to parse some alerts',
     );
@@ -200,6 +209,8 @@ describe('modules/platform/github/schema', () => {
       {
         dismissed_reason: null,
         security_advisory: {
+          ghsa_id: 'GHSA-1111-2222-3333',
+          summary: 'Test advisory',
           description: 'Test advisory',
           identifiers: [{ type: 'CVE', value: 'CVE-2024-1234' }],
           severity: 'high',
@@ -228,6 +239,8 @@ describe('modules/platform/github/schema', () => {
       vector_string: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
       score: 9.8,
     });
-    expect(result[0].security_advisory.cvss_severities?.cvss_v4).toBeNull();
+    expect(
+      result[0].security_advisory.cvss_severities?.cvss_v4,
+    ).toBeUndefined();
   });
 });

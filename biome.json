@@ -3,7 +3,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": false,
+      "preset": "none",
       "correctness": {
         "noUndeclaredDependencies": "error"
       },
@@ -31,8 +31,10 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!!.cache",
       "!.pnpm-store",
       "!.worktrees/**/*",
+      "!.claude/worktrees/**/*",
       "!**/dist",
       "!**/tmp",
       "!**/coverage",
