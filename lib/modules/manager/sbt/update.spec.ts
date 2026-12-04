@@ -438,5 +438,64 @@ describe('modules/manager/sbt/update', () => {
       `,
       );
     });
+
+    it('should update dotted shared variable defined in an object', () => {
+      const fileContent = codeBlock`
+        val versions = new {
+          scala = "2.12.10"
+          example = "0.0.8"
+        }
+        scalaVersion := versions.scala
+        libraryDependencies += "org.example" % "foo" % versions.example
+      `;
+
+      let res = sbtUpdater.updateDependency({
+        fileContent,
+        packageFile: 'build.sbt',
+        upgrade: {
+          depName: 'org.example:foo',
+          currentValue: '0.0.8',
+          newValue: '0.0.9',
+          sharedVariableName: 'versions.example',
+        },
+      });
+      res = sbtUpdater.updateDependency({
+        fileContent: res!,
+        packageFile: 'build.sbt',
+        upgrade: {
+          depName: 'scala',
+          currentValue: '2.12.10',
+          newValue: '2.12.20',
+          sharedVariableName: 'versions.scala',
+        },
+      });
+
+      expect(res).toEqual(codeBlock`
+        val versions = new {
+          scala = "2.12.20"
+          example = "0.0.9"
+        }
+        scalaVersion := versions.scala
+        libraryDependencies += "org.example" % "foo" % versions.example
+      `);
+    });
+
+    it('should escape regex characters in currentValue', () => {
+      const fileContent = codeBlock`
+        val someVersion = "1.0.0"
+        val otherVersion = "1x0x0"
+      `;
+      const res = sbtUpdater.updateDependency({
+        fileContent,
+        packageFile: 'build.sbt',
+        upgrade: {
+          depName: 'org.example:foo',
+          currentValue: '1.0.0',
+          newValue: '1.0.1',
+          sharedVariableName: 'otherVersion',
+        },
+      });
+      expect(res).toEqual(fileContent);
+    });
   });
 });
