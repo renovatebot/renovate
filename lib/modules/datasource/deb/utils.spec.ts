@@ -30,7 +30,6 @@ describe('modules/datasource/deb/utils', () => {
 
   describe('extract', () => {
     const fixturePackagesArchiveGzPath = Fixtures.getPath(`Packages.gz`);
-    const fixturePackagesArchiveBz2Path = Fixtures.getPath(`Packages.bz2`);
     const fixturePackagesArchiveXzPath = Fixtures.getPath(`Packages.xz`);
 
     it('should support xz compression', async () => {
@@ -47,15 +46,7 @@ describe('modules/datasource/deb/utils', () => {
       expect(fileContent).toContain('Package:');
     });
 
-    it('should support bz2 compression', async () => {
-      await copyFile(fixturePackagesArchiveBz2Path, packageArchiveCache);
-      await extract(packageArchiveCache, 'bz2', extractedPackageFile);
-      const fileContent = await fs.readCacheFile(extractedPackageFile, 'utf8');
-      expect(fileContent).toContain('Package:');
-    });
-
     it('should throw error on unknown compression', async () => {
-      await copyFile(fixturePackagesArchiveBz2Path, packageArchiveCache);
       await expect(
         extract(packageArchiveCache, 'unknown', extractedPackageFile),
       ).rejects.toThrow("Unsupported compression standard 'unknown'");

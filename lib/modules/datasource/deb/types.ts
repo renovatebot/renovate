@@ -35,7 +35,7 @@ export interface PackageDescription {
  *
  * See https://wiki.debian.org/DebianRepository/Format#Compression_of_indices
  */
-export const PackagesCompressionAlgos = ['xz', 'bz2', 'gz'] as const;
+export const PackagesCompressionAlgos = ['xz', 'gz'] as const;
 
 export type PackageCompressionAlgos = (typeof PackagesCompressionAlgos)[number];
 
