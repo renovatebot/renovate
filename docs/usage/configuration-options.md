@@ -1178,7 +1178,7 @@ image: my.new.registry/aRepository/andImage:1.21-alpine
 !!! note
   Renovate does not use the template for replacement updates, for example from [`replacementName`](#packagerulesreplacementname).
   With the custom JSONata manager, the template replaces only the extracted `currentValue`, or the `currentDigest` on digest-only updates.
-  When both change, Renovate writes the plain `newValue` and `newDigest` without the template.
+  When both change, the JSONata manager writes the plain `newValue` and `newDigest` without the template.
 
 ### `customManagers.currentValueTemplate`
 
