@@ -3612,6 +3612,26 @@ describe('workers/repository/process/lookup/index', () => {
         expect(res.skipReason).toBe('invalid-value');
         expect(res.updates).toBeEmptyArray();
       });
+
+      it('still refreshes a digest that is already inline', async () => {
+        config.currentValue = 'v1.1.0';
+        config.currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          {
+            updateType: 'digest',
+            newDigest: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          },
+        ]);
+      });
     });
 
     describe('pinning enabled but no existing digest', () => {
