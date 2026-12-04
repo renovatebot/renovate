@@ -224,12 +224,10 @@ export type RegistryTagsList = z.infer<typeof RegistryTagsList>;
 
 /**
  * Quay registry tag entry (Quay v1 API).
- * `start_ts` is the primary timestamp source (unix seconds, TZ-independent).
- * `last_modified` is a fallback (HTTP date with `-0000` offset, e.g. `Tue, 13 Oct 2026 14:08:18 -0000`).
+ * `start_ts` (unix seconds) is the timestamp source.
  */
 export const QuayTag = z.object({
   name: z.string(),
-  last_modified: z.string().nullable().catch(null),
   start_ts: z.number().nullable().catch(null),
 });
 export type QuayTag = z.infer<typeof QuayTag>;

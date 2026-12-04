@@ -106,7 +106,7 @@ export class DockerDatasource extends Datasource {
 
   override readonly releaseTimestampSupport = true;
   override readonly releaseTimestampNote =
-    'Supported on Docker Hub and Quay.io: The release timestamp is determined from the `tag_last_pushed` field (Docker Hub) or the `start_ts` field with `last_modified` fallback (Quay.io) in the results. **NOTE**: Currently, digests will receive the same release timestamp as the tag, which means that digests may appear newer than they are - see https://github.com/renovatebot/renovate/issues/38659';
+    'Supported on Docker Hub and Quay.io: The release timestamp is determined from the `tag_last_pushed` field (Docker Hub) or the `start_ts` field (Quay.io) in the results. **NOTE**: Currently, digests will receive the same release timestamp as the tag, which means that digests may appear newer than they are - see https://github.com/renovatebot/renovate/issues/38659';
   override readonly sourceUrlSupport = 'package';
   override readonly sourceUrlNote =
     'The source URL is determined from the `org.opencontainers.image.source` and `org.label-schema.vcs-url` labels present in the metadata of the **latest stable** image found on the Docker registry.';
@@ -737,11 +737,11 @@ export class DockerDatasource extends Datasource {
       const pageReleases = res.body.tags.map((tag) => {
         const release: Release = { version: tag.name };
 
-        // Prefer `start_ts` (unix seconds, TZ-independent) over
-        // `last_modified` (HTTP date with `-0000` offset, parsed via
-        // `Date.parse` fallback in `asTimestamp` which is offset-sensitive).
-        const releaseTimestamp =
-          asTimestamp(tag.start_ts) ?? asTimestamp(tag.last_modified);
+        // `start_ts` (unix seconds) is TZ-independent. `last_modified` is
+        // intentionally ignored: its `-0000` offset format is not parsed by
+        // Luxon `fromHTTP` and falls through to a `Date.parse` fallback in
+        // `asTimestamp` which is offset-sensitive outside UTC.
+        const releaseTimestamp = asTimestamp(tag.start_ts);
         if (releaseTimestamp) {
           release.releaseTimestamp = releaseTimestamp;
         }

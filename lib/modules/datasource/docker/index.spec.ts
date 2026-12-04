@@ -2147,7 +2147,6 @@ describe('modules/datasource/docker/index', () => {
             {
               name: '0.67.0',
               start_ts: 1791900498,
-              last_modified: 'Tue, 13 Oct 2026 14:08:18 -0000',
             },
           ],
           has_additional: true,
@@ -2160,7 +2159,6 @@ describe('modules/datasource/docker/index', () => {
             {
               name: '0.66.0',
               start_ts: 1787284322,
-              last_modified: 'Fri, 21 Aug 2026 03:52:02 -0000',
             },
           ],
           has_additional: false,
@@ -2181,14 +2179,19 @@ describe('modules/datasource/docker/index', () => {
       ]);
     });
 
-    it('sets no releaseTimestamp from quay api when timestamps are missing', async () => {
+    it('sets no releaseTimestamp for quay tags without start_ts', async () => {
       httpMock
         .scope('https://quay.io')
         .get(
           '/api/v1/repository/feastdev/feature-server/tag/?limit=100&page=1&onlyActiveTags=true',
         )
         .reply(200, {
-          tags: [{ name: '0.67.0' }],
+          tags: [
+            {
+              name: '0.67.0',
+              last_modified: 'Tue, 13 Oct 2026 14:08:18 -0000',
+            },
+          ],
           has_additional: false,
         })
         .get('/v2/')
@@ -2202,6 +2205,7 @@ describe('modules/datasource/docker/index', () => {
       };
       const res = await getPkgReleases(config);
       expect(res?.releases).toHaveLength(1);
+      expect(res?.releases[0]).toEqual({ version: '0.67.0' });
       expect(res?.releases[0]).not.toHaveProperty('releaseTimestamp');
     });
 

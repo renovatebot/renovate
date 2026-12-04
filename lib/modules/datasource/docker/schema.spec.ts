@@ -554,8 +554,8 @@ describe('modules/datasource/docker/schema', () => {
       }),
     ).toEqual({
       tags: [
-        { name: '1.0', last_modified: null, start_ts: null },
-        { name: '2.0', last_modified: null, start_ts: null },
+        { name: '1.0', start_ts: null },
+        { name: '2.0', start_ts: null },
       ],
       has_additional: true,
     });
@@ -567,8 +567,8 @@ describe('modules/datasource/docker/schema', () => {
       has_additional: false,
     });
     expect(result.tags).toEqual([
-      { name: '1.0', last_modified: null, start_ts: null },
-      { name: '2.0', last_modified: null, start_ts: null },
+      { name: '1.0', start_ts: null },
+      { name: '2.0', start_ts: null },
     ]);
   });
 
@@ -579,7 +579,6 @@ describe('modules/datasource/docker/schema', () => {
           {
             name: '0.67.0',
             start_ts: 1791900498,
-            last_modified: 'Tue, 13 Oct 2026 14:08:18 -0000',
           },
         ],
         has_additional: false,
@@ -589,7 +588,6 @@ describe('modules/datasource/docker/schema', () => {
         {
           name: '0.67.0',
           start_ts: 1791900498,
-          last_modified: 'Tue, 13 Oct 2026 14:08:18 -0000',
         },
       ],
       has_additional: false,
@@ -602,13 +600,10 @@ describe('modules/datasource/docker/schema', () => {
         {
           name: '1.0',
           start_ts: 'invalid',
-          last_modified: { invalid: true },
         },
       ],
       has_additional: false,
     });
-    expect(result.tags).toEqual([
-      { name: '1.0', last_modified: null, start_ts: null },
-    ]);
+    expect(result.tags).toEqual([{ name: '1.0', start_ts: null }]);
   });
 });
