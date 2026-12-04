@@ -241,7 +241,7 @@
     "node-html-parser": "9.0.7",
     "p-all": "5.0.1",
     "p-map": "7.1.1",
-    "p-queue": "9.3.5",
+    "p-queue": "10.0.0",
     "p-throttle": "8.1.1",
     "parse-link-header": "2.0.0",
     "prettier": "3.10.1",
