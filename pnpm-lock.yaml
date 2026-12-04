@@ -124,8 +124,8 @@ importers:
         specifier: 4.0.3
         version: 4.0.3
       '@renovatebot/osv-offline':
-        specifier: 4.5.11
-        version: 4.5.11(supports-color@7.2.0)(zod@4.6.7)
+        specifier: 4.5.12
+        version: 4.5.12(supports-color@7.2.0)(zod@4.6.7)
       '@renovatebot/pep440':
         specifier: 6.0.1
         version: 6.0.1
@@ -2066,12 +2066,12 @@ packages:
     resolution: {integrity: sha512-D8PRmC0voAmSzdXaPQT9JJNm+QeXpwQDXzbuf0hXIxg4EgSc4X8J+REseT3aaacOC9zht4Ntpb0tnjwQEL2nfg==}
     engines: {node: '>=24.10.0', pnpm: '>=10.0.0'}
 
-  '@renovatebot/osv-offline-db@4.5.11':
-    resolution: {integrity: sha512-egfLNTZsSAWozqJ8F8nbUUMWdVfC6l9rbTJe8/DuvX21fFJZSpyv5W2sH/GEK9d6PytB/Aabh+gxlZA4i9U01A==}
+  '@renovatebot/osv-offline-db@4.5.12':
+    resolution: {integrity: sha512-H2kxRGPYgCUXvj6q7RVai27avfwqZOR9F4S6CD+ObbtowMlEh+T+mTtTcZCimCGaeGSbstRyaR2ojr2D0ul5LA==}
     engines: {node: '>=24.11.0', pnpm: '>=10.0.0'}
 
-  '@renovatebot/osv-offline@4.5.11':
-    resolution: {integrity: sha512-+rfK4ob2hk0MxROqUA9NwRGC531nlLrhUWYnYOVWAAKcvHgXwRQ+PykuGPfBq1qIDlX5UYoiR780iScORwP8OA==}
+  '@renovatebot/osv-offline@4.5.12':
+    resolution: {integrity: sha512-AxukUiy1qi4pQoWvlntu4wdHmzh7MoQ8MuvAjncOF9o7BeT2J7+7I9UQa8ot4db1SIlRwZopjJ4i9N9+nGgB8Q==}
     engines: {node: '>=24.11.0', pnpm: '>=10.0.0'}
 
   '@renovatebot/pep440@6.0.1':
@@ -7516,7 +7516,7 @@ snapshots:
       klona: 2.0.6
       moo: 0.5.3
 
-  '@renovatebot/osv-offline-db@4.5.11(supports-color@7.2.0)(zod@4.6.7)':
+  '@renovatebot/osv-offline-db@4.5.12(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
       '@containerbase/base': 15.1.2(zod@4.6.7)
       debug: 4.4.3(supports-color@7.2.0)
@@ -7524,9 +7524,9 @@ snapshots:
       - supports-color
       - zod
 
-  '@renovatebot/osv-offline@4.5.11(supports-color@7.2.0)(zod@4.6.7)':
+  '@renovatebot/osv-offline@4.5.12(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
-      '@renovatebot/osv-offline-db': 4.5.11(supports-color@7.2.0)(zod@4.6.7)
+      '@renovatebot/osv-offline-db': 4.5.12(supports-color@7.2.0)(zod@4.6.7)
       fs-extra: 11.4.1
       got: 15.1.0
       luxon: 3.7.2
