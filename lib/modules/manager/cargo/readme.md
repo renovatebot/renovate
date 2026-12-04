@@ -7,6 +7,8 @@ When using the default rangeStrategy=auto:
 
 The `update-lockfile` default means that most upgrades will update `Cargo.lock` files without the need to change the value in `Cargo.toml`.
 
+For registry dependencies renamed with `package`, the default PR table shows the registry crate name and its local alias.
+
 ### Rust version
 
 Renovate uses the Rust version pinned in the closest `rust-toolchain` or `rust-toolchain.toml` file as the `rust` constraint for the `cargo` commands.
