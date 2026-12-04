@@ -4318,6 +4318,7 @@ It does not apply when you use a Personal Access Token as credential.
 
 When `platformCommit` is enabled, Renovate will create commits with GitHub's API instead of using `git` directly.
 This way Renovate can use GitHub's [Commit signing support for bots and other GitHub Apps](https://github.blog/2019-08-15-commit-signing-support-for-bots-and-other-github-apps/) feature.
+When `platformCommit` is `auto` and `forkToken` is set (fork mode), Renovate does not use platform commits and creates regular `git` commits instead.
 
 !!! note
   When using platform commits, GitHub determines the git author string to use and Renovate's own gitAuthor is ignored.
