@@ -370,8 +370,8 @@ importers:
         specifier: 3.0.8
         version: 3.0.8
       url-join:
-        specifier: 5.2.0
-        version: 5.2.0
+        specifier: 6.0.0
+        version: 6.0.0
       validate-npm-package-name:
         specifier: 7.0.2
         version: 7.0.2
@@ -5840,6 +5840,10 @@ packages:
 
   url-join@5.2.0:
     resolution: {integrity: sha512-/tMVQdp/2eE90fGb6npbd2nLHH8jamzLLeZhLEKTz4Rc38wO5AeEuIhoWroWWfQJS50ZzL4Xod9JER/pJWTTEQ==}
+    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+
+  url-join@6.0.0:
+    resolution: {integrity: sha512-GrPbZO5/Il4fCWGbvu9nWsanTvCBOPluHf3lzCA+NlfTyObhpt4T6MufVyRj4HAkh3XARV1OTPGHmJfj6LI/jg==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   util-deprecate@1.0.2:
@@ -11485,6 +11489,8 @@ snapshots:
       picocolors: 1.1.1
 
   url-join@5.2.0: {}
+
+  url-join@6.0.0: {}
 
   util-deprecate@1.0.2: {}
 
