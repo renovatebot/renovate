@@ -60,12 +60,12 @@ function updateSharedVariable(
   const dotIndex = sharedVariableName.indexOf('.');
   if (dotIndex === -1) {
     const pattern = regEx(
-      `${objectBlockSource}|(?<![\\w.])(?<assign>${assignment(sharedVariableName)})`,
+      `${objectBlockSource}|(?<pre>^|[^\\w.])(?<assign>${assignment(sharedVariableName)})`,
       'g',
     );
     return content.replaceAll(pattern, (match, ...args) => {
       const groups = args.at(-1) as Record<string, string | undefined>;
-      return groups.assign ? replaceValue(match) : match;
+      return groups.assign ? groups.pre + replaceValue(groups.assign) : match;
     });
   }
 
