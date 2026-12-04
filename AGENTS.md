@@ -104,7 +104,7 @@ Use `pnpm` for all commands (NOT npm/npx).
 
 ### Test your work
 
-Run `pnpm check` to run lints, checks and tests for your changes. This selects checks specific to your changes instead of running an expensive full test suite, so prefer it over `pnpm vitest` or `pnpm test`. The CI pipeline will take care of the full check.
+Run `pnpm check` to run linting, checks and tests for your changes. This selects checks specific to your changes instead of running an expensive full test suite, so prefer it over `pnpm vitest` or `pnpm test`. The CI pipeline will take care of the full check.
 
 When adding, moving, or removing code, test inputs, or specs, or changing what a spec covers, fix missing or stale triggers in [`deps.txt`](tools/check/test/deps.txt).
 
