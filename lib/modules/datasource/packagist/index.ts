@@ -5,7 +5,10 @@ import { ExternalHostError } from '../../../types/errors/external-host-error.ts'
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import * as hostRules from '../../../util/host-rules.ts';
-import { isRateLimitedOrServerError } from '../../../util/http/status.ts';
+import {
+  isNotFound,
+  isRateLimitedOrServerError,
+} from '../../../util/http/status.ts';
 import type { HttpOptions } from '../../../util/http/types.ts';
 import * as p from '../../../util/promises.ts';
 import { parseUrl, replaceUrlPath, resolveBaseUrl } from '../../../util/url.ts';
@@ -244,6 +247,28 @@ export class PackagistDatasource extends Datasource {
     return null;
   }
 
+  private async lookupInFiles(
+    packageName: string,
+    registryUrl: string,
+    meta: RegistryMeta,
+  ): Promise<ReleaseResult | null> {
+    await this.fetchIncludesPackages(registryUrl, meta);
+    if (meta.includesPackages[packageName]) {
+      return meta.includesPackages[packageName];
+    }
+
+    await this.fetchProviderPackages(registryUrl, meta);
+    const pkgUrl = this.getPkgUrl(packageName, registryUrl, meta);
+    if (!pkgUrl) {
+      return null;
+    }
+
+    const pkgRes = await this.getJson(pkgUrl, PackagesResponse);
+    const dep = extractDepReleases(pkgRes.packages[packageName]);
+    logger.trace({ dep }, 'dep');
+    return dep;
+  }
+
   public override async getReleases({
     packageName,
     registryUrl,
@@ -279,21 +304,19 @@ export class PackagistDatasource extends Datasource {
         return result;
       }
 
-      await this.fetchIncludesPackages(registryUrl, meta);
-      if (meta.includesPackages[packageName]) {
-        return meta.includesPackages[packageName];
+      try {
+        return await this.lookupInFiles(packageName, registryUrl, meta);
+      } catch (err) {
+        if (!isNotFound(err)) {
+          throw err;
+        }
+        // the cached packages.json can list file hashes the registry no longer serves
+        logger.debug(
+          `Packagist: a file listed in the packages.json of ${registryUrl} was not found, fetching packages.json again`,
+        );
+        const freshMeta = await this._getRegistryMeta(registryUrl);
+        return await this.lookupInFiles(packageName, registryUrl, freshMeta);
       }
-
-      await this.fetchProviderPackages(registryUrl, meta);
-      const pkgUrl = this.getPkgUrl(packageName, registryUrl, meta);
-      if (!pkgUrl) {
-        return null;
-      }
-
-      const pkgRes = await this.getJson(pkgUrl, PackagesResponse);
-      const dep = extractDepReleases(pkgRes.packages[packageName]);
-      logger.trace({ dep }, 'dep');
-      return dep;
     } catch (err) /* istanbul ignore next */ {
       if (
         isDefaultPackagistHost(registryUrl) &&

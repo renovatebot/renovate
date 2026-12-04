@@ -612,6 +612,95 @@ describe('modules/datasource/packagist/index', () => {
       expect(res).toBeNull();
     });
 
+    describe('stale file hashes', () => {
+      const registryUrl = 'https://composer.renovatebot.com';
+      const beytHash =
+        'b574a802b5bf20a58c0f027e73aea2a75d23a6f654afc298a8dc467331be316a';
+      const providersJson = {
+        providers: { 'wpackagist-plugin/1beyt': { sha256: beytHash } },
+      };
+
+      function packagesJson(hash: string) {
+        return {
+          packages: [],
+          'providers-url': '/p/%package%$%hash%.json',
+          'provider-includes': { 'p/providers$%hash%.json': { sha256: hash } },
+        };
+      }
+
+      it('fetches packages.json again when a listed file is not found', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, packagesJson('old'))
+          .get('/p/providers$old.json')
+          .reply(404)
+          .get('/packages.json')
+          .reply(200, packagesJson('new'))
+          .get('/p/providers$new.json')
+          .reply(200, providersJson)
+          .get(`/p/wpackagist-plugin/1beyt$${beytHash}.json`)
+          .reply(200, beytJson);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toMatchObject({
+          releases: [
+            { version: '1.0' },
+            { version: '1.1' },
+            { version: '1.4' },
+            { version: '1.5' },
+            { version: '1.5.1' },
+          ],
+        });
+      });
+
+      it('fetches packages.json again only once', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, packagesJson('old'))
+          .get('/p/providers$old.json')
+          .reply(404)
+          .get('/packages.json')
+          .reply(200, packagesJson('old'))
+          .get('/p/providers$old.json')
+          .reply(404);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toBeNull();
+      });
+
+      it('does not fetch packages.json again for other errors', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, packagesJson('old'))
+          .get('/p/providers$old.json')
+          .reply(403);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toBeNull();
+      });
+    });
+
     it('processes real versioned data', async () => {
       httpMock
         .scope(baseUrl)
