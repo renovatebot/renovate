@@ -207,7 +207,7 @@ export async function runBundlerLock(
     res.push(
       ...fileChangesToArtifactResults(
         await collectFileChanges(status, {
-          filter: (path) => path.startsWith(vendorCacheDir),
+          filter: (path) => path.startsWith(`${vendorCacheDir}/`),
         }),
       ),
     );
