@@ -2635,6 +2635,7 @@ describe('modules/platform/github/index', () => {
             {
               id: 2,
               app: { id: 15368 },
+              check_suite: { id: 7 },
               name: 'ci',
               status: 'completed',
               conclusion: 'failure',
@@ -2642,6 +2643,7 @@ describe('modules/platform/github/index', () => {
             {
               id: 3,
               app: { id: 15368 },
+              check_suite: { id: 7 },
               name: 'ci',
               status: 'completed',
               conclusion: 'success',
@@ -2649,6 +2651,7 @@ describe('modules/platform/github/index', () => {
             {
               id: 1,
               app: { id: 15368 },
+              check_suite: { id: 7 },
               name: 'ci',
               status: 'completed',
               conclusion: 'failure',
@@ -2685,6 +2688,43 @@ describe('modules/platform/github/index', () => {
               id: 2,
               app: { id: 99 },
               name: 'ci',
+              status: 'completed',
+              conclusion: 'success',
+            },
+          ],
+        });
+
+      await github.initRepo({ repository: 'some/repo' });
+      const res = await github.getBranchStatus('somebranch', true);
+      expect(res).toBe('red');
+    });
+
+    it('keeps same-named check runs from different check suites', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      initRepoMock(scope, 'some/repo');
+      scope
+        .get('/repos/some/repo/commits/somebranch/status')
+        .reply(200, {
+          state: 'success',
+          statuses: [],
+        })
+        .get('/repos/some/repo/commits/somebranch/check-runs?per_page=100')
+        .reply(200, {
+          total_count: 2,
+          check_runs: [
+            {
+              id: 1,
+              app: { id: 15368 },
+              check_suite: { id: 7 },
+              name: 'build',
+              status: 'completed',
+              conclusion: 'failure',
+            },
+            {
+              id: 2,
+              app: { id: 15368 },
+              check_suite: { id: 8 },
+              name: 'build',
               status: 'completed',
               conclusion: 'success',
             },

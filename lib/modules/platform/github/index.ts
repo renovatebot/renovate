@@ -1242,18 +1242,20 @@ export async function getBranchStatus(
           status: string;
           conclusion: string;
           app?: { id: number } | null;
+          check_suite?: { id: number } | null;
         }[];
       }>(checkRunsUrl, opts)
     ).body;
     if (checkRunsRaw.check_runs?.length) {
-      // A re-run check gets a new run with a higher id under the same app and name,
-      // so keep only the run with the highest id per app and name
+      // A re-run check gets a new run with a higher id in the same check suite,
+      // so keep only the run with the highest id per app, check suite and name.
+      // The check suite keeps same-named jobs from different workflows apart.
       const latestRuns = new Map<
         string,
         (typeof checkRunsRaw.check_runs)[number]
       >();
       for (const run of checkRunsRaw.check_runs) {
-        const key = `${run.app?.id}:${run.name}`;
+        const key = `${run.app?.id}:${run.check_suite?.id}:${run.name}`;
         const latest = latestRuns.get(key);
         if (!latest || run.id > latest.id) {
           latestRuns.set(key, run);
