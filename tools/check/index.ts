@@ -11,12 +11,6 @@ async function runSelectedTests(checkout: Checkout): Promise<boolean> {
     return true;
   }
 
-  if (selected.length < matchCount) {
-    console.log(
-      `Test selection limited: ${selected.length} of ${matchCount} matching test files selected.`,
-    );
-  }
-
   const [command, ...args] = packageScript(
     'vitest',
     '--coverage.enabled=false',
@@ -31,6 +25,12 @@ async function runSelectedTests(checkout: Checkout): Promise<boolean> {
   });
   if (result.failed && result.exitCode === undefined) {
     throw new Error(result.shortMessage);
+  }
+
+  if (selected.length < matchCount) {
+    console.log(
+      `This check selected ${selected.length} of the ${matchCount} test files that matched your changes.`,
+    );
   }
 
   return !result.failed;

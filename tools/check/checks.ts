@@ -132,7 +132,10 @@ function runtimeFile(file: string): boolean {
 
 const execute = execa({ all: true, reject: false });
 
-async function runVale(files: string[]): Promise<Result> {
+async function runVale(
+  files: string[],
+  policyChanged: boolean,
+): Promise<Result> {
   const grammar = await stat(
     '.vale/styles/config/grammars/typescript.wasm',
   ).catch((error: NodeJS.ErrnoException) => {
@@ -142,14 +145,21 @@ async function runVale(files: string[]): Promise<Result> {
 
     throw error;
   });
-  if (!grammar?.size) {
+  if (policyChanged || !grammar?.size) {
     const sync = await execute('vale', ['sync']);
     if (sync.failed) {
       return sync;
     }
   }
 
-  return await execute('vale', ['--output=line', ...files.map(fileArg)]);
+  const paths = files.map(fileArg);
+  if (policyChanged) {
+    return await execute('xargs', ['-0', 'vale', '--output=line'], {
+      input: `${paths.join('\0')}\0`,
+    });
+  }
+
+  return await execute('vale', ['--output=line', ...paths]);
 }
 
 export async function runChecks(
@@ -180,7 +190,7 @@ export async function runChecks(
     checkout = await readCheckout();
   }
 
-  const { changes, files, tracked, changedNames, typeChanges } = checkout;
+  const { changes, files, changedNames, typeChanges } = checkout;
   const names = changedNames.union(typeChanges);
   const toolsChanged = changes.some(toolchain);
   const modulesChanged = [...names].some(modulePath);
@@ -237,17 +247,13 @@ export async function runChecks(
     );
   }
 
-  if (changes.some(valePolicy)) {
-    await check('Prose', 'pnpm', 'lint-prose');
-  } else {
-    const prose = await regularFiles(
-      changes.filter(
-        (file) => tracked.has(file) && files.has(file) && proseFile(file),
-      ),
-    );
-    if (prose.length > 0) {
-      await stage('Prose', () => runVale(prose));
-    }
+  const valeChanged = changes.some(valePolicy);
+  const prosePaths = valeChanged
+    ? [...files]
+    : changes.filter((file) => files.has(file));
+  const prose = await regularFiles(prosePaths.filter(proseFile));
+  if (prose.length > 0) {
+    await stage('Prose', () => runVale(prose, valeChanged));
   }
 
   const examplePaths =

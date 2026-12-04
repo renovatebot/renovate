@@ -45,7 +45,6 @@ export interface Checkout {
   files: Set<string>;
   changedNames: Set<string>;
   typeChanges: Set<string>;
-  tracked: Set<string>;
 }
 
 export async function withCheckout<T>(
@@ -111,6 +110,5 @@ async function readCheckout(
     files,
     changedNames,
     typeChanges,
-    tracked: cached,
   };
 }

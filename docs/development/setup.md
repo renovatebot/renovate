@@ -160,6 +160,8 @@ If your token is set up correctly, you should find that Renovate created a "Conf
 
 If this is working then in future you can create other test repos to verify your code changes against.
 
+## Tests
+
 ### Vitest
 
 Run the Vitest unit tests with the `pnpm vitest` command.

@@ -76,7 +76,9 @@ _The above AI Assistance Notice is largely copy/pasted from the Ghostty project 
 
 Pull requests can only be merged once all status checks are green, including 100% code coverage check. The `pnpm test` command resembles CI most accurately, but is resource-intensive and takes too long to finish.
 
-The `pnpm check` command does the checks of current code changes. It selects all the relevant tests to run, so you can iterate quickly. If it does not meet your needs (usually debugging the code coverage), use these commands to help run your tests:
+Run `pnpm check` to check your changes and run a selection of tests based on them. Prettier can rewrite files in your working tree.
+
+To run specific tests or investigate coverage, use these commands:
 
 - To run a single test folder, specify the path
 

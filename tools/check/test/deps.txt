@@ -21,6 +21,7 @@ package.json ->
   test/other/validate-docker.spec.ts
   tools/lint/rules/no-dev-dependency-import.spec.ts
 tsdown.config.mts -> test/other/validate-config-files.spec.ts
+vitest.config.mts, test/setup.ts -> @config/migrations/custom/upgrade-in-range-migration.spec.ts
 
 [.github]
 **/*.{yml,yaml} -> /test/other/validate-workflows.spec.ts
@@ -289,7 +290,7 @@ lockfile-parsing/package-lock.json -> ../utils.spec.ts
 package-lock.json -> ../../extract/npm.spec.ts
 
 [@manager/npm/post-update/__fixtures__]
-parent/package.json -> ../pnpm.spec.ts
+{parent,manager-field}/package.json -> ../pnpm.spec.ts
 
 [@manager/npm/post-update/__fixtures__/update-lockfile-massage-1]
 package-lock.json -> ../../npm.spec.ts
