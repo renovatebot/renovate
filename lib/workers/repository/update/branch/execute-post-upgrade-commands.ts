@@ -16,12 +16,10 @@ import {
 } from '../../../../util/exec/types.ts';
 import {
   ensureLocalDir,
-  localPathIsFile,
   outputCacheFile,
   privateCacheDir,
   readLocalFile,
   statLocalFile,
-  writeLocalFile,
 } from '../../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../../util/git/exec.ts';
 import {
@@ -35,6 +33,8 @@ import { sanitize } from '../../../../util/sanitize.ts';
 import { compile } from '../../../../util/template/index.ts';
 import { uniq } from '../../../../util/uniq.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
+
+import { writeUpdatedFiles } from './artifacts.ts';
 
 export interface PostUpgradeCommandsExecutionResult {
   updatedArtifacts: FileChange[];
@@ -91,19 +91,7 @@ export async function postUpgradeCommandsExecutor(
       // Persist updated files in file system so any executed commands can see them
       const previouslyModifiedFiles =
         config.updatedPackageFiles!.concat(updatedArtifacts);
-      for (const file of previouslyModifiedFiles) {
-        const canWriteFile = await localPathIsFile(file.path);
-        if (file.type === 'addition' && !file.isSymlink && canWriteFile) {
-          let contents: Buffer | null;
-          if (isString(file.contents)) {
-            contents = Buffer.from(file.contents);
-          } else {
-            contents = file.contents;
-          }
-          // TODO #22198
-          await writeLocalFile(file.path, contents!);
-        }
-      }
+      await writeUpdatedFiles(previouslyModifiedFiles);
 
       let dataFilePath: string | null = null;
       if (dataFileTemplate) {

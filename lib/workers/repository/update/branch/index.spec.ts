@@ -52,7 +52,10 @@ import * as branchWorker from './index.ts';
 import * as _reuse from './reuse.ts';
 import * as _schedule from './schedule.ts';
 
-vi.mock('./get-updated.ts');
+vi.mock('./get-updated.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof _getUpdated>()),
+  getUpdatedPackageFiles: vi.fn(),
+}));
 vi.mock('./schedule.ts');
 // only mock the functions which reach out to the platform, the pure decisions
 // of these modules are exercised through `processBranch()` itself
@@ -3850,6 +3853,58 @@ describe('workers/repository/update/branch/index', () => {
       expect(logger.debug).toHaveBeenCalledWith('Found existing branch PR #5');
       expect(logger.debug).not.toHaveBeenCalledWith(
         'No package files need updating',
+      );
+    });
+
+    it('includes the refreshed Bazel lock alongside a Cargo lock-only update', async () => {
+      const cargo = {
+        type: 'addition' as const,
+        path: 'Cargo.lock',
+        contents: 'new crates',
+      };
+      const bazel = {
+        type: 'addition' as const,
+        path: 'MODULE.bazel.lock',
+        contents: 'new facts',
+      };
+      config.upgrades = partial<BranchUpgradeConfig>([
+        {
+          manager: 'cargo',
+          packageFile: 'Cargo.toml',
+          lockFiles: ['Cargo.lock'],
+          postUpdateOptions: ['bazelModDeps'],
+        },
+      ]);
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        updatedPackageFiles: [],
+        updatedArtifacts: [cargo, { ...bazel, contents: 'old facts' }],
+        artifactErrors: [],
+        artifactNotices: [],
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      GlobalConfig.set({
+        ...adminConfig,
+        allowedUnsafeExecutions: ['bazelModDeps'],
+      });
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('MODULE.bazel');
+      fs.getSiblingFileName.mockReturnValueOnce(bazel.path);
+      fs.localPathIsFile.mockResolvedValue(true);
+      fs.readLocalFile.mockResolvedValueOnce(bazel.contents);
+      git.getRepoStatus.mockResolvedValueOnce(
+        partial<StatusResult>({ modified: [bazel.path] }),
+      );
+
+      await branchWorker.processBranch(config);
+
+      expect(_exec.exec).toHaveBeenCalledWith(
+        'bazel mod deps --lockfile_mode=update',
+        expect.objectContaining({ cwdFile: 'MODULE.bazel' }),
+      );
+      expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedArtifacts: [cargo, bazel] }),
       );
     });
 

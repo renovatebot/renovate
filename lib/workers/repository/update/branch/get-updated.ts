@@ -626,7 +626,7 @@ async function managerUpdateArtifacts(
   return await updateArtifacts(updateArtifact);
 }
 
-function processUpdateArtifactResults(
+export function processUpdateArtifactResults(
   results: UpdateArtifactsResult[] | null,
   updatedArtifacts: FileChange[],
   artifactErrors: ArtifactError[],
