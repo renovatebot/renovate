@@ -144,7 +144,7 @@ describe('modules/manager/mise/artifacts', () => {
       Promise.resolve(
         path === 'mise.toml'
           ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
-          : lockFiles.shift(),
+          : (lockFiles.shift() ?? null),
       ),
     );
     const execSnapshots = mockExecAll(safeMiseVersionOutput);
