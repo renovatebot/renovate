@@ -702,7 +702,7 @@ With `minimumReleaseAgePackageManagerSync`, the `renovate/stability-days` status
 
 - [Terraform manager](../modules/manager/terraform/index.md): when updating `.terraform.lock.hcl`, Renovate selects the newest provider version which satisfies the existing lock file constraints _and_ passes the minimum release age check
 
-Lock file maintenance changes nothing for a package file without a lock file, so such a package file does not hold back the branch, with or without `minimumReleaseAgePackageManagerSync`.
+Lock file maintenance changes nothing for a package file without a lock file, so Renovate creates no lock file maintenance update for it, and it cannot hold back the branch.
 Renovate applies this only to managers which find every lock file during extraction.
 The "Lock File Maintenance" section of a manager's documentation says whether the manager does.
 

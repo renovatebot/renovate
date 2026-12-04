@@ -825,7 +825,7 @@ jobs:
           os: ${{ runner.os }}
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.13.12
           enable-cache: true
@@ -996,7 +996,7 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$REPOSITORY_OWNER" --password-stdin
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: 0.13.12
           # ensure that the release job installs fresh, with installed pacakges verified against the lockfile's integrity hashes
@@ -1031,6 +1031,17 @@ jobs:
             gh run cancel "$RUN_ID"
             sleep 5
           fi
+
+      - name: Get month
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      # the mkdocs builds use the cached external assets instead of downloading them
+      - name: Restore mkdocs assets cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tools/mkdocs/.cache/plugin/privacy
+          key: mkdocs-privacy-${{ steps.month.outputs.month }}-${{ hashFiles('uv.lock', 'tools/mkdocs/mkdocs.yml') }}
 
       - name: semantic-release
         id: release
@@ -1076,18 +1087,6 @@ jobs:
           subject-name: docker.io/renovate/renovate
           subject-digest: ${{ steps.release.outputs.full-digest }}
           push-to-registry: true
-
-      - name: Get month
-        if: github.ref_name == 'main'
-        id: month
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore mkdocs assets cache
-        if: github.ref_name == 'main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tools/mkdocs/.cache/plugin/privacy
-          key: mkdocs-privacy-${{ steps.month.outputs.month }}-${{ hashFiles('uv.lock', 'tools/mkdocs/mkdocs.yml') }}
 
       - name: Build mkdocs site for deployment
         if: github.ref_name == 'main'

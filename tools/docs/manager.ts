@@ -220,7 +220,7 @@ export async function generateManagers(
 
       if (lockFileSupport.extractListsLockFiles) {
         md +=
-          'A package file without a lock file does not hold back lock file maintenance for the [minimum release age](../../../key-concepts/minimum-release-age.md#lockfilemaintenance-updates), as lock file maintenance changes nothing for it.\n\n';
+          'Renovate creates no lock file maintenance update for a package file without a lock file, as it would change nothing.\n\n';
       }
     }
 

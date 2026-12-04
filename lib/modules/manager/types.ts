@@ -551,7 +551,7 @@ export interface LockFileMaintenanceSupport {
    */
   delegatedToPackageManager: boolean | string;
   /**
-   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so lock file maintenance of a package file without `lockFiles` changes nothing.
+   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so Renovate creates no lock file maintenance update for a package file without `lockFiles`.
    */
   extractListsLockFiles?: boolean;
 }
