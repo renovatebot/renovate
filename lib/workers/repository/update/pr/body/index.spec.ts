@@ -41,6 +41,18 @@ const table = vi.mocked(_table);
 vi.mock('../../../../../util/template/index.ts');
 const template = vi.mocked(_template);
 
+async function useRealUpdatesTable(): Promise<void> {
+  const actualTemplate = await vi.importActual<typeof _template>(
+    '../../../../../util/template/index.ts',
+  );
+  const actualTable =
+    await vi.importActual<typeof _table>('./updates-table.ts');
+  template.compile.mockImplementation(actualTemplate.compile);
+  table.getPrUpdatesTable.mockReset();
+  table.getPrUpdatesTable.mockImplementation(actualTable.getPrUpdatesTable);
+  platform.massageMarkdown.mockImplementation((x) => x);
+}
+
 describe('workers/repository/update/pr/body/index', () => {
   describe('getPrBody', () => {
     beforeEach(() => {
@@ -109,15 +121,7 @@ describe('workers/repository/update/pr/body/index', () => {
     });
 
     it('shows the registry crate and local alias in the updates table', async () => {
-      const actualTemplate = await vi.importActual<typeof _template>(
-        '../../../../../util/template/index.ts',
-      );
-      const actualTable =
-        await vi.importActual<typeof _table>('./updates-table.ts');
-      template.compile.mockImplementation(actualTemplate.compile);
-      table.getPrUpdatesTable.mockReset();
-      table.getPrUpdatesTable.mockImplementation(actualTable.getPrUpdatesTable);
-      platform.massageMarkdown.mockImplementation((x) => x);
+      await useRealUpdatesTable();
       const managerConfig = getManagerConfig(
         mergeChildConfig(getConfig(), {
           prBodyDefinitions: { Alias: '{{{depNameLinked}}}' },
@@ -176,15 +180,7 @@ describe('workers/repository/update/pr/body/index', () => {
     });
 
     it('keeps aliases distinct in a mixed updates table', async () => {
-      const actualTemplate = await vi.importActual<typeof _template>(
-        '../../../../../util/template/index.ts',
-      );
-      const actualTable =
-        await vi.importActual<typeof _table>('./updates-table.ts');
-      template.compile.mockImplementation(actualTemplate.compile);
-      table.getPrUpdatesTable.mockReset();
-      table.getPrUpdatesTable.mockImplementation(actualTable.getPrUpdatesTable);
-      platform.massageMarkdown.mockImplementation((x) => x);
+      await useRealUpdatesTable();
       const config = mergeChildConfig(getConfig(), {
         prBodyDefinitions: { Alias: '{{{depNameLinked}}}' },
       });
@@ -288,17 +284,7 @@ describe('workers/repository/update/pr/body/index', () => {
     `(
       'preserves an explicit $scope Package template',
       async ({ userConfig }) => {
-        const actualTemplate = await vi.importActual<typeof _template>(
-          '../../../../../util/template/index.ts',
-        );
-        const actualTable =
-          await vi.importActual<typeof _table>('./updates-table.ts');
-        template.compile.mockImplementation(actualTemplate.compile);
-        table.getPrUpdatesTable.mockReset();
-        table.getPrUpdatesTable.mockImplementation(
-          actualTable.getPrUpdatesTable,
-        );
-        platform.massageMarkdown.mockImplementation((x) => x);
+        await useRealUpdatesTable();
         const managerConfig = getManagerConfig(
           mergeChildConfig(
             mergeChildConfig(getConfig(), {
