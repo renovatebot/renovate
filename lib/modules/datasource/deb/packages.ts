@@ -128,8 +128,6 @@ export async function downloadAndExtractPackage(
           'Failed to extract package file from compressed file',
         );
         throw error;
-      } finally {
-        await fs.rmCache(downloadedPackageFile);
       }
     }
 
@@ -146,7 +144,7 @@ export async function downloadAndExtractPackage(
 
 /**
  * Retrieves the packages file (e.g. Packages.gz) from the release file.
- * It returns the packages file in the following order (Packages.xz, Packages.bz2, Packages.gz) if available.
+ * It returns the packages file in the following order (Packages.xz, Packages.gz) if available.
  *
  * @param releaseFileContent
  * @param basePackageUrl - The base URL of the package.

@@ -330,17 +330,27 @@ describe('modules/datasource/deb/index', () => {
         'amoeba-data',
       ];
 
-      for (let i = 0; i < packages.length; i++) {
-        // first call doesn't include a http head call, since the file doesn't exists locally yet
-        // the package index is downloaded every time since the http head call returns 200
-        mockHttpCalls(
+      mockHttpCalls(
+        'stable',
+        'non-free',
+        'amd64',
+        false,
+        fixturePackagesArchivePath,
+        fixturePackagesArchiveHash,
+      );
+      for (let i = 1; i < packages.length; i++) {
+        // the release file is checked every time, but the cached package index
+        // still matches its checksum, so it is downloaded only once
+        mockFetchInReleaseContent(
+          fixturePackagesArchiveHash,
           'stable',
           'non-free',
           'amd64',
-          !!i,
-          fixturePackagesArchivePath,
-          fixturePackagesArchiveHash,
         );
+        httpMock
+          .scope(debBaseUrl)
+          .head(getReleaseUrl('', 'stable', 'InRelease'))
+          .reply(200);
       }
 
       const results = await Promise.all(
