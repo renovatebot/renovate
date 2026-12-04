@@ -1437,10 +1437,7 @@ describe('modules/platform/gitlab/index', () => {
       scope
         .post(
           `/api/v4/projects/some%2Frepo/statuses/${branchSha}`,
-          (body: any): boolean => {
-            expect(body.pipeline_id).toBe(123);
-            return true;
-          },
+          (body: any): boolean => body.pipeline_id === 123,
         )
         .reply(200, {})
         .get(
@@ -1496,10 +1493,7 @@ describe('modules/platform/gitlab/index', () => {
       scope
         .post(
           `/api/v4/projects/some%2Frepo/statuses/${branchSha}`,
-          (body: any): boolean => {
-            expect(body.pipeline_id).toBe(123);
-            return true;
-          },
+          (body: any): boolean => body.pipeline_id === 123,
         )
         .reply(200, {})
         .get(
@@ -1654,10 +1648,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(200, {})
         .post(
           `/api/v4/projects/some%2Frepo/statuses/${mergeRefSha}`,
-          (body: any): boolean => {
-            expect(body.pipeline_id).toBe(456);
-            return true;
-          },
+          (body: any): boolean => body.pipeline_id === 456,
         )
         .reply(200, {})
         .get(
