@@ -3614,6 +3614,7 @@ describe('workers/repository/process/lookup/index', () => {
       });
 
       it('still refreshes a digest that is already inline', async () => {
+        // custom managers only mark deps without a digest; this checks the lookup contract
         config.currentValue = 'v1.1.0';
         config.currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
         vi.spyOn(
