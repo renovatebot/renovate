@@ -6,7 +6,7 @@ import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
-import { resolveNpmrc } from '../npm/npmrc.ts';
+import { applyConfigNpmrc, resolveNpmrc } from '../npm/npmrc.ts';
 import { processHostRules } from '../npm/post-update/rules.ts';
 import { withNpmrcHostRules } from '../npm/utils.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
@@ -48,10 +48,12 @@ export async function updateArtifacts(
 
   const lockFileDir = upath.dirname(lockFileName);
   const { npmrc, npmrcFileName } = await resolveNpmrc(lockFileName, config);
-  // Use the resolved npmrc unless it came from outside the lockfile directory.
+  // A repository .npmrc outside the lockfile directory is not copied beside it, but the configured npmrc still applies.
   const isLockFileNpmrc =
     !npmrcFileName || npmrcFileName === upath.join(lockFileDir, '.npmrc');
-  const baseNpmrcContent = isLockFileNpmrc ? npmrc : undefined;
+  const baseNpmrcContent = isLockFileNpmrc
+    ? npmrc
+    : applyConfigNpmrc(config, undefined);
   const { additionalNpmrcContent } = processHostRules();
 
   try {
