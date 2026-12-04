@@ -87,7 +87,7 @@ types.ts -> match-base-branches.spec.ts
 [lib/constants]
 error-messages.ts -> @repo/result.spec.ts
 index.ts, platforms.ts -> @platform/index.spec.ts
-platforms.ts -> platform.spec.ts
+platforms.ts -> platform.spec.ts, @util/common.spec.ts
 
 [lib/data]
 *-urls.json -> @datasource/metadata.spec.ts
@@ -180,9 +180,12 @@ schema.ts -> @config/presets/npm/index.spec.ts
 {api,index}.ts,
   {cargo,conan,cpanfile,gemspec,gomod,julia,mix,npm,pep621,pep723,pipenv,poetry,setup-cfg}/{dep-types,index}.ts ->
   @config/presets/internal/default.preset.spec.ts
+{bun,bundler,gradle,npm}/index.ts -> @repo/updates/flatten.spec.ts
 npmrc.ts -> @repo/process/extract-update.spec.ts
 ansible/index.ts -> @repo/extract/index.spec.ts
 helm-values/**/*.ts, kubernetes/schema.ts, !@support -> flux/extract.spec.ts
+npm/extract/common/catalogs.ts -> bun/{extract,update}.spec.ts
+npm/update/dependency/{common,index}.ts -> bun/update.spec.ts
 pep621/utils.ts -> pep723/**/*.spec.ts
 pep621/schema.ts -> pixi/extract.spec.ts
 pixi/lockfile.ts -> pep621/processors/pixi.spec.ts
@@ -226,14 +229,14 @@ lockfile-parsing/Cargo.v1.lock -> ../update-locked.spec.ts
 composer5.lock -> ../update-locked.spec.ts
 
 [@manager/custom]
-utils.ts -> regex/utils.spec.ts, /test/other/validate-templatable-fields.spec.ts
+utils.ts -> */index.spec.ts, regex/utils.spec.ts, /test/other/validate-templatable-fields.spec.ts
 api.ts -> index.spec.ts, ../index.spec.ts
 
 [@manager/deps-edn/__fixtures__]
 deps.edn -> ../parser.spec.ts
 
 [@manager/dockerfile]
-extract.ts -> ../bitbucket-pipelines/extract.spec.ts, ../flux/extract.spec.ts
+extract.ts -> ../{bitbucket-pipelines,circleci,flux}/extract.spec.ts
 
 [@manager/git-submodules]
 update.ts -> @repo/update/branch/get-updated.spec.ts
@@ -243,6 +246,7 @@ update.ts -> @repo/update/branch/get-updated.spec.ts
 
 [@manager/github-actions]
 artifacts.ts -> @repo/update/branch/index.spec.ts
+extract.ts, known-actions/multiple.ts -> @repo/update/branch/auto-replace.spec.ts
 parse.ts -> ../mise/extract.spec.ts, @repo/update/branch/auto-replace.spec.ts
 
 [@manager/gomod]
@@ -342,6 +346,9 @@ types.ts -> !types.spec.ts
 util.ts -> azure/index.spec.ts, github/index.spec.ts
 utils/pr-body.ts -> github/index.spec.ts
 
+[@platform/azure]
+azure-got-wrapper.ts -> @repo/update/pr/changelog/azure/source.spec.ts
+
 [@platform/gitea, @config/presets/gitea, @repo/update/pr/changelog/gitea]
 **/*.ts, !@support -> ../forgejo/**/*.spec.ts
 
@@ -370,10 +377,12 @@ devbox/**/*.ts, !@support -> @manager/devbox/extract.spec.ts
 gomod/**/*.ts, !@support -> @manager/gomod/line-parser.spec.ts
 gradle/**/*.ts, !@support -> @manager/gradle/extract.spec.ts
 hex/**/*.{ts,mjs}, !@support -> @datasource/hex/**/*.spec.ts, @manager/mix/**/*.spec.ts, @manager/gleam/extract.spec.ts
+julia/**/*.ts, !@support -> @manager/julia/utils.spec.ts
 loose/index.ts -> @repo/process/lookup/update-type.spec.ts
 pep440/**/*.ts, !@support -> poetry/**/*.spec.ts
+regex/**/*.ts, !@support -> @manager/circleci/extract.spec.ts
 same-major/index.ts -> @util/package-rules/current-version.spec.ts
-semver-partial/index.ts -> @repo/update/branch/bump-versions.spec.ts
+semver-partial/index.ts -> @repo/update/branch/bump-versions.spec.ts, @manager/github-actions/integration.spec.ts
 semver/common.ts -> npm/index.spec.ts
 semver-extended/**/*.ts, !semver-extended/update.ts, !@support -> @util/exec/containerbase.spec.ts, @manager/mix/{artifacts,extract}.spec.ts
 nuget/**/*.ts, !@support -> @datasource/nuget/common.spec.ts
@@ -410,6 +419,7 @@ filter-map.ts -> @datasource/common.spec.ts
 fingerprint.ts -> @repo/process/write.spec.ts
 ignore.ts -> @manager/asdf/extract.spec.ts
 modules.ts -> @manager/index.spec.ts, @platform/index.spec.ts
+mutex.ts -> cache/package/with-cache.spec.ts
 stringify.ts -> clone.spec.ts
 fs/util.ts -> @manager/gomod/package-tree.spec.ts
 json-writer/index.ts -> @repo/onboarding/branch/config.spec.ts
@@ -510,16 +520,23 @@ filter-checks.ts -> /test/docs/documentation.spec.ts
 [@repo/process/lookup/__fixtures__]
 *, !vue-test-utils.json -> ../index.spec.ts
 
+[@repo/updates]
+flatten.ts -> ../update/branch/auto-replace.spec.ts
+
 [@repo/update/pr]
 ensure-config-pr.ts -> ../../config-migration/pr/index.spec.ts
 pr-fingerprint.ts -> index.spec.ts
 
 [@repo/update/pr/changelog]
-api.ts -> {bitbucket-server,forgejo,gitea,github,gitlab}/source.spec.ts
+api.ts -> {bitbucket-server,forgejo,gitea,github,gitlab}/source.spec.ts, {index,release-notes}.spec.ts
+azure/source.ts -> {release-notes,source}.spec.ts
+common.ts -> azure/source.spec.ts
+{release-notes,source}.ts -> */source.spec.ts
+source.ts -> release-notes.spec.ts
 
 [@repo/update/pr/changelog/__fixtures__]
 * -> ../release-notes.spec.ts
-jest.md -> ../{bitbucket-server,bitbucket}/source.spec.ts
+jest.md -> ../{azure,bitbucket-server,bitbucket}/source.spec.ts
 
 [test]
 exec-util.ts -> @util/exec/docker/index.spec.ts
