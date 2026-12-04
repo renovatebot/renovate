@@ -148,7 +148,8 @@ describe('modules/platform/utils/pr-body', () => {
   });
 
   describe('.fitSections', () => {
-    const removedNotice = '\n\n> ✂ Section removed due to length limit.\n';
+    const notice =
+      '\n\n> ❗ **Important**\n> \n> ✂ Section was truncated to here.\n';
     const fixed = 'f'.repeat(100);
     const sections = {
       primary: 'p'.repeat(300),
@@ -177,20 +178,20 @@ describe('modules/platform/utils/pr-body', () => {
       expect(measure(res)).toBeLessThan(600);
     });
 
-    it('replaces the secondary section with a removal notice', () => {
-      const res = fitSections(sections, ['primary', 'secondary'], measure, 450);
+    it('replaces the secondary section with the truncation notice', () => {
+      const res = fitSections(sections, ['primary', 'secondary'], measure, 470);
 
       expect(res.primary).toBe(sections.primary);
-      expect(res.secondary).toBe(removedNotice);
-      expect(measure(res)).toBeLessThan(450);
+      expect(res.secondary).toBe(notice);
+      expect(measure(res)).toBeLessThan(470);
     });
 
-    it('keeps room for the removal notice when the primary section is cut', () => {
+    it('keeps room for the truncation notice when the primary section is cut', () => {
       const res = fitSections(sections, ['primary', 'secondary'], measure, 400);
 
       expect(res.primary).toStartWith('p');
       expect(res.primary).toContain('Section was truncated to here');
-      expect(res.secondary).toBe(removedNotice);
+      expect(res.secondary).toBe(notice);
       expect(measure(res)).toBeLessThan(400);
     });
 
@@ -238,28 +239,26 @@ describe('modules/platform/utils/pr-body', () => {
   describe('.truncateSection', () => {
     const notice =
       '\n\n> ❗ **Important**\n> \n> ✂ Section was truncated to here.\n';
-    const removedNotice = '\n\n> ✂ Section removed due to length limit.\n';
 
     it('returns a section which fits', () => {
       expect(truncateSection('some text', 9)).toBe('some text');
     });
 
-    it('returns the removal notice when only that fits', () => {
-      expect(truncateSection('x'.repeat(500), notice.length)).toBe(
-        removedNotice,
-      );
+    it('returns the notice when only that fits', () => {
+      expect(truncateSection('x'.repeat(500), notice.length)).toBe(notice);
     });
 
-    it('returns nothing when not even the removal notice fits', () => {
+    it('returns nothing when not even the notice fits', () => {
       expect(truncateSection('x'.repeat(500), 10)).toBe('');
     });
 
     it('cuts at a block boundary', () => {
-      const text = `first block\n\nsecond block\n\n${'third block '.repeat(20)}`;
+      const first = 'first block '.repeat(4).trim();
+      const text = `${first}\n\nsecond block\n\n${'third block '.repeat(20)}`;
 
-      const res = truncateSection(text, notice.length + 43);
+      const res = truncateSection(text, notice.length + 80);
 
-      expect(res).toBe(`first block\n\nsecond block${notice}`);
+      expect(res).toBe(`${first}\n\nsecond block${notice}`);
     });
 
     it('cuts at a line boundary when a block boundary would drop most of the text', () => {
@@ -273,15 +272,13 @@ describe('modules/platform/utils/pr-body', () => {
     });
 
     it('cuts inside a line without a boundary', () => {
-      const res = truncateSection('x'.repeat(200), notice.length + 50);
+      const res = truncateSection('x'.repeat(200), notice.length + 60);
 
-      expect(res).toBe(`${'x'.repeat(50)}${notice}`);
+      expect(res).toBe(`${'x'.repeat(60)}${notice}`);
     });
 
-    it('returns the removal notice instead of a tiny fragment', () => {
-      expect(truncateSection('x'.repeat(500), notice.length + 10)).toBe(
-        removedNotice,
-      );
+    it('returns the notice instead of a fragment shorter than the notice', () => {
+      expect(truncateSection('x'.repeat(500), notice.length + 10)).toBe(notice);
     });
 
     it('returns nothing when the room is not a number', () => {
@@ -334,12 +331,13 @@ describe('modules/platform/utils/pr-body', () => {
     });
 
     it('cuts further when closing the blocks needs the room', () => {
-      const text = `<details>\n\nfirst</details>\n\n<details>\n\n${'x'.repeat(100)}`;
+      const first = `first ${'y'.repeat(14)}`;
+      const text = `<details>\n\n${first}</details>\n\n<details>\n\n${'x'.repeat(100)}`;
 
-      const res = truncateSection(text, notice.length + 45);
+      const res = truncateSection(text, notice.length + 60);
 
-      expect(res.length).toBeLessThanOrEqual(notice.length + 45);
-      expect(res).toBe(`<details>\n\nfirst</details>${notice}`);
+      expect(res.length).toBeLessThanOrEqual(notice.length + 60);
+      expect(res).toBe(`<details>\n\n${first}</details>${notice}`);
     });
   });
 });

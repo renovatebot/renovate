@@ -628,7 +628,7 @@ describe('workers/repository/update/pr/body/index', () => {
         expect(res.length).toBeLessThanOrEqual(2000);
         expect(res).toContain('#### Details');
         expect(res).not.toContain('<summary>dep</summary>');
-        expect(res).toContain('Section removed due to length limit');
+        expect(res.match(/Section was truncated to here/g)).toHaveLength(2);
         expect(res).toContain('getPrConfigDescriptiongetControlsgetPrFooter');
       });
 

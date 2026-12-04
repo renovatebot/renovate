@@ -16,10 +16,6 @@ const codeFenceRegex = regEx(/^```/gm);
 const commentOpenRegex = regEx(/<!--/g);
 const commentCloseRegex = regEx(/--!?>/g);
 
-const sectionRemovedNotice = emojify(
-  `\n\n> :scissors: Section removed due to length limit.\n`,
-);
-
 let smartTruncateEnabled = true;
 let longestUntruncatedInput = 0;
 
@@ -75,16 +71,16 @@ function closeOpenBlocks(head: string): string {
 }
 
 /**
- * Returns `text` cut to at most `max` characters at a block boundary, or else a line boundary, with the code fence and `<details>` blocks of the cut closed and a truncation notice appended. A section which leaves no room for the cut is replaced by a short removal notice, or by nothing if that does not fit either.
+ * Returns `text` cut to at most `max` characters at a block boundary, or else a line boundary, with the code fence and `<details>` blocks of the cut closed and a truncation notice appended. A section which leaves less room for the cut than the notice takes is replaced by the notice alone, or by nothing if that does not fit either.
  */
 export function truncateSection(text: string, max: number): string {
   if (text.length <= max) {
     return text;
   }
   const room = max - sectionTruncationNotice.length;
-  const hasRoom = room >= sectionRemovedNotice.length;
+  const hasRoom = room >= sectionTruncationNotice.length;
   if (!hasRoom) {
-    return sectionRemovedNotice.length <= max ? sectionRemovedNotice : '';
+    return sectionTruncationNotice.length <= max ? sectionTruncationNotice : '';
   }
 
   let length = room;
@@ -103,7 +99,7 @@ function shareBudget(
   secondary: string,
   budget: number,
 ): [string, string] {
-  const reserve = secondary ? sectionRemovedNotice.length : 0;
+  const reserve = secondary ? sectionTruncationNotice.length : 0;
   const first = truncateSection(primary, budget - reserve);
   return [first, truncateSection(secondary, budget - first.length)];
 }
