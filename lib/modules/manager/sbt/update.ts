@@ -36,6 +36,22 @@ export function bumpPackageVersion(
   return { bumpedContent };
 }
 
+/**
+ * Builds a regex matching the assignment of a shared version variable.
+ * For dotted names (e.g. `versions.example`, defined as `example = "1.0"`
+ * inside `new { ... }`), only the last segment appears at the assignment site.
+ */
+function sharedVariablePattern(
+  sharedVariableName: string,
+  currentValue: string,
+): RegExp {
+  const name = sharedVariableName.split('.').pop()!;
+  return regEx(
+    `\\b${RegExp.escape(name)}(\\s*:\\s*String)?\\s*=\\s*"${RegExp.escape(currentValue)}"`,
+    'g',
+  );
+}
+
 export function updateDependency({
   fileContent,
   upgrade,
@@ -57,9 +73,9 @@ export function updateDependency({
           'Updating Scala version in shared variable',
         );
 
-        const patternSharedVariable = regEx(
-          `${RegExp.escape(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
-          'g',
+        const patternSharedVariable = sharedVariablePattern(
+          sharedVariableName,
+          currentValue,
         );
 
         updatedContent = updatedContent.replaceAll(
@@ -89,9 +105,9 @@ export function updateDependency({
         'Updating version in shared variable for sbt dependency',
       );
 
-      const patternSharedVariable = regEx(
-        `${RegExp.escape(sharedVariableName)}(\\s*:\\s*String)?\\s*=\\s*"${currentValue}"`,
-        'g',
+      const patternSharedVariable = sharedVariablePattern(
+        sharedVariableName,
+        currentValue,
       );
 
       updatedContent = updatedContent.replaceAll(
