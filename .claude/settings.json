@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/pretooluse-check.ts\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/run.ts\" pretooluse",
             "statusMessage": "Checking command against repo conventions"
           }
         ]
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/sessionstart-check.ts\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/run.ts\" sessionstart",
             "statusMessage": "Installing toolchain and dependencies"
           }
         ]
@@ -36,19 +36,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/cwdchanged-check.ts\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/run.ts\" cwdchanged",
             "statusMessage": "Provisioning checkout if not yet installed"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/tools/agents/hooks/stop-check.ts\"",
-            "statusMessage": "Running pnpm check on changed files"
           }
         ]
       }
