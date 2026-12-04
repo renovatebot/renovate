@@ -497,5 +497,63 @@ describe('modules/manager/sbt/update', () => {
       });
       expect(res).toEqual(fileContent);
     });
+
+    it('should not mix a top-level variable with a same-named object field', () => {
+      const fileContent = codeBlock`
+        val example = "0.0.8"
+        val versions = new {
+          example = "0.0.8"
+        }
+        val other = new {
+          example = "0.0.8"
+        }
+        libraryDependencies += "org.example" % "foo" % example
+        libraryDependencies += "org.example" % "bar" % versions.example
+      `;
+
+      const dotted = sbtUpdater.updateDependency({
+        fileContent,
+        packageFile: 'build.sbt',
+        upgrade: {
+          depName: 'org.example:bar',
+          currentValue: '0.0.8',
+          newValue: '0.0.9',
+          sharedVariableName: 'versions.example',
+        },
+      });
+      expect(dotted).toEqual(codeBlock`
+        val example = "0.0.8"
+        val versions = new {
+          example = "0.0.9"
+        }
+        val other = new {
+          example = "0.0.8"
+        }
+        libraryDependencies += "org.example" % "foo" % example
+        libraryDependencies += "org.example" % "bar" % versions.example
+      `);
+
+      const topLevel = sbtUpdater.updateDependency({
+        fileContent,
+        packageFile: 'build.sbt',
+        upgrade: {
+          depName: 'org.example:foo',
+          currentValue: '0.0.8',
+          newValue: '0.0.9',
+          sharedVariableName: 'example',
+        },
+      });
+      expect(topLevel).toEqual(codeBlock`
+        val example = "0.0.9"
+        val versions = new {
+          example = "0.0.8"
+        }
+        val other = new {
+          example = "0.0.8"
+        }
+        libraryDependencies += "org.example" % "foo" % example
+        libraryDependencies += "org.example" % "bar" % versions.example
+      `);
+    });
   });
 });

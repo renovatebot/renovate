@@ -36,20 +36,48 @@ export function bumpPackageVersion(
   return { bumpedContent };
 }
 
+const objectBlockSource = String.raw`\bval\s+(?<objName>\w+)\s*=\s*new\s*\{[^}]*\}`;
+
 /**
- * Builds a regex matching the assignment of a shared version variable.
- * For dotted names (e.g. `versions.example`, defined as `example = "1.0"`
- * inside `new { ... }`), only the last segment appears at the assignment site.
+ * Replaces the value of a shared version variable.
+ * - `name`: only top-level assignments are updated; fields of anonymous
+ *   objects (`val obj = new { name = "1.0" }`) are left untouched.
+ * - `obj.name`: only the `name` field inside `val obj = new { ... }` is updated.
  */
-function sharedVariablePattern(
+function updateSharedVariable(
+  content: string,
   sharedVariableName: string,
   currentValue: string,
-): RegExp {
-  const name = sharedVariableName.split('.').pop()!;
-  return regEx(
-    `\\b${RegExp.escape(name)}(\\s*:\\s*String)?\\s*=\\s*"${RegExp.escape(currentValue)}"`,
-    'g',
-  );
+  newValue: string,
+): string {
+  function assignment(name: string): string {
+    return `\\b${RegExp.escape(name)}(?:\\s*:\\s*String)?\\s*=\\s*"${RegExp.escape(currentValue)}"`;
+  }
+  function replaceValue(match: string): string {
+    return match.replace(`"${currentValue}"`, `"${newValue}"`);
+  }
+
+  const dotIndex = sharedVariableName.indexOf('.');
+  if (dotIndex === -1) {
+    const pattern = regEx(
+      `${objectBlockSource}|(?<![\\w.])(?<assign>${assignment(sharedVariableName)})`,
+      'g',
+    );
+    return content.replaceAll(pattern, (match, ...args) => {
+      const groups = args.at(-1) as Record<string, string | undefined>;
+      return groups.assign ? replaceValue(match) : match;
+    });
+  }
+
+  const objName = sharedVariableName.slice(0, dotIndex);
+  const fieldName = sharedVariableName.slice(dotIndex + 1);
+  const fieldPattern = regEx(assignment(fieldName), 'g');
+  return content.replaceAll(regEx(objectBlockSource, 'g'), (block, ...args) => {
+    const groups = args.at(-1) as Record<string, string>;
+    return groups.objName === objName
+      ? block.replaceAll(fieldPattern, replaceValue)
+      : block;
+  });
 }
 
 export function updateDependency({
@@ -73,16 +101,11 @@ export function updateDependency({
           'Updating Scala version in shared variable',
         );
 
-        const patternSharedVariable = sharedVariablePattern(
+        updatedContent = updateSharedVariable(
+          updatedContent,
           sharedVariableName,
           currentValue,
-        );
-
-        updatedContent = updatedContent.replaceAll(
-          patternSharedVariable,
-          (match) => {
-            return match.replace(currentValue, newValue);
-          },
+          newValue,
         );
       } else {
         logger.debug(
@@ -105,16 +128,11 @@ export function updateDependency({
         'Updating version in shared variable for sbt dependency',
       );
 
-      const patternSharedVariable = sharedVariablePattern(
+      updatedContent = updateSharedVariable(
+        updatedContent,
         sharedVariableName,
         currentValue,
-      );
-
-      updatedContent = updatedContent.replaceAll(
-        patternSharedVariable,
-        (match) => {
-          return match.replace(currentValue, newValue);
-        },
+        newValue,
       );
     } else {
       logger.debug(
