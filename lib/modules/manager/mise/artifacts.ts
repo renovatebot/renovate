@@ -29,7 +29,7 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
-import { getConfigType, getLockFileName, getSidecarDir } from './lockfile.ts';
+import { findLockFileName, getConfigType, getSidecarDir } from './lockfile.ts';
 
 /**
  * First mise release that supports the features this manager relies on:
@@ -155,7 +155,7 @@ export async function updateArtifacts({
   newLockFileContent,
   config,
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
-  const lockFileName = getLockFileName(packageFileName);
+  const lockFileName = await findLockFileName(packageFileName);
   const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
   const currentLockFileContent = newLockFileContent ?? originalLockFileContent;
   if (!currentLockFileContent) {
