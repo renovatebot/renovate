@@ -3,7 +3,7 @@ Renovate uses the `bundler` manager to extract dependencies from `Gemfile` and `
 ### Vendored gems
 
 If there is a `vendor/cache` directory next to the `Gemfile`, Renovate also updates the vendored gems.
-After updating the `Gemfile.lock`, Renovate runs `bundle cache --no-install` and commits the changed files in `vendor/cache` in the same PR.
+After updating the `Gemfile.lock`, Renovate runs `bundler cache --no-install` and commits the changed files in `vendor/cache` in the same PR.
 
 Bundler reads its settings from the repository, so configure them in a committed `.bundle/config`.
 For example, set `cache_all_platforms` to `true` if you vendor gems for more than one platform, because Renovate runs on Linux and Bundler only caches the gems for the current platform by default.
