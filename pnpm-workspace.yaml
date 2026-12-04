@@ -18,7 +18,7 @@ dedupePeers: true
 catalog:
   esbuild: 0.28.2
   tar: 8.0.2
-  vite: 8.3.8
+  vite: 8.4.0
 
 overrides:
   esbuild: 'catalog:'

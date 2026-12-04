@@ -115,7 +115,7 @@ The value is an object with these fields:
   Use a `string` to give a Markdown note describing the nuance instead, for example when the support is partial or conditional.
 - `extractListsLockFiles` (optional): set to `true` only if extraction sets `lockFiles` for every lock file that lock file maintenance of the package file would update.
   This includes lock files in parent directories, and lock files that fail to parse.
-  Renovate then knows that lock file maintenance of a package file without `lockFiles` changes nothing, and does not hold back the branch for the minimum release age.
+  Renovate then creates no lock file maintenance update for a package file without `lockFiles`, as it would change nothing.
 
 ### `supportsNpmrc` (optional)
 
