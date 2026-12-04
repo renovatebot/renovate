@@ -58,12 +58,12 @@ export type MiseFile = z.infer<typeof MiseFile>;
  */
 export const MiseMonorepoFile = Toml.pipe(
   z.object({
-    monorepo_root: z.boolean().catch(false),
+    monorepo_root: z.boolean().optional().catch(undefined),
     monorepo: z
       .object({ lockfile: z.boolean().optional().catch(undefined) })
       .catch({}),
   }),
-).catch({ monorepo_root: false, monorepo: {} });
+).catch({ monorepo: {} });
 
 const MiseLockTool = z.object({
   version: z.string(),

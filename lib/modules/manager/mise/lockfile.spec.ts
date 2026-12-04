@@ -1,4 +1,3 @@
-import upath from 'upath';
 import { fs } from '~test/util.ts';
 import {
   findLockFileName,
@@ -78,51 +77,38 @@ describe('modules/manager/mise/lockfile', () => {
     `;
 
     function mockConfigs(configs: Record<string, string>): void {
-      // Like find-up: the first of the names in the nearest directory.
-      fs.findUpLocal.mockImplementation((names, cwd) => {
-        for (let dir = cwd; ; dir = upath.dirname(dir)) {
-          const found = [names]
-            .flat()
-            .map((name) => upath.join(dir, name))
-            .find((path) => path in configs);
-          if (found ?? dir === '.') {
-            return Promise.resolve(found ?? null);
-          }
-        }
-      });
+      fs.localPathExists.mockImplementation((path) =>
+        Promise.resolve(path in configs),
+      );
       fs.readLocalFile.mockImplementation((path) =>
-        Promise.resolve(configs[path] ?? null),
+        Promise.resolve(configs[path]),
       );
     }
 
-    it('returns the lock file beside a config at the repository root', async () => {
-      await expect(findLockFileName('mise.toml')).resolves.toBe('mise.lock');
-      expect(fs.findUpLocal).not.toHaveBeenCalled();
-    });
-
     it('returns the lock file beside a config without a monorepo root', async () => {
-      mockConfigs({ 'mise.toml': '[tools]\njq = "1.7.1"' });
-      await expect(findLockFileName('app/mise.toml')).resolves.toBe(
-        'app/mise.lock',
-      );
-    });
-
-    it('returns the lock file beside a config when no root config is found', async () => {
-      mockConfigs({});
+      mockConfigs({
+        'mise.toml': '[tools]\njq = "1.7.1"',
+        'app/mise.toml': '',
+      });
       await expect(findLockFileName('app/mise.toml')).resolves.toBe(
         'app/mise.lock',
       );
     });
 
     it.each`
-      configPath                   | expected
-      ${'app/mise.toml'}           | ${'mise.lock'}
-      ${'app/.mise.toml'}          | ${'mise.lock'}
-      ${'app/.config/mise.toml'}   | ${'mise.lock'}
-      ${'app/mise.test.toml'}      | ${'mise.test.lock'}
-      ${'app/mise.local.toml'}     | ${'mise.local.lock'}
-      ${'app/conf.d/node.toml'}    | ${'mise.lock'}
-      ${'libs/core/web/mise.toml'} | ${'mise.lock'}
+      configPath                          | expected
+      ${'mise.toml'}                      | ${'mise.lock'}
+      ${'app/mise.toml'}                  | ${'mise.lock'}
+      ${'app/.mise.toml'}                 | ${'mise.lock'}
+      ${'app/mise.test.toml'}             | ${'mise.test.lock'}
+      ${'app/mise.local.toml'}            | ${'mise.local.lock'}
+      ${'app/.config/mise.toml'}          | ${'mise.lock'}
+      ${'app/.config/mise/config.toml'}   | ${'mise.lock'}
+      ${'app/.config/mise/conf.d/a.toml'} | ${'mise.lock'}
+      ${'app/.mise/config.toml'}          | ${'mise.lock'}
+      ${'app/mise/conf.d/a.toml'}         | ${'mise.lock'}
+      ${'app/conf.d/node.toml'}           | ${'mise.lock'}
+      ${'libs/core/web/mise.toml'}        | ${'mise.lock'}
     `(
       'returns the root lock file $expected for $configPath',
       async ({ configPath, expected }) => {
@@ -131,44 +117,72 @@ describe('modules/manager/mise/lockfile', () => {
       },
     );
 
-    it('keeps the root lock file in .config beside a .config/mise.toml root', async () => {
-      mockConfigs({
-        '.config/mise.toml': rootConfig,
-        'apps/web/.config/mise.toml': '[tools]\nnode = "24"',
-      });
-      await expect(
-        findLockFileName('apps/web/.config/mise.toml'),
-      ).resolves.toBe('.config/mise.lock');
-    });
+    it.each`
+      rootConfigPath                | configPath                      | expected
+      ${'.config/mise.toml'}        | ${'apps/web/.config/mise.toml'} | ${'.config/mise.lock'}
+      ${'.config/mise.toml'}        | ${'.config/mise.toml'}          | ${'.config/mise.lock'}
+      ${'.config/mise/config.toml'} | ${'app/mise.toml'}              | ${'mise.lock'}
+      ${'.config/mise/mise.toml'}   | ${'app/mise.toml'}              | ${'mise.lock'}
+      ${'.mise/config.toml'}        | ${'app/mise.toml'}              | ${'mise.lock'}
+      ${'mise/config.toml'}         | ${'app/mise.toml'}              | ${'mise.lock'}
+    `(
+      'returns $expected for $configPath below a root declared in $rootConfigPath',
+      async ({ rootConfigPath, configPath, expected }) => {
+        mockConfigs({ [rootConfigPath]: rootConfig, [configPath]: '' });
+        await expect(findLockFileName(configPath)).resolves.toBe(expected);
+      },
+    );
 
-    it('keeps the root lock file in the root beside a .config/mise/config.toml root', async () => {
+    it('keeps the root lock file at the root when mise.toml declares the root', async () => {
       mockConfigs({
-        '.config/mise/config.toml': rootConfig,
+        'mise.toml': rootConfig,
+        '.config/mise.toml': '[tools]\njq = "1.7.1"',
         'app/mise.toml': '',
       });
       await expect(findLockFileName('app/mise.toml')).resolves.toBe(
         'mise.lock',
       );
+      await expect(findLockFileName('.config/mise.toml')).resolves.toBe(
+        'mise.lock',
+      );
     });
 
-    it('uses the nearest monorepo root', async () => {
+    it('uses the nearest monorepo root, including the config own directory', async () => {
       mockConfigs({
         'mise.toml': rootConfig,
         'nested/mise.toml': rootConfig,
+        'nested/mise.test.toml': '',
         'nested/app/mise.toml': '',
       });
       await expect(findLockFileName('nested/app/mise.toml')).resolves.toBe(
         'nested/mise.lock',
+      );
+      await expect(findLockFileName('nested/mise.toml')).resolves.toBe(
+        'nested/mise.lock',
+      );
+      await expect(findLockFileName('nested/mise.test.toml')).resolves.toBe(
+        'nested/mise.test.lock',
       );
     });
 
     it('looks past configs that are not monorepo roots', async () => {
       mockConfigs({
         'mise.toml': rootConfig,
-        'apps/mise.toml': '[tools]\nnode = "24"',
+        'apps/mise.toml': 'monorepo_root = false',
         'apps/web/mise.toml': '',
       });
       await expect(findLockFileName('apps/web/mise.toml')).resolves.toBe(
+        'mise.lock',
+      );
+    });
+
+    it('uses the highest-precedence config that sets each setting', async () => {
+      mockConfigs({
+        '.mise.toml': '[monorepo]\nlockfile = true',
+        'mise.toml': 'monorepo_root = true\n[monorepo]\nlockfile = false',
+        'app/mise.toml': '',
+      });
+      await expect(findLockFileName('app/mise.toml')).resolves.toBe(
         'mise.lock',
       );
     });
@@ -182,11 +196,12 @@ describe('modules/manager/mise/lockfile', () => {
       'returns the lock file beside the config for a root with "$setting"',
       async ({ setting }) => {
         mockConfigs({
-          'mise.toml': `monorepo_root = true\n[monorepo]\n${setting}`,
-          'app/mise.toml': '',
+          'mise.toml': rootConfig,
+          'app/mise.toml': `monorepo_root = true\n[monorepo]\n${setting}`,
+          'app/web/mise.toml': '',
         });
-        await expect(findLockFileName('app/mise.toml')).resolves.toBe(
-          'app/mise.lock',
+        await expect(findLockFileName('app/web/mise.toml')).resolves.toBe(
+          'app/web/mise.lock',
         );
       },
     );

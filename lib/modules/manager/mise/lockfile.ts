@@ -1,43 +1,84 @@
 import upath from 'upath';
-import { findUpLocal, readLocalFile } from '../../../util/fs/index.ts';
+import { localPathExists, readLocalFile } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { MiseLockFile, MiseLockTool } from './schema.ts';
 import { MiseMonorepoFile } from './schema.ts';
 import type { MiseConfigType } from './types.ts';
 
 /**
- * The base config files that can declare a monorepo root, relative to the
- * root directory.
+ * The config files in a directory that can make it a monorepo root, highest
+ * precedence first, as mise reads them.
+ * Matches MISE_CONFIG_FILENAMES in mise's src/config/mod.rs, without conf.d.
  */
-const monorepoConfigFiles = [
-  '.config/mise/config.toml',
-  '.config/mise.toml',
-  'mise/config.toml',
-  'mise.toml',
-  '.mise/config.toml',
+const rootConfigFiles = [
   '.mise.toml',
+  'mise.toml',
+  'mise/config.toml',
+  '.mise/config.toml',
+  '.config/mise.toml',
+  '.config/mise/mise.toml',
+  '.config/mise/config.toml',
 ];
 
-/** The directory that a base config file in `monorepoConfigFiles` configures. */
-function getConfigRootDir(configFile: string): string {
-  const depth = monorepoConfigFiles
-    .find((name) => configFile === name || configFile.endsWith(`/${name}`))!
-    .split('/').length;
-  let dir = configFile;
-  for (let i = 0; i < depth; i += 1) {
-    dir = upath.dirname(dir);
+/**
+ * Matches the part of a config path below the directory it configures, such
+ * as `.config/mise.toml` or `.mise/conf.d/node.toml`.
+ */
+const configLayoutRegex = regEx(
+  /(?:^|\/)(?:\.config\/mise\/(?:conf\.d\/.+|[^/]+)|\.config\/[^/]+|(?:\.mise|mise)\/(?:conf\.d\/.+|config[^/]*))$/,
+);
+
+/** The directory that a mise config file configures. */
+function getConfigRoot(configPath: string): string {
+  const match = configLayoutRegex.exec(configPath);
+  const dir = match
+    ? configPath.slice(0, match.index)
+    : upath.dirname(configPath);
+  return dir || '.';
+}
+
+interface MonorepoRoot {
+  lockfile: boolean;
+  lockDir: string;
+}
+
+/**
+ * Reads the monorepo settings of the configs in `dir`. As in mise, the
+ * highest-precedence config that sets each setting wins, and the root's lock
+ * files go in `.config/` when `.config/mise.toml` declares the root.
+ * Returns `null` when `dir` is not a monorepo root.
+ */
+async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
+  let monorepoRoot: boolean | undefined;
+  let lockfile: boolean | undefined;
+  let declaredIn: string | undefined;
+  for (const name of rootConfigFiles) {
+    const path = upath.join(dir, name);
+    if (!(await localPathExists(path))) {
+      continue;
+    }
+    const config = MiseMonorepoFile.parse(await readLocalFile(path, 'utf8'));
+    monorepoRoot ??= config.monorepo_root;
+    lockfile ??= config.monorepo.lockfile;
+    if (config.monorepo_root) {
+      declaredIn = name;
+    }
   }
-  return dir;
+  if (!monorepoRoot) {
+    return null;
+  }
+  const lockDir =
+    declaredIn === '.config/mise.toml' ? upath.join(dir, '.config') : dir;
+  return { lockfile: lockfile === true, lockDir };
 }
 
 /**
  * Finds the lock file that `mise lock` updates for a mise config file.
  *
  * That's the lock file beside the config, unless the nearest monorepo root
- * above it sets `[monorepo] lockfile = true`: then every project's tools are
- * locked in the root's lock file, in `.config/` when the root's config is
- * `.config/mise.toml`. The root lock file keeps the config's name, such as
- * `mise.test.lock` for `mise.test.toml`.
+ * at or above the config's directory sets `[monorepo] lockfile = true`: then
+ * every project's tools are locked in the root's lock files. The root lock
+ * file keeps the config's name, such as `mise.test.lock` for `mise.test.toml`.
  * Matches mise's lockfile_path_for_config() and monorepo_lockfile_dir() logic.
  *
  * TODO: from mise 2027.6.0 an unset `[monorepo] lockfile` means `true` too.
@@ -46,32 +87,17 @@ function getConfigRootDir(configFile: string): string {
  */
 export async function findLockFileName(configPath: string): Promise<string> {
   const lockFileName = getLockFileName(configPath);
-  const lockDir = upath.dirname(lockFileName);
-  let searchDir = upath.dirname(lockDir);
-  while (searchDir !== lockDir) {
-    const rootConfig = await findUpLocal(monorepoConfigFiles, searchDir);
-    if (!rootConfig) {
-      break;
+  for (let dir = getConfigRoot(configPath); ; dir = upath.dirname(dir)) {
+    const root = await readMonorepoRoot(dir);
+    if (root) {
+      return root.lockfile
+        ? upath.join(root.lockDir, upath.basename(lockFileName))
+        : lockFileName;
     }
-    const rootDir = getConfigRootDir(rootConfig);
-    const settings = MiseMonorepoFile.parse(
-      await readLocalFile(rootConfig, 'utf8'),
-    );
-    if (settings.monorepo_root) {
-      if (settings.monorepo.lockfile !== true) {
-        break;
-      }
-      const rootLockDir = rootConfig.endsWith('.config/mise.toml')
-        ? upath.dirname(rootConfig)
-        : rootDir;
-      return upath.join(rootLockDir, upath.basename(lockFileName));
+    if (dir === '.') {
+      return lockFileName;
     }
-    if (rootDir === '.') {
-      break;
-    }
-    searchDir = upath.dirname(rootDir);
   }
-  return lockFileName;
 }
 
 /**
