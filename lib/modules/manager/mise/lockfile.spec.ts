@@ -1,6 +1,6 @@
 import { fs } from '~test/util.ts';
 import {
-  findLockFileName,
+  findLockFile,
   getConfigType,
   getLockFileName,
   getLockedVersion,
@@ -67,7 +67,7 @@ describe('modules/manager/mise/lockfile', () => {
     });
   });
 
-  describe('findLockFileName()', () => {
+  describe('findLockFile()', () => {
     const rootConfig = `
       monorepo_root = true
 
@@ -75,6 +75,10 @@ describe('modules/manager/mise/lockfile', () => {
       config_roots = ["app"]
       lockfile = true
     `;
+
+    async function findLockFileName(configPath: string): Promise<string> {
+      return (await findLockFile(configPath)).lockFileName;
+    }
 
     function mockConfigs(configs: Record<string, string>): void {
       fs.localPathExists.mockImplementation((path) =>
@@ -132,6 +136,20 @@ describe('modules/manager/mise/lockfile', () => {
         await expect(findLockFileName(configPath)).resolves.toBe(expected);
       },
     );
+
+    it('returns the root config only when the lock file is not beside the config', async () => {
+      mockConfigs({
+        '.config/mise.toml': rootConfig,
+        'app/mise.toml': '',
+      });
+      await expect(findLockFile('app/mise.toml')).resolves.toEqual({
+        lockFileName: '.config/mise.lock',
+        rootConfigPath: '.config/mise.toml',
+      });
+      await expect(findLockFile('.config/mise.toml')).resolves.toEqual({
+        lockFileName: '.config/mise.lock',
+      });
+    });
 
     it('keeps the root lock file at the root when mise.toml declares the root', async () => {
       mockConfigs({

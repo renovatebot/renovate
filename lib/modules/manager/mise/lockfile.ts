@@ -3,7 +3,7 @@ import { localPathExists, readLocalFile } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { MiseLockFile, MiseLockTool } from './schema.ts';
 import { MiseMonorepoFile } from './schema.ts';
-import type { MiseConfigType } from './types.ts';
+import type { MiseConfigType, MiseLockFileLocation } from './types.ts';
 
 /**
  * The config files in a directory that can make it a monorepo root, highest
@@ -40,6 +40,7 @@ function getConfigRoot(configPath: string): string {
 interface MonorepoRoot {
   lockfile: boolean;
   lockDir: string;
+  configPath: string;
 }
 
 /**
@@ -51,7 +52,7 @@ interface MonorepoRoot {
 async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
   let monorepoRoot: boolean | undefined;
   let lockfile: boolean | undefined;
-  let declaredIn: string | undefined;
+  let declaredIn = '';
   for (const name of rootConfigFiles) {
     const path = upath.join(dir, name);
     if (!(await localPathExists(path))) {
@@ -69,7 +70,11 @@ async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
   }
   const lockDir =
     declaredIn === '.config/mise.toml' ? upath.join(dir, '.config') : dir;
-  return { lockfile: lockfile === true, lockDir };
+  return {
+    lockfile: lockfile === true,
+    lockDir,
+    configPath: upath.join(dir, declaredIn),
+  };
 }
 
 /**
@@ -85,17 +90,23 @@ async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
  *
  * @see https://mise.jdx.dev/dev-tools/mise-lock.html#monorepos
  */
-export async function findLockFileName(configPath: string): Promise<string> {
+export async function findLockFile(
+  configPath: string,
+): Promise<MiseLockFileLocation> {
   const lockFileName = getLockFileName(configPath);
   for (let dir = getConfigRoot(configPath); ; dir = upath.dirname(dir)) {
     const root = await readMonorepoRoot(dir);
-    if (root) {
-      return root.lockfile
-        ? upath.join(root.lockDir, upath.basename(lockFileName))
-        : lockFileName;
+    if (root?.lockfile) {
+      const rootLockFileName = upath.join(
+        root.lockDir,
+        upath.basename(lockFileName),
+      );
+      return rootLockFileName === lockFileName
+        ? { lockFileName }
+        : { lockFileName: rootLockFileName, rootConfigPath: root.configPath };
     }
-    if (dir === '.') {
-      return lockFileName;
+    if (root || dir === '.') {
+      return { lockFileName };
     }
   }
 }

@@ -175,6 +175,39 @@ describe('modules/manager/mise/artifacts', () => {
     expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks');
   });
 
+  it('trusts the monorepo root config before updating its lock file', async () => {
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(path === 'mise.toml'),
+    );
+    const lockFiles = ['existing content', 'new content'];
+    fs.readLocalFile.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'mise.toml'
+          ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+          : (lockFiles.shift() ?? null),
+      ),
+    );
+    const execSnapshots = mockExecAll();
+
+    const res = await updateArtifacts({
+      packageFileName: 'apps/web/mise.toml',
+      updatedDeps: [{ depName: 'node' }],
+      newPackageFileContent: '',
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: { contents: 'new content', path: 'mise.lock', type: 'addition' },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'mise trust mise.toml' },
+      { cmd: 'mise trust ../../mise.toml' },
+      { cmd: updateToolCmd },
+    ]);
+  });
+
   it('returns null when mise is not allowlisted and the detected version predates safe mode', async () => {
     GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
     fs.readLocalFile.mockResolvedValueOnce('existing content');

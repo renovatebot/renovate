@@ -43,7 +43,7 @@ import {
 } from './constraints.ts';
 import { extractGitReference } from './git-reference.ts';
 import { extractInclude } from './include.ts';
-import { findLockFileName, getLockedVersion } from './lockfile.ts';
+import { findLockFile, getLockedVersion } from './lockfile.ts';
 import type { MiseTool, MiseToolOptions, MiseToolValue } from './schema.ts';
 import { MiseLockFile } from './schema.ts';
 import type { BackendToolingConfig, ToolingDefinition } from './types.ts';
@@ -123,7 +123,7 @@ export async function extractPackageFile(
     return null;
   }
 
-  const lockFileName = await findLockFileName(packageFile);
+  const { lockFileName } = await findLockFile(packageFile);
   const lockFileContent = await readLocalFile(lockFileName, 'utf8');
   let lockFileData: MiseLockFile | undefined;
   if (lockFileContent) {
