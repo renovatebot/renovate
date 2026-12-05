@@ -1747,6 +1747,75 @@ describe('workers/repository/update/branch/index', () => {
       expect(setArtifactErrorStatus).toHaveBeenCalledTimes(1);
     });
 
+    describe('forceCommit', () => {
+      beforeEach(() => {
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+          partial<PackageFilesResult>({
+            updatedPackageFiles: [partial<FileChange>()],
+          }),
+        );
+        npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+          artifactErrors: [],
+          updatedArtifacts: [partial<FileChange>()],
+        });
+        scm.branchExists.mockResolvedValue(true);
+        scm.isBranchConflicted.mockResolvedValue(false);
+        scm.getBranchCommit.mockResolvedValue(commitSha);
+      });
+
+      it('forces the commit when an existing branch is behind the base branch', async () => {
+        reuse.shouldReuseExistingBranch.mockResolvedValueOnce({
+          ...config,
+          reuseExistingBranch: false,
+          isBehindBase: true,
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(commit.prepareBranchCommit).toHaveBeenCalledWith(
+          expect.objectContaining({ forceCommit: true }),
+        );
+        expect(commit.pushBranchCommit).toHaveBeenCalledOnce();
+      });
+
+      it('does not force the commit for a reused branch', async () => {
+        getUpdated.getUpdatedPackageFiles.mockReset();
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+          partial<PackageFilesResult>({ updatedPackageFiles: [] }),
+        );
+        npmPostExtract.getAdditionalFiles.mockReset();
+        npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+        reuse.shouldReuseExistingBranch.mockResolvedValueOnce({
+          ...config,
+          reuseExistingBranch: true,
+          isModified: false,
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(commit.prepareBranchCommit).toHaveBeenCalledWith(
+          expect.objectContaining({ forceCommit: false }),
+        );
+      });
+
+      it('does not force the commit for other reasons not to reuse the branch', async () => {
+        reuse.shouldReuseExistingBranch.mockResolvedValueOnce({
+          ...config,
+          reuseExistingBranch: false,
+          isModified: false,
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(commit.prepareBranchCommit).toHaveBeenCalledWith(
+          expect.objectContaining({ forceCommit: false }),
+        );
+      });
+    });
+
     it('compiles commit trailers', async () => {
       getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
         partial<PackageFilesResult>({
