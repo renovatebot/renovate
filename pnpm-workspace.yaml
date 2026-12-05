@@ -34,9 +34,10 @@ ignoredOptionalDependencies:
 
 strictPeerDependencies: true
 
+# in line with https://github.com/renovatebot/.github/blob/main/default.json,
 # all non-Renovate or non-Containerbase packages should only be installed after
-# 3 days
-minimumReleaseAge: 4320
+# 7 days
+minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@containerbase/base'
   - '@renovatebot/base-image'
