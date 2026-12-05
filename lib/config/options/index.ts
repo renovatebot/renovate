@@ -2216,7 +2216,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Limit the maximum major version increment allowed. Set to 0 to disable.',
     stage: 'package',
     type: 'integer',
-    default: 500,
+    default: null,
     cli: false,
     env: false,
   },

@@ -2891,6 +2891,10 @@ Add to this object if you wish to define rules that apply only to major updates.
 
 ## `maxMajorIncrement`
 
+By default, Renovate limits major version increments to 500.
+It allows larger increments between calendar versions when the versioning scheme uses the entire date as its major number, such as Azure REST API versions (`2024-11-01` → `2025-05-01`) or Maven versions written as `YYYYMMDD`.
+An explicit numeric limit also applies to these calendar versions.
+
 This is particularly useful for preventing upgrades from [SemVer](https://semver.org/)-based versions to [CalVer](https://calver.org/)-based ones.
 
 For example, if you are on version `19.0.0`, Renovate will upgrade to `22.0.0` but filter out versions like `999.0.0` and `2025.0.0`.
