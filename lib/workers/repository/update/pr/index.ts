@@ -532,6 +532,7 @@ export async function ensurePr(
 
       if (GlobalConfig.get('dryRun')) {
         logger.info(`DRY-RUN: Would update PR #${existingPr.number}`);
+        logger.trace({ prBody }, 'DRY-RUN: Generated PR body');
         return { type: 'with-pr', pr: existingPr };
       }
       await platform.updatePr(updatePrConfig);
@@ -558,6 +559,7 @@ export async function ensurePr(
         { labels: configuredLabels },
         `DRY-RUN: Would create PR: ${prTitle}`,
       );
+      logger.trace({ prBody }, 'DRY-RUN: Generated PR body');
       pr = { number: 0 } as never;
     } else {
       try {
