@@ -79,6 +79,39 @@ describe('modules/platform/github/scm', () => {
     });
   });
 
+  it('platformCommit = auto, github app and fork mode => delegate to git', async () => {
+    github.isGHApp.mockReturnValueOnce(true);
+    github.isForkMode.mockReturnValueOnce(true);
+
+    await githubScm.commitAndPush({
+      ...commitObj,
+      platformCommit: 'auto',
+    });
+
+    expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith({
+      ...commitObj,
+      platformCommit: 'auto',
+    });
+    expect(github.commitFiles).not.toHaveBeenCalled();
+  });
+
+  it('platformCommit = enabled, github app and fork mode => delegate to github', async () => {
+    github.isGHApp.mockReturnValueOnce(true);
+    github.isForkMode.mockReturnValueOnce(true);
+
+    // an explicit `enabled` is deliberately not downgraded to git in fork mode
+    await githubScm.commitAndPush({
+      ...commitObj,
+      platformCommit: 'enabled',
+    });
+
+    expect(git.commitFiles).not.toHaveBeenCalled();
+    expect(github.commitFiles).toHaveBeenCalledExactlyOnceWith({
+      ...commitObj,
+      platformCommit: 'enabled',
+    });
+  });
+
   it('replaces links in the commit message', async () => {
     const message = [
       'chore(deps): update dependency renovate to v44.220.0',

@@ -6,6 +6,7 @@ import { DefaultGitScm } from '../default-scm.ts';
 import {
   assertPrNotInMergeQueue,
   commitFiles,
+  isForkMode,
   isGHApp,
   massageCommitMessage,
 } from './index.ts';
@@ -15,7 +16,8 @@ export class GithubScm extends DefaultGitScm {
     commitConfig: CommitFilesConfig,
   ): Promise<LongCommitSha | null> {
     let platformCommit = commitConfig.platformCommit;
-    if (platformCommit === 'auto' && isGHApp()) {
+    // in fork mode the REST calls would use the App token against the fork, so use git instead
+    if (platformCommit === 'auto' && isGHApp() && !isForkMode()) {
       platformCommit = 'enabled';
     }
 
