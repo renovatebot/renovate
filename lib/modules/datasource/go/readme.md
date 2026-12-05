@@ -48,5 +48,7 @@ A direct lookup reports the datasource which served it, such as `github-tags` or
 
 Some managers, such as `mise`, look up a Go package path like `github.com/ogen-go/ogen/cmd/ogen` rather than a module path.
 A Go proxy has no versions for a package path.
-So if neither the Go proxies nor a direct lookup find the path, Renovate asks the Go proxies for each shorter prefix of it, longest first, in the same way as `go install` does.
-The versions come from the first module that Renovate finds.
+So if no lookup finds the path, Renovate asks the Go proxies for each shorter prefix of the path that could be a module path, longest first, in the same order as `go install` chooses its candidate modules.
+The versions come from the first module that a Go proxy has versions for, and only from that module's own major version, because the package path selects it.
+Renovate does not check that the module contains the package.
+This applies to every manager that uses this datasource.

@@ -100,6 +100,10 @@ export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
   return '';
 }
 
+const gopkginMajorRegex = regEx(/\.v(?<digits>\d*)(?<unstable>-unstable)?$/);
+
+const majorSuffixRegex = regEx(/\/v(?<major>[\d.]+)$/);
+
 /**
  * Whether `path` can be the path of a module, by its major version suffix.
  *
@@ -107,15 +111,19 @@ export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
  */
 function hasValidMajorVersionSuffix(path: string): boolean {
   if (path.startsWith('gopkg.in/')) {
-    const match = regEx(/\.v(?<major>\d+)(?:-unstable)?$/).exec(path);
+    const match = gopkginMajorRegex.exec(path);
     if (!match?.groups) {
       return false;
     }
-    const { major } = match.groups;
-    return major === '0' || !major.startsWith('0');
+    const { digits, unstable = '' } = match.groups;
+    const pathMajor = `.v${digits}${unstable}`;
+    if (pathMajor.length <= 2) {
+      return false;
+    }
+    return pathMajor[2] !== '0' || pathMajor === '.v0';
   }
 
-  const major = regEx(/\/v(?<major>[\d.]+)$/).exec(path)?.groups?.major;
+  const major = majorSuffixRegex.exec(path)?.groups?.major;
   if (major === undefined) {
     return true;
   }
@@ -123,21 +131,18 @@ function hasValidMajorVersionSuffix(path: string): boolean {
 }
 
 /**
- * Returns the prefixes of a package path which could be the path of the module that provides it, longest first, as `go install` does for a package path with a version.
+ * Returns the prefixes of a package path which could be the path of the module that provides it, longest first, as `go install` chooses its candidate modules.
  * The package path itself is not included.
  *
  * @see https://github.com/golang/go/blob/0ef6ddc5c60e2bf2c5fdd01610d67263419df5aa/src/cmd/go/internal/modload/query.go#L838-L866
  */
 export function getModulePathCandidates(packagePath: string): string[] {
   const elements = packagePath.split('/');
-  const candidates: string[] = [];
+  const prefixes: string[] = [];
   for (let length = elements.length - 1; length > 0; length -= 1) {
-    const candidate = elements.slice(0, length).join('/');
-    if (hasValidMajorVersionSuffix(candidate)) {
-      candidates.push(candidate);
-    }
+    prefixes.push(elements.slice(0, length).join('/'));
   }
-  return candidates;
+  return prefixes.filter(hasValidMajorVersionSuffix);
 }
 
 interface ProxyLookup {
@@ -207,12 +212,12 @@ export class GoProxyDatasource extends Datasource {
   /**
    * Asks each entry of `GOPROXY` in turn for the versions of `config.packageName`, moving on past an entry as the entry's separator allows.
    *
-   * With `skipDirect`, the lookup stops at a `direct` entry instead of looking up the source.
+   * With `isPackagePrefix`, the lookup stops at a `direct` entry instead of looking up the source, and does not look for other major versions of the module.
    */
   private async queryProxies(
     config: GetReleasesConfig,
     proxyList: GoproxyItem[],
-    { skipDirect = false } = {},
+    { isPackagePrefix = false } = {},
   ): Promise<ProxyLookup> {
     const modulePath = config.packageName;
     for (const { url, fallback } of proxyList) {
@@ -220,7 +225,7 @@ export class GoProxyDatasource extends Datasource {
         if (url === 'off') {
           break;
         } else if (url === 'direct') {
-          if (skipDirect) {
+          if (isPackagePrefix) {
             break;
           }
           const result = await this.getDirectReleases(config);
@@ -229,8 +234,9 @@ export class GoProxyDatasource extends Datasource {
 
         const res = await this.getVersionsWithInfo(
           url,
-          config.packageName,
+          modulePath,
           config.constraintsFiltering,
+          { otherMajors: !isPackagePrefix },
         );
         if (res.releases.length) {
           return { result: res, servedByProxy: true, modulePath };
@@ -260,7 +266,8 @@ export class GoProxyDatasource extends Datasource {
   }
 
   /**
-   * Asks the Go proxies, but not a direct lookup, for the versions of each module that could provide the package `config.packageName`, longest first, and returns the first module found.
+   * Asks the Go proxies, but not a direct lookup, for the versions of each module that could provide the package `config.packageName`, longest first, and returns the lookup of the first module found.
+   * Only the versions of that module's own major version are returned, because a package path selects the major version.
    */
   private async queryModuleOfPackagePath(
     config: GetReleasesConfig,
@@ -271,7 +278,7 @@ export class GoProxyDatasource extends Datasource {
       const lookup = await this.queryProxies(
         { ...config, packageName: candidate },
         proxyList,
-        { skipDirect: true },
+        { isPackagePrefix: true },
       );
       if (lookup.result) {
         logger.debug(`Found ${packageName} in the Go module ${candidate}`);
@@ -279,7 +286,11 @@ export class GoProxyDatasource extends Datasource {
       }
     }
 
-    return { result: null, servedByProxy: false, modulePath: packageName };
+    return {
+      result: null,
+      servedByProxy: false,
+      modulePath: packageName,
+    };
   }
 
   /**
@@ -539,6 +550,7 @@ export class GoProxyDatasource extends Datasource {
     baseUrl: string,
     packageName: string,
     constraintsFiltering: ConstraintsFilter | undefined,
+    { otherMajors = true } = {},
   ): Promise<ReleaseResult> {
     const isGopkgin = packageName.startsWith('gopkg.in/');
     const majorSuffixSeparator = isGopkgin ? '.' : '/';
@@ -662,7 +674,7 @@ export class GoProxyDatasource extends Datasource {
         }
       }
 
-      if (!releases.length) {
+      if (!releases.length || !otherMajors) {
         break;
       }
     }
