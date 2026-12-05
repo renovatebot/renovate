@@ -1,6 +1,7 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
 import { fs } from '~test/util.ts';
+import { logger } from '../../../logger/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { GithubReleasesDatasource } from '../../datasource/github-releases/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
@@ -933,5 +934,32 @@ describe('modules/manager/poetry/extract', () => {
         managerData: { depGroup: 'other', sourceName: 'artifactory' },
       },
     ]);
+  });
+
+  it('logs the dependency skipped for being declared with a version twice', async () => {
+    const content = codeBlock`
+        [project]
+        dependencies = ["click==8.1.7"]
+        [tool.poetry.dependencies]
+        click = "==8.1.7"
+      `;
+    const res = await extractPackageFile(content, 'pyproject.toml');
+    expect(res?.deps).toMatchObject([
+      {
+        depName: 'click',
+        depType: 'project.dependencies',
+        skipReason: 'invalid-dependency-specification',
+      },
+    ]);
+    expect(logger.debug).toHaveBeenCalledWith(
+      {
+        depName: 'click',
+        projectDepType: 'project.dependencies',
+        projectValue: '==8.1.7',
+        poetryDepType: 'dependencies',
+        poetryValue: '==8.1.7',
+      },
+      'Poetry: dependency is declared with a version in both the project and the tool.poetry section, so it is skipped - declare the version in only one of them.',
+    );
   });
 });
