@@ -1640,6 +1640,91 @@ describe('util/exec/index', () => {
     },
   );
 
+  it.each`
+    signal       | exitCode
+    ${'SIGTERM'} | ${undefined}
+    ${'SIGKILL'} | ${undefined}
+    ${undefined} | ${143}
+  `(
+    'lets an opted-in caller handle a timeout with signal=$signal, exitCode=$exitCode',
+    async ({ signal, exitCode }) => {
+      const timeoutError = new ExecError('Command timed out', {
+        cmd: 'foobar',
+        stdout: '',
+        stderr: '',
+        options: {},
+        signal,
+        exitCode,
+        timedOut: true,
+      });
+      cpExec.mockRejectedValueOnce(timeoutError);
+
+      await expect(exec('foobar', { abortOnTimeout: false })).rejects.toBe(
+        timeoutError,
+      );
+    },
+  );
+
+  it.each`
+    signal       | exitCode
+    ${'SIGTERM'} | ${undefined}
+    ${'SIGKILL'} | ${undefined}
+    ${undefined} | ${143}
+  `(
+    'still aborts a timeout with signal=$signal, exitCode=$exitCode by default',
+    async ({ signal, exitCode }) => {
+      cpExec.mockRejectedValueOnce(
+        new ExecError('Command timed out', {
+          cmd: 'foobar',
+          stdout: '',
+          stderr: '',
+          options: {},
+          signal,
+          exitCode,
+          timedOut: true,
+        }),
+      );
+
+      await expect(exec('foobar')).rejects.toThrow(TEMPORARY_ERROR);
+    },
+  );
+
+  it('aborts a command timeout when explicitly configured and logs timedOut when redacted', async () => {
+    cpExec.mockRejectedValueOnce(
+      new ExecError('Command timed out', {
+        cmd: 'foobar',
+        stdout: '',
+        stderr: '',
+        options: {},
+        exitCode: 143,
+        timedOut: true,
+      }),
+    );
+
+    await expect(
+      exec('foobar', { abortOnTimeout: true, redactOutput: true }),
+    ).rejects.toThrow(TEMPORARY_ERROR);
+    expect(logger.logger.debug).toHaveBeenCalledWith(
+      { exitCode: 143, signal: undefined, timedOut: true },
+      'exec timed out or interrupted by SIGTERM - run needs to be aborted',
+    );
+  });
+
+  it('still aborts an opted-in caller on an external SIGTERM', async () => {
+    const interruption = new ExecError('Interrupted', {
+      cmd: 'foobar',
+      stdout: '',
+      stderr: '',
+      options: {},
+      signal: 'SIGTERM',
+    });
+    cpExec.mockRejectedValueOnce(interruption);
+
+    await expect(exec('foobar', { abortOnTimeout: false })).rejects.toThrow(
+      TEMPORARY_ERROR,
+    );
+  });
+
   describe('getToolSettingsOptions()', () => {
     const config: UpdateArtifactsConfig = {
       newValue: '5.6.4',
