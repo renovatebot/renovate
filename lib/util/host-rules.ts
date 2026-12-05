@@ -103,6 +103,20 @@ export const confidentialFields: (keyof HostRule)[] = [
   'httpsCertificateAuthority',
 ];
 
+/**
+ * Matches a JWT: three dot-separated base64url segments, the first one being the encoded header.
+ */
+const jwtRegex = regEx(/^eyJ[\w-]+\.[\w-]+\.[\w-]*$/);
+
+/**
+ * Registers `username` for sanitizing if it is a JWT.
+ */
+function addJwtUsernameForSanitizing(username: string | undefined): void {
+  if (isString(username) && jwtRegex.test(username)) {
+    sanitize.addSecretForSanitizing(username);
+  }
+}
+
 export interface LegacyHostRule {
   hostName?: string;
   domainName?: string;
@@ -273,6 +287,7 @@ export function add(params: HostRule, options?: AddHostRuleOptions): void {
       sanitize.addSecretForSanitizing(secret);
     }
   });
+  addJwtUsernameForSanitizing(rule.username);
   if (rule.username && rule.password) {
     sanitize.addSecretForSanitizing(
       toBase64(`${rule.username}:${rule.password}`),
@@ -511,6 +526,7 @@ export function detachUrlCredentials(url: string, hostTypes: string[]): string {
   }
   const username = decodeUserinfo(parsed.username);
   const password = decodeUserinfo(parsed.password);
+  addJwtUsernameForSanitizing(username);
   // `token@host` is Basic auth with the token as the username
   // a short credential is more likely a plain account name than a token, and would redact every occurrence of that name, such as in branch names
   const secret = password || username;
