@@ -31,6 +31,8 @@ export interface GenerateLockFileResult {
   beforeFallback?: boolean;
   /** Tells about the minimum release age which Renovate passed to the package manager for some updates of the branch */
   minimumReleaseAgeNotice?: string;
+  /** what the lock file holds, where a transitive update did not go to plan */
+  notice?: string;
 }
 
 // the dependencies schema is different for v6 and other lockfile versions

@@ -44,6 +44,7 @@ import { PackageLock } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { composeLockFile, parseLockFile } from '../utils.ts';
 import { getNodeToolConstraint } from './node-version.ts';
+import { getTransitiveUpdateNotice, isTransitiveUpdate } from './transitive.ts';
 import type { GenerateLockFileResult } from './types.ts';
 import {
   getNodeOptions,
@@ -211,6 +212,7 @@ export async function generateLockFile(
   let lockFile: string | null = null;
   let beforeFallback = false;
   let minimumReleaseAgeNotice: string | undefined;
+  let notice: string | null = null;
   try {
     const lazyPkgJson = lazyLoadPackageJson(lockFileDir);
     const npmToolConstraint: ToolConstraint = {
@@ -314,9 +316,16 @@ export async function generateLockFile(
     // rangeStrategy = update-lockfile
     const lockUpdates = upgrades.filter((upgrade) => upgrade.isLockfileUpdate);
 
+    // a transitive dependency is not declared anywhere, so it is updated by
+    // name, within the ranges the packages which depend on it allow
+    const transitiveUpdates = lockUpdates.filter(isTransitiveUpdate);
+    const declaredLockUpdates = lockUpdates.filter(
+      (upgrade) => !isTransitiveUpdate(upgrade),
+    );
+
     // divide the deps in two categories: workspace and root
     const { lockRootUpdates, lockWorkspacesUpdates, workspaces, rootDeps } =
-      divideWorkspaceAndRootDeps(lockFileDir, lockUpdates);
+      divideWorkspaceAndRootDeps(lockFileDir, declaredLockUpdates);
 
     if (workspaces.size && lockWorkspacesUpdates.length) {
       logger.debug('Performing lockfileUpdate (npm-workspaces)');
@@ -345,6 +354,16 @@ export async function generateLockFile(
         .map(quote)
         .join(' ')}`;
       commands.push(updateCmd);
+    }
+
+    if (transitiveUpdates.length) {
+      logger.debug('Performing lockfileUpdate (npm transitive)');
+      const names = [
+        ...new Set(transitiveUpdates.map((update) => update.depName!)),
+      ];
+      commands.push(
+        `npm update ${cmdOptions}${beforeFlag} ${names.map(quote).join(' ')}`,
+      );
     }
 
     if (upgrades.some((upgrade) => upgrade.isRemediation)) {
@@ -446,13 +465,13 @@ export async function generateLockFile(
 
     // Massage lockfile counterparts of package.json that were modified
     // because npm install was called with an explicit version for rangeStrategy=update-lockfile
-    if (lockUpdates.length) {
+    if (declaredLockUpdates.length) {
       const { detectedIndent, lockFileParsed } = parseLockFile(lockFile);
       if (
         lockFileParsed?.lockfileVersion === 2 ||
         lockFileParsed?.lockfileVersion === 3
       ) {
-        lockUpdates.forEach((lockUpdate) => {
+        declaredLockUpdates.forEach((lockUpdate) => {
           const depType = lockUpdate.depType as
             'dependencies' | 'optionalDependencies';
 
@@ -467,6 +486,10 @@ export async function generateLockFile(
         });
         lockFile = composeLockFile(lockFileParsed, detectedIndent);
       }
+    }
+
+    if (transitiveUpdates.length) {
+      notice = getTransitiveUpdateNotice(lockFile, transitiveUpdates);
     }
   } catch (err) {
     // v8 ignore if -- TODO: add test #40625
@@ -491,6 +514,7 @@ export async function generateLockFile(
     lockFile,
     beforeFallback,
     minimumReleaseAgeNotice,
+    ...(notice && { notice }),
   };
 }
 
