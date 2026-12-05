@@ -2741,6 +2741,14 @@ const options: Readonly<RenovateOptions>[] = [
     ],
   },
   {
+    name: 'automergeBypassRules',
+    description:
+      'Whether Renovate may bypass branch protections and repository rules it is permitted to bypass when it merges a PR itself. Used only if `automergeType=pr`.',
+    type: 'boolean',
+    default: true,
+    supportedPlatforms: ['github'],
+  },
+  {
     name: 'automergeComment',
     scopes: sharedScopes,
     description:
