@@ -2420,8 +2420,10 @@ describe('workers/repository/update/branch/auto-replace', () => {
       depName: string,
       newValue: string,
     ): Promise<BranchUpgradeConfig> {
-      const config = getConfig();
-      config.kubernetes = { ...config.kubernetes, updateAppVersionLabel: true };
+      const config = {
+        ...getConfig(),
+        kubernetes: { updateAppVersionLabel: true },
+      };
       const extracted = extractKubernetesPackageFile(content, packageFile, {
         updateAppVersionLabel: true,
       })!;
