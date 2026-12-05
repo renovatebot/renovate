@@ -59,12 +59,20 @@ describe('modules/manager/npm/post-update/pnpm', () => {
   });
 
   it.each`
-    matchHost                               | gitUrl
-    ${'api.github.com'}                     | ${'github.com/'}
-    ${'https://github.com/org/private.git'} | ${'github.com/org/private.git'}
+    matchHost                               | gitUrl                          | sshUrl
+    ${'api.github.com'}                     | ${'github.com/'}                | ${'github.com:'}
+    ${'https://github.com/org/private.git'} | ${'github.com/org/private.git'} | ${'github.com:org/private.git'}
   `(
     'passes Git authentication for $matchHost to pnpm',
-    async ({ matchHost, gitUrl }) => {
+    async ({
+      matchHost,
+      gitUrl,
+      sshUrl,
+    }: {
+      matchHost: string;
+      gitUrl: string;
+      sshUrl: string;
+    }) => {
       const execSnapshots = mockExecAll();
       fs.readLocalFile.mockResolvedValue('package-lock-contents');
       hostRules.add({ hostType: 'github', matchHost, token: 'test-token' });
@@ -86,7 +94,7 @@ describe('modules/manager/npm/post-update/pnpm', () => {
               GIT_CONFIG_KEY_0: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
               GIT_CONFIG_VALUE_0: `ssh://git@${gitUrl}`,
               GIT_CONFIG_KEY_1: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
-              GIT_CONFIG_VALUE_1: `git@${gitUrl.replace('github.com/', 'github.com:')}`,
+              GIT_CONFIG_VALUE_1: `git@${sshUrl}`,
               GIT_CONFIG_KEY_2: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
               GIT_CONFIG_VALUE_2: `https://${gitUrl}`,
             },
