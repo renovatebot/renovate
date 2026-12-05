@@ -3246,6 +3246,25 @@ If Renovate finds a dependency update available, and that dependency update is f
 
 <!-- markdownlint-enable MD001 -->
 
+## `osvVulnerabilitySeverities`
+
+Set this option with [`osvVulnerabilityAlerts`](#osvvulnerabilityalerts) to limit which OSV advisories can trigger vulnerability fix PRs.
+Allowed severity levels are `low`, `medium`, `high`, `critical`, and `unknown`.
+For example, this configuration only proposes OSV fixes for high and critical severity advisories:
+
+```json
+{
+  "osvVulnerabilityAlerts": true,
+  "osvVulnerabilitySeverities": ["high", "critical"]
+}
+```
+
+Renovate treats moderate severity as equivalent to medium severity.
+Add `"unknown"` to include advisories without a known severity.
+An empty array prevents all OSV advisories from triggering fix PRs.
+Omit this option or set it to `null` to allow all severities.
+This setting does not change Dependency Dashboard reporting, malicious package detection, or GitHub Dependabot alerts.
+
 ## `overrideDescription`
 
 Use `overrideDescription` instead of [`description`](#description) if this config's description should replace, and not be added to, the descriptions collated from the presets which this config extends.
