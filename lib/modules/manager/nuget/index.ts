@@ -5,6 +5,7 @@ import { NugetDatasource } from '../../datasource/nuget/index.ts';
 import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
+export { detectGlobalConfig } from './detect.ts';
 export { extractPackageFile } from './extract.ts';
 export { bumpPackageVersion } from './update.ts';
 
