@@ -13,7 +13,11 @@ import { HttpError } from '../../../util/http/index.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
 import { GithubReleasesDatasource } from '../github-releases/index.ts';
 import { GithubTagsDatasource } from '../github-tags/index.ts';
-import { GoProxyDatasource, getTagPrefix } from './releases-goproxy.ts';
+import {
+  GoProxyDatasource,
+  getModulePathCandidates,
+  getTagPrefix,
+} from './releases-goproxy.ts';
 
 const datasource = new GoProxyDatasource();
 
@@ -58,6 +62,32 @@ describe('modules/datasource/go/releases-goproxy', () => {
       expected: string;
     }) => {
       expect(getTagPrefix(goModule, tags)).toBe(expected);
+    },
+  );
+
+  it.each`
+    packagePath                                              | expected
+    ${'github.com/ogen-go/ogen/cmd/ogen'}                    | ${['github.com/ogen-go/ogen/cmd', 'github.com/ogen-go/ogen', 'github.com/ogen-go', 'github.com']}
+    ${'connectrpc.com/connect/v2/cmd/protoc-gen-connect-go'} | ${['connectrpc.com/connect/v2/cmd', 'connectrpc.com/connect/v2', 'connectrpc.com/connect', 'connectrpc.com']}
+    ${'example.com/foo/v1/cmd/bar'}                          | ${['example.com/foo/v1/cmd', 'example.com/foo', 'example.com']}
+    ${'example.com/foo/v0/bar'}                              | ${['example.com/foo', 'example.com']}
+    ${'example.com/foo/v02/bar'}                             | ${['example.com/foo', 'example.com']}
+    ${'example.com/foo/v2.0/bar'}                            | ${['example.com/foo', 'example.com']}
+    ${'gopkg.in/yaml.v3/cmd/yaml'}                           | ${['gopkg.in/yaml.v3', 'gopkg.in']}
+    ${'gopkg.in/foo.v0/bar'}                                 | ${['gopkg.in/foo.v0', 'gopkg.in']}
+    ${'gopkg.in/foo.v2-unstable/bar'}                        | ${['gopkg.in/foo.v2-unstable', 'gopkg.in']}
+    ${'gopkg.in/foo.v01/bar'}                                | ${['gopkg.in']}
+    ${'example.com'}                                         | ${[]}
+  `(
+    'getModulePathCandidates($packagePath)',
+    ({
+      packagePath,
+      expected,
+    }: {
+      packagePath: string;
+      expected: string[];
+    }) => {
+      expect(getModulePathCandidates(packagePath)).toEqual(expected);
     },
   );
 
@@ -1021,6 +1051,118 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
     });
 
+    it('looks up a package path in the module that provides it', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/ogen-go/ogen/cmd/ogen/@v/list')
+        .reply(404)
+        .get('/github.com/ogen-go/ogen/cmd/@v/list')
+        .reply(404)
+        .get('/github.com/ogen-go/ogen/@v/list')
+        .reply(200, 'v1.20.0\nv1.24.0\n')
+        .get('/github.com/ogen-go/ogen/@v/v1.20.0.info')
+        .reply(200, { Version: 'v1.20.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/github.com/ogen-go/ogen/@v/v1.24.0.info')
+        .reply(200, { Version: 'v1.24.0', Time: '2026-10-20T00:00:00Z' })
+        .get('/github.com/ogen-go/ogen/@latest')
+        .reply(200, { Version: 'v1.24.0' })
+        .get('/github.com/ogen-go/ogen/v2/@v/list')
+        .reply(404);
+      githubQueryTags.mockResolvedValueOnce([
+        {
+          version: 'v1.24.0',
+          gitRef: 'v1.24.0',
+          hash: 'abc123',
+          releaseTimestamp: '2026-10-21T00:00:00.000Z' as Timestamp,
+        },
+      ]);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/ogen-go/ogen/cmd/ogen',
+      });
+
+      expect(res).toEqual({
+        releases: [
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v1.20.0' },
+          { releaseTimestamp: '2026-10-21T00:00:00.000Z', version: 'v1.24.0' },
+        ],
+        sourceUrl: 'https://github.com/ogen-go/ogen',
+        tags: { latest: 'v1.24.0' },
+      });
+      expect(githubQueryTags).toHaveBeenCalledWith(
+        { packageName: 'ogen-go/ogen', registryUrl: 'https://github.com' },
+        expect.anything(),
+      );
+    });
+
+    it('asks every proxy for a candidate module before a shorter one', async () => {
+      vi.stubEnv(
+        'GOPROXY',
+        ['https://foo.com', 'https://bar.com', 'direct'].join(','),
+      );
+
+      httpMock
+        .scope('https://foo.com')
+        .get('/example.com/tool/cmd/tool/@v/list')
+        .reply(404)
+        .get('/example.com/tool/cmd/@v/list')
+        .reply(404)
+        .get('/example.com/tool/@v/list')
+        .reply(404);
+      httpMock
+        .scope('https://bar.com')
+        .get('/example.com/tool/cmd/tool/@v/list')
+        .reply(410)
+        .get('/example.com/tool/cmd/@v/list')
+        .reply(410)
+        .get('/example.com/tool/@v/list')
+        .reply(200, 'v0.1.0\n')
+        .get('/example.com/tool/@v/v0.1.0.info')
+        .reply(200, { Version: 'v0.1.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/example.com/tool/@latest')
+        .reply(200, { Version: 'v0.1.0' })
+        .get('/example.com/tool/v2/@v/list')
+        .reply(404);
+      httpMock
+        .scope('https://example.com')
+        .get('/tool/cmd/tool?go-get=1')
+        .reply(404)
+        .get('/tool?go-get=1')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'example.com/tool/cmd/tool',
+      });
+
+      expect(res).toEqual({
+        releases: [
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v0.1.0' },
+        ],
+        tags: { latest: 'v0.1.0' },
+      });
+    });
+
+    it('stops looking for the module of a package path at an error other than 404 or 410', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl},https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404);
+
+      await expect(
+        datasource.getReleases({ packageName: 'github.com/foo/bar/cmd/baz' }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+    });
+
     it('supports "off" keyword', async () => {
       vi.stubEnv(
         'GOPROXY',
@@ -1036,6 +1178,20 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .scope('https://bar.com/github.com/foo/bar')
         .get('/@v/list')
         .reply(410);
+
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/@v/list')
+        .reply(404)
+        .get('/github.com/@v/list')
+        .reply(404);
+
+      httpMock
+        .scope('https://bar.com')
+        .get('/github.com/foo/@v/list')
+        .reply(404)
+        .get('/github.com/@v/list')
+        .reply(404);
 
       const res = await datasource.getReleases({
         packageName: 'github.com/foo/bar',
@@ -1368,6 +1524,13 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .get('/@v/list')
         .reply(200)
         .get('/@latest')
+        .reply(404);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/google/@v/list')
+        .reply(404)
+        .get('/github.com/@v/list')
         .reply(404);
 
       const res = await datasource.getReleases({

@@ -43,3 +43,10 @@ Similarly, a lightweight git tag has no creation time of its own and always matc
 
 If no result is found from Go proxy lookups then Renovate will fall back to direct lookups.
 A direct lookup reports the datasource which served it, such as `github-tags` or `git-tags`, as `effectiveDatasource`, which templates and `matchJsonata` can read.
+
+## Package paths
+
+Some managers, such as `mise`, look up a Go package path like `github.com/ogen-go/ogen/cmd/ogen` rather than a module path.
+A Go proxy has no versions for a package path.
+So if neither the Go proxies nor a direct lookup find the path, Renovate asks the Go proxies for each shorter prefix of it, longest first, in the same way as `go install` does.
+The versions come from the first module that Renovate finds.

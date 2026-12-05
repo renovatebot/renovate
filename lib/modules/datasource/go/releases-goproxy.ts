@@ -39,6 +39,7 @@ import { parseGoproxy, parseNoproxy } from './goproxy-parser.ts';
 import { GoDirectDatasource } from './releases-direct.ts';
 import { VersionInfo } from './schema.ts';
 import { GoVersionTimestampCache } from './timestamp-cache.ts';
+import type { GoproxyItem } from './types.ts';
 
 /** TODO #42566 */
 const goVersionRegex = regEx(/^\s*go\s+(?<version>[^\s]+)\s*$/);
@@ -99,6 +100,53 @@ export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
   return '';
 }
 
+/**
+ * Whether `path` can be the path of a module, by its major version suffix.
+ *
+ * @see https://github.com/golang/go/blob/0ef6ddc5c60e2bf2c5fdd01610d67263419df5aa/src/cmd/vendor/golang.org/x/mod/module/module.go#L530-L581
+ */
+function hasValidMajorVersionSuffix(path: string): boolean {
+  if (path.startsWith('gopkg.in/')) {
+    const match = regEx(/\.v(?<major>\d+)(?:-unstable)?$/).exec(path);
+    if (!match?.groups) {
+      return false;
+    }
+    const { major } = match.groups;
+    return major === '0' || !major.startsWith('0');
+  }
+
+  const major = regEx(/\/v(?<major>[\d.]+)$/).exec(path)?.groups?.major;
+  if (major === undefined) {
+    return true;
+  }
+  return !major.includes('.') && !major.startsWith('0') && major !== '1';
+}
+
+/**
+ * Returns the prefixes of a package path which could be the path of the module that provides it, longest first, as `go install` does for a package path with a version.
+ * The package path itself is not included.
+ *
+ * @see https://github.com/golang/go/blob/0ef6ddc5c60e2bf2c5fdd01610d67263419df5aa/src/cmd/go/internal/modload/query.go#L838-L866
+ */
+export function getModulePathCandidates(packagePath: string): string[] {
+  const elements = packagePath.split('/');
+  const candidates: string[] = [];
+  for (let length = elements.length - 1; length > 0; length -= 1) {
+    const candidate = elements.slice(0, length).join('/');
+    if (hasValidMajorVersionSuffix(candidate)) {
+      candidates.push(candidate);
+    }
+  }
+  return candidates;
+}
+
+interface ProxyLookup {
+  result: ReleaseResult | null;
+  servedByProxy: boolean;
+  /** The module path that `result` was looked up for. */
+  modulePath: string;
+}
+
 export class GoProxyDatasource extends Datasource {
   static readonly id = 'go-proxy';
 
@@ -122,33 +170,70 @@ export class GoProxyDatasource extends Datasource {
     const proxyList = parseGoproxy(goproxy);
     const noproxy = parseNoproxy();
 
-    let result: ReleaseResult | null = null;
-    let servedByProxy = false;
-
     if (noproxy?.test(packageName)) {
       logger.debug(`Fetching ${packageName} via GONOPROXY match`);
-      result = await this.getDirectReleases(config);
-      return result;
+      return this.getDirectReleases(config);
     }
 
+    let lookup = await this.queryProxies(config, proxyList);
+    if (!lookup.result) {
+      lookup = await this.queryModuleOfPackagePath(config, proxyList);
+    }
+    const { result, servedByProxy, modulePath } = lookup;
+
+    if (result && !result.sourceUrl) {
+      try {
+        const datasource = await BaseGoDatasource.getDatasource(modulePath);
+        const sourceUrl = getSourceUrl(datasource);
+        if (sourceUrl) {
+          result.sourceUrl = sourceUrl;
+        }
+      } catch (err) {
+        logger.trace({ err }, `Can't get datasource for ${modulePath}`);
+      }
+    }
+
+    if (result?.sourceUrl && servedByProxy) {
+      await this.addGithubTimestamps(
+        modulePath,
+        result.sourceUrl,
+        result.releases,
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Asks each entry of `GOPROXY` in turn for the versions of `config.packageName`, moving on past an entry as the entry's separator allows.
+   *
+   * With `skipDirect`, the lookup stops at a `direct` entry instead of looking up the source.
+   */
+  private async queryProxies(
+    config: GetReleasesConfig,
+    proxyList: GoproxyItem[],
+    { skipDirect = false } = {},
+  ): Promise<ProxyLookup> {
+    const modulePath = config.packageName;
     for (const { url, fallback } of proxyList) {
       try {
         if (url === 'off') {
           break;
         } else if (url === 'direct') {
-          result = await this.getDirectReleases(config);
-          break;
+          if (skipDirect) {
+            break;
+          }
+          const result = await this.getDirectReleases(config);
+          return { result, servedByProxy: false, modulePath };
         }
 
         const res = await this.getVersionsWithInfo(
           url,
-          packageName,
+          config.packageName,
           config.constraintsFiltering,
         );
         if (res.releases.length) {
-          result = res;
-          servedByProxy = true;
-          break;
+          return { result: res, servedByProxy: true, modulePath };
         }
       } catch (err) {
         const potentialHttpError =
@@ -171,27 +256,30 @@ export class GoProxyDatasource extends Datasource {
       }
     }
 
-    if (result && !result.sourceUrl) {
-      try {
-        const datasource = await BaseGoDatasource.getDatasource(packageName);
-        const sourceUrl = getSourceUrl(datasource);
-        if (sourceUrl) {
-          result.sourceUrl = sourceUrl;
-        }
-      } catch (err) {
-        logger.trace({ err }, `Can't get datasource for ${packageName}`);
+    return { result: null, servedByProxy: false, modulePath };
+  }
+
+  /**
+   * Asks the Go proxies, but not a direct lookup, for the versions of each module that could provide the package `config.packageName`, longest first, and returns the first module found.
+   */
+  private async queryModuleOfPackagePath(
+    config: GetReleasesConfig,
+    proxyList: GoproxyItem[],
+  ): Promise<ProxyLookup> {
+    const { packageName } = config;
+    for (const candidate of getModulePathCandidates(packageName)) {
+      const lookup = await this.queryProxies(
+        { ...config, packageName: candidate },
+        proxyList,
+        { skipDirect: true },
+      );
+      if (lookup.result) {
+        logger.debug(`Found ${packageName} in the Go module ${candidate}`);
+        return lookup;
       }
     }
 
-    if (result?.sourceUrl && servedByProxy) {
-      await this.addGithubTimestamps(
-        packageName,
-        result.sourceUrl,
-        result.releases,
-      );
-    }
-
-    return result;
+    return { result: null, servedByProxy: false, modulePath: packageName };
   }
 
   /**
