@@ -17,7 +17,7 @@ Each entry needs a description and one or more package rules. At minimum, set `m
 
 For example:
 
-```json
+```json configType=none
 {
   "old-package-to-new-package": {
     "description": "`old-package` was renamed to `new-package`.",
@@ -48,7 +48,7 @@ Add the group to [`lib/data/monorepo.json`](https://github.com/renovatebot/renov
 
 For example, a repository group with one source URL looks like this:
 
-```json
+```json configType=none
 {
   "repoGroups": {
     "example": "https://github.com/example/example"
@@ -58,7 +58,7 @@ For example, a repository group with one source URL looks like this:
 
 A package-name pattern group looks like this:
 
-```json
+```json configType=none
 {
   "patternGroups": {
     "example": ["@example/core", "@example/cli"]
