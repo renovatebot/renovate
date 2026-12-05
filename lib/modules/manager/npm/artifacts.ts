@@ -3,6 +3,7 @@ import upath from 'upath';
 import type { Scalar, YAMLSeq } from 'yaml';
 import { isScalar, isSeq, parseDocument } from 'yaml';
 import { logger } from '../../../logger/index.ts';
+import { getElapsedMs } from '../../../util/date.ts';
 import { getToolSettingsOptions } from '../../../util/exec/index.ts';
 import {
   localPathExists,
@@ -16,6 +17,7 @@ import { regEx } from '../../../util/regex.ts';
 import { matchRegexOrGlob } from '../../../util/string-match.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import { isPackageManagerDepType } from './dep-types.ts';
+import { getPnpmWorkspaceMinimumReleaseAge } from './extract/pnpm-minimum-release-age.ts';
 import type { NpmManagerData } from './types.ts';
 import { updateDependency } from './update/dependency/index.ts';
 
@@ -195,13 +197,21 @@ async function updatePnpmWorkspace(
   }
   const doc = parseDocument(packageFileContent);
 
-  if (!doc.get('minimumReleaseAge')) {
+  const { minimumReleaseAge } = getPnpmWorkspaceMinimumReleaseAge(doc.toJS());
+  if (!minimumReleaseAge) {
     return null;
   }
 
   let updated = false;
 
   for (const upgrade of upgrades) {
+    // Past the gate pnpm no longer holds the version, so an exclude is a no-op.
+    if (
+      upgrade.releaseTimestamp &&
+      getElapsedMs(upgrade.releaseTimestamp) >= minimumReleaseAge * 60_000
+    ) {
+      continue;
+    }
     let excludeNode = doc.getIn(['minimumReleaseAgeExclude']) as YAMLSeq | null;
     // v8 ignore next -- TODO: add test #40625
     const newVersion = upgrade.newVersion ?? upgrade.newValue;
