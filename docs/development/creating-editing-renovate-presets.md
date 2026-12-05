@@ -18,17 +18,19 @@ Each entry needs a description and one or more package rules. At minimum, set `m
 For example:
 
 ```json
-"old-package-to-new-package": {
-  "description": "`old-package` was renamed to `new-package`.",
-  "packageRules": [
-    {
-      "matchCurrentVersion": ">=2.0.0 <3.0.0",
-      "matchDatasources": ["npm"],
-      "matchPackageNames": ["old-package"],
-      "replacementName": "new-package",
-      "replacementVersion": "3.0.0"
-    }
-  ]
+{
+  "old-package-to-new-package": {
+    "description": "`old-package` was renamed to `new-package`.",
+    "packageRules": [
+      {
+        "matchCurrentVersion": ">=2.0.0 <3.0.0",
+        "matchDatasources": ["npm"],
+        "matchPackageNames": ["old-package"],
+        "replacementName": "new-package",
+        "replacementVersion": "3.0.0"
+      }
+    ]
+  }
 }
 ```
 
@@ -47,13 +49,21 @@ Add the group to [`lib/data/monorepo.json`](https://github.com/renovatebot/renov
 For example, a repository group with one source URL looks like this:
 
 ```json
-"example": "https://github.com/example/example"
+{
+  "repoGroups": {
+    "example": "https://github.com/example/example"
+  }
+}
 ```
 
 A package-name pattern group looks like this:
 
 ```json
-"example": ["@example/core", "@example/cli"]
+{
+  "patternGroups": {
+    "example": ["@example/core", "@example/cli"]
+  }
+}
 ```
 
 The group key becomes the preset name after `monorepo:`. Use lowercase kebab-case unless an established upstream name requires otherwise. `lib/config/presets/internal/monorepos.preset.ts` converts these entries into presets automatically.
