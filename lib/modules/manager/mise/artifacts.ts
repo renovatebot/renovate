@@ -29,7 +29,7 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
-import { getConfigType, getLockFileName, getSidecarDir } from './lockfile.ts';
+import { findLockFile, getConfigType, getSidecarDir } from './lockfile.ts';
 
 /**
  * First mise release that supports the features this manager relies on:
@@ -155,7 +155,7 @@ export async function updateArtifacts({
   newLockFileContent,
   config,
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
-  const lockFileName = getLockFileName(packageFileName);
+  const { lockFileName, rootConfigPath } = await findLockFile(packageFileName);
   const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
   const currentLockFileContent = newLockFileContent ?? originalLockFileContent;
   if (!currentLockFileContent) {
@@ -249,10 +249,17 @@ export async function updateArtifacts({
   // `mise trust` is only needed on the allowlisted path. In safe mode mise
   // loads untrusted config without a trust prompt (the config is inert — it
   // can neither execute code nor inject environment), so the trust step is
-  // unnecessary and is skipped.
+  // unnecessary and is skipped. With a monorepo root lock file, mise also
+  // loads the root's config, so that is trusted too.
+  const trustPaths = [upath.basename(packageFileName)];
+  if (rootConfigPath) {
+    trustPaths.push(
+      upath.relative(upath.dirname(packageFileName), rootConfigPath),
+    );
+  }
   const commands = safeMode
     ? [lockCmd]
-    : [`mise trust ${quote(upath.basename(packageFileName))}`, lockCmd];
+    : [...trustPaths.map((path) => `mise trust ${quote(path)}`), lockCmd];
 
   try {
     if (newLockFileContent) {
