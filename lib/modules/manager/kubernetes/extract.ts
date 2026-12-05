@@ -35,15 +35,10 @@ export function extractPackageFile(
   ).parse(content);
 
   const imageDeps = extractImages(content, config);
-  // Version label dependencies are re-extracted while their branch is updated,
-  // even when the manager option is not part of the upgrade config.
-  const isVersionLabelReExtract = config.digestManagedExternally === true;
-  const isVersionLabelUpdate =
-    config.updateAppVersionLabel === true || isVersionLabelReExtract;
   const deps: PackageDependency[] = [
     ...imageDeps,
     ...extractImageVolumes(manifests, config),
-    ...(isVersionLabelUpdate
+    ...(config.updateAppVersionLabel === true
       ? extractVersionLabels(manifests, imageDeps, config)
       : []),
     ...extractApis(manifests),

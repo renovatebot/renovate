@@ -9,5 +9,4 @@ export interface KubernetesExtractConfig extends ExtractConfig {
   depName?: string;
   currentValue?: string;
   newValue?: string;
-  digestManagedExternally?: boolean;
 }

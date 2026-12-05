@@ -1761,7 +1761,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Update the `app.kubernetes.io/version` label when it matches an image tag.',
     type: 'boolean',
     default: false,
-    stage: 'package',
+    stage: 'branch',
     supportedManagers: ['kubernetes'],
   },
   {

@@ -130,6 +130,7 @@ describe('workers/repository/update/branch/auto-replace', () => {
         Object.assign(upgrade, dep, {
           manager: 'kubernetes',
           packageFile: 'deployment.yaml',
+          updateAppVersionLabel: true,
           depIndex,
           currentValue: '1.2.3',
           newValue: '1.2.4',
@@ -2394,5 +2395,62 @@ describe('workers/repository/update/branch/auto-replace', () => {
         expect(matches).toBeTrue();
       },
     );
+  });
+
+  describe('Kubernetes app version labels', () => {
+    const packageFile = 'deployment.yaml';
+    const content = codeBlock`
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: nginx
+        labels:
+          app.kubernetes.io/version: "1.2.3"
+      spec:
+        template:
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.2.3
+    `;
+
+    // Builds the upgrade config of a branch the way Renovate does, which
+    // filters the config down to the options of the `branch` stage
+    async function getUpgrade(
+      depName: string,
+      newValue: string,
+    ): Promise<BranchUpgradeConfig> {
+      const config = getConfig();
+      config.kubernetes = { ...config.kubernetes, updateAppVersionLabel: true };
+      const extracted = extractKubernetesPackageFile(content, packageFile, {
+        updateAppVersionLabel: true,
+      })!;
+      extracted.deps.forEach(normalizeDepNames);
+      // Only the first dep of that name is updated: the image, not its label
+      const updatedDep = extracted.deps.find((dep) => dep.depName === depName);
+      for (const dep of extracted.deps) {
+        dep.updates = dep === updatedDep ? [{ newValue }] : [];
+      }
+      const [upgrade] = await flattenUpdates(config, {
+        kubernetes: [{ ...extracted, packageFile }],
+      });
+      return upgrade;
+    }
+
+    it('matches the base deps of an image update branch', async () => {
+      const upgrade = await getUpgrade('nginx', '1.2.4');
+
+      const matches = await checkBranchDepsMatchBaseDeps(upgrade, content);
+
+      expect(matches).toBeTrue();
+    });
+
+    it('updates an API version behind a version label', async () => {
+      const upgrade = await getUpgrade('Deployment', 'apps/v2');
+
+      const res = await doAutoReplace(upgrade, content, false);
+
+      expect(res).toBe(content.replace('apps/v1', 'apps/v2'));
+    });
   });
 });

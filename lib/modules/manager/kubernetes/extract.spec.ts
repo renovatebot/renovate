@@ -151,25 +151,6 @@ describe('modules/manager/kubernetes/extract', () => {
       );
     });
 
-    it('re-extracts a label dependency without the manager option', () => {
-      const updatedContent = versionLabelFile.replace('"1.22.1"', '"1.22.2"');
-      const res = extractPackageFile(updatedContent, 'file.yaml', {
-        digestManagedExternally: true,
-        depName: 'nginx',
-        currentValue: '1.22.1',
-        newValue: '1.22.2',
-      });
-
-      expect(res?.deps).toContainEqual(
-        expect.objectContaining({
-          autoReplaceStringTemplate: '{{newValue}}',
-          currentValue: '1.22.2',
-          depName: 'nginx',
-          replaceString: '1.22.2',
-        }),
-      );
-    });
-
     it('ignores manifests without app version labels', () => {
       const res = extractPackageFile(
         codeBlock`
