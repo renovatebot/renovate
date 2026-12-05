@@ -1064,7 +1064,13 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .get('/github.com/ogen-go/ogen/cmd/@v/list')
         .reply(404)
         .get('/github.com/ogen-go/ogen/@v/list')
-        .reply(200, 'v1.20.0\nv1.24.0\n')
+        .reply(
+          200,
+          codeBlock`
+            v1.20.0
+            v1.24.0
+          `,
+        )
         .get('/github.com/ogen-go/ogen/@v/v1.20.0.info')
         .reply(200, { Version: 'v1.20.0', Time: '2026-01-10T00:00:00Z' })
         .get('/github.com/ogen-go/ogen/@v/v1.24.0.info')
