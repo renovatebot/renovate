@@ -71,11 +71,12 @@ function extractVersionLabels(
     for (const versionLabel of manifest.versionLabels) {
       const isUpdatedValue =
         versionLabel === currentValue || versionLabel === newValue;
-      const imageDep =
-        manifestImageDeps.find((dep) => dep.currentValue === versionLabel) ??
-        (isUpdatedValue
-          ? manifestImageDeps.find((dep) => dep.depName === depName)
-          : undefined);
+      let imageDep = manifestImageDeps.find(
+        (dep) => dep.currentValue === versionLabel,
+      );
+      if (!imageDep && isUpdatedValue) {
+        imageDep = manifestImageDeps.find((dep) => dep.depName === depName);
+      }
       if (imageDep) {
         deps.push({
           ...imageDep,
@@ -113,14 +114,6 @@ function extractImages(
       const dep = getDep(currentFrom, {
         registryAliases: config.registryAliases,
       });
-      logger.debug(
-        {
-          depName: dep.depName,
-          currentValue: dep.currentValue,
-          currentDigest: dep.currentDigest,
-        },
-        'Kubernetes image',
-      );
       deps.push(dep);
     }
   }
@@ -139,14 +132,6 @@ function extractImageVolumes(
       const dep = getDep(currentFrom, {
         registryAliases: config.registryAliases,
       });
-      logger.debug(
-        {
-          depName: dep.depName,
-          currentValue: dep.currentValue,
-          currentDigest: dep.currentDigest,
-        },
-        'Kubernetes image volume',
-      );
       deps.push(dep);
     }
   }

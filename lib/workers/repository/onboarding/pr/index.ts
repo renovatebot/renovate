@@ -7,6 +7,10 @@ import type { PackageFile } from '../../../../modules/manager/types.ts';
 import { ensureComment } from '../../../../modules/platform/comment.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
+import {
+  fitSections,
+  getBodyLength,
+} from '../../../../modules/platform/utils/pr-body.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { getElapsedDays } from '../../../../util/date.ts';
 import { emojify } from '../../../../util/emoji.ts';
@@ -98,7 +102,7 @@ const FULL_SECTION_ORDER = [
 ] as const;
 
 /**
- * "Summarised" onboarding PRs list PRs before other sections.
+ * "Summarized" onboarding PRs list PRs before other sections.
  */
 const SUMMARY_SECTION_ORDER = [
   'PRLIST',
@@ -256,60 +260,68 @@ export async function ensureOnboardingPr(
   const baseBranchDesc = getBaseBranchDesc(config);
   const prList = getExpectedPrList(config, branches);
 
-  let prBody = finalizeOnboardingPrBody(
-    fillOnboardingPrBody(
-      buildOnboardingPrTemplate(
-        config,
-        configFile,
-        rebaseCheckBox,
-        FULL_SECTION_ORDER,
+  let sectionOrder: readonly string[] = FULL_SECTION_ORDER;
+  let sections: OnboardingPrSections = {
+    packageFiles: packageFilesDesc,
+    config: configDesc,
+    baseBranch: baseBranchDesc,
+    prList,
+    warnings,
+    errors,
+  };
+  function render(prSections: OnboardingPrSections): string {
+    return finalizeOnboardingPrBody(
+      fillOnboardingPrBody(
+        buildOnboardingPrTemplate(
+          config,
+          configFile,
+          rebaseCheckBox,
+          sectionOrder,
+        ),
+        prSections,
       ),
-      {
-        packageFiles: packageFilesDesc,
-        config: configDesc,
-        baseBranch: baseBranchDesc,
-        prList,
-        warnings,
-        errors,
-      },
-    ),
-    config,
-    onboardingConfigHashComment,
-  );
+      config,
+      onboardingConfigHashComment,
+    );
+  }
 
-  if (prBody.length > platform.maxBodyLength()) {
+  const maxLength = platform.maxBodyLength();
+  function measure(prSections: OnboardingPrSections): number {
+    return getBodyLength(
+      render(prSections),
+      (body) => platform.massageMarkdown(body, config.rebaseLabel),
+      maxLength,
+    );
+  }
+
+  if (measure(sections) >= maxLength) {
     logger.debug(
       'Onboarding PR body exceeds platform limit, switching to summary PR list and package files',
     );
-    const prListSummary = getExpectedPrListSummary(config, branches);
+    sections = {
+      ...sections,
+      prList: getExpectedPrListSummary(config, branches),
+    };
     if (packageFilesDesc) {
-      const packageFilesSummary = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
       // "What to Expect" should render before "Detected Package Files" in the summary view,
       // so rebuild from a template with that section order rather than reordering the rendered body.
-      prBody = finalizeOnboardingPrBody(
-        fillOnboardingPrBody(
-          buildOnboardingPrTemplate(
-            config,
-            configFile,
-            rebaseCheckBox,
-            SUMMARY_SECTION_ORDER,
-          ),
-          {
-            packageFiles: packageFilesSummary,
-            config: configDesc,
-            baseBranch: baseBranchDesc,
-            prList: prListSummary,
-            warnings,
-            errors,
-          },
-        ),
-        config,
-        onboardingConfigHashComment,
-      );
-    } else {
-      prBody = prBody.replace(prList, prListSummary);
+      sectionOrder = SUMMARY_SECTION_ORDER;
+      sections.packageFiles = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
     }
   }
+
+  const fittedSections = fitSections(
+    sections,
+    ['warnings', 'prList'],
+    measure,
+    maxLength,
+  );
+  if (fittedSections !== sections) {
+    logger.debug(
+      'Onboarding PR body still exceeds platform limit, truncating "What to Expect" and warnings',
+    );
+  }
+  const prBody = render(fittedSections);
 
   await ensureConfigPr({
     branchName: onboardingBranch,

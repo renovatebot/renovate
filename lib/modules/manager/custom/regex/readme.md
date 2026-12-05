@@ -47,8 +47,22 @@ You may use any of these items:
 - A `depType` capture group, or a `depTypeTemplate` config field
 - A `versioning` capture group, or a `versioningTemplate` config field. If neither are present, Renovate defaults to `semver-coerced`
 - An `extractVersion` capture group, or an `extractVersionTemplate` config field
-- A `registryUrl` capture group, or a `registryUrlTemplate` config field. If it's a valid URL, it will be converted to the `registryUrls` field as a single-length array
+- A `registryUrl` capture group, or a `registryUrlTemplate` config field. If it is a valid URL, it will be converted to the `registryUrls` field as a single-length array
 - An `indentation` capture group. It must be either empty, or whitespace only (otherwise `indentation` will be reset to an empty string)
+
+### Digest pinning
+
+Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
+It updates a captured `currentDigest` in place.
+If you capture a `currentDigest` and use an `autoReplaceStringTemplate`, the template must write `newDigest`, else every digest or version update of a dependency with a digest fails, because the template would drop the digest.
+To pin a dependency without a digest, you need both:
+
+- An optional `currentDigest` capture group in the same match string as `currentValue`, for example `(?:@(?<currentDigest>sha256:[a-f0-9]+))?`. The `currentValue` capture group must not match the `@` and the digest
+- An [`autoReplaceStringTemplate`](../../../configuration-options.md#custommanagersautoreplacestringtemplate) that writes `newDigest`. The template replaces the whole matched string, for example `image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}`
+
+Otherwise Renovate never adds a digest to dependencies without a digest, not on version updates either.
+If your match string matches a digest without capturing it, Renovate cannot update that digest.
+A version update keeps the old digest, or drops it when you use an `autoReplaceStringTemplate`.
 
 ### Regular Expression Capture Groups
 
@@ -90,7 +104,7 @@ something:4.7.2    something-else:4.7.2
 
 #### Online regex testing tool tips
 
-If you're looking for an online regex testing tool that supports capture groups, try [regex101.com](<https://regex101.com/?flavor=javascript&flags=g&regex=ENV%20YARN_VERSION%3D(%3F%3CcurrentValue%3E.*%3F)%5Cn&testString=FROM%20node%3A12%0AENV%20YARN_VERSION%3D1.19.1%0ARUN%20curl%20-o-%20-L%20https%3A%2F%2Fyarnpkg.com%2Finstall.sh%20%7C%20bash%20-s%20--%20--version%20%24%7BYARN_VERSION%7D>).
+If you are looking for an online regex testing tool that supports capture groups, try [regex101.com](<https://regex101.com/?flavor=javascript&flags=g&regex=ENV%20YARN_VERSION%3D(%3F%3CcurrentValue%3E.*%3F)%5Cn&testString=FROM%20node%3A12%0AENV%20YARN_VERSION%3D1.19.1%0ARUN%20curl%20-o-%20-L%20https%3A%2F%2Fyarnpkg.com%2Finstall.sh%20%7C%20bash%20-s%20--%20--version%20%24%7BYARN_VERSION%7D>).
 You must select the `ECMAScript (JavaScript)` flavor of regex.
 Backslashes (`'\'`) of the resulting regex have to still be escaped e.g. `\n\s` → `\\n\\s`.
 You can use the Code Generator in the sidebar and copy the regex in the generated "Alternative syntax" comment into JSON.
@@ -105,7 +119,7 @@ If you need to match line boundaries you can use `(?:^|\r\n|\r|\n|$)`.
 
 ### Configuration templates
 
-In many cases, named capture groups alone aren't enough and you'll need to give Renovate more information so it can look up a dependency.
+In many cases, named capture groups alone are not enough and you will need to give Renovate more information so it can look up a dependency.
 Continuing the above example with Yarn, here is the full Renovate config:
 
 ```json
@@ -125,7 +139,7 @@ Continuing the above example with Yarn, here is the full Renovate config:
 ### Advanced Capture
 
 Say your `Dockerfile` has many `ENV` variables that you want to keep up-to-date.
-But you don't want to write a regex custom manager rule for _each_ variable.
+But you do not want to write a regex custom manager rule for _each_ variable.
 Instead you enhance your `Dockerfile` like this:
 
 ```Dockerfile
@@ -280,7 +294,11 @@ For example, if you package file exists at `home/packages/package.json`, then:
 `packageFile` will be `package.json`
 `packageFileDir` will be `home/packages`
 
-These values can be referenced inside `depNameTemplate` or `packageNameTemplate`
+These values can be referenced inside `depNameTemplate` or `packageNameTemplate`.
+
+!!! note
+  Only the regex manager's `*Template` fields get the bare filename in `packageFile`.
+  In all other templates, like `branchName`, `commitMessage` or `packageRules`, `packageFile` is the full path relative to the repository root.
 
 If your dependency folder looks like:
 
@@ -303,3 +321,6 @@ You can configure the regex manager like:
   ]
 }
 ```
+
+`lookup (split packageFileDir '/') 1` takes the second path segment (`my-lib`).
+Change the index if your package directories are nested deeper.
