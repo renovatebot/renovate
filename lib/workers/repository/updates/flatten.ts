@@ -1,4 +1,4 @@
-import { isUndefined } from '@sindresorhus/is';
+import { isNonEmptyArray, isUndefined } from '@sindresorhus/is';
 import {
   applyDatasourceDefaultConfig,
   filterConfig,
@@ -17,6 +17,7 @@ import * as template from '../../../util/template/index.ts';
 import { parseUrl, withoutUrlCredentials } from '../../../util/url.ts';
 import type { BranchUpgradeConfig } from '../../types.ts';
 import { replacementAlreadyExists } from '../common.ts';
+import { hasVulnerabilityAlertsRules } from '../extract/vulnerability-alerts.ts';
 import { generateBranchName } from './branch-name.ts';
 
 function upper(str: string): string {
@@ -99,11 +100,28 @@ function applyVulnerabilityConcurrentLimits(
   }
 }
 
+/**
+ * Re-assigns the options with the scopes `repo` and `manager` which apply to
+ * the whole lock file from `managerConfig`, after all rules are applied to
+ * `updateConfig`, so Renovate ignores their values from `packageRules`,
+ * `lockFileMaintenance`, the update types and `vulnerabilityAlerts`.
+ */
+function applyManagerScopedOptions(
+  updateConfig: RenovateConfig,
+  managerConfig: RenovateConfig,
+): void {
+  updateConfig.minimumReleaseAgePackageManager =
+    managerConfig.minimumReleaseAgePackageManager;
+  updateConfig.minimumReleaseAgePackageManagerSync =
+    managerConfig.minimumReleaseAgePackageManagerSync;
+}
+
 export async function flattenUpdates(
   config: RenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<BranchUpgradeConfig[]> {
   const updates = [];
+  const hasAlertRules = hasVulnerabilityAlertsRules(config);
   const updateTypes = [
     'major',
     'minor',
@@ -120,6 +138,8 @@ export async function flattenUpdates(
         managerConfig,
         packageFile,
       ) as never;
+      packageFileConfig.minimumReleaseAgeRepository =
+        managerConfig.minimumReleaseAge;
       const packagePath = packageFile.packageFile?.split('/');
       // `split` always yields at least one element, so there is always a file
       // name to drop here
@@ -135,6 +155,13 @@ export async function flattenUpdates(
       for (const dep of packageFile.deps) {
         if (dep.updates!.length) {
           const depConfig = mergeChildConfig(packageFileConfig, dep);
+          // dependency managerData extends the package file's, it must not replace it
+          if (packageFileConfig.managerData && dep.managerData) {
+            depConfig.managerData = {
+              ...packageFileConfig.managerData,
+              ...dep.managerData,
+            };
+          }
           // @ts-expect-error -- not easily typed
           delete depConfig.deps;
           depConfig.depIndex = depIndex; // used for autoreplace
@@ -182,9 +209,15 @@ export async function flattenUpdates(
               updateConfig,
               'update-type-merge',
             );
+            applyManagerScopedOptions(updateConfig, managerConfig);
             applyVulnerabilityConcurrentLimits(updateConfig);
             updateConfig = applyUpdateConfig(updateConfig);
             updateConfig.baseDeps = packageFile.deps;
+            // A reused branch is extracted again with this flag, so its deps
+            // can match `baseDeps` from the extraction of the base branch
+            if (hasAlertRules) {
+              updateConfig.hasVulnerabilityAlertsRules = true;
+            }
             update.branchName = updateConfig.branchName;
 
             // make sure that we use the dependency's current state of attestation, rather than using the new update's value
@@ -195,8 +228,17 @@ export async function flattenUpdates(
         }
         depIndex += 1;
       }
+      const lockFileSupport = get(manager, 'lockFileMaintenanceSupport');
       if (
-        get(manager, 'supportsLockFileMaintenance') &&
+        lockFileSupport?.extractListsLockFiles &&
+        !isNonEmptyArray(packageFileConfig.lockFiles) &&
+        packageFileConfig.lockFileMaintenance!.enabled
+      ) {
+        logger.debug(
+          `Skipping lock file maintenance of ${packageFile.packageFile}: no lock file`,
+        );
+      } else if (
+        lockFileSupport &&
         packageFileConfig.lockFileMaintenance!.enabled
       ) {
         // Apply lockFileMaintenance config before packageRules
@@ -219,6 +261,7 @@ export async function flattenUpdates(
           lockFileConfig,
           'lock-file-maintenance-merge-2',
         );
+        applyManagerScopedOptions(lockFileConfig, managerConfig);
         // Remove unnecessary objects
         for (const updateType of updateTypes) {
           // @ts-expect-error -- not easily typed
@@ -248,6 +291,7 @@ export async function flattenUpdates(
                 config.vulnerabilityAlerts,
               );
               delete updateConfig.vulnerabilityAlerts;
+              applyManagerScopedOptions(updateConfig, managerConfig);
               updateConfig.isVulnerabilityAlert = true;
               updateConfig.isRemediation = true;
               updateConfig.lockFile = lockFile;

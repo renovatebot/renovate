@@ -1,6 +1,7 @@
 import type { ReleaseType } from 'semver';
 import type {
   MatchStringsStrategy,
+  PackageRule,
   RepoToolSettingsOptions,
   UpdateType,
   ValidationMessage,
@@ -30,7 +31,8 @@ export interface ManagerData<T> {
   managerData?: T;
 }
 
-export interface ExtractConfig extends CustomExtractConfig {
+export interface ExtractConfig
+  extends CustomExtractConfig, Pick<ToolConstraintsConfig, 'constraints'> {
   registryAliases?: Record<string, string>;
   npmrc?: string;
   npmrcMerge?: boolean;
@@ -95,7 +97,19 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   lockFiles?: string[];
   toolSettings?: RepoToolSettingsOptions;
   minimumReleaseAge?: Nullish<string>;
+  /** @see ExtractedPackageRule.minimumReleaseAgeExtracted */
   minimumReleaseAgeExtracted?: Nullish<string>;
+  /**
+   * The `minimumReleaseAge` of the repository and manager config, before `packageRules` apply.
+   *
+   * Package managers apply a minimum release age to every package they resolve, so Renovate passes them this value instead of a `minimumReleaseAge` from `packageRules`.
+   */
+  minimumReleaseAgeRepository?: Nullish<string>;
+  /** The lower bound for the minimum release age which Renovate passes to the package manager. */
+  minimumReleaseAgePackageManager?: Nullish<string>;
+  minimumReleaseAgePackageManagerSync?: boolean;
+  /** All upgrades of the branch, including those of other managers and package files. */
+  upgrades?: Upgrade[];
 }
 
 export interface RangeConfig<T = unknown> extends ManagerData<T> {
@@ -128,11 +142,29 @@ export interface PackageFileContent<T = unknown> extends ManagerData<T> {
   matchStringsStrategy?: MatchStringsStrategy;
   fileFormat?: string;
   /**
-   * The minimum release age configured in the package manager's own configuration, as a duration like `3 days`.
+   * Rules from the package manager's own configuration, applied after the `packageRules` of the repository.
    *
+   * Managers use them to set `minimumReleaseAgeExtracted` per dependency.
+   */
+  packageRules?: ExtractedPackageRule[];
+}
+
+/**
+ * A `packageRules` entry which a manager builds from the package manager's own configuration.
+ *
+ * A rule which sets a duration must match on `matchDatasources`, so that it does not apply to lock file maintenance, which has no datasource unless the package file sets one.
+ */
+export interface ExtractedPackageRule extends Pick<
+  PackageRule,
+  Extract<keyof PackageRule, `match${string}`>
+> {
+  /**
+   * The minimum release age configured in the package manager's own configuration, as a duration like `3 days` or an ISO 8601 date, or `null` for packages it excludes.
+   *
+   * A date counts as the time elapsed since that date, so that the age stays correct when Renovate reuses a cached extract result.
    * Renovate uses the larger of this and `minimumReleaseAge`.
    */
-  minimumReleaseAgeExtracted?: string;
+  minimumReleaseAgeExtracted: string | null;
 }
 
 export interface PackageFile<T = unknown> extends PackageFileContent<T> {
@@ -259,6 +291,12 @@ export interface PackageDependency<
    * As this is due to the package ecossytem/manager in use, this shouldn't be overridable by `packageRules`
    */
   digestManagedExternally?: boolean;
+  /**
+   * The manager can't write a digest into this dependency, so Renovate must not pin one.
+   *
+   * As this is due to the manager in use, this shouldn't be overridable by `packageRules`
+   */
+  digestPinningUnsupported?: boolean;
   fixedVersion?: string;
   currentVersion?: string;
   currentVersionTimestamp?: string;
@@ -323,6 +361,16 @@ export interface Upgrade<
   updateType?: UpdateType;
   version?: string;
   isLockFileMaintenance?: boolean;
+  minimumReleaseAge?: string | null;
+  minimumReleaseAgeBuffer?: string | null;
+  /** @see ExtractedPackageRule.minimumReleaseAgeExtracted */
+  minimumReleaseAgeExtracted?: string | null;
+  /** @see UpdateArtifactsConfig.minimumReleaseAgeRepository */
+  minimumReleaseAgeRepository?: string | null;
+  /** @see UpdateArtifactsConfig.minimumReleaseAgePackageManager */
+  minimumReleaseAgePackageManager?: string | null;
+  minimumReleaseAgePackageManagerSync?: boolean;
+  releaseTimestamp?: Timestamp;
   isRemediation?: boolean;
   isVulnerabilityAlert?: boolean;
   vulnerabilitySeverity?: string;
@@ -482,7 +530,7 @@ export interface SharedConstraints extends SharedConstraintsScope {
 export type MinimumReleaseAgeToolCapability = boolean | string;
 
 export interface MinimumReleaseAgeToolSupport {
-  /** Renovate passes `minimumReleaseAge` to the package manager, e.g. npm `--before`, `POETRY_SOLVER_MIN_RELEASE_AGE` */
+  /** Renovate passes the repository or manager `minimumReleaseAge` to the package manager, e.g. npm `--before`, `POETRY_SOLVER_MIN_RELEASE_AGE` */
   passesMinimumReleaseAge?: MinimumReleaseAgeToolCapability;
   /** Renovate reads the package manager's own minimum release age setting */
   readsConfiguredAge?: MinimumReleaseAgeToolCapability;
@@ -497,6 +545,21 @@ export type MinimumReleaseAgeSupport = Partial<
   Record<ToolName, MinimumReleaseAgeToolSupport>
 >;
 
+export interface LockFileMaintenanceSupport {
+  /** The lock files which lock file maintenance updates, listed in the docs. */
+  fileNames: string[];
+  /**
+   * Whether Renovate delegates to external command(s)/package manager to perform lock file maintenance.
+   * A `string` value is a Markdown note describing the nuance of the support, e.g. when it's partial
+   * or conditional, instead of a plain `true`/`false`.
+   */
+  delegatedToPackageManager: boolean | string;
+  /**
+   * Whether extraction lists in `lockFiles` every lock file which lock file maintenance of the package file updates, so Renovate creates no lock file maintenance update for a package file without `lockFiles`.
+   */
+  extractListsLockFiles?: boolean;
+}
+
 export interface ManagerApiBase extends ModuleApi {
   defaultConfig: Record<string, unknown>;
 
@@ -504,19 +567,12 @@ export interface ManagerApiBase extends ModuleApi {
   knownDepTypes?: readonly DepTypeMetadata[];
   /** Markdown note about dynamically generated depTypes not covered by `knownDepTypes` */
   supportsDynamicDepTypesNote?: string;
-  supportsLockFileMaintenance?: boolean;
   /** How the package managers used by this manager handle `minimumReleaseAge`, used for docs */
   minimumReleaseAgeSupport?: MinimumReleaseAgeSupport;
   /** Whether the package files carry an `npmrc` resolved from the repository `.npmrc` and the config, see `NpmrcPackageFile` */
   supportsNpmrc?: boolean;
-  /**
-   * Whether Renovate delegates to external command(s)/package manager to perform lockFileMaintenance.
-   * A `string` value is a Markdown note describing the nuance of the support, e.g. when it's partial
-   * or conditional, instead of a plain `true`/`false`.
-   */
-  lockFileMaintenanceIsDelegatedToPackageManager?: boolean | string;
-
-  lockFileNames?: string[];
+  /** Lock file maintenance support of the manager; a manager without it does not support lock file maintenance. */
+  lockFileMaintenanceSupport?: LockFileMaintenanceSupport;
   supersedesManagers?: string[];
   supportedDatasources: string[];
 
@@ -572,22 +628,6 @@ export interface ManagerApiBase extends ModuleApi {
 }
 
 export type ManagerApi = ManagerApiBase &
-  // this ensures at compile time that lockFileNames are set when manager has supportsLockFileMaintenance=true
-  (
-    | { supportsLockFileMaintenance: true; lockFileNames: string[] }
-    | { supportsLockFileMaintenance?: false; lockFileNames?: string[] }
-  ) &
-  // this ensures at compile time that lockFileMaintenanceIsDelegatedToPackageManager is set when manager has supportsLockFileMaintenance=true
-  (
-    | {
-        supportsLockFileMaintenance: true;
-        lockFileMaintenanceIsDelegatedToPackageManager: boolean | string;
-      }
-    | {
-        supportsLockFileMaintenance?: false;
-        lockFileMaintenanceIsDelegatedToPackageManager?: boolean | string;
-      }
-  ) &
   // this ensures at compile time that only a manager with supportsNpmrc=true returns package files carrying an `npmrc`
   (
     | {

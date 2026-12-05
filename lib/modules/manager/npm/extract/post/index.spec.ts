@@ -9,12 +9,12 @@ vi.mock('./transitive.ts');
 
 describe('modules/manager/npm/extract/post/index', () => {
   it('extracts transitive dependencies only when vulnerability alerts are enabled', async () => {
-    await postExtract([]);
+    await postExtract([], {});
     expect(detectMonorepos).toHaveBeenCalledOnce();
     expect(getLockedVersions).toHaveBeenCalledOnce();
     expect(addTransitiveDeps).not.toHaveBeenCalled();
 
-    await postExtract([], true);
+    await postExtract([], { hasVulnerabilityAlertsRules: true });
     expect(addTransitiveDeps).toHaveBeenCalledExactlyOnceWith([]);
   });
 });
