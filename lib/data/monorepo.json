@@ -657,6 +657,7 @@
     "pdfme": "https://github.com/pdfme/pdfme",
     "percy-cli": "https://github.com/percy/cli",
     "picassojs": "https://github.com/qlik-oss/picasso.js",
+    "pinia": "https://github.com/vuejs/pinia",
     "pixijs": [
       "https://github.com/pixijs/pixi.js",
       "https://github.com/pixijs/pixijs"
