@@ -96,4 +96,5 @@ export interface UpdateResult {
   vulnerabilityFixStrategy?: string;
   mostRecentTimestamp?: Timestamp | null;
   isAbandoned?: boolean;
+  isSourceArchived?: boolean;
 }
