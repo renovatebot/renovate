@@ -5,6 +5,71 @@ You can suggest changes to the presets with a pull request.
 
 Follow the rules below to increase the chance that your pull request gets merged.
 
+## Adding a preset
+
+The internal presets are generated from data files. Add the preset to the appropriate data file rather than creating a new TypeScript preset module.
+
+### Replacement presets
+
+Add an entry to [`lib/data/replacements.json`](https://github.com/renovatebot/renovate/blob/main/lib/data/replacements.json). The entry name becomes the preset name after `replacements:`, so use a short, lowercase, kebab-case description of the old and new package names.
+
+Each entry needs a description and one or more package rules. At minimum, set `matchDatasources`, `matchPackageNames`, `replacementName`, and usually `replacementVersion`. Add `matchCurrentVersion` when only some versions should be migrated.
+
+For example:
+
+```json
+"old-package-to-new-package": {
+  "description": "`old-package` was renamed to `new-package`.",
+  "packageRules": [
+    {
+      "matchCurrentVersion": ">=2.0.0 <3.0.0",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["old-package"],
+      "replacementName": "new-package",
+      "replacementVersion": "3.0.0"
+    }
+  ]
+}
+```
+
+Use the datasource and version constraints that apply to the packages being replaced. If one replacement rule covers several old packages, list them together; otherwise add separate rules for different version ranges or replacement versions.
+
+`lib/config/presets/internal/replacements.preset.ts` loads this file and includes every replacement preset in `replacements:all`. The separate `PresetTemplate` helpers in that file are for the few generated groups that need special handling.
+
+### Monorepo presets
+
+Add the group to [`lib/data/monorepo.json`](https://github.com/renovatebot/renovate/blob/main/lib/data/monorepo.json), in the section that matches how its packages are identified:
+
+- `repoGroups`: source repository URLs. A string or an array of strings becomes `matchSourceUrls`.
+- `orgGroups`: source organization URLs. Renovate appends `**` to each URL before creating `matchSourceUrls`.
+- `patternGroups`: package-name patterns. A string or an array becomes `matchPackageNames`; regular expressions use the same `/.../` syntax as other Renovate package patterns.
+
+For example, a repository group with one source URL looks like this:
+
+```json
+"example": "https://github.com/example/example"
+```
+
+A package-name pattern group looks like this:
+
+```json
+"example": ["@example/core", "@example/cli"]
+```
+
+The group key becomes the preset name after `monorepo:`. Use lowercase kebab-case unless an established upstream name requires otherwise. `lib/config/presets/internal/monorepos.preset.ts` converts these entries into presets automatically.
+
+### Before opening a pull request
+
+1. Check that the package names, datasource, source URLs, and version ranges are current and scoped to the intended packages.
+2. Validate the JSON and run the focused preset checks:
+
+   ```bash
+   pnpm check --all lib/data/replacements.json lib/config/presets/internal/replacements.preset.spec.ts
+   pnpm check --all lib/data/monorepo.json lib/config/presets/internal/monorepos.spec.ts
+   ```
+
+3. If you rename or remove an existing preset, also add the appropriate compatibility entry described below.
+
 ## General rules
 
 1. Avoid creating presets for problems which can be fixed upstream
