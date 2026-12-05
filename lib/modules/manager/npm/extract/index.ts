@@ -10,6 +10,7 @@ import {
   getSiblingFileName,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
+import { coerceObject } from '../../../../util/object.ts';
 import { NpmDatasource } from '../../../datasource/npm/index.ts';
 
 import type {
@@ -30,6 +31,10 @@ import {
   applyPnpmWorkspaceRegistries,
   extractPnpmWorkspaceFile,
 } from './pnpm.ts';
+import {
+  resolvePnpmIncludes,
+  sanitizeRootWorkspaceFile,
+} from './pnpm-includes.ts';
 import { postExtract } from './post/index.ts';
 import type { NpmPackage } from './types.ts';
 import { extractYarnCatalogs, isZeroInstall } from './yarn.ts';
@@ -245,11 +250,21 @@ export async function extractAllPackageFiles(
   packageFiles: string[],
 ): Promise<NpmrcPackageFile<NpmManagerData>[]> {
   const npmFiles: NpmrcPackageFile<NpmManagerData>[] = [];
+  // pnpm workspace files which were already extracted, either directly or as
+  // an include source of another workspace file
+  const extractedWorkspaceFiles = new Set<string>();
   for (const packageFile of packageFiles) {
     const content = await readLocalFile(packageFile, 'utf8');
     if (content) {
       // pnpm workspace files are their own package file, defined via managerFilePatterns.
       if (packageFile.endsWith('pnpm-workspace.yaml')) {
+        if (extractedWorkspaceFiles.has(packageFile)) {
+          logger.trace(
+            { packageFile },
+            'Skipping pnpm workspace file which was already extracted',
+          );
+          continue;
+        }
         logger.trace(
           { packageFile },
           `Extracting as a pnpm-workspace.yaml file`,
@@ -261,9 +276,26 @@ export async function extractAllPackageFiles(
             { packageFile },
             `Extracting file as a pnpm workspace YAML file`,
           );
-          const deps = await extractPnpmWorkspaceFile(
-            parsedPnpmWorkspaceYaml.data,
+          extractedWorkspaceFiles.add(packageFile);
+          const workspaceFile = parsedPnpmWorkspaceYaml.data;
+          // settings delegated to local files via `include` are extracted from
+          // their owning file instead of the root `pnpm-workspace.yaml`
+          const resolution = await resolvePnpmIncludes(
             packageFile,
+            coerceObject(workspaceFile.include),
+          );
+          const rootWorkspaceFile = sanitizeRootWorkspaceFile(
+            workspaceFile,
+            resolution.claims,
+          );
+          const pnpmLockFileName = getSiblingFileName(
+            packageFile,
+            'pnpm-lock.yaml',
+          );
+          const deps = await extractPnpmWorkspaceFile(
+            rootWorkspaceFile,
+            packageFile,
+            pnpmLockFileName,
           );
           // v8 ignore else -- TODO: add test #40625
           if (deps) {
@@ -271,6 +303,35 @@ export async function extractAllPackageFiles(
               ...deps,
               packageFile,
             });
+          }
+          for (const source of resolution.sources) {
+            if (!source.catalog && !source.catalogs && !source.overrides) {
+              continue;
+            }
+            if (extractedWorkspaceFiles.has(source.fileName)) {
+              logger.trace(
+                { packageFile: source.fileName },
+                'Skipping pnpm include file which was already extracted',
+              );
+              continue;
+            }
+            extractedWorkspaceFiles.add(source.fileName);
+            const sourceDeps = await extractPnpmWorkspaceFile(
+              {
+                catalog: source.catalog,
+                catalogs: source.catalogs,
+                overrides: source.overrides,
+              },
+              source.fileName,
+              pnpmLockFileName,
+            );
+            // v8 ignore else -- TODO: add test #40625
+            if (sourceDeps) {
+              npmFiles.push({
+                ...sourceDeps,
+                packageFile: source.fileName,
+              });
+            }
           }
         } else {
           logger.warn(
