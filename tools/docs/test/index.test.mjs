@@ -70,3 +70,25 @@ describe('index', async () => {
     assert.ok(c > 0, 'Should find at least one file');
   });
 });
+
+describe('configuration option defaults', () => {
+  it('distinguishes null, empty, and unspecified array defaults', async () => {
+    const content = await fs.readFile(
+      'tmp/docs/configuration-options.md',
+      'utf8',
+    );
+    for (const [name, expected] of [
+      ['osvVulnerabilitySeverities', 'null'],
+      ['bumpVersions', '[]'],
+      ['packageRules', '[]'],
+    ]) {
+      const section = content.split(`## \`${name}\``)[1]?.split('\n## ')[0];
+      assert.ok(section, `Missing section: ${name}`);
+      const defaultRow =
+        /<td>default<\/td>\s*<td><code>(?<value>.*?)<\/code><\/td>/.exec(
+          section,
+        );
+      assert.equal(defaultRow?.groups?.value, expected, name);
+    }
+  });
+});
