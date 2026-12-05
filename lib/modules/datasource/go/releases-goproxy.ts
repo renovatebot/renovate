@@ -116,11 +116,13 @@ function hasValidMajorVersionSuffix(path: string): boolean {
       return false;
     }
     const { digits, unstable = '' } = match.groups;
-    const pathMajor = `.v${digits}${unstable}`;
-    if (pathMajor.length <= 2) {
-      return false;
+    if (digits === '0') {
+      return unstable === '';
     }
-    return pathMajor[2] !== '0' || pathMajor === '.v0';
+    if (digits === '') {
+      return unstable !== '';
+    }
+    return !digits.startsWith('0');
   }
 
   const major = majorSuffixRegex.exec(path)?.groups?.major;
@@ -148,8 +150,6 @@ export function getModulePathCandidates(packagePath: string): string[] {
 interface ProxyLookup {
   result: ReleaseResult | null;
   servedByProxy: boolean;
-  /** The module path that `result` was looked up for. */
-  modulePath: string;
 }
 
 export class GoProxyDatasource extends Datasource {
@@ -180,11 +180,24 @@ export class GoProxyDatasource extends Datasource {
       return this.getDirectReleases(config);
     }
 
-    let lookup = await this.queryProxies(config, proxyList);
-    if (!lookup.result) {
-      lookup = await this.queryModuleOfPackagePath(config, proxyList);
+    let result: ReleaseResult | null = null;
+    let servedByProxy = false;
+    let modulePath = packageName;
+
+    // A package path is not a module path, so if nothing finds it, ask the
+    // proxies for each module that could provide it.
+    const paths = [packageName, ...getModulePathCandidates(packageName)];
+    for (const [index, path] of paths.entries()) {
+      ({ result, servedByProxy } = await this.queryProxies(
+        { ...config, packageName: path },
+        proxyList,
+        index > 0,
+      ));
+      if (result) {
+        modulePath = path;
+        break;
+      }
     }
-    const { result, servedByProxy, modulePath } = lookup;
 
     if (result && !result.sourceUrl) {
       try {
@@ -218,7 +231,6 @@ export class GoProxyDatasource extends Datasource {
     proxyList: GoproxyItem[],
     isModuleCandidate = false,
   ): Promise<ProxyLookup> {
-    const modulePath = config.packageName;
     for (const { url, fallback } of proxyList) {
       try {
         if (url === 'off') {
@@ -228,17 +240,17 @@ export class GoProxyDatasource extends Datasource {
             break;
           }
           const result = await this.getDirectReleases(config);
-          return { result, servedByProxy: false, modulePath };
+          return { result, servedByProxy: false };
         }
 
         const res = await this.getVersionsWithInfo(
           url,
-          modulePath,
+          config.packageName,
           config.constraintsFiltering,
           !isModuleCandidate,
         );
         if (res.releases.length) {
-          return { result: res, servedByProxy: true, modulePath };
+          return { result: res, servedByProxy: true };
         }
       } catch (err) {
         const potentialHttpError =
@@ -261,30 +273,7 @@ export class GoProxyDatasource extends Datasource {
       }
     }
 
-    return { result: null, servedByProxy: false, modulePath };
-  }
-
-  /**
-   * Asks the Go proxies for the versions of each module that could provide the package `config.packageName`, longest first, and returns the lookup of the first module found.
-   */
-  private async queryModuleOfPackagePath(
-    config: GetReleasesConfig,
-    proxyList: GoproxyItem[],
-  ): Promise<ProxyLookup> {
-    const { packageName } = config;
-    for (const candidate of getModulePathCandidates(packageName)) {
-      const lookup = await this.queryProxies(
-        { ...config, packageName: candidate },
-        proxyList,
-        true,
-      );
-      if (lookup.result) {
-        logger.debug(`Found ${packageName} in the Go module ${candidate}`);
-        return lookup;
-      }
-    }
-
-    return { result: null, servedByProxy: false, modulePath: packageName };
+    return { result: null, servedByProxy: false };
   }
 
   /**
