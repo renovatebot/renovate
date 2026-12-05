@@ -76,6 +76,67 @@ describe('modules/manager/nuget/extract', () => {
       ]);
     });
 
+    it('extracts runtime versions from MSBuild property groups', async () => {
+      const content = codeBlock`
+        <Project>
+          <PropertyGroup>
+            <!-- The runtime is independent of the target framework. -->
+            <TargetFramework>net8.0</TargetFramework>
+            <RuntimeFrameworkVersion>8.0.14</RuntimeFrameworkVersion>
+          </PropertyGroup>
+          <Choose>
+            <When Condition="'$(TargetFramework)' == 'net9.0'">
+              <PropertyGroup><runtimeframeworkversion>9.0.3</runtimeframeworkversion></PropertyGroup>
+            </When>
+            <Otherwise>
+              <PropertyGroup><RuntimeFrameworkVersion>$(RuntimeVersion)</RuntimeFrameworkVersion></PropertyGroup>
+            </Otherwise>
+          </Choose>
+          <Target Name="ConfigureRuntime">
+            <PropertyGroup><RuntimeFrameworkVersion>10.0.0-preview.1</RuntimeFrameworkVersion></PropertyGroup>
+          </Target>
+          <ItemGroup>
+            <Content Include="readme.md"><RuntimeFrameworkVersion>1.0.0</RuntimeFrameworkVersion></Content>
+          </ItemGroup>
+          <ProjectExtensions>
+            <PropertyGroup><RuntimeFrameworkVersion>2.0.0</RuntimeFrameworkVersion></PropertyGroup>
+          </ProjectExtensions>
+        </Project>
+      `;
+      const res = await extractPackageFile(
+        content,
+        'with-config-file/Directory.Build.props',
+        config,
+      );
+      expect(res?.deps).toEqual(
+        ['8.0.14', '9.0.3', '10.0.0-preview.1'].map((currentValue) => ({
+          datasource: 'dotnet-version',
+          depName: 'dotnet-runtime',
+          depType: 'dotnet-runtime',
+          versioning: 'semver',
+          currentValue,
+        })),
+      );
+    });
+
+    it.each([' 8.0.14 ', '8.0.14\n', 'v8.0.14', '8.0', '8.0.14.1'])(
+      'ignores a version that the runtime host cannot load: %j',
+      async (value) => {
+        const content = `<Project><PropertyGroup><RuntimeFrameworkVersion>${value}</RuntimeFrameworkVersion></PropertyGroup></Project>`;
+        await expect(
+          extractPackageFile(content, 'Directory.Build.props', config),
+        ).resolves.toBeNull();
+      },
+    );
+
+    it('ignores runtime metadata outside an MSBuild project', async () => {
+      const content =
+        '<Metadata><PropertyGroup><RuntimeFrameworkVersion>8.0.14</RuntimeFrameworkVersion></PropertyGroup></Metadata>';
+      await expect(
+        extractPackageFile(content, 'metadata.props', config),
+      ).resolves.toBeNull();
+    });
+
     it('extracts package file version', async () => {
       const packageFile = 'sample.csproj';
       const sample = Fixtures.get(packageFile);
