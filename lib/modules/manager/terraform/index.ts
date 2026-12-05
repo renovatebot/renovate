@@ -10,7 +10,10 @@ import { TerraformProviderDatasource } from '../../datasource/terraform-provider
 import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { extractPackageFile } from './extract.ts';
-export { updateArtifacts } from './lockfile/index.ts';
+export {
+  enforcesMinimumReleaseAge,
+  updateArtifacts,
+} from './lockfile/index.ts';
 export { updateLockedDependency } from './lockfile/update-locked.ts';
 
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
