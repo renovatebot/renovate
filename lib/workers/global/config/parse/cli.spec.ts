@@ -94,6 +94,26 @@ describe('workers/global/config/parse/cli', () => {
       expect(cli.getConfig(argv)).toEqual({ token: 'a' });
     });
 
+    it('parses Redis Sentinel options', () => {
+      argv.push(
+        '--redis-url=rediss+sentinel://seed:26379/2',
+        '--redis-sentinel-name=mymaster',
+        '--redis-sentinel-nodes=other:26379,[::1]:26379',
+        '--redis-sentinel-username=sentinel-user',
+        '--redis-sentinel-password=sentinel-pass',
+        '--redis-sentinel-tls=false',
+      );
+
+      expect(cli.getConfig(argv)).toEqual({
+        redisUrl: 'rediss+sentinel://seed:26379/2',
+        redisSentinelName: 'mymaster',
+        redisSentinelNodes: ['other:26379', '[::1]:26379'],
+        redisSentinelUsername: 'sentinel-user',
+        redisSentinelPassword: 'sentinel-pass',
+        redisSentinelTls: false,
+      });
+    });
+
     it('supports repositories', () => {
       argv.push('foo');
       argv.push('bar');
