@@ -4,14 +4,20 @@ import type { MergeStrategy } from '../../../config/types.ts';
 import { CONFIG_GIT_URL_UNAVAILABLE } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import type { GitOptions, GitProtocol } from '../../../types/git.ts';
-import type { HostRule } from '../../../types/index.ts';
+import type { HostRule, PrState } from '../../../types/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import * as git from '../../../util/git/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { ensureTrailingSlash, parseUrl } from '../../../util/url.ts';
 import { getPrBodyStruct } from '../pr-body.ts';
 import type { GitUrlOption } from '../types.ts';
-import type { BbsPr, BbsRestPr, BbsRestRepo, BitbucketError } from './types.ts';
+import type {
+  BbsPr,
+  BbsRestPr,
+  BbsRestPrState,
+  BbsRestRepo,
+  BitbucketError,
+} from './types.ts';
 
 export const BITBUCKET_INVALID_REVIEWERS_EXCEPTION =
   'com.atlassian.bitbucket.pull.InvalidPullRequestReviewersException';
@@ -35,7 +41,7 @@ export function getMergeStrategyId(
 }
 
 // https://docs.atlassian.com/bitbucket-server/rest/6.0.0/bitbucket-rest.html#idp250
-const prStateMapping: any = {
+const prStateMapping: Record<BbsRestPrState, PrState> = {
   MERGED: 'merged',
   DECLINED: 'closed',
   OPEN: 'open',
