@@ -3,7 +3,8 @@ import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { datasource } from './common.ts';
 import { RpmXmlMetadataProvider } from './providers/xml.ts';
-import { fetchPrimaryUrl } from './repomd.ts';
+import { fetchPrimaryMetadata } from './repomd.ts';
+import type { PrimaryMetadata } from './types.ts';
 
 export class RpmDatasource extends Datasource {
   static readonly id = datasource;
@@ -49,8 +50,8 @@ export class RpmDatasource extends Datasource {
     }
 
     try {
-      const primaryUrl = await this.getPrimaryUrl(registryUrl);
-      return await this.getReleasesByPackageName(primaryUrl, packageName);
+      const { url, sha256 } = await this.getPrimaryMetadata(registryUrl);
+      return await this.getReleasesByPackageName(url, packageName, sha256);
     } catch (err) {
       this.handleGenericErrors(err);
     }
@@ -67,20 +68,21 @@ export class RpmDatasource extends Datasource {
     );
   }
 
-  getPrimaryUrl(registryUrl: string): Promise<string> {
+  getPrimaryMetadata(registryUrl: string): Promise<PrimaryMetadata> {
     return this.cached(
       {
-        key: registryUrl,
+        key: buildCacheKey('primary-metadata', registryUrl),
         ttlMinutes: 1440,
       },
-      () => fetchPrimaryUrl(this.http, registryUrl),
+      () => fetchPrimaryMetadata(this.http, registryUrl),
     );
   }
 
   getReleasesByPackageName(
     primaryUrl: string,
     packageName: string,
+    sha256?: string,
   ): Promise<ReleaseResult | null> {
-    return this.xmlProvider.getReleases(primaryUrl, packageName);
+    return this.xmlProvider.getReleases(primaryUrl, packageName, sha256);
   }
 }
