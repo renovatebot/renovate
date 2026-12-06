@@ -3,7 +3,9 @@ import { envMock, mockExecAll, mockExecSequence } from '~test/exec-util.ts';
 import { Fixtures } from '~test/fixtures.ts';
 import { env, fs, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
+import { resetPrefetchedImages } from '../../../../util/exec/docker/index.ts';
 import { ExecError } from '../../../../util/exec/exec-error.ts';
+import * as hostRules from '../../../../util/host-rules.ts';
 import type { Timestamp } from '../../../../util/timestamp.ts';
 import type { PostUpdateConfig, Upgrade } from '../../types.ts';
 import { getNodeToolConstraint } from './node-version.ts';
@@ -41,6 +43,8 @@ describe('modules/manager/npm/post-update/pnpm', () => {
     config = partial<PostUpdateConfig>({ constraints: { pnpm: '^2.0.0' } });
     env.getChildProcessEnv.mockReturnValue(envMock.basic);
     GlobalConfig.set({ localDir: '', binarySource: 'global' });
+    hostRules.clear();
+    resetPrefetchedImages();
     vi.mocked(getNodeToolConstraint).mockResolvedValueOnce({
       toolName: 'node',
       constraint: '16.16.0',
@@ -52,6 +56,169 @@ describe('modules/manager/npm/post-update/pnpm', () => {
     fs.readLocalFile.mockResolvedValue('package-lock-contents');
     await pnpmHelper.generateLockFile('some-dir', {}, config);
     expect(execSnapshots).toMatchObject([]);
+  });
+
+  it.each`
+    matchHost                               | gitUrl                          | sshUrl
+    ${'api.github.com'}                     | ${'github.com/'}                | ${'github.com:'}
+    ${'https://github.com/org/private.git'} | ${'github.com/org/private.git'} | ${'github.com:org/private.git'}
+  `(
+    'passes Git authentication for $matchHost to pnpm',
+    async ({
+      matchHost,
+      gitUrl,
+      sshUrl,
+    }: {
+      matchHost: string;
+      gitUrl: string;
+      sshUrl: string;
+    }) => {
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValue('package-lock-contents');
+      hostRules.add({ hostType: 'github', matchHost, token: 'test-token' });
+
+      const result = await pnpmHelper.generateLockFile(
+        'some-dir',
+        {},
+        config,
+        upgrades,
+      );
+
+      expect(result.lockFile).toBe('package-lock-contents');
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'pnpm install --lockfile-only --ignore-scripts --ignore-pnpmfile --no-frozen-lockfile',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '3',
+              GIT_CONFIG_KEY_0: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
+              GIT_CONFIG_VALUE_0: `ssh://git@${gitUrl}`,
+              GIT_CONFIG_KEY_1: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
+              GIT_CONFIG_VALUE_1: `git@${sshUrl}`,
+              GIT_CONFIG_KEY_2: `url.https://x-access-token:test-token@${gitUrl}.insteadOf`,
+              GIT_CONFIG_VALUE_2: `https://${gitUrl}`,
+            },
+          },
+        },
+      ]);
+    },
+  );
+
+  it('appends authentication without replacing approved Git configuration', async () => {
+    const execSnapshots = mockExecAll();
+    fs.readLocalFile.mockResolvedValue('package-lock-contents');
+    env.getChildProcessEnv.mockReturnValue({
+      ...envMock.basic,
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'core.sshCommand',
+      GIT_CONFIG_VALUE_0: 'ssh -o BatchMode=yes',
+    });
+    hostRules.add({
+      hostType: 'github',
+      matchHost: 'api.github.com',
+      token: 'test-token',
+    });
+
+    const result = await pnpmHelper.generateLockFile(
+      'some-dir',
+      {},
+      config,
+      upgrades,
+    );
+
+    expect(result.lockFile).toBe('package-lock-contents');
+    expect(execSnapshots).toMatchObject([
+      {
+        options: {
+          env: {
+            GIT_CONFIG_COUNT: '4',
+            GIT_CONFIG_KEY_0: 'core.sshCommand',
+            GIT_CONFIG_VALUE_0: 'ssh -o BatchMode=yes',
+            GIT_CONFIG_KEY_1:
+              'url.https://x-access-token:test-token@github.com/.insteadOf',
+            GIT_CONFIG_VALUE_1: 'ssh://git@github.com/',
+            GIT_CONFIG_KEY_2:
+              'url.https://x-access-token:test-token@github.com/.insteadOf',
+            GIT_CONFIG_VALUE_2: 'git@github.com:',
+            GIT_CONFIG_KEY_3:
+              'url.https://x-access-token:test-token@github.com/.insteadOf',
+            GIT_CONFIG_VALUE_3: 'https://github.com/',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('passes Git authentication into the pnpm Docker container', async () => {
+    GlobalConfig.set({
+      localDir: '',
+      cacheDir: '/tmp',
+      binarySource: 'docker',
+      allowScripts: true,
+      dockerSidecarImage: 'ghcr.io/renovatebot/base-image',
+    });
+    const execSnapshots = mockExecAll();
+    fs.readLocalFile.mockResolvedValue('package-lock-contents');
+    hostRules.add({
+      hostType: 'github',
+      matchHost: 'api.github.com',
+      token: 'test-token',
+    });
+
+    const result = await pnpmHelper.generateLockFile(
+      'some-dir',
+      {},
+      { ...config, constraints: { pnpm: '6.0.0' } },
+      upgrades,
+    );
+
+    expect(result.lockFile).toBe('package-lock-contents');
+    const containerExec = execSnapshots.find(({ cmd }) =>
+      cmd.startsWith('docker run'),
+    );
+    expect(containerExec).toMatchObject({
+      options: {
+        env: {
+          GIT_CONFIG_COUNT: '3',
+          GIT_CONFIG_KEY_0:
+            'url.https://x-access-token:test-token@github.com/.insteadOf',
+          GIT_CONFIG_VALUE_0: 'ssh://git@github.com/',
+          GIT_CONFIG_KEY_1:
+            'url.https://x-access-token:test-token@github.com/.insteadOf',
+          GIT_CONFIG_VALUE_1: 'git@github.com:',
+          GIT_CONFIG_KEY_2:
+            'url.https://x-access-token:test-token@github.com/.insteadOf',
+          GIT_CONFIG_VALUE_2: 'https://github.com/',
+        },
+      },
+    });
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_COUNT ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_KEY_0 ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_VALUE_0 ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_KEY_1 ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_VALUE_1 ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_KEY_2 ');
+    expect(containerExec?.cmd).toContain('-e GIT_CONFIG_VALUE_2 ');
+  });
+
+  it('does not pass registry-only credentials to Git', async () => {
+    const execSnapshots = mockExecAll();
+    fs.readLocalFile.mockResolvedValue('package-lock-contents');
+    hostRules.add({
+      hostType: 'npm',
+      matchHost: 'https://registry.example.com/',
+      token: 'registry-token',
+    });
+
+    await pnpmHelper.generateLockFile('some-dir', {}, config, upgrades);
+
+    expect(execSnapshots).toHaveLength(1);
+    expect(execSnapshots[0].options?.env).not.toHaveProperty(
+      'GIT_CONFIG_COUNT',
+    );
+    expect(execSnapshots[0].options?.env).not.toHaveProperty(
+      'GIT_CONFIG_KEY_0',
+    );
   });
 
   it('generates lock files', async () => {
