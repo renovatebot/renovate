@@ -133,3 +133,48 @@ export interface LockFilePackageFiles<T> {
   /** The `package.json` next to the lock file, else the first `package.json` of the lock file */
   root: T | undefined;
 }
+
+/**
+ * A local file source of the `include` setting of a `pnpm-workspace.yaml`,
+ * with the catalog and override settings it owns.
+ *
+ * Only local files are resolved, config dependency sources are skipped.
+ *
+ * https://pnpm.io/config-includes
+ */
+export interface PnpmIncludedWorkspaceSource {
+  /** The repo-relative path of the included file. */
+  fileName: string;
+  /** The default catalog the file owns, when it is written as `catalog`. */
+  catalog?: Record<string, string>;
+  /**
+   * The catalogs the file owns, keyed by name. The key is `default` when the
+   * file writes the default catalog as `catalogs.default`.
+   */
+  catalogs?: Record<string, Record<string, string>>;
+  /** The overrides the file owns. */
+  overrides?: Record<string, string>;
+  /** The `packages` globs the file owns, if it defines any. */
+  packages?: string[];
+  /** Whether the file owns the `packages` setting. */
+  ownsPackages: boolean;
+}
+
+/** The settings which `include` delegated away from the root `pnpm-workspace.yaml`. */
+export interface PnpmIncludeClaims {
+  /** The default catalog is owned by an included file. */
+  defaultCatalog: boolean;
+  /** The whole `catalogs` map is owned by an included file. */
+  catalogs: boolean;
+  /** The named catalogs which are owned by included files. */
+  catalogNames: Set<string>;
+  /** The overrides are owned by an included file. */
+  overrides: boolean;
+  /** The `packages` globs are owned by an included file. */
+  packages: boolean;
+}
+
+export interface PnpmIncludeResolution {
+  claims: PnpmIncludeClaims;
+  sources: PnpmIncludedWorkspaceSource[];
+}
