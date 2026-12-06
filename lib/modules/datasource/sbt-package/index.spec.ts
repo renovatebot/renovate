@@ -161,9 +161,11 @@ describe('modules/datasource/sbt-package/index', () => {
       });
     });
 
-    it('fetches Maven releases with Scala version', async () => {
+    it('uses directory listings when metadata for the Scala version is missing', async () => {
       httpMock
         .scope('https://repo.maven.apache.org/maven2/')
+        .get('/org/example/example_2.12/maven-metadata.xml')
+        .reply(404)
         .get('/org/example/')
         .reply(
           200,
@@ -265,13 +267,9 @@ describe('modules/datasource/sbt-package/index', () => {
       });
     });
 
-    it('falls back to Maven for orgarization root folder non-listable repositories', async () => {
+    it('reads Maven metadata directly for an exact Scala coordinate', async () => {
       httpMock
         .scope('https://gitlab.com/api/v4/projects/123/packages/maven/')
-        .get('/org/example/')
-        .reply(404)
-        .get('/org.example/')
-        .reply(404)
         .get('/org/example/example_2.13/maven-metadata.xml')
         .reply(
           200,
@@ -291,7 +289,9 @@ describe('modules/datasource/sbt-package/index', () => {
           `,
         )
         .get('/org/example/example_2.13/1.2.3/example_2.13-1.2.3.pom')
-        .reply(404);
+        .reply(404)
+        .get('/org/example/example_2.13/1.2.3/example-1.2.3.pom')
+        .reply(200, '<project><url>https://example.org</url></project>');
 
       const res = await getPkgReleases({
         versioning: mavenVersioning.id,
@@ -302,7 +302,12 @@ describe('modules/datasource/sbt-package/index', () => {
         ],
       });
 
-      expect(res).toMatchObject({});
+      expect(res).toMatchObject({
+        dependencyUrl:
+          'https://gitlab.com/api/v4/projects/123/packages/maven/org/example',
+        homepage: 'https://example.org',
+        releases: [{ version: '1.2.3' }],
+      });
     });
 
     it('continues when parseUrl returns null for packageRootUrl', async () => {
@@ -393,6 +398,8 @@ describe('modules/datasource/sbt-package/index', () => {
     function mockListing(base: string): void {
       httpMock
         .scope(base)
+        .get('/org/example/example_2.12/maven-metadata.xml')
+        .reply(404)
         .get('/org/example/')
         .reply(200, `<a href="example_2.12/">example_2.12/</a>`)
         .get('/org/example/example_2.12/')
@@ -443,6 +450,10 @@ describe('modules/datasource/sbt-package/index', () => {
     });
 
     it('marks results as private when only the POM was fetched with credentials', async () => {
+      httpMock
+        .scope(MAVEN_REPO)
+        .get('/org/example/example_2.12/maven-metadata.xml')
+        .reply(404);
       const spy = vi
         .spyOn(mavenUtil, 'downloadHttpProtocol')
         .mockResolvedValueOnce(
