@@ -312,6 +312,25 @@ describe('workers/repository/update/pr/changelog/index', () => {
       );
     });
 
+    it('prefers a tag named after the version over an earlier tag equal to it', async () => {
+      httpMock.scope(githubApiHost).get(/.*/).reply(200, []).persist();
+      githubTagsMock.mockResolvedValue([
+        { version: '2.4.2' },
+        { version: '2.5.2+build' },
+        { version: 'v2.5.2' },
+      ] as never);
+      githubReleasesMock.mockResolvedValue([]);
+      const res = await getChangeLogJSON({
+        ...upgrade,
+        currentVersion: '2.4.2',
+        newVersion: '2.5.2',
+        releases: [{ version: '2.4.2' }, { version: '2.5.2' }],
+      });
+      expect(res?.versions?.[0].compare.url).toBe(
+        'https://github.com/chalk/chalk/compare/2.4.2...v2.5.2',
+      );
+    });
+
     describe('tag index', () => {
       beforeEach(() => {
         memCache.init();
