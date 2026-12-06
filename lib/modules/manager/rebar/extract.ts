@@ -239,7 +239,10 @@ function extractDepsSections(content: string): DepsSection[] {
       });
     } else if (ch === '[') {
       const parent = stack.at(-1);
-      const isDepsList = parent?.bracket === '{' && parent.tag === 'deps';
+      const isDepsList =
+        parent?.bracket === '{' &&
+        parent.tag === 'deps' &&
+        !stack.some((term) => term.tag === 'overrides');
       stack.push({
         bracket: '[',
         tag: isDepsList ? 'deps' : undefined,
@@ -315,7 +318,7 @@ export async function extractPackageFile(
   packageFile: string,
 ): Promise<PackageFileContent | null> {
   logger.trace(`rebar.extractPackageFile(${packageFile})`);
-  const deps = new Map<string, PackageDependency>();
+  const deps: PackageDependency[] = [];
 
   const depSections = extractDepsSections(stripComments(content));
   if (depSections.length === 0) {
@@ -323,38 +326,42 @@ export async function extractPackageFile(
   }
 
   for (const section of depSections) {
-    const depType = section.profile ?? 'prod';
+    const depType = section.profile ?? 'default';
     for (const entry of splitDepEntries(section.content)) {
       const dep = parseDep(entry);
       if (dep) {
         dep.depType = depType;
-        deps.set(dep.depName!, dep);
+        deps.push(dep);
       }
     }
   }
 
-  // Read lock file for locked versions
-  const lockFileName =
-    (await findLocalSiblingOrParent(packageFile, 'rebar.lock')) ?? 'rebar.lock';
-  const lockFileContent = await readLocalFile(lockFileName, 'utf8');
-
-  if (lockFileContent) {
-    // Match against the full content to handle multiline entries
-    for (const match of lockFileContent.matchAll(lockVersionRegExp)) {
-      const { name, version } = match.groups!;
-      const dep = deps.get(name);
-      if (dep) {
-        dep.lockedVersion = version;
-      }
-    }
-  }
-
-  const depsArray = Array.from(deps.values());
-  if (depsArray.length === 0) {
+  if (deps.length === 0) {
     return null;
   }
-  return {
-    deps: depsArray,
-    lockFiles: lockFileContent ? [lockFileName] : undefined,
-  };
+
+  const lockFileName = await findLocalSiblingOrParent(
+    packageFile,
+    'rebar.lock',
+  );
+  const lockFileContent = lockFileName
+    ? await readLocalFile(lockFileName, 'utf8')
+    : null;
+  if (!lockFileContent) {
+    return { deps };
+  }
+
+  const lockedVersions = new Map<string, string>();
+  for (const match of lockFileContent.matchAll(lockVersionRegExp)) {
+    const { name, version } = match.groups!;
+    lockedVersions.set(name, version);
+  }
+  for (const dep of deps) {
+    const lockedVersion = lockedVersions.get(dep.depName!);
+    if (lockedVersion) {
+      dep.lockedVersion = lockedVersion;
+    }
+  }
+
+  return { deps, lockFiles: [lockFileName!] };
 }

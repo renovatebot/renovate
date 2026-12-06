@@ -92,7 +92,7 @@ describe('modules/manager/rebar/extract', () => {
         {
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
           skipReason: 'unspecified-version',
         },
@@ -100,34 +100,34 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 2.13',
           datasource: 'hex',
           depName: 'cowlib',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowlib',
         },
         {
           currentValue: '2.1.0',
           datasource: 'hex',
           depName: 'ranch',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'ranch',
         },
         {
           currentValue: '~> 1.2.0',
           datasource: 'hex',
           depName: 'thoas',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'thoas',
         },
         {
           currentValue: '~> 1.20',
           datasource: 'hex',
           depName: 'hackney',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'hackney',
         },
         {
           datasource: 'hex',
           depName: 'pgo',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'pgo_fork',
           skipReason: 'unspecified-version',
         },
@@ -135,34 +135,34 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 1.0',
           datasource: 'hex',
           depName: 'telemetry',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'my_telemetry',
         },
         {
           currentValue: '0.10.0',
           datasource: 'github-tags',
           depName: 'nova',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'novaframework/nova',
         },
         {
           currentValue: 'master',
           datasource: 'github-tags',
           depName: 'cowboy_swagger',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'inaka/cowboy_swagger',
         },
         {
           currentDigest: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
           datasource: 'github-tags',
           depName: 'jiffy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'davisp/jiffy',
         },
         {
           datasource: 'github-tags',
           depName: 'sumo_db',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'inaka/sumo_db',
           skipReason: 'unspecified-version',
         },
@@ -170,7 +170,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.0.0',
           datasource: 'github-tags',
           depName: 'sub_app',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'org/monorepo',
         },
         {
@@ -199,7 +199,7 @@ describe('modules/manager/rebar/extract', () => {
         {
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '2.13.0',
           packageName: 'cowboy',
           skipReason: 'unspecified-version',
@@ -208,7 +208,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 2.13',
           datasource: 'hex',
           depName: 'cowlib',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '2.13.0',
           packageName: 'cowlib',
         },
@@ -216,7 +216,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.1.0',
           datasource: 'hex',
           depName: 'ranch',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '2.1.0',
           packageName: 'ranch',
         },
@@ -224,7 +224,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 1.2.0',
           datasource: 'hex',
           depName: 'thoas',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '1.2.1',
           packageName: 'thoas',
         },
@@ -232,14 +232,14 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 1.20',
           datasource: 'hex',
           depName: 'hackney',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '1.20.1',
           packageName: 'hackney',
         },
         {
           datasource: 'hex',
           depName: 'pgo',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '0.20.0',
           packageName: 'pgo_fork',
           skipReason: 'unspecified-version',
@@ -248,7 +248,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 1.0',
           datasource: 'hex',
           depName: 'telemetry',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '1.3.0',
           packageName: 'my_telemetry',
         },
@@ -256,27 +256,27 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '0.10.0',
           datasource: 'github-tags',
           depName: 'nova',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'novaframework/nova',
         },
         {
           currentValue: 'master',
           datasource: 'github-tags',
           depName: 'cowboy_swagger',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'inaka/cowboy_swagger',
         },
         {
           currentDigest: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
           datasource: 'github-tags',
           depName: 'jiffy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'davisp/jiffy',
         },
         {
           datasource: 'github-tags',
           depName: 'sumo_db',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'inaka/sumo_db',
           skipReason: 'unspecified-version',
         },
@@ -284,7 +284,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.0.0',
           datasource: 'github-tags',
           depName: 'sub_app',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'org/monorepo',
         },
         {
@@ -316,7 +316,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '~> 2.13',
           datasource: 'hex',
           depName: 'cowlib',
-          depType: 'prod',
+          depType: 'default',
           lockedVersion: '2.13.0',
           packageName: 'cowlib',
         },
@@ -331,14 +331,14 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
         {
           currentValue: '~> 2.0',
           datasource: 'hex',
           depName: 'ranch',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'ranch',
         },
       ]);
@@ -351,14 +351,14 @@ describe('modules/manager/rebar/extract', () => {
         {
           datasource: 'hex',
           depName: 'jsx',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'jsx',
           skipReason: 'unspecified-version',
         },
         {
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
           skipReason: 'unspecified-version',
         },
@@ -378,7 +378,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.0.0',
           datasource: 'hex',
           depName: 'real',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'real',
         },
       ]);
@@ -398,21 +398,21 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
         {
           currentValue: '1.2.3',
           datasource: 'git-tags',
           depName: 'internal',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'https://dev.azure.com/acme/My%20Project/_git/internal',
         },
         {
           currentValue: '3.1.0',
           datasource: 'hex',
           depName: 'jsx',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'jsx',
         },
       ]);
@@ -429,7 +429,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
@@ -449,14 +449,14 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
         {
           currentValue: '3.1.0',
           datasource: 'hex',
           depName: 'jsx',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'jsx',
         },
       ]);
@@ -471,7 +471,7 @@ describe('modules/manager/rebar/extract', () => {
           currentVersion: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
@@ -485,7 +485,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '1.0.0',
           datasource: 'git-tags',
           depName: 'myapp',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'https://gitlab.com/org/myapp.git',
         },
       ]);
@@ -498,7 +498,7 @@ describe('modules/manager/rebar/extract', () => {
         {
           datasource: 'git-tags',
           depName: 'myapp',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'https://gitlab.com/org/myapp.git',
           skipReason: 'unspecified-version',
         },
@@ -521,7 +521,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '1.0.0',
           datasource: 'hex',
           depName: 'real_dep',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'real_dep',
         },
       ]);
@@ -540,7 +540,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
@@ -557,7 +557,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
@@ -575,13 +575,13 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
     });
 
-    it('dedupes a dep that appears in both prod and a profile', async () => {
+    it('keeps a dep listed both top-level and in a profile', async () => {
       const config = codeBlock`
         {deps, [{cowboy, "1.0.0"}]}.
         {profiles, [
@@ -593,11 +593,101 @@ describe('modules/manager/rebar/extract', () => {
       const res = await extractPackageFile(config, 'rebar.config');
       expect(res?.deps).toEqual([
         {
+          currentValue: '1.0.0',
+          datasource: 'hex',
+          depName: 'cowboy',
+          depType: 'default',
+          packageName: 'cowboy',
+        },
+        {
           currentValue: '2.0.0',
           datasource: 'hex',
           depName: 'cowboy',
           depType: 'test',
           packageName: 'cowboy',
+        },
+      ]);
+    });
+
+    it('sets lockedVersion on every entry of a dep', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('rebar.lock');
+      fs.readLocalFile.mockResolvedValueOnce(rebarLock);
+      const config = codeBlock`
+        {deps, [{cowboy, "2.13.0"}]}.
+        {profiles, [{test, [{deps, [{cowboy, "2.13.0"}]}]}]}.
+      `;
+      const res = await extractPackageFile(config, 'rebar.config');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '2.13.0',
+          datasource: 'hex',
+          depName: 'cowboy',
+          depType: 'default',
+          lockedVersion: '2.13.0',
+          packageName: 'cowboy',
+        },
+        {
+          currentValue: '2.13.0',
+          datasource: 'hex',
+          depName: 'cowboy',
+          depType: 'test',
+          lockedVersion: '2.13.0',
+          packageName: 'cowboy',
+        },
+      ]);
+    });
+
+    it('skips reading the lockfile when none is found', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(null);
+      const res = await extractPackageFile(
+        `{deps, [{cowboy, "2.13.0"}]}.`,
+        'apps/app/rebar.config',
+      );
+      expect(fs.readLocalFile).not.toHaveBeenCalled();
+      expect(res).toEqual({
+        deps: [
+          {
+            currentValue: '2.13.0',
+            datasource: 'hex',
+            depName: 'cowboy',
+            depType: 'default',
+            packageName: 'cowboy',
+          },
+        ],
+      });
+    });
+
+    it('ignores deps lists inside overrides', async () => {
+      const config = codeBlock`
+        {deps, [{cowboy, "2.13.0"}]}.
+        {overrides, [
+          {override, ranch, [{deps, [{cowlib, "2.12.0"}]}]},
+          {add, hackney, [{deps, [{idna, "6.1.1"}]}]},
+          {del, gun, [{deps, [cowlib]}]},
+          {override, [{deps, [{certifi, "2.12.0"}]}]}
+        ]}.
+        {profiles, [
+          {test, [
+            {deps, [{meck, "0.9.2"}]},
+            {overrides, [{override, proper, [{deps, [{recon, "2.5.0"}]}]}]}
+          ]}
+        ]}.
+      `;
+      const res = await extractPackageFile(config, 'rebar.config');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '2.13.0',
+          datasource: 'hex',
+          depName: 'cowboy',
+          depType: 'default',
+          packageName: 'cowboy',
+        },
+        {
+          currentValue: '0.9.2',
+          datasource: 'hex',
+          depName: 'meck',
+          depType: 'test',
+          packageName: 'meck',
         },
       ]);
     });
@@ -682,13 +772,13 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
     });
 
-    it('keeps prod depType for a top-level deps list after the profiles block', async () => {
+    it('keeps default depType for a top-level deps list after the profiles block', async () => {
       const config = codeBlock`
         {profiles, [
           {test, [{deps, [{meck, "0.9.2"}]}]}
@@ -708,7 +798,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
       ]);
@@ -731,7 +821,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '2.13.0',
           datasource: 'hex',
           depName: 'cowboy',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'cowboy',
         },
         {
@@ -757,7 +847,7 @@ describe('modules/manager/rebar/extract', () => {
           currentValue: '3.1.0',
           datasource: 'hex',
           depName: 'jsx',
-          depType: 'prod',
+          depType: 'default',
           packageName: 'jsx',
         },
       ]);

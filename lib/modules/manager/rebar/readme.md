@@ -7,6 +7,8 @@ It supports the following dependency formats:
 - Git dependencies: `{app, {git, "url", {tag, "1.0"}}}`, `{app, {git, "url", {branch, "main"}}}`, `{app, {git, "url", {ref, "abc123"}}}`
 - Git subdirectory dependencies: `{app, {git_subdir, "url", {tag, "1.0"}, "path"}}`
 
+Top-level dependencies get the `depType` `default`, matching rebar3's name for the base profile.
 Dependencies declared under `{profiles, [...]}` are extracted too, using the profile name as their `depType`.
+Dependency lists inside `{overrides, [...]}` are not extracted, because they patch the deps of transitive dependencies.
 
 The rebar2-style 3-tuple forms `{app, "1.0", {git, "url", {tag, "1.0"}}}` and `{app, {git, "url"}, [raw]}` are not extracted.

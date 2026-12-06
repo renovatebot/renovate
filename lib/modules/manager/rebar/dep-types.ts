@@ -2,8 +2,9 @@ import type { DepTypeMetadata } from '../types.ts';
 
 export const knownDepTypes = [
   {
-    depType: 'prod',
-    description: 'Listed in the top-level `{deps, [...]}` tuple',
+    depType: 'default',
+    description:
+      "Listed in the top-level `{deps, [...]}` tuple (rebar3's `default` profile)",
   },
   {
     depType: 'test',
