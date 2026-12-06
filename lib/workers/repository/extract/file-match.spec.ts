@@ -52,18 +52,18 @@ describe('workers/repository/extract/file-match', () => {
 
     it('returns npm files', () => {
       fileList.push('Dockerfile');
-      const res = fileMatch.getMatchingFiles(config, fileList, new Map());
+      const res = fileMatch.getMatchingFiles(config, fileList, {});
       expect(res).toEqual(['frontend/package.json', 'package.json']);
     });
 
     it('deduplicates', () => {
       config.managerFilePatterns?.push('package.json');
-      const res = fileMatch.getMatchingFiles(config, fileList, new Map());
+      const res = fileMatch.getMatchingFiles(config, fileList, {});
       expect(res).toEqual(['frontend/package.json', 'package.json']);
     });
 
     it('filters the file list once per includePaths and ignorePaths', () => {
-      const filteredFileLists = new Map<string, string[]>();
+      const filteredFileLists: Record<string, string[]> = {};
       const npmConfig: RenovateConfig = {
         includePaths: [],
         ignorePaths: ['frontend/**'],
@@ -98,7 +98,7 @@ describe('workers/repository/extract/file-match', () => {
       expect(npmFiles).toEqual(['package.json']);
       expect(dockerFiles).toEqual([]);
       expect(otherFiles).toEqual(['frontend/package.json', 'package.json']);
-      expect(filteredFileLists.size).toBe(2);
+      expect(Object.keys(filteredFileLists)).toHaveLength(2);
     });
   });
 });

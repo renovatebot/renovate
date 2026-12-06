@@ -3,6 +3,7 @@ import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { minimatch } from '../../../util/minimatch.ts';
 import { matchRegexOrGlob } from '../../../util/string-match.ts';
+import { safeStringify } from '../../../util/stringify.ts';
 
 export function getIncludedFiles(
   fileList: string[],
@@ -63,15 +64,12 @@ export function getFilteredFileList(
 export function getMatchingFiles(
   config: RenovateConfig,
   allFiles: string[],
-  filteredFileLists: Map<string, string[]>,
+  filteredFileLists: Record<string, string[]>,
 ): string[] {
   return instrument('getMatchingFiles', () => {
-    const filterKey = JSON.stringify([config.includePaths, config.ignorePaths]);
-    let fileList = filteredFileLists.get(filterKey);
-    if (!fileList) {
-      fileList = getFilteredFileList(config, allFiles);
-      filteredFileLists.set(filterKey, fileList);
-    }
+    const filterKey = safeStringify([config.includePaths, config.ignorePaths]);
+    filteredFileLists[filterKey] ??= getFilteredFileList(config, allFiles);
+    const fileList = filteredFileLists[filterKey];
     const { managerFilePatterns, manager } = config;
     let matchedFiles: string[] = [];
     // TODO: types (#22198)
