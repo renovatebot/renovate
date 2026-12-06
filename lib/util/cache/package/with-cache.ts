@@ -53,6 +53,9 @@ export interface CachedOptions {
    * @default false
    */
   fallback?: boolean;
+
+  /** Keep expired values available to the callback for conditional revalidation. */
+  revalidate?: boolean;
 }
 
 /**
@@ -64,9 +67,15 @@ export interface CachedOptions {
  */
 export async function withCache<T>(
   options: CachedOptions,
-  fn: (ctx: CacheContext) => T | PromiseLike<T>,
+  fn: (ctx: CacheContext, previous?: NoInfer<Awaited<T>>) => T | PromiseLike<T>,
 ): Promise<Awaited<T>> {
-  const { namespace, key, ttlMinutes = 30, fallback = false } = options;
+  const {
+    namespace,
+    key,
+    ttlMinutes = 30,
+    fallback = false,
+    revalidate = false,
+  } = options;
 
   const ctx: CacheContext = {
     public: options.public ?? true,
@@ -125,11 +134,11 @@ export async function withCache<T>(
     // This helps us return obsolete data in case of upstream server errors,
     // which is more useful than throwing exceptions ourselves.
     //
-    // The `fallback` option controls whether this extended TTL behavior is used.
-    // When false, the "soft" just equals the "hard" ttl.
-    const hardTtlMinutes = fallback ? resolvedHardTtl : softTtlMinutes;
+    // Keep expired values when they can be reused on error or revalidated.
+    const hardTtlMinutes =
+      fallback || revalidate ? resolvedHardTtl : softTtlMinutes;
 
-    let fallbackValue: unknown;
+    let previous: Awaited<T> | undefined;
     if (cachedRecord) {
       const now = DateTime.local();
       const cachedAt = DateTime.fromISO(cachedRecord.cachedAt);
@@ -141,20 +150,20 @@ export async function withCache<T>(
 
       const hardDeadline = cachedAt.plus({ minutes: hardTtlMinutes });
       if (now < hardDeadline) {
-        fallbackValue = cachedRecord.value;
+        previous = cachedRecord.value as Awaited<T>;
       }
     }
 
     let newValue: Awaited<T>;
     try {
-      newValue = await fn(ctx);
+      newValue = await fn(ctx, revalidate ? previous : undefined);
     } catch (err) {
-      if (!isUndefined(fallbackValue)) {
+      if (fallback && !isUndefined(previous)) {
         logger.debug(
           { err },
           'Package cache: callback error, returning stale data',
         );
-        return fallbackValue as Awaited<T>;
+        return previous;
       }
       throw err;
     }
