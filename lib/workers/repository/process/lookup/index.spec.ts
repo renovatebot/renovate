@@ -5175,49 +5175,54 @@ describe('workers/repository/process/lookup/index', () => {
 
     // when using `rangeStrategy=bump`, this makes `currentVersion` resolve to the oldest matching release (v7.0.0)
     // however, when we're performing a digest update, we want to repoint to the newest version available, so have to ignore what `rangeStrategy` is telling us
-    it('ages a digest update against the newest matching version, not whatever `rangeStrategy` resolves `currentVersion` to', async () => {
-      config.currentValue = 'v7';
-      config.currentDigest = fakeSha('current');
-      config.rangeStrategy = 'bump';
-      config.packageName = 'actions/checkout';
-      config.versioning = githubActionsVersioningId;
-      config.datasource = GithubTagsDatasource.id;
-      config.minimumReleaseAge = '3 days';
-      config.internalChecksFilter = 'strict';
-      const lastWeek = new Date();
-      lastWeek.setDate(lastWeek.getDate() - 7);
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      getGithubTags.mockResolvedValueOnce({
-        releases: [
-          {
-            version: 'v7.0.0',
-            releaseTimestamp: lastWeek.toISOString() as Timestamp,
-          },
-          {
-            version: 'v7.0.1',
-            releaseTimestamp: yesterday.toISOString() as Timestamp,
-          },
-        ],
-      });
-      vi.spyOn(
-        GithubTagsDatasource.prototype,
-        'getDigest',
-      ).mockResolvedValueOnce(fakeSha('new'));
+    it.each(['minimumReleaseAge', 'minimumReleaseAgeExtracted'] as const)(
+      'uses the newest matching version timestamp for a digest update with %s',
+      async (ageSource) => {
+        config.currentValue = 'v7';
+        config.currentDigest = fakeSha('current');
+        config.rangeStrategy = 'bump';
+        config.packageName = 'actions/checkout';
+        config.versioning = githubActionsVersioningId;
+        config.datasource = GithubTagsDatasource.id;
+        config[ageSource] = '3 days';
+        config.internalChecksFilter = 'strict';
+        const lastWeek = new Date();
+        lastWeek.setDate(lastWeek.getDate() - 7);
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        getGithubTags.mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v7.0.0',
+              releaseTimestamp: lastWeek.toISOString() as Timestamp,
+            },
+            {
+              version: 'v7.0.1',
+              releaseTimestamp: yesterday.toISOString() as Timestamp,
+            },
+          ],
+        });
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
-        lookup.lookupUpdates(config),
-      ).unwrapOrThrow();
+        const { updates, currentValueTimestamp, currentVersionTimestamp } =
+          await Result.wrap(lookup.lookupUpdates(config)).unwrapOrThrow();
 
-      expect(updates).toEqual([
-        {
-          updateType: 'digest',
-          newValue: 'v7',
-          newDigest: fakeSha('new'),
-          pendingChecks: true,
-        },
-      ]);
-    });
+        expect(currentValueTimestamp).toBe(yesterday.toISOString());
+        expect(currentVersionTimestamp).toBe(lastWeek.toISOString());
+
+        expect(updates).toEqual([
+          {
+            updateType: 'digest',
+            newValue: 'v7',
+            newDigest: fakeSha('new'),
+            pendingChecks: true,
+          },
+        ]);
+      },
+    );
 
     // `rangeStrategy=update-lockfile` forces `currentVersion` to `lockedVersion` unconditionally, even though no release actually satisfies the range - so there's no "newest matching version" to age the digest update against.
     // With no timestamp available, the safe default (with `minimumReleaseAgeBehaviour=timestamp-required`) is to treat it as pending
@@ -5239,9 +5244,11 @@ describe('workers/repository/process/lookup/index', () => {
         'getDigest',
       ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
+      const { updates, currentValueTimestamp } = await Result.wrap(
         lookup.lookupUpdates(config),
       ).unwrapOrThrow();
+
+      expect(currentValueTimestamp).toBeUndefined();
 
       expect(updates).toEqual([
         {
@@ -5502,9 +5509,11 @@ describe('workers/repository/process/lookup/index', () => {
         'getDigest',
       ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
+      const { updates, currentValueTimestamp } = await Result.wrap(
         lookup.lookupUpdates(config),
       ).unwrapOrThrow();
+
+      expect(currentValueTimestamp).toBe(lastWeek.toISOString());
 
       expect(updates).toEqual([
         {
@@ -5591,19 +5600,26 @@ describe('workers/repository/process/lookup/index', () => {
       config.minimumReleaseAge = '3 days';
       config.minimumReleaseAgeBehaviour = 'timestamp-required';
       config.internalChecksFilter = 'none';
-      // No releaseTimestamp: under `strict`/`timestamp-required` this would be held
-      // as pending, but `none` opts out of internal checks entirely.
+      // Candidate filtering is disabled, but branch stability still needs the timestamp.
       getGithubTags.mockResolvedValueOnce({
-        releases: [{ version: 'v7.0.0' }, { version: 'v7.0.1' }],
+        releases: [
+          { version: 'v7.0.0' },
+          {
+            version: 'v7.0.1',
+            releaseTimestamp: '2020-01-01T00:00:00.000Z' as Timestamp,
+          },
+        ],
       });
       vi.spyOn(
         GithubTagsDatasource.prototype,
         'getDigest',
       ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
+      const { updates, currentValueTimestamp } = await Result.wrap(
         lookup.lookupUpdates(config),
       ).unwrapOrThrow();
+
+      expect(currentValueTimestamp).toBe('2020-01-01T00:00:00.000Z');
 
       expect(updates).toEqual([
         {
@@ -5645,9 +5661,11 @@ describe('workers/repository/process/lookup/index', () => {
         'getDigest',
       ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
+      const { updates, currentValueTimestamp } = await Result.wrap(
         lookup.lookupUpdates(config),
       ).unwrapOrThrow();
+
+      expect(currentValueTimestamp).toBe(yesterday.toISOString());
 
       expect(updates).toEqual([
         {
@@ -5768,9 +5786,11 @@ describe('workers/repository/process/lookup/index', () => {
         'getDigest',
       ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
-        lookup.lookupUpdates(config),
-      ).unwrapOrThrow();
+      const { updates, currentValueTimestamp, currentVersionTimestamp } =
+        await Result.wrap(lookup.lookupUpdates(config)).unwrapOrThrow();
+
+      expect(currentValueTimestamp).toBe(yesterday.toISOString());
+      expect(currentVersionTimestamp).toBe(lastWeek.toISOString());
 
       expect(updates).toEqual([
         {
@@ -5785,39 +5805,87 @@ describe('workers/repository/process/lookup/index', () => {
 
     // Unlike `digest`, an unversioned `currentValue` (e.g. `latest`) is exempt from `minimumReleaseAge` entirely for `pinDigest`:
     // pinning a ref that already floats to latest is strictly safer, so holding it would only prolong the un-pinned state.
-    it('does not hold `pinDigest` updates for unversioned `currentValue`s (e.g. `latest`)', async () => {
-      config.currentValue = 'alpine';
-      config.packageName = 'node';
-      config.datasource = DockerDatasource.id;
+    it.each`
+      currentValue | internalChecksFilter
+      ${'alpine'}  | ${'strict'}
+      ${'alpine'}  | ${'none'}
+      ${undefined} | ${'strict'}
+    `(
+      'does not hold unversioned `pinDigest` updates for $currentValue with $internalChecksFilter filtering',
+      async ({ currentValue, internalChecksFilter }) => {
+        config.currentValue = currentValue;
+        config.packageName = 'node';
+        config.datasource = DockerDatasource.id;
+        config.pinDigests = true;
+        config.minimumReleaseAge = '3 days';
+        config.internalChecksFilter = internalChecksFilter;
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [
+            { version: 'alpine' },
+            { version: '8.0.0' },
+            { version: '8.1.0' },
+          ],
+        });
+        getDockerDigest.mockResolvedValueOnce('sha256:abcdef1234567890');
+
+        const { updates, currentValueTimestamp } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(currentValueTimestamp).toBeNull();
+
+        expect(updates).toEqual([
+          {
+            isPinDigest: true,
+            newDigest: 'sha256:abcdef1234567890',
+            newValue: currentValue,
+            updateType: 'pinDigest',
+          },
+        ]);
+        // Short-circuited: no age check ran, so no "no releaseTimestamp to age against" log noise.
+        expect(logger.logger.once.debug).not.toHaveBeenCalledWith(
+          expect.anything(),
+          expect.stringContaining('has no releaseTimestamp to age against'),
+        );
+      },
+    );
+
+    it('holds a versioned pinDigest when the current version is missing from releases', async () => {
+      config.currentValue = 'v7.9.0';
       config.pinDigests = true;
-      config.minimumReleaseAge = '3 days';
+      config.packageName = 'actions/checkout';
+      config.versioning = githubActionsVersioningId;
+      config.datasource = GithubTagsDatasource.id;
+      config.minimumReleaseAge = '1 day';
       config.internalChecksFilter = 'strict';
-      getDockerReleases.mockResolvedValueOnce({
+      config.rollbackPrs = false;
+      getGithubTags.mockResolvedValueOnce({
         releases: [
-          { version: 'alpine' },
-          { version: '8.0.0' },
-          { version: '8.1.0' },
+          {
+            version: 'v7.0.0',
+            releaseTimestamp: '2020-01-01T00:00:00.000Z' as Timestamp,
+          },
         ],
       });
-      getDockerDigest.mockResolvedValueOnce('sha256:abcdef1234567890');
+      vi.spyOn(
+        GithubTagsDatasource.prototype,
+        'getDigest',
+      ).mockResolvedValueOnce(fakeSha('new'));
 
-      const { updates } = await Result.wrap(
+      const { updates, currentValueTimestamp } = await Result.wrap(
         lookup.lookupUpdates(config),
       ).unwrapOrThrow();
 
+      expect(currentValueTimestamp).toBeUndefined();
       expect(updates).toEqual([
         {
-          isPinDigest: true,
-          newDigest: 'sha256:abcdef1234567890',
-          newValue: 'alpine',
           updateType: 'pinDigest',
+          isPinDigest: true,
+          newValue: 'v7.9.0',
+          newDigest: fakeSha('new'),
+          pendingChecks: true,
         },
       ]);
-      // Short-circuited: no age check ran, so no "no releaseTimestamp to age against" log noise.
-      expect(logger.logger.once.debug).not.toHaveBeenCalledWith(
-        expect.anything(),
-        expect.stringContaining('has no releaseTimestamp to age against'),
-      );
     });
 
     it('handles no fitting version and no version in lock file', async () => {
