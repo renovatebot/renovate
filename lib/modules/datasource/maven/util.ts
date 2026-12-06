@@ -9,6 +9,7 @@ import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import { PackageHttpCacheProvider } from '../../../util/http/cache/package-http-cache-provider.ts';
+import { CachedNotFoundError } from '../../../util/http/errors.ts';
 import { type Http, HttpError } from '../../../util/http/index.ts';
 import {
   isForbidden,
@@ -144,7 +145,11 @@ export async function downloadHttpProtocol(
   }
 
   const fetchResult = await Result.wrap<HttpResponse>(
-    http.getText(url, { ...opts, cacheProvider: selectCacheProvider(url) }),
+    http.getText(url, {
+      ...opts,
+      cacheProvider: selectCacheProvider(url),
+      memCacheNotFound: url.endsWith('.pom'),
+    }),
   )
     .transform((res): MavenFetchSuccess => {
       const result: MavenFetchSuccess = {
@@ -160,6 +165,9 @@ export async function downloadHttpProtocol(
       return result;
     })
     .catch(async (err): Promise<MavenFetchResult> => {
+      if (err instanceof CachedNotFoundError) {
+        return Result.err({ type: 'not-found', cached: true });
+      }
       /* v8 ignore next: never happens, needs for type narrowing */
       if (!(err instanceof HttpError)) {
         return Result.err({ type: 'unknown', err });
