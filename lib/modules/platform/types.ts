@@ -1,8 +1,10 @@
 import type { DateTime } from 'luxon';
+import type { SetOptional } from 'type-fest';
 import type { MergeStrategy } from '../../config/types.ts';
 import type { BranchStatus, HostRule } from '../../types/index.ts';
 import type { CommitFilesConfig } from '../../util/git/types.ts';
 import type { LongCommitSha } from '../../util/schema-utils/git.ts';
+import type { platformDefaults } from './defaults.ts';
 import type { GithubVulnerabilityAlert } from './github/schema.ts';
 export type VulnerabilityAlert = GithubVulnerabilityAlert;
 
@@ -244,6 +246,12 @@ export interface FileOwnerRule {
   match: (path: string) => boolean;
 }
 
+/**
+ * The platform as consumers see it.
+ *
+ * Members with a default in `defaults.ts` are always callable. The remaining optional members stay
+ * optional because consumers use their absence as a capability flag rather than as "do nothing".
+ */
 export interface Platform {
   /**
    * Whether this is an experimental Platform.
@@ -252,11 +260,11 @@ export interface Platform {
    */
   experimental?: true;
   /** Applies options read from the repository config after `initRepo`. */
-  applyRepoConfig?(config: RepoConfigParams): void;
+  applyRepoConfig(config: RepoConfigParams): void;
   findIssue(title: string): Promise<Issue | null>;
   getIssueList(): Promise<Issue[]>;
-  getIssue?(number: number, memCache?: boolean): Promise<Issue | null>;
-  getVulnerabilityAlerts?(): Promise<VulnerabilityAlert[]>;
+  getIssue(number: number, memCache?: boolean): Promise<Issue | null>;
+  getVulnerabilityAlerts(): Promise<VulnerabilityAlert[]>;
   getRawFile(
     fileName: string,
     repoName?: string,
@@ -287,7 +295,7 @@ export interface Platform {
   addAssignees(number: number, assignees: string[]): Promise<void>;
   createPr(prConfig: CreatePRConfig): Promise<Pr | null>;
   getRepos(config?: AutodiscoverConfig): Promise<string[]>;
-  getBranchForceRebase?(branchName: string): Promise<boolean>;
+  getBranchForceRebase(branchName: string): Promise<boolean>;
   /**
    * Returns true if the given branch is protected by a merge queue (GitHub)
    * or a merge train (GitLab), so PRs targeting it must be merged through
@@ -316,7 +324,7 @@ export interface Platform {
   ensureComment(ensureComment: EnsureCommentConfig): Promise<boolean>;
   getPr(number: number, refreshCache?: boolean): Promise<Pr | null>;
   findPr(findPRConfig: FindPRConfig): Promise<Pr | null>;
-  refreshPr?(number: number): Promise<void>;
+  refreshPr(number: number): Promise<void>;
   reattemptPlatformAutomerge?(
     prConfig: ReattemptPlatformAutomergeConfig,
   ): Promise<void>;
@@ -351,13 +359,22 @@ export interface Platform {
   getBranchPr(branchName: string, targetBranch?: string): Promise<Pr | null>;
   tryReuseAutoclosedPr?(pr: Pr, newTitle: string): Promise<Pr | null>;
   initPlatform(config: PlatformParams): Promise<PlatformResult>;
-  filterUnavailableUsers?(users: string[]): Promise<string[]>;
-  expandGroupMembers?(reviewersOrAssignees: string[]): Promise<string[]>;
-  extractRulesFromCodeOwnersLines?(cleanedLines: string[]): FileOwnerRule[];
+  filterUnavailableUsers(users: string[]): Promise<string[]>;
+  expandGroupMembers(reviewersOrAssignees: string[]): Promise<string[]>;
+  extractRulesFromCodeOwnersLines(cleanedLines: string[]): FileOwnerRule[];
 
   maxBodyLength(): number;
-  labelCharLimit?(): number;
+  labelCharLimit(): number;
 }
+
+/** The {@link Platform} members which `platformDefaults` implements. */
+export type PlatformDefaultedMethod = keyof typeof platformDefaults;
+
+/**
+ * What a platform module implements and `api.ts` registers: `setPlatformApi` fills in the defaulted
+ * members it leaves out.
+ */
+export type PlatformModule = SetOptional<Platform, PlatformDefaultedMethod>;
 
 /**
  * A local commit created by `PlatformScm.prepareCommit()` that is not pushed yet.
