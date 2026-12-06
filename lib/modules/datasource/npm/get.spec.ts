@@ -1,3 +1,5 @@
+import { promisify } from 'node:util';
+import { gzip as gzipCallback } from 'node:zlib';
 import * as httpMock from '~test/http-mock.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import * as _packageCache from '../../../util/cache/package/index.ts';
@@ -20,6 +22,7 @@ function getPath(s = ''): string {
 }
 
 const http = new Http('npm');
+const gzip = promisify(gzipCallback);
 
 describe('modules/datasource/npm/get', () => {
   beforeEach(() => {
@@ -260,15 +263,38 @@ describe('modules/datasource/npm/get', () => {
     ).resolves.toBeNull();
   });
 
-  it('throw ExternalHostError when error happens on registry.npmjs.org', async () => {
+  it('limits a truncated public npm response to the affected dependency by default', async () => {
+    const body = (await gzip('{"versions":{"1.0.0":{}}}')).subarray(0, -8);
+    httpMock
+      .scope(defaultRegistryUrl)
+      .get('/npm-read-error')
+      .reply(200, body, { 'content-encoding': 'gzip' });
+    const registryUrl = resolveRegistryUrl('npm-read-error');
+
+    await expect(
+      getDependency(http, registryUrl, 'npm-read-error'),
+    ).rejects.toMatchObject({
+      onlyThisDependencyAffected: true,
+      err: { code: 'ERR_READING_RESPONSE_STREAM' },
+    });
+  });
+
+  it('honors an explicit repository abort rule for the public npm registry', async () => {
+    hostRules.add({
+      hostType: 'npm',
+      matchHost: defaultRegistryUrl,
+      abortOnError: true,
+      readOnly: true,
+    });
     httpMock
       .scope(defaultRegistryUrl)
       .get('/npm-parse-error')
       .reply(200, 'not-a-json');
     const registryUrl = resolveRegistryUrl('npm-parse-error');
+
     await expect(
       getDependency(http, registryUrl, 'npm-parse-error'),
-    ).rejects.toThrow(ExternalHostError);
+    ).rejects.toMatchObject({ onlyThisDependencyAffected: false });
   });
 
   it('redact body for ExternalHostError when error happens on registry.npmjs.org', async () => {
@@ -301,6 +327,7 @@ describe('modules/datasource/npm/get', () => {
 
   it('do not throw ExternalHostError when error happens on registry.npmjs.org when hostRules disables abortOnError', async () => {
     hostRules.add({
+      hostType: 'npm',
       matchHost: defaultRegistryUrl,
       abortOnError: false,
     });

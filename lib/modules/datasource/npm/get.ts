@@ -6,8 +6,8 @@ import {
 } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
-import * as hostRules from '../../../util/host-rules.ts';
 import { PackageHttpCacheProvider } from '../../../util/http/cache/package-http-cache-provider.ts';
+import { findMatchingRule } from '../../../util/http/host-rules.ts';
 import type { Http } from '../../../util/http/index.ts';
 import type { HttpOptions } from '../../../util/http/types.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -86,25 +86,16 @@ export async function getDependency(
   logger.trace(`npm.getDependency(${packageName})`);
 
   const packageUrl = joinUrlParts(registryUrl, packageName.replace('/', '%2F'));
+  const isolateLookupFailure =
+    registryUrl === defaultRegistryUrl &&
+    findMatchingRule(packageUrl, { hostType: 'npm', readOnly: true })
+      .abortOnError === undefined;
 
   try {
-    const options: HttpOptions = { cacheProvider };
-
-    // set abortOnError for registry.npmjs.org if no hostRule with explicit abortOnError exists
-    if (
-      registryUrl === defaultRegistryUrl &&
-      hostRules.find({ url: defaultRegistryUrl })?.abortOnError === undefined
-    ) {
-      logger.trace(
-        { packageName, registry: defaultRegistryUrl },
-        'setting abortOnError hostRule for well known host',
-      );
-      hostRules.add({
-        matchHost: defaultRegistryUrl,
-        abortOnError: true,
-      });
-    }
-
+    const options: HttpOptions = {
+      cacheProvider,
+      ...(isolateLookupFailure && { abortOnError: true }),
+    };
     const resp = await http.getJson(packageUrl, options, NpmResponse);
     const { body: res } = resp;
     if (!res.versions || !Object.keys(res.versions).length) {
@@ -208,6 +199,10 @@ export async function getDependency(
       if (actualError.name === 'ParseError' && actualError.body) {
         actualError.body = 'err.body deleted by Renovate';
         err.err = actualError;
+      }
+      if (isolateLookupFailure) {
+        // Keep the lookup failure visible so existing updates survive an outage.
+        err.onlyThisDependencyAffected = true;
       }
       throw err;
     }
