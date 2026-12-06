@@ -34,3 +34,15 @@ Some configuration examples:
 
 Renovate looks up Helm charts stored in OCI registries with the `docker` datasource.
 Use [`registryAliases`](../../../configuration-options.md#registryaliases) to map a registry host, for example a pull-through cache, to the registry Renovate should query instead.
+
+Native OCI sources (an `oci://` `repoURL` without a `chart` field, Argo CD v3.1 and later) accept a `targetRevision` of the form `<tag>@<digest>`.
+Renovate updates the tag and digest together, and pins the digest if you enable [`pinDigests`](../../../configuration-options.md#pindigests).
+Helm repository sources (with a `chart` field) accept a version only, so Renovate never pins their digests.
+
+```yaml title="Native OCI source pinned to a digest"
+spec:
+  source:
+    repoURL: oci://ghcr.io/grafana/helm-charts/grafana-operator
+    path: .
+    targetRevision: 5.26.0@sha256:ed199fff9f727777762762496c5663047d46fc208889ba568420e3f11e490539
+```
