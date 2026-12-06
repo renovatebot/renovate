@@ -21,7 +21,6 @@ export type AutomergeResult =
 
 /**
  * Git errors meaning the base branch moved while Renovate was merging into it.
- * The update is retried on a later run instead of falling back to a PR.
  */
 const staleBranchMessages = [
   'refusing to merge unrelated histories',
