@@ -235,7 +235,40 @@ const runnerVersionRegex = regEx(
   /^\s*(?<depName>[a-zA-Z]+)-(?<currentValue>[^\s]+)/,
 );
 
+const blacksmithRunnerVersionRegex = regEx(
+  /^\s*(?<prefix>blacksmith-\d+vcpu-ubuntu-)(?<major>\d{2})(?<minor>\d{2})(?<suffix>-arm)?\s*$/,
+);
+
+function extractBlacksmithRunner(runner: string): PackageDependency | null {
+  const runnerVersionGroups = blacksmithRunnerVersionRegex.exec(runner)?.groups;
+  if (!runnerVersionGroups) {
+    return null;
+  }
+
+  const { prefix, major, minor, suffix = '' } = runnerVersionGroups;
+  const currentValue = `${major}.${minor}${suffix}`;
+  const depName = 'blacksmith-ubuntu';
+
+  if (!GithubRunnersDatasource.isValidRunner(depName, currentValue)) {
+    return null;
+  }
+
+  return {
+    depName,
+    currentValue,
+    replaceString: `${prefix}${major}${minor}${suffix}`,
+    depType: 'blacksmith-runner',
+    datasource: GithubRunnersDatasource.id,
+    autoReplaceStringTemplate: `${prefix}{{replace "[.]" "" newValue}}`,
+  };
+}
+
 function extractRunner(runner: string): PackageDependency | null {
+  const blacksmithRunner = extractBlacksmithRunner(runner);
+  if (blacksmithRunner) {
+    return blacksmithRunner;
+  }
+
   const runnerVersionGroups = runnerVersionRegex.exec(runner)?.groups;
   if (!runnerVersionGroups) {
     return null;
