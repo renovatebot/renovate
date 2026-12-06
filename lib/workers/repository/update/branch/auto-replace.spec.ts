@@ -7,6 +7,7 @@ import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.
 import { extractPackageFile as extractGemspec } from '../../../../modules/manager/gemspec/index.ts';
 import { extractPackageFile as extractGithubActionsPackageFile } from '../../../../modules/manager/github-actions/index.ts';
 import { extractPackageFile } from '../../../../modules/manager/html/index.ts';
+import { extractPackageFile as extractKubernetesPackageFile } from '../../../../modules/manager/kubernetes/index.ts';
 import { extractPackageFile as extractMisePackageFile } from '../../../../modules/manager/mise/index.ts';
 import { extractPackageFile as extractPep621PackageFile } from '../../../../modules/manager/pep621/index.ts';
 import { extractPackageFile as extractRenovateConfigPackageFile } from '../../../../modules/manager/renovate-config/index.ts';
@@ -99,6 +100,50 @@ describe('workers/repository/update/branch/auto-replace', () => {
       upgrade.depIndex = 0;
       const res = await doAutoReplace(upgrade, src, reuseExistingBranch);
       expect(res).toEqual(src.replace('7.1.0', '7.1.1'));
+    });
+
+    it('updates a Kubernetes image and its version label', async () => {
+      const content = codeBlock`
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: nginx
+          labels:
+            app.kubernetes.io/version: "1.2.3"
+        spec:
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/version: "1.2.3"
+            spec:
+              containers:
+                - name: nginx
+                  image: nginx:1.2.3
+      `;
+      const deps = extractKubernetesPackageFile(content, 'deployment.yaml', {
+        updateAppVersionLabel: true,
+      })!.deps;
+
+      let updatedContent = content;
+      for (const depIndex of [1, 2, 0]) {
+        const dep = deps[depIndex];
+        Object.assign(upgrade, dep, {
+          manager: 'kubernetes',
+          packageFile: 'deployment.yaml',
+          updateAppVersionLabel: true,
+          depIndex,
+          currentValue: '1.2.3',
+          newValue: '1.2.4',
+        });
+        updatedContent = (await doAutoReplace(
+          upgrade,
+          updatedContent,
+          reuseExistingBranch,
+        ))!;
+      }
+
+      expect(updatedContent).toContain('app.kubernetes.io/version: "1.2.4"');
+      expect(updatedContent).toContain('image: nginx:1.2.4');
     });
 
     it('handles a double attempt', async () => {
@@ -2350,5 +2395,64 @@ describe('workers/repository/update/branch/auto-replace', () => {
         expect(matches).toBeTrue();
       },
     );
+  });
+
+  describe('Kubernetes app version labels', () => {
+    const packageFile = 'deployment.yaml';
+    const content = codeBlock`
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: nginx
+        labels:
+          app.kubernetes.io/version: "1.2.3"
+      spec:
+        template:
+          spec:
+            containers:
+              - name: nginx
+                image: nginx:1.2.3
+    `;
+
+    // Builds the upgrade config of a branch the way Renovate does, which
+    // filters the config down to the options of the `branch` stage
+    async function getUpgrade(
+      depName: string,
+      newValue: string,
+    ): Promise<BranchUpgradeConfig> {
+      const config = {
+        ...getConfig(),
+        kubernetes: { updateAppVersionLabel: true },
+      };
+      const extracted = extractKubernetesPackageFile(content, packageFile, {
+        updateAppVersionLabel: true,
+      })!;
+      extracted.deps.forEach(normalizeDepNames);
+      // Only the first dep of that name is updated: the image, not its label
+      const updatedDep = extracted.deps.find((dep) => dep.depName === depName);
+      for (const dep of extracted.deps) {
+        dep.updates = dep === updatedDep ? [{ newValue }] : [];
+      }
+      const [upgrade] = await flattenUpdates(config, {
+        kubernetes: [{ ...extracted, packageFile }],
+      });
+      return upgrade;
+    }
+
+    it('matches the base deps of an image update branch', async () => {
+      const upgrade = await getUpgrade('nginx', '1.2.4');
+
+      const matches = await checkBranchDepsMatchBaseDeps(upgrade, content);
+
+      expect(matches).toBeTrue();
+    });
+
+    it('updates an API version behind a version label', async () => {
+      const upgrade = await getUpgrade('Deployment', 'apps/v2');
+
+      const res = await doAutoReplace(upgrade, content, false);
+
+      expect(res).toBe(content.replace('apps/v1', 'apps/v2'));
+    });
   });
 });

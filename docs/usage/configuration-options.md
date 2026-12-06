@@ -5346,6 +5346,12 @@ You can set this option in the repository config and in the [global self-hosted 
 The repository config takes precedence over the global self-hosted configuration, unless the global self-hosted configuration sets it to `false`.
 This lets the administrator of a self-hosted Renovate instance prevent it for all repositories.
 
+## `updateAppVersionLabel`
+
+Set to `true` to update the standard `app.kubernetes.io/version` label together with the image it belongs to.
+Renovate only updates a label when its value matches the tag of an image in the same manifest.
+This is disabled by default.
+
 ## `updateInternalDeps`
 
 Renovate defaults to skipping any internal package dependencies within monorepos.
