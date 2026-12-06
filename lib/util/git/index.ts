@@ -74,6 +74,7 @@ import {
 } from './modified-cache.ts';
 import { configSigningKey, writePrivateKey } from './private-key.ts';
 import type {
+  CommitFileDiff,
   CommitFilesConfig,
   CommitResult,
   DiffTreeItem,
@@ -1841,6 +1842,47 @@ export async function diffCommitTree(
     }
   }
   return result;
+}
+
+/**
+ * Return the changed files between two commits, without rename detection.
+ */
+export async function diffCommitFiles(
+  parentCommitSha: LongCommitSha,
+  commitSha: LongCommitSha,
+): Promise<CommitFileDiff[]> {
+  const output = await git.raw([
+    'diff-tree',
+    '-r',
+    '--no-renames',
+    '--no-commit-id',
+    parentCommitSha,
+    commitSha,
+  ]);
+  const result: CommitFileDiff[] = [];
+  for (const line of output.split(newlineRegex)) {
+    const matchGroups = diffTreeLineRegex.exec(line)?.groups;
+    if (matchGroups) {
+      const { oldMode, newMode, oldSha, newSha, status, paths } = matchGroups;
+      result.push({
+        path: paths,
+        status: status[0],
+        oldMode,
+        newMode,
+        oldSha,
+        newSha,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Return the raw contents of a blob.
+ */
+export async function getBlobContents(blobSha: string): Promise<Buffer> {
+  await syncGit();
+  return await git.binaryCatFile(['blob', blobSha]);
 }
 
 async function localBranchExists(branchName: string): Promise<boolean> {
