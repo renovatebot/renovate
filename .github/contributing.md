@@ -33,8 +33,7 @@ For **feature requests**: first search for related requests in the issues and di
 
 If you would like to fix a bug or work on a feature, please fork the repository and create a Pull Request.
 To learn how to set up your development environment correctly, read [docs/development/setup.md](https://github.com/renovatebot/renovate/blob/main/docs/development/setup.md).
-Also skim the [docs/development](https://github.com/renovatebot/renovate/blob/main/docs/development) folder, it has a lot of helpful information on things like adding a new package manager, how Renovate branches work, design decisions and more.
-
+Also skim the [docs/development](https://github.com/renovatebot/renovate/blob/main/docs/development) folder, it has a lot of helpful information on things like adding a new package manager, how Renovate branches work, design decisions, and more.
 Before you start any Pull Request, it is recommended that you open a [discussion](https://github.com/renovatebot/renovate/discussions) first if you have any doubts about requirements or implementation.
 That way you can be sure that the maintainer(s) agree on what to change and how, and you can hopefully get a quick merge afterwards.
 Also, let the maintainers know that you plan to work on a particular issue so that no one else starts any duplicate work.
