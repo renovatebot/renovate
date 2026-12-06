@@ -1501,10 +1501,35 @@ It is highly unlikely that you should ever need to add this to your permanent gl
 
 Example: `renovate --rebase-all-open-branches=true renovate-reproductions/checked` will rebase all open PRs in the `renovate-reproductions/checked` repository.
 
+## `redisCertificate`
+
+Path to a file containing the client certificate chain in PEM format for Redis mTLS authentication.
+This option must be configured together with [`redisPrivateKey`](#redisprivatekey), and requires a `rediss://` or `rediss+cluster://` [`redisUrl`](#redisurl).
+It accepts a file path, not certificate contents.
+
+## `redisCertificateAuthority`
+
+Path to a file containing the trusted CA certificate or bundle in PEM format for Redis TLS connections.
+Use this option when the Redis server certificate is issued by a private CA.
+When set, this bundle replaces the default trusted CAs for Redis connections.
+When unset, Node.js uses its default trusted CAs.
+
+This option requires a `rediss://` or `rediss+cluster://` [`redisUrl`](#redisurl).
+It can be used without a client certificate and private key.
+Server certificate and hostname verification remain enabled.
+
 ## `redisPrefix`
 
 If this value is set then Renovate will prepend this string to the name of all Redis cache entries used in Renovate.
 It is only used if `redisUrl` is configured.
+
+## `redisPrivateKey`
+
+Path to a file containing the client private key in PEM format for Redis mTLS authentication.
+This option must be configured together with [`redisCertificate`](#rediscertificate), and requires a `rediss://` or `rediss+cluster://` [`redisUrl`](#redisurl).
+It accepts a file path, not private key contents.
+The private key must be unencrypted; configuring a key passphrase is not supported.
+Ensure that only the Renovate process and trusted administrators can read the private key file.
 
 ## `redisUrl`
 
@@ -1522,6 +1547,26 @@ Example URL structure: `rediss://[[username]:[password]]@localhost:6379/0`.
 Renovate also supports connecting to Redis clusters as well. In order to connect to a cluster, provide the connection string using the `redis+cluster` or `rediss+cluster` schema as appropriate.
 
 Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.local:6379/0`
+
+For mTLS connections, configure the client certificate and private key file paths:
+
+```json {configType=global}
+{
+  "redisUrl": "rediss://redis.example.com:6379",
+  "redisCertificate": "/run/secrets/redis/client.crt",
+  "redisPrivateKey": "/run/secrets/redis/client.key",
+  "redisCertificateAuthority": "/run/secrets/redis/ca.crt"
+}
+```
+
+The certificate authority is optional if the Redis server certificate is already trusted.
+Redis username/password authentication can still be supplied in the URL if required by the server.
+TLS settings apply to both the initial connection and discovered cluster nodes.
+For clusters, server certificates must be valid for the addresses advertised by the cluster.
+
+The file paths can also be configured through `RENOVATE_REDIS_CERTIFICATE`, `RENOVATE_REDIS_PRIVATE_KEY`, and `RENOVATE_REDIS_CERTIFICATE_AUTHORITY`, or the corresponding CLI flags `--redis-certificate`, `--redis-private-key`, and `--redis-certificate-authority`.
+Relative paths are resolved from the Renovate process's working directory; absolute paths are recommended.
+Files are loaded when the Redis cache is initialized, so restart Renovate after rotating certificates or keys.
 
 ## `reportFormatting`
 
