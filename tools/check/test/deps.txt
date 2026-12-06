@@ -21,7 +21,7 @@ package.json ->
   test/other/validate-docker.spec.ts
   tools/lint/rules/no-dev-dependency-import.spec.ts
 tsdown.config.mts -> test/other/validate-config-files.spec.ts
-vitest.config.mts, test/setup.ts -> @config/migrations/custom/upgrade-in-range-migration.spec.ts
+vitest.config.mts, test/{setup,to-migrate}.ts -> @config/migrations/custom/upgrade-in-range-migration.spec.ts
 
 [.github]
 **/*.{yml,yaml} -> /test/other/validate-workflows.spec.ts
@@ -345,7 +345,11 @@ index.ts -> @config/options/index.spec.ts
 pr-body.ts -> @repo/update/pr/index.spec.ts
 types.ts -> !types.spec.ts
 util.ts -> azure/index.spec.ts, github/index.spec.ts
-utils/pr-body.ts -> github/index.spec.ts
+utils/pr-body.ts ->
+  github/index.spec.ts
+  @repo/onboarding/pr/index.spec.ts
+  @repo/reconfigure/comment.spec.ts
+  @repo/update/pr/body/index.spec.ts
 
 [@platform/azure]
 azure-got-wrapper.ts -> @repo/update/pr/changelog/azure/source.spec.ts
