@@ -1,6 +1,7 @@
 import { PassThrough, Readable, promises } from 'node:stream';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
+import * as xz from '@napi-rs/lzma/xz';
 import {
   compressToBase64,
   compressToBuffer,
@@ -52,6 +53,7 @@ describe('util/compress', () => {
     it.each([
       { name: 'gzip', compress: gzip },
       { name: 'zstdCompress', compress: zstdCompress },
+      { name: 'xz', compress: xz.compress },
     ])(
       'autodetects and decompresses stream of data compressed with $name',
       async ({ compress }) => {
@@ -82,7 +84,7 @@ describe('util/compress', () => {
       const error = new Error('stream error');
       const inputStream = new PassThrough({ objectMode: false });
 
-      inputStream.write(Uint8Array.from([0x1f, 0x8b, 0xab, 0xbc, 0xcd]));
+      inputStream.write(Uint8Array.from([0x1f, 0x8b, 0xab, 0xbc, 0xcd, 0xde]));
       const decompressor = await createDecompressStream(inputStream);
 
       expect(decompressor).toBeInstanceOf(zlib.Gunzip);
@@ -97,7 +99,7 @@ describe('util/compress', () => {
         objectMode: false,
       });
 
-      inputStream.write(Uint8Array.from([0x1f, 0x8b, 0xab, 0xbc, 0xcd]));
+      inputStream.write(Uint8Array.from([0x1f, 0x8b, 0xab, 0xbc, 0xcd, 0xde]));
       const decompressor = await createDecompressStream(inputStream);
 
       expect(decompressor).toBeInstanceOf(zlib.Gunzip);
