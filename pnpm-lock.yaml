@@ -199,8 +199,8 @@ importers:
         specifier: 9.0.0
         version: 9.0.0
       editorconfig:
-        specifier: 4.0.1
-        version: 4.0.1
+        specifier: 4.0.2
+        version: 4.0.2
       email-addresses:
         specifier: 5.0.0
         version: 5.0.0
@@ -3303,8 +3303,8 @@ packages:
   eckey-utils@0.7.14:
     resolution: {integrity: sha512-s/mENS+mMnJjDSydy0muBQQHMTWJ1nPe8EiphANZrf+lv/1u35aP9WvWHTWqCBJ21blNIurGF7UoLjtaOpoCFw==}
 
-  editorconfig@4.0.1:
-    resolution: {integrity: sha512-Eq8Kxnr5Ce8bhT0Ugct7XqjPhLQaoUGEXTop6XWhcguwzlaFkAhTVwCUlGSOcXsiFoBEknlhyzGsmHlesi5eGg==}
+  editorconfig@4.0.2:
+    resolution: {integrity: sha512-DQhNzU2bwfZDFbPkIOjAlbm1q+NbllxScTpnqaqWfO++ymUDoV2DEB1IZJVXR07/4VBnFLO77uGy+qTNA549yQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -8619,7 +8619,7 @@ snapshots:
   eckey-utils@0.7.14:
     optional: true
 
-  editorconfig@4.0.1:
+  editorconfig@4.0.2:
     dependencies:
       '@one-ini/wasm': 0.2.3
       commander: 15.1.0
