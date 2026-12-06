@@ -2,6 +2,7 @@ import { codeBlock } from 'common-tags';
 import { mock } from 'vitest-mock-extended';
 import { fakeSha, fs, git, platform } from '~test/util.ts';
 import * as bitbucketserver from '../../../../modules/platform/bitbucket-server/index.ts';
+import * as forgejoCodeOwners from '../../../../modules/platform/gitea/code-owners.ts';
 import * as gitlab from '../../../../modules/platform/gitlab/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { codeOwnersForPr } from './code-owners.ts';
@@ -361,25 +362,56 @@ describe('workers/repository/update/pr/code-owners', () => {
       });
     });
 
-    it.fails('does not parse Gitea regex as Gitlab sections', async () => {
-      Object.defineProperty(platform, 'extractRulesFromCodeOwnersLines', {
-        value: undefined,
-        writable: true,
+    describe('Forgejo / Gitea CODEOWNERS integration', () => {
+      beforeAll(() => {
+        Object.defineProperty(platform, 'extractRulesFromCodeOwnersLines', {
+          value: (lines: string[]) =>
+            forgejoCodeOwners.extractRulesFromCodeOwnersLines(lines, 'org'),
+          writable: true,
+        });
       });
-      fs.readLocalFile.mockResolvedValueOnce(
-        codeBlock`
-          # This is a regex, not a Gitlab section, so 002-file.md should be assigned to @reviewer-03
-          [0-3].*/*.md$ @reviewer-03
-          002-file.md
 
-          [4-9].*/*.md$ @reviewer-49
-        `,
-      );
-      git.getBranchFiles.mockResolvedValueOnce(['001-file.md', '002-file.md']);
+      afterAll(() => {
+        Object.defineProperty(platform, 'extractRulesFromCodeOwnersLines', {
+          value: undefined,
+          writable: true,
+        });
+      });
 
-      const codeOwners = await codeOwnersForPr(pr);
+      it('does not parse Gitea regex as Gitlab sections', async () => {
+        fs.readLocalFile.mockResolvedValueOnce(
+          codeBlock`
+            # This is a regex, not a Gitlab section, so 002-file.md should be assigned to @reviewer-03
+            [0-3].*/*.md$ @reviewer-03
+            002-file.md
 
-      expect(codeOwners).toEqual(['@reviewer-03']);
+            [4-9].*/*.md$ @reviewer-49
+          `,
+        );
+        git.getBranchFiles.mockResolvedValueOnce([
+          '001-file.md',
+          '002-file.md',
+        ]);
+
+        const codeOwners = await codeOwnersForPr(pr);
+
+        expect(codeOwners).toEqual(['@reviewer-03']);
+      });
+
+      it('matches regex paths, negated paths and teams', async () => {
+        fs.readLocalFile.mockResolvedValueOnce(
+          codeBlock`
+            .*\\.go @gopher
+            !docs/.* @org/reviewers
+            docs/.* @writer
+          `,
+        );
+        git.getBranchFiles.mockResolvedValueOnce(['cmd/main.go', 'README.md']);
+
+        const codeOwners = await codeOwnersForPr(pr);
+
+        expect(codeOwners).toEqual(['team:reviewers', '@gopher']);
+      });
     });
 
     it('does not require all files to match a single rule, regression test for #12611', async () => {
@@ -467,6 +499,8 @@ describe('workers/repository/update/pr/code-owners', () => {
       '.github/CODEOWNERS',
       '.gitlab/CODEOWNERS',
       'docs/CODEOWNERS',
+      '.gitea/CODEOWNERS',
+      '.forgejo/CODEOWNERS',
     ];
     codeOwnerFilePaths.forEach((codeOwnerFilePath) => {
       it(`detects code owner file at '${codeOwnerFilePath}'`, async () => {
