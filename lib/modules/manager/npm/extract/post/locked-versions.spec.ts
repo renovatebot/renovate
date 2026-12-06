@@ -54,6 +54,75 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
       'c@2.0.0': '3.0.0',
     };
 
+    it.each([true, false])(
+      'does not derive devEngines versions from yarn.lock (isYarn1: %s)',
+      async (isYarn1) => {
+        yarn.getYarnLock.mockResolvedValue({
+          isYarn1,
+          lockedVersions: {
+            'node@22.0.0': '22.0.0',
+            'yarn@4.6.0': '4.6.0',
+          },
+        });
+        const packageFiles: PackageFile<NpmManagerData>[] = [
+          {
+            packageFile: 'package.json',
+            managerData: { yarnLock: 'yarn.lock' },
+            deps: [
+              {
+                depName: 'node',
+                currentValue: '22.0.0',
+                depType: 'devEngines.runtime',
+              },
+              {
+                depName: 'yarn',
+                currentValue: '4.6.0',
+                depType: 'devEngines.packageManager',
+              },
+              {
+                depName: 'node',
+                currentValue: '22.0.0',
+                depType: 'dependencies',
+              },
+              {
+                depName: 'yarn',
+                currentValue: '4.6.0',
+                depType: 'dependencies',
+              },
+            ],
+          },
+        ];
+
+        await getLockedVersions(packageFiles);
+
+        expect(packageFiles[0].deps).toEqual([
+          {
+            depName: 'node',
+            currentValue: '22.0.0',
+            depType: 'devEngines.runtime',
+          },
+          {
+            depName: 'yarn',
+            currentValue: '4.6.0',
+            depType: 'devEngines.packageManager',
+            ...(isYarn1 ? {} : { packageName: '@yarnpkg/cli-dist' }),
+          },
+          {
+            depName: 'node',
+            currentValue: '22.0.0',
+            depType: 'dependencies',
+            lockedVersion: '22.0.0',
+          },
+          {
+            depName: 'yarn',
+            currentValue: '4.6.0',
+            depType: 'dependencies',
+            lockedVersion: '4.6.0',
+          },
+        ]);
+      },
+    );
+
     it('uses yarn.lock with yarn v1.22.0', async () => {
       const yarnVersion = '1.22.0';
       const lockfileVersion = undefined;
@@ -121,14 +190,14 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depName: 'yarn',
               depType: 'engines',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
             {
               currentValue: '2.1.0',
               depName: 'yarn',
               depType: 'packageManager',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
           ],
           lockFiles: ['yarn.lock'],
@@ -168,14 +237,14 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depName: 'yarn',
               depType: 'engines',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
             {
               currentValue: '2.2.0',
               depName: 'yarn',
               depType: 'packageManager',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
           ],
           lockFiles: ['yarn.lock'],
@@ -207,14 +276,14 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depName: 'yarn',
               depType: 'engines',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
             {
               currentValue: '3.0.0',
               depName: 'yarn',
               depType: 'packageManager',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
           ],
           lockFiles: ['yarn.lock'],
@@ -247,14 +316,14 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depName: 'yarn',
               depType: 'engines',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
             {
               currentValue: '3.2.0',
               depName: 'yarn',
               depType: 'packageManager',
               lockedVersion: undefined,
-              packageName: '@yarnpkg/cli',
+              packageName: '@yarnpkg/cli-dist',
             },
           ],
           lockFiles: ['yarn.lock'],
@@ -345,7 +414,109 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
       ]);
     });
 
-    it('does not set locked versions for engines, packageManager, and volta deps', async () => {
+    it('uses the nested lockfile entry for nested overrides', async () => {
+      npm.getNpmLock.mockResolvedValue({
+        lockedVersions: {
+          'brace-expansion': '5.0.12',
+          minimatch: '3.1.5',
+          'minimatch/node_modules/brace-expansion': '1.1.21',
+          '@scope/minimatch/node_modules/brace-expansion': '1.1.22',
+        },
+        lockfileVersion: 3,
+      });
+      const packageFiles: PackageFile<NpmManagerData>[] = [
+        {
+          managerData: { npmLock: 'package-lock.json' },
+          extractedConstraints: {},
+          deps: [
+            {
+              depName: 'brace-expansion',
+              currentValue: '5.0.12',
+              depType: 'dependencies',
+            },
+            {
+              depName: 'minimatch',
+              currentValue: '3.1.5',
+              depType: 'dependencies',
+            },
+            {
+              depName: 'brace-expansion',
+              currentValue: '1.1.21',
+              depType: 'overrides',
+              managerData: { parents: ['minimatch@3.1.5'] },
+            },
+            {
+              depName: 'brace-expansion',
+              currentValue: '1.1.22',
+              depType: 'overrides',
+              managerData: { parents: ['@scope/minimatch@3.1.5'] },
+            },
+            {
+              // a "." override targets the parent package itself
+              depName: 'minimatch',
+              currentValue: '4.0.0',
+              depType: 'overrides',
+              managerData: { parents: ['minimatch'] },
+            },
+            {
+              // no nested lockfile entry, so use the hoisted one
+              depName: 'brace-expansion',
+              currentValue: '1.1.23',
+              depType: 'overrides',
+              managerData: { parents: ['missing-parent'] },
+            },
+            {
+              // an unparsable parent selector is used as-is
+              depName: 'brace-expansion',
+              currentValue: '1.1.24',
+              depType: 'overrides',
+              managerData: { parents: ['missing parent@1'] },
+            },
+          ],
+          packageFile: 'package.json',
+        },
+      ];
+      await getLockedVersions(packageFiles);
+      expect(packageFiles[0].deps.map((dep) => dep.lockedVersion)).toEqual([
+        '5.0.12',
+        '3.1.5',
+        '1.1.21',
+        '1.1.22',
+        '3.1.5',
+        '5.0.12',
+        '5.0.12',
+      ]);
+    });
+
+    it('uses the workspace nested lockfile entry for nested overrides', async () => {
+      npm.getNpmLock.mockResolvedValue({
+        lockedVersions: {
+          'brace-expansion': '5.0.12',
+          'workspace/node_modules/minimatch/node_modules/brace-expansion':
+            '1.1.21',
+        },
+        lockfileVersion: 3,
+      });
+      const packageFiles: PackageFile<NpmManagerData>[] = [
+        {
+          managerData: { npmLock: 'package-lock.json' },
+          extractedConstraints: {},
+          deps: [
+            {
+              depName: 'brace-expansion',
+              currentValue: '1.1.21',
+              depType: 'overrides',
+              managerData: { parents: ['minimatch@3.1.5'] },
+            },
+          ],
+          packageFile: 'workspace/package.json',
+        },
+      ];
+      await getLockedVersions(packageFiles);
+      expect(packageFiles[0].deps[0].lockedVersion).toBe('1.1.21');
+    });
+
+    it('does not set locked versions for engines, packageManager, volta, and devEngines deps', async () => {
       npm.getNpmLock.mockResolvedValue({
         lockedVersions: {
           npm: '1.2.3',
@@ -393,6 +564,18 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depName: 'pnpm',
               currentValue: '4.0.0',
               depType: 'volta',
+              datasource: 'npm',
+            },
+            {
+              depName: 'node',
+              currentValue: '22.0.0',
+              depType: 'devEngines.runtime',
+              datasource: 'node-version',
+            },
+            {
+              depName: 'pnpm',
+              currentValue: '9.0.0',
+              depType: 'devEngines.packageManager',
               datasource: 'npm',
             },
           ],
@@ -445,6 +628,20 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
               depType: 'volta',
               datasource: 'npm',
               // volta deps should NOT have lockedVersion
+            },
+            {
+              depName: 'node',
+              currentValue: '22.0.0',
+              depType: 'devEngines.runtime',
+              datasource: 'node-version',
+              // devEngines.runtime deps should NOT have lockedVersion
+            },
+            {
+              depName: 'pnpm',
+              currentValue: '9.0.0',
+              depType: 'devEngines.packageManager',
+              datasource: 'npm',
+              // devEngines.packageManager deps should NOT have lockedVersion
             },
           ],
           lockFiles: ['package-lock.json'],
@@ -700,7 +897,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
     const packageFiles = [
       {
         managerData: {
-          pnpmShrinkwrap: 'pnpm-lock.yaml',
+          pnpmLockFile: 'pnpm-lock.yaml',
         },
         extractedConstraints: {
           pnpm: '>=6.0.0',
@@ -739,7 +936,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
           },
         ],
         lockFiles: ['pnpm-lock.yaml'],
-        managerData: { pnpmShrinkwrap: 'pnpm-lock.yaml' },
+        managerData: { pnpmLockFile: 'pnpm-lock.yaml' },
         packageFile: 'package.json',
       },
     ]);
@@ -760,7 +957,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
     const packageFiles = [
       {
         managerData: {
-          pnpmShrinkwrap: 'pnpm-lock.yaml',
+          pnpmLockFile: 'pnpm-lock.yaml',
         },
         extractedConstraints: {
           pnpm: '9.15.3',
@@ -799,7 +996,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
           },
         ],
         lockFiles: ['pnpm-lock.yaml'],
-        managerData: { pnpmShrinkwrap: 'pnpm-lock.yaml' },
+        managerData: { pnpmLockFile: 'pnpm-lock.yaml' },
         packageFile: 'pnpm-workspace.yaml',
       },
     ]);
@@ -821,7 +1018,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
     const packageFiles = [
       {
         managerData: {
-          pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml',
+          pnpmLockFile: 'subfolder/pnpm-lock.yaml',
         },
         extractedConstraints: {
           pnpm: '>=6.0.0',
@@ -860,7 +1057,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
           },
         ],
         lockFiles: ['subfolder/pnpm-lock.yaml'],
-        managerData: { pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml' },
+        managerData: { pnpmLockFile: 'subfolder/pnpm-lock.yaml' },
         packageFile: 'subfolder/package.json',
       },
     ]);
@@ -882,7 +1079,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
     const packageFiles = [
       {
         managerData: {
-          pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml',
+          pnpmLockFile: 'subfolder/pnpm-lock.yaml',
         },
         extractedConstraints: {
           pnpm: '>=6.0.0',
@@ -892,7 +1089,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
       },
       {
         managerData: {
-          pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml',
+          pnpmLockFile: 'subfolder/pnpm-lock.yaml',
         },
         extractedConstraints: {
           pnpm: '>=6.0.0',
@@ -918,7 +1115,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
         extractedConstraints: { pnpm: '>=6.0.0' },
         deps: [],
         lockFiles: ['subfolder/pnpm-lock.yaml'],
-        managerData: { pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml' },
+        managerData: { pnpmLockFile: 'subfolder/pnpm-lock.yaml' },
         packageFile: 'subfolder/package.json',
       },
       {
@@ -938,7 +1135,7 @@ describe('modules/manager/npm/extract/post/locked-versions', () => {
           },
         ],
         lockFiles: ['subfolder/pnpm-lock.yaml'],
-        managerData: { pnpmShrinkwrap: 'subfolder/pnpm-lock.yaml' },
+        managerData: { pnpmLockFile: 'subfolder/pnpm-lock.yaml' },
         packageFile: 'subfolder/workspace-package/package.json',
       },
     ]);

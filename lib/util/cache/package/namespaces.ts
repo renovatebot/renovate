@@ -1,4 +1,6 @@
-// v8 ignore file -- constant namespace list, no executable logic to cover
+// v8 ignore file -- constant namespace list, no executable logic to cover, aside from dynamically determining `cacheTtlOverrideNamespaces`
+import { AllDatasourcesListLiteral } from '../../../datasource-list.generated.ts';
+
 /* IMPORTANT:
  * These namespaces below are used as part of the cacheTtlOverride feature
  * It's OK to add to them (e.g. for new datasources) but we should avoid
@@ -7,6 +9,8 @@
 
 export const packageCacheNamespaces = [
   '_test-namespace',
+  'changelog-azure-release',
+  'changelog-azure-notes@v2',
   'changelog-bitbucket-notes@v2',
   'changelog-bitbucket-release',
   'changelog-bitbucket-server-notes@v2',
@@ -19,6 +23,7 @@ export const packageCacheNamespaces = [
   'changelog-github-release',
   'changelog-gitlab-notes@v2',
   'changelog-gitlab-release',
+  'datasource-apk',
   'datasource-artifactory',
   'datasource-aws-machine-image',
   'datasource-aws-rds',
@@ -36,6 +41,7 @@ export const packageCacheNamespaces = [
   'datasource-conda',
   'datasource-cpan',
   'datasource-crate-metadata',
+  'datasource-crate-registry-api',
   'datasource-crate',
   'datasource-deb',
   'datasource-deno',
@@ -66,6 +72,7 @@ export const packageCacheNamespaces = [
   'datasource-gitlab-tags',
   'datasource-glasskube-packages',
   'datasource-go-direct',
+  'datasource-go-proxy-timestamps',
   'datasource-go-proxy',
   'datasource-go',
   'datasource-golang-version',
@@ -77,6 +84,8 @@ export const packageCacheNamespaces = [
   'datasource-java-version',
   'datasource-jenkins-plugins',
   'datasource-jsr',
+  'datasource-julia',
+  'datasource-julia-general-metadata',
   'datasource-maven:cache-provider',
   'datasource-maven:metadata-not-found',
   'datasource-maven:pom-cache-provider',
@@ -111,9 +120,16 @@ export const packageCacheNamespaces = [
   'url-sha256',
 ] as const;
 
+/**
+ * Every namespace which `cacheTtlOverride` can override, including the one each datasource caches its releases in.
+ */
+export const cacheTtlOverrideNamespaces: string[] = [
+  ...packageCacheNamespaces,
+  ...AllDatasourcesListLiteral.map((id) => `datasource-releases-${id}`),
+];
+
 export type PackageCacheNamespace =
-  | (typeof packageCacheNamespaces)[number]
-  | `datasource-releases-${string}`;
+  (typeof packageCacheNamespaces)[number] | `datasource-releases-${string}`;
 
 export type CombinedKey =
   `datasource-mem:pkg-fetch:${PackageCacheNamespace}:${string}`;
