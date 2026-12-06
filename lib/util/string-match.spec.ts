@@ -142,6 +142,19 @@ describe('util/string-match', () => {
       expect(predicate('CACHED')).toBeTrue();
       expect(predicate('other')).toBeFalse();
     });
+
+    it.each`
+      pattern
+      ${'constructor'}
+      ${'toString'}
+      ${'__proto__'}
+    `('treats $pattern as a glob pattern', ({ pattern }) => {
+      const predicate = getRegexOrGlobPredicate(pattern);
+
+      expect(getRegexOrGlobPredicate(pattern)).toBe(predicate);
+      expect(predicate(pattern)).toBeTrue();
+      expect(predicate('other')).toBeFalse();
+    });
   });
 
   describe('matchRegexOrGlob()', () => {

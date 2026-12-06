@@ -8,17 +8,21 @@ export function isDockerDigest(input: string): boolean {
   return regEx(/^sha256:[a-f0-9]{64}$/i).test(input);
 }
 
-const regexPredicateCache = new Map<string, StringMatchPredicate | null>();
-const regexOrGlobPredicateCache = new Map<string, StringMatchPredicate>();
+// The keys are user supplied patterns, so the records have no prototype: a pattern such as `constructor` must not resolve to an inherited property.
+const regexPredicateCache: Partial<
+  Record<string, StringMatchPredicate | null>
+> = Object.create(null);
+const regexOrGlobPredicateCache: Partial<Record<string, StringMatchPredicate>> =
+  Object.create(null);
 
 export function getRegexOrGlobPredicate(pattern: string): StringMatchPredicate {
-  const cached = regexOrGlobPredicateCache.get(pattern);
+  const cached = regexOrGlobPredicateCache[pattern];
   if (cached) {
     return cached;
   }
 
   const predicate = createRegexOrGlobPredicate(pattern);
-  regexOrGlobPredicateCache.set(pattern, predicate);
+  regexOrGlobPredicateCache[pattern] = predicate;
   return predicate;
 }
 
@@ -96,13 +100,13 @@ function parseRegexMatch(input: string): RegExp | null {
 }
 
 export function getRegexPredicate(input: string): StringMatchPredicate | null {
-  const cached = regexPredicateCache.get(input);
+  const cached = regexPredicateCache[input];
   if (cached !== undefined) {
     return cached;
   }
 
   const predicate = createRegexPredicate(input);
-  regexPredicateCache.set(input, predicate);
+  regexPredicateCache[input] = predicate;
   return predicate;
 }
 
