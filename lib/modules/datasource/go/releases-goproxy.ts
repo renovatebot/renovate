@@ -125,7 +125,7 @@ function isRecentRelease(
     return true;
   }
 
-  return DateTime.fromISO(release.releaseTimestamp) >= cutoff;
+  return DateTime.fromISO(release.releaseTimestamp, { zone: 'utc' }) >= cutoff;
 }
 
 export class GoProxyDatasource extends Datasource {
@@ -282,7 +282,7 @@ export class GoProxyDatasource extends Datasource {
       registryUrl: parsedUrl.origin,
     };
 
-    const cutoff = DateTime.now().minus({ days: githubRefinementDays });
+    const cutoff = DateTime.now().toUTC().minus({ days: githubRefinementDays });
     const recentReleases = releases.filter((release) =>
       isRecentRelease(release, latestVersion, cutoff),
     );
