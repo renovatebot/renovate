@@ -4324,6 +4324,26 @@ This way Renovate can use GitHub's [Commit signing support for bots and other Gi
 
 ## `postUpdateOptions`
 
+### `bazelModDeps`
+
+Run `bazel mod deps --lockfile_mode=update` after updating a dependency that is an input to a Bazel module extension.
+Renovate refreshes the existing `MODULE.bazel.lock` next to the nearest enclosing `MODULE.bazel` for each matching package file.
+Grouped updates in the same module share a single refresh after their artifacts have been updated.
+For example, use this package rule when your Bazel module reads `Cargo.lock`:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchManagers": ["cargo"],
+      "postUpdateOptions": ["bazelModDeps"]
+    }
+  ]
+}
+```
+
+The bot administrator must enable `bazelModDeps` in [`allowedUnsafeExecutions`](self-hosted-configuration.md#allowedunsafeexecutions).
+
 ### `bundlerConservative`
 
 Enable conservative mode for `bundler` (Ruby dependencies).
