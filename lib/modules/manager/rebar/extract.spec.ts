@@ -657,6 +657,26 @@ describe('modules/manager/rebar/extract', () => {
       });
     });
 
+    it('omits lockFiles when the lockfile cannot be read', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('rebar.lock');
+      fs.readLocalFile.mockResolvedValueOnce(null);
+      const res = await extractPackageFile(
+        `{deps, [{cowboy, "2.13.0"}]}.`,
+        'rebar.config',
+      );
+      expect(res).toEqual({
+        deps: [
+          {
+            currentValue: '2.13.0',
+            datasource: 'hex',
+            depName: 'cowboy',
+            depType: 'default',
+            packageName: 'cowboy',
+          },
+        ],
+      });
+    });
+
     it('ignores deps lists inside overrides', async () => {
       const config = codeBlock`
         {deps, [{cowboy, "2.13.0"}]}.

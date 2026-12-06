@@ -297,7 +297,7 @@ function splitDepEntries(depsContent: string): string[] {
         entries.push(trimmed);
       }
       current = '';
-    } else if (depth === 0 && (ch === '[' || ch === ']')) {
+    } else if (depth === 0 && '[]'.includes(ch)) {
       // Ignore nested-list brackets between dep tuples
     } else {
       current += ch;
@@ -344,9 +344,10 @@ export async function extractPackageFile(
     packageFile,
     'rebar.lock',
   );
-  const lockFileContent = lockFileName
-    ? await readLocalFile(lockFileName, 'utf8')
-    : null;
+  if (!lockFileName) {
+    return { deps };
+  }
+  const lockFileContent = await readLocalFile(lockFileName, 'utf8');
   if (!lockFileContent) {
     return { deps };
   }
@@ -363,5 +364,5 @@ export async function extractPackageFile(
     }
   }
 
-  return { deps, lockFiles: [lockFileName!] };
+  return { deps, lockFiles: [lockFileName] };
 }
