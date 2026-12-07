@@ -1730,7 +1730,7 @@ Host rules for the original URL do not apply to it, including credentials, `abor
 Add a host rule for the mirror with the options you need, such as `timeout` or `concurrentRequestLimit`.
 Any host rule which matches the mirror URL applies, including rules with a broad `matchHost` domain.
 [`internalHostAccess`](#internalhostaccess) is also resolved for the mirror URL only.
-If the mirror is on an internal host, it needs its own host rule in your global config with [`allowInternal=true`](#hostrulesallowinternal).
+If the mirror is on an internal host, a host rule in your global config which names it with `matchHost` grants access to it, see [`hostRules.allowInternal`](#hostrulesallowinternal) and [`internalHostAccess`](#internalhostaccess).
 
 ### Mirror authentication
 
