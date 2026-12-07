@@ -136,6 +136,22 @@ describe('util/http/url-replacements', () => {
       expect(logger.logger.once.debug).not.toHaveBeenCalled();
     });
 
+    it('does not replace a request with noUrlReplacements', () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          { matchUrlPrefix: mavenCentral, replaceUrlPrefix: mirror },
+        ],
+      });
+      const url = parseUrl(artifactUrl)!;
+
+      expect(
+        applyUrlReplacements(url, {
+          hostType: 'maven',
+          noUrlReplacements: true,
+        }),
+      ).toEqual({ fetchUrl: url });
+    });
+
     it.each`
       matchUrlPrefix                 | replaceUrlPrefix                   | url
       ${'https://repo.example.com'}  | ${'https://mirror.example.com'}    | ${'https://repo.example.com.evil.example.net/x'}
@@ -455,7 +471,7 @@ describe('util/http/url-replacements', () => {
       ]);
     });
 
-    it('returns the mirror url of an artifactregistry registry', () => {
+    it('returns no mirror url for an artifactregistry registry', () => {
       GlobalConfig.set({
         urlReplacements: [
           {
@@ -470,7 +486,7 @@ describe('util/http/url-replacements', () => {
           'artifactregistry://maven.pkg.dev/project/repository',
           'maven',
         ),
-      ).toEqual([mirror]);
+      ).toEqual([]);
     });
 
     it('skips a rule below the registry whose original host has credentials', () => {

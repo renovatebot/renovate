@@ -122,9 +122,13 @@ function isMetadataUrl(url: string): boolean {
 function getNotFoundCacheKey(
   url: string,
   hostType: string,
+  opts: HttpOptions,
 ): string | undefined {
   if (!isMetadataUrl(url)) {
     return undefined;
+  }
+  if (opts.noUrlReplacements) {
+    return url;
   }
   const mirrorUrl = getUrlReplacement(url, hostType);
   if (mirrorUrl) {
@@ -170,7 +174,7 @@ export async function downloadHttpProtocol(
 ): Promise<MavenFetchResult> {
   const url = pkgUrl.toString();
   // responses of a mirror are cached apart from those of the original host
-  const notFoundCacheKey = getNotFoundCacheKey(url, http.hostType);
+  const notFoundCacheKey = getNotFoundCacheKey(url, http.hostType, opts);
 
   if (notFoundCacheKey) {
     const cacheHasNotFoundResponse = await packageCache.get<true>(
@@ -393,7 +397,8 @@ export async function downloadArtifactRegistryProtocol(
   http: Http,
   pkgUrl: URL,
 ): Promise<MavenFetchResult> {
-  const opts: HttpOptions = {};
+  // the registry keeps its own cache keys, so its requests are never rewritten
+  const opts: HttpOptions = { noUrlReplacements: true };
   const host = pkgUrl.host;
   const path = pkgUrl.pathname;
 

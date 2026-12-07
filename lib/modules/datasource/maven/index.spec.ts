@@ -15,6 +15,7 @@ import { id as versioning } from '../../versioning/maven/index.ts';
 import type { Release, ReleaseResult } from '../index.ts';
 import { getPkgReleases } from '../index.ts';
 import { postprocessRelease } from '../postprocess-release.ts';
+import * as datasourceUtil from '../util.ts';
 import { MAVEN_CENTRAL_MIRROR, MAVEN_REPO } from './common.ts';
 import { MavenDatasource } from './index.ts';
 
@@ -1115,6 +1116,36 @@ describe('modules/datasource/maven/index', () => {
         );
       });
 
+      it('keeps the plain rejection cache key for an artifactregistry registry', async () => {
+        GlobalConfig.set({
+          urlReplacements: [
+            {
+              matchUrlPrefix: `${baseUrlARHttps}/`,
+              replaceUrlPrefix: 'https://mirror.example.com/maven-ar/',
+            },
+          ],
+        });
+        hostRules.clear();
+        const setSpy = vi.spyOn(packageCache, 'set');
+        httpMock
+          .scope(baseUrlARHttps)
+          .get('/foo/bar/1.2.3/bar-1.2.3.pom')
+          .reply(404);
+
+        const res = await postprocessRelease(
+          { datasource, packageName: 'foo:bar', registryUrl: baseUrlAR },
+          { version: '1.2.3' },
+        );
+
+        expect(res).toBeNull();
+        expect(setSpy).toHaveBeenCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:${baseUrlAR}:foo:bar::1.2.3`,
+          'reject',
+          24 * 60,
+        );
+      });
+
       it('caches the rejection of a 404 of the original host for 24 hours', async () => {
         const setSpy = vi.spyOn(packageCache, 'set');
         hostRules.add({ matchHost: 'repo.maven.apache.org', token: 'secret' });
@@ -1487,29 +1518,41 @@ describe('modules/datasource/maven/index', () => {
       );
     });
 
-    it('includes the mirror url for an artifactregistry registry', async () => {
-      GlobalConfig.set({
-        urlReplacements: [
-          {
-            matchUrlPrefix: `${baseUrlARHttps}/`,
-            replaceUrlPrefix: 'https://mirror.example.com/maven-ar/',
-          },
-        ],
-      });
-      hostRules.clear();
-      const getSpy = vi.spyOn(packageCache, 'get');
-      httpMock
-        .scope('https://mirror.example.com')
-        .get('/maven-ar/org/example/package/maven-metadata.xml')
-        .reply(404);
+    it.each`
+      auth                 | token
+      ${'with a token'}    | ${'some-token'}
+      ${'without a token'} | ${null}
+    `(
+      'keeps the cache keys of an artifactregistry registry $auth',
+      async ({ token }) => {
+        GlobalConfig.set({
+          urlReplacements: [
+            {
+              matchUrlPrefix: `${baseUrlARHttps}/`,
+              replaceUrlPrefix: 'https://mirror.example.com/maven-ar/',
+            },
+          ],
+        });
+        hostRules.clear();
+        vi.spyOn(datasourceUtil, 'getGoogleAuthToken').mockResolvedValue(token);
+        const getSpy = vi.spyOn(packageCache, 'get');
+        httpMock
+          .scope(baseUrlARHttps)
+          .get('/org/example/package/maven-metadata.xml')
+          .reply(404);
 
-      await get('org.example:package', baseUrlAR);
+        await get('org.example:package', baseUrlAR);
 
-      expect(getSpy).toHaveBeenCalledWith(
-        'datasource-releases-maven',
-        `mirror:https://mirror.example.com/maven-ar/:${baseUrlAR}:org.example:package`,
-      );
-    });
+        expect(getSpy).toHaveBeenCalledWith(
+          'datasource-releases-maven',
+          `${baseUrlAR}:org.example:package`,
+        );
+        expect(getSpy).toHaveBeenCalledWith(
+          'datasource-maven:metadata-not-found',
+          `${baseUrlARHttps}/org/example/package/maven-metadata.xml`,
+        );
+      },
+    );
 
     it('keeps the cache keys when the original host has credentials', async () => {
       GlobalConfig.set({ urlReplacements });

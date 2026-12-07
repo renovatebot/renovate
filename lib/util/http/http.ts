@@ -405,6 +405,7 @@ export abstract class HttpBase<
     return [
       'baseUrl',
       'cacheProvider',
+      'noUrlReplacements',
       'readOnly',
       'responseBecomesConfig',
     ] as (keyof HttpOptions)[];

@@ -6,7 +6,6 @@ import { logger } from '../../logger/index.ts';
 import type { HostRule } from '../../types/index.ts';
 import type { CombinedHostRuleWithTrustedHeaders } from '../host-rules.ts';
 import { coerceObject } from '../object.ts';
-import { regEx } from '../regex.ts';
 import { ensureTrailingSlash, parseUrl } from '../url.ts';
 import {
   getUrlReplacements,
@@ -15,6 +14,7 @@ import {
 import { credentialHeaders } from './host-guard.ts';
 import { type HostRulesGotOptions, findMatchingRule } from './host-rules.ts';
 import type { HttpError } from './index.ts';
+import type { HttpOptions } from './types.ts';
 
 interface ActiveUrlReplacements {
   urlReplacements: UrlReplacement[] | undefined;
@@ -109,15 +109,22 @@ type UrlReplacementDecision =
       matchUrlPrefix: string;
     };
 
+export type UrlReplacementOptions = HostRulesGotOptions &
+  Pick<HttpOptions, 'noUrlReplacements'>;
+
 /**
- * Returns whether and how the global `urlReplacements` rewrite `originalUrl`, or `undefined` when no rule applies or the host type is not supported.
+ * Returns whether and how the global `urlReplacements` rewrite `originalUrl`, or `undefined` when no rule applies, the host type is not supported or the request sets `noUrlReplacements`.
  */
 function decideUrlReplacement(
   originalUrl: string,
-  options: HostRulesGotOptions,
+  options: UrlReplacementOptions,
 ): UrlReplacementDecision | undefined {
   const { hostType } = options;
-  if (!hostType || !urlReplacementHostTypes.includes(hostType)) {
+  if (
+    options.noUrlReplacements ||
+    !hostType ||
+    !urlReplacementHostTypes.includes(hostType)
+  ) {
     return undefined;
   }
 
@@ -152,11 +159,11 @@ function decideUrlReplacement(
 }
 
 /**
- * Returns the URL to request instead of `url` according to the global `urlReplacements`, or `url` itself when no rule applies, the host type is not supported, the original host is disabled or has credentials, or the mirror has credentials.
+ * Returns the URL to request instead of `url` according to the global `urlReplacements`, or `url` itself when no rule applies, the host type is not supported, the request sets `noUrlReplacements`, the original host is disabled or has credentials, or the mirror has credentials.
  */
 export function applyUrlReplacements(
   url: URL,
-  options: HostRulesGotOptions,
+  options: UrlReplacementOptions,
 ): UrlReplacementResult {
   const originalUrl = url.toString();
   const decision = decideUrlReplacement(originalUrl, options);
@@ -203,15 +210,14 @@ export function getUrlReplacement(
 /**
  * Returns the URLs which read-only requests of `hostType` to the registry `registryUrl` go to according to the global `urlReplacements`: the replaced registry URL, and the replaced `matchUrlPrefix` of each rule below the registry URL.
  *
- * An `artifactregistry:` registry URL is handled as the `https:` URL which is requested.
+ * An `artifactregistry:` registry URL has no mirror URLs.
  */
 export function getRegistryUrlReplacements(
   registryUrl: string,
   hostType: string | null | undefined,
 ): string[] {
-  const httpUrl = registryUrl.replace(regEx(/^artifactregistry:/), 'https:');
   const registryPrefix = ensureTrailingSlash(
-    parseUrl(httpUrl)?.href ?? httpUrl,
+    parseUrl(registryUrl)?.href ?? registryUrl,
   );
   const nestedPrefixes = getActiveUrlReplacements()
     .map((rule) => rule.from)

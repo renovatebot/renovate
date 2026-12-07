@@ -1731,6 +1731,7 @@ Renovate adds a lookup warning for the dependency and still updates the other de
 
 The rewrite only applies to the HTTP requests Renovate makes itself, not to package manager commands.
 It does not apply to `s3://` Maven registries either, as Renovate uses the AWS SDK for them.
+Renovate never rewrites requests to `artifactregistry:` Maven registries.
 Registry URLs and lookup results keep the original URL.
 Cached HTTP responses are stored under the mirror URL, so responses of the mirror and of the original host are never mixed up.
 The lookup results and not-found responses of the `maven` datasource are cached separately for a mirror too, so Renovate instances with and without a mirror rule can share a package cache.
