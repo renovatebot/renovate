@@ -906,6 +906,7 @@ function gerritChange(overrides: Partial<GerritChange> = {}): GerritChange {
     created: '2024-01-01 00:00:00.000000000',
     updated: '2024-01-01 00:00:00.000000000',
     hashtags: [],
+    owner: { _account_id: 1 },
     _number: 0,
     ...overrides,
   };
