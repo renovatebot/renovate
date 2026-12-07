@@ -44,7 +44,7 @@ resources:
     - container: linux
       image: ubuntu:26.04
     - container: python
-      image: python:3.15@sha256:e4bc83a3314d078d651f06c8440e9a03ba892ee2f6577437f174abd8731fb343
+      image: python:3.15@sha256:011aa1ec1331c5ebb4a68eb52c64fe5c8d086f3cd7c2b3ea059cf73e17a7a054
 
 stages:
   - stage: StageOne
