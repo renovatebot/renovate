@@ -1,8 +1,8 @@
 import {
   isDevEnginesDepType,
   isPackageManagerDepType,
+  isTool,
   isToolDepType,
-  isToolOrVoltaDepType,
 } from './dep-types.ts';
 
 describe('modules/manager/npm/dep-types', () => {
@@ -21,7 +21,7 @@ describe('modules/manager/npm/dep-types', () => {
       expect(isPackageManagerDepType(depType)).toBe(packageManager);
       expect(isDevEnginesDepType(depType)).toBe(devEngines);
       expect(isToolDepType(depType)).toBe(tool);
-      expect(isToolOrVoltaDepType(depType)).toBe(toolOrVolta);
+      expect(isTool({ depType })).toBe(toolOrVolta);
     },
   );
 });

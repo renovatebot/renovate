@@ -8,7 +8,7 @@ import type { PackageFile } from '../../../types.ts';
 import {
   isDevEnginesDepType,
   isPackageManagerDepType,
-  isToolOrVoltaDepType,
+  isTool,
 } from '../../dep-types.ts';
 import type { NpmManagerData } from '../../types.ts';
 import { getNpmLock } from '../npm.ts';
@@ -150,7 +150,7 @@ export async function getLockedVersions(
 
       for (const dep of packageFile.deps) {
         // Skip dependency types which are not locked in the lock file
-        if (isToolOrVoltaDepType(dep.depType)) {
+        if (isTool(dep)) {
           continue;
         }
 

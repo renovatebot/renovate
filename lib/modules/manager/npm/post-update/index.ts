@@ -37,7 +37,7 @@ import {
   YARN_CACHE_DIR,
   YARN_GLOBAL_DIR,
 } from '../constants.ts';
-import { isToolOrVoltaDepType } from '../dep-types.ts';
+import { isTool } from '../dep-types.ts';
 import { getZeroInstallPaths } from '../extract/yarn.ts';
 import type { NpmManagerData } from '../types.ts';
 import {
@@ -209,7 +209,7 @@ export async function writeExistingFiles(
           const { depName } = upgrade;
           const oldVersion = upgrade.lockedVersion ?? upgrade.currentVersion;
           // tool upgrades (`engines`, `packageManager`, `devEngines`, `volta`) don't map to lock file entries
-          const isToolUpdate = isToolOrVoltaDepType(upgrade.depType);
+          const isToolUpdate = isTool(upgrade);
           if ('packages' in npmLockParsed && !isToolUpdate) {
             for (const packageName of packageNames) {
               if (

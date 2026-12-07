@@ -105,10 +105,10 @@ export function isToolDepType(depType: string | undefined): boolean {
 }
 
 /**
- * Checks whether the dep type is a tool dep type (see `isToolDepType`) or `volta`.
+ * Checks whether the dep type of `shape` is a tool dep type (see `isToolDepType`) or `volta`.
  */
-export function isToolOrVoltaDepType(depType: string | undefined): boolean {
-  return isToolDepType(depType) || depType === 'volta';
+export function isTool(shape: { depType?: string }): boolean {
+  return isToolDepType(shape.depType) || shape.depType === 'volta';
 }
 
 export const supportsDynamicDepTypesNote =
