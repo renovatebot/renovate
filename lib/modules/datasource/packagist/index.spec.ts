@@ -1,7 +1,10 @@
+import { type DirectoryResult, dir } from 'tmp-promise';
 import { Fixtures } from '~test/fixtures.ts';
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
+import * as packageCache from '../../../util/cache/package/index.ts';
 import * as composerVersioning from '../../versioning/composer/index.ts';
 import { id as versioning } from '../../versioning/loose/index.ts';
 import { getPkgReleases } from '../index.ts';
@@ -619,6 +622,15 @@ describe('modules/datasource/packagist/index', () => {
       const providersJson = {
         providers: { 'wpackagist-plugin/1beyt': { sha256: beytHash } },
       };
+      const beytReleases = {
+        releases: [
+          { version: '1.0' },
+          { version: '1.1' },
+          { version: '1.4' },
+          { version: '1.5' },
+          { version: '1.5.1' },
+        ],
+      };
 
       function packagesJson(hash: string) {
         return {
@@ -649,15 +661,7 @@ describe('modules/datasource/packagist/index', () => {
           packageName: 'wpackagist-plugin/1beyt',
         });
 
-        expect(res).toMatchObject({
-          releases: [
-            { version: '1.0' },
-            { version: '1.1' },
-            { version: '1.4' },
-            { version: '1.5' },
-            { version: '1.5.1' },
-          ],
-        });
+        expect(res).toMatchObject(beytReleases);
       });
 
       it('fetches packages.json again only once', async () => {
@@ -698,6 +702,131 @@ describe('modules/datasource/packagist/index', () => {
         });
 
         expect(res).toBeNull();
+      });
+
+      it('fetches packages.json again when several listed files are not found', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, {
+            packages: [],
+            'providers-url': '/p/%package%$%hash%.json',
+            'provider-includes': {
+              'p/providers-a$%hash%.json': { sha256: 'old-a' },
+              'p/providers-b$%hash%.json': { sha256: 'old-b' },
+            },
+          })
+          .get('/p/providers-a$old-a.json')
+          .reply(404)
+          .get('/p/providers-b$old-b.json')
+          .reply(404)
+          .get('/packages.json')
+          .reply(200, packagesJson('new'))
+          .get('/p/providers$new.json')
+          .reply(200, providersJson)
+          .get(`/p/wpackagist-plugin/1beyt$${beytHash}.json`)
+          .reply(200, beytJson);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toMatchObject(beytReleases);
+      });
+
+      it('fetches packages.json again when the hashed package file is not found', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, packagesJson('old'))
+          .get('/p/providers$old.json')
+          .reply(200, {
+            providers: { 'wpackagist-plugin/1beyt': { sha256: 'old' } },
+          })
+          .get('/p/wpackagist-plugin/1beyt$old.json')
+          .reply(404)
+          .get('/packages.json')
+          .reply(200, packagesJson('new'))
+          .get('/p/providers$new.json')
+          .reply(200, providersJson)
+          .get(`/p/wpackagist-plugin/1beyt$${beytHash}.json`)
+          .reply(200, beytJson);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toMatchObject(beytReleases);
+      });
+
+      it('does not fetch packages.json again when the lazy package file is not found', async () => {
+        httpMock
+          .scope(registryUrl)
+          .get('/packages.json')
+          .reply(200, {
+            packages: [],
+            'providers-lazy-url': '/p/%package%.json',
+          })
+          .get('/p/wpackagist-plugin/1beyt.json')
+          .reply(404);
+
+        const res = await getPkgReleases({
+          registryUrls: [registryUrl],
+          datasource,
+          versioning,
+          packageName: 'wpackagist-plugin/1beyt',
+        });
+
+        expect(res).toBeNull();
+      });
+
+      describe('with package cache', () => {
+        let cacheDir: DirectoryResult;
+
+        beforeEach(async () => {
+          cacheDir = await dir({ unsafeCleanup: true });
+          memCache.init();
+          await packageCache.init({ cacheDir: cacheDir.path });
+        });
+
+        afterEach(async () => {
+          await packageCache.cleanup({});
+          memCache.reset();
+          await cacheDir.cleanup();
+        });
+
+        it('fetches packages.json again bypassing the cache', async () => {
+          httpMock
+            .scope(registryUrl)
+            .get('/packages.json')
+            .reply(200, packagesJson('old'));
+          await new PackagistDatasource().getRegistryMeta(registryUrl);
+          httpMock
+            .scope(registryUrl)
+            .get('/p/providers$old.json')
+            .reply(404)
+            .get('/packages.json')
+            .reply(200, packagesJson('new'))
+            .get('/p/providers$new.json')
+            .reply(200, providersJson)
+            .get(`/p/wpackagist-plugin/1beyt$${beytHash}.json`)
+            .reply(200, beytJson);
+
+          const res = await getPkgReleases({
+            registryUrls: [registryUrl],
+            datasource,
+            versioning,
+            packageName: 'wpackagist-plugin/1beyt',
+          });
+
+          expect(res).toMatchObject(beytReleases);
+        });
       });
     });
 
