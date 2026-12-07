@@ -9,7 +9,9 @@ If you wish to upgrade this value every time there is a new minor Go release, co
 {
   "packageRules": [
     {
-      "matchDatasources": ["golang-version"],
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
       "rangeStrategy": "bump"
     }
   ]
