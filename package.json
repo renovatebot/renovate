@@ -328,7 +328,7 @@
     "markdownlint-cli2": "0.24.2",
     "markdownlint-cli2-formatter-template": "0.0.4",
     "memfs": "4.80.1",
-    "nock": "15.0.6",
+    "nock": "15.0.7",
     "npm-run-all2": "9.1.0",
     "nyc": "18.0.0",
     "oxlint": "1.96.0",

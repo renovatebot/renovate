@@ -548,8 +548,8 @@ importers:
         specifier: 4.80.1
         version: 4.80.1
       nock:
-        specifier: 15.0.6
-        version: 15.0.6(supports-color@7.2.0)
+        specifier: 15.0.7
+        version: 15.0.7(supports-color@7.2.0)
       npm-run-all2:
         specifier: 9.1.0
         version: 9.1.0
@@ -4604,8 +4604,8 @@ packages:
   nise@6.1.5:
     resolution: {integrity: sha512-SnRDPDBjxZZoU2n0+gzzLtSvo1OZo7j6jnbXsoh3AFxEGhaFU7ZF0TmefuKERq79wxR2U+MPn7ArW+Tl+clC3A==}
 
-  nock@15.0.6:
-    resolution: {integrity: sha512-eyOJ1wemcgJZ+PQC3lecfF3gQc2SAmGlQ4mHGfFXcOa/+7v0qjnX+ft/NV2F+4vCwzkXZqik3gS6ZIjh+QcigQ==}
+  nock@15.0.7:
+    resolution: {integrity: sha512-BH7UHCRo/zHX0PT0oyz6RH0KZwkYo6TiSF5eJ3gg8lrvtSW6aKiNAXTmWUbHxmjMfvvrTT0ygl7/WM15XoAthg==}
     engines: {node: '>=22.20.0'}
 
   node-domexception@1.0.0:
@@ -10160,7 +10160,7 @@ snapshots:
       just-extend: 6.2.0
       path-to-regexp: 8.4.2
 
-  nock@15.0.6(supports-color@7.2.0):
+  nock@15.0.7(supports-color@7.2.0):
     dependencies:
       '@mswjs/interceptors': 0.45.14(supports-color@7.2.0)
     transitivePeerDependencies:
