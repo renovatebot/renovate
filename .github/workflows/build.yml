@@ -590,6 +590,19 @@ jobs:
       - name: Merge coverage reports
         run: pnpm nyc merge ./coverage/json ./coverage/nyc/coverage.json
 
+      # before the threshold check, so the report is still uploaded to GitHub if it fails
+      - name: Generate Cobertura report
+        if: github.event_name != 'merge_group'
+        run: pnpm nyc report -t ./coverage/nyc -r cobertura --report-dir ./coverage/cobertura
+
+      - name: Save Cobertura artifact
+        if: github.event_name != 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # must not match `coverage-*`, as that pattern is used to download the shard artifacts
+          name: cobertura-report
+          path: ./coverage/cobertura/cobertura-coverage.xml
+
       - name: Report coverage
         run: pnpm nyc report -t ./coverage/nyc --skip-full -r text -r text-summary
 
@@ -600,6 +613,36 @@ jobs:
             --branches 100 \
             --functions 100 \
             --lines 100 \
+
+  # Uploads to GitHub in a separate job, so `code-quality: write` is kept away from jobs that run repository code
+  github-coverage:
+    needs: [coverage-threshold]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # runs when the threshold check fails, as GitHub should still be told about the coverage
+    if: |
+      !cancelled() &&
+      github.event_name != 'merge_group' &&
+      github.event.pull_request.draft != true &&
+      (needs.coverage-threshold.result == 'success' || needs.coverage-threshold.result == 'failure')
+    permissions:
+      contents: read
+      code-quality: write
+
+    steps:
+      - name: Download Cobertura report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cobertura-report
+
+      - name: Upload code coverage to GitHub
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: cobertura-coverage.xml
+          language: TypeScript
+          label: code-coverage/vitest
+          # TODO: remove once we trust the upload, and add this job to `test-success`
+          fail-on-error: false
 
   # Catch-all required check for test matrix and coverage
   test-success:
