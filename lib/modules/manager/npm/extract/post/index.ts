@@ -5,6 +5,7 @@ import { setPnpmMinimumReleaseAge } from '../pnpm-minimum-release-age.ts';
 import { setYarnMinimumReleaseAge } from '../yarn-minimum-release-age.ts';
 import { getLockedVersions } from './locked-versions.ts';
 import { detectMonorepos } from './monorepo.ts';
+import { addTransitiveDeps } from './transitive.ts';
 
 export async function postExtract(
   packageFiles: PackageFile<NpmManagerData>[],
@@ -15,4 +16,7 @@ export async function postExtract(
   setNpmrcMinimumReleaseAge(packageFiles);
   await setPnpmMinimumReleaseAge(packageFiles, config);
   await setYarnMinimumReleaseAge(packageFiles, config);
+  if (config.hasVulnerabilityAlertsRules) {
+    await addTransitiveDeps(packageFiles);
+  }
 }
