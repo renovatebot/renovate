@@ -1836,7 +1836,7 @@ Behavior:
 
 ## `excludeAssignees`
 
-Use `excludeAssignees` to exclude users from resolved list (`assignees` and `assigneesFromCodeOwners`) before determining who to assign.
+Use `excludeAssignees` to exclude users from the resolved list (`assignees` and `assigneesFromCodeOwners`) before determining who to assign.
 
 For example, to assign code owners but never your bot account:
 
