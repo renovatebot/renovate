@@ -1252,6 +1252,69 @@ describe('modules/datasource/go/releases-goproxy', () => {
       ).rejects.toThrow(EXTERNAL_HOST_ERROR);
     });
 
+    it.each`
+      goproxy
+      ${baseUrl}
+      ${`${baseUrl}|direct`}
+    `(
+      'fails at an error other than 404 or 410 from the last proxy asked for a candidate module with GOPROXY=$goproxy',
+      async ({ goproxy }: { goproxy: string }) => {
+        vi.stubEnv('GOPROXY', goproxy);
+
+        httpMock
+          .scope(baseUrl)
+          .get('/example.com/tool/cmd/tool/@v/list')
+          .reply(404)
+          .get('/example.com/tool/cmd/@v/list')
+          .reply(500);
+        if (goproxy.endsWith('direct')) {
+          httpMock
+            .scope('https://example.com')
+            .get('/tool/cmd/tool?go-get=1')
+            .reply(404);
+        }
+
+        await expect(
+          datasource.getReleases({
+            packageName: 'example.com/tool/cmd/tool',
+            isGoPackagePath: true,
+          }),
+        ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+      },
+    );
+
+    it('looks up a shorter candidate module when the last proxy asked has not found it', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl}|https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(500)
+        .get('/github.com/foo/bar/@v/list')
+        .reply(200, 'v1.0.0')
+        .get('/github.com/foo/bar/@v/v1.0.0.info')
+        .reply(200, { Version: 'v1.0.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/github.com/foo/bar/@latest')
+        .reply(200, { Version: 'v1.0.0' });
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/foo/bar/cmd/baz',
+        isGoPackagePath: true,
+      });
+
+      expect(res?.releases).toEqual([
+        { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v1.0.0' },
+      ]);
+    });
+
     it('supports "off" keyword', async () => {
       vi.stubEnv(
         'GOPROXY',

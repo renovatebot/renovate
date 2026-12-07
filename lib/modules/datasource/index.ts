@@ -533,7 +533,7 @@ function fetchCachedReleases(
     datasource,
     packageName,
     config.registryStrategy,
-    config.isGoPackagePath ? 'go-package-path' : undefined,
+    ...(config.isGoPackagePath ? ['go-package-path'] : []),
     safeStringify([
       registryUrls,
       config.defaultRegistryUrls,

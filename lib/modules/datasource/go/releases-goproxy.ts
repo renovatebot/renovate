@@ -226,25 +226,26 @@ export class GoProxyDatasource extends Datasource {
 
   /**
    * Asks each entry of `GOPROXY` in turn for the versions of `config.packageName`, moving on past an entry as the entry's separator allows.
-   * For a candidate module of a package path, it stops at a `direct` entry and returns only the module's own major version.
+   * For a candidate module of a package path, it stops at a `direct` entry, fails if the last entry it asked failed with an error other than not found, and returns only the module's own major version.
    */
   private async queryProxies(
     config: GetReleasesConfig,
     proxyList: GoproxyItem[],
     isModuleCandidate = false,
   ): Promise<ProxyLookup> {
+    // The error of the last entry asked, unless it was not found
+    let lastError: Error | undefined;
     for (const { url, fallback } of proxyList) {
       try {
-        if (url === 'off') {
+        const skipsDirect = url === 'direct' && isModuleCandidate;
+        if (url === 'off' || skipsDirect) {
           break;
         } else if (url === 'direct') {
-          if (isModuleCandidate) {
-            break;
-          }
           const result = await this.getDirectReleases(config);
           return { result, servedByProxy: false };
         }
 
+        lastError = undefined;
         const res = await this.getVersionsWithInfo(
           url,
           config.packageName,
@@ -257,10 +258,9 @@ export class GoProxyDatasource extends Datasource {
       } catch (err) {
         const potentialHttpError =
           err instanceof ExternalHostError ? err.err : err;
-        const canFallback =
-          fallback === '|'
-            ? true
-            : isNotFound(potentialHttpError) || isGone(potentialHttpError);
+        const isNotFoundError =
+          isNotFound(potentialHttpError) || isGone(potentialHttpError);
+        const canFallback = fallback === '|' ? true : isNotFoundError;
         if (!canFallback) {
           logger.debug(
             { err },
@@ -272,7 +272,16 @@ export class GoProxyDatasource extends Datasource {
           { err },
           'Goproxy error: trying next URL provided with GOPROXY',
         );
+        lastError = isNotFoundError ? undefined : err;
       }
+    }
+
+    if (isModuleCandidate && lastError) {
+      logger.debug(
+        { err: lastError },
+        'Goproxy error: not looking up a shorter candidate module, rethrowing',
+      );
+      this.handleGenericErrors(lastError);
     }
 
     return { result: null, servedByProxy: false };
