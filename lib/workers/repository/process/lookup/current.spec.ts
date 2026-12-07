@@ -84,6 +84,19 @@ describe('workers/repository/process/lookup/current', () => {
       ).toBe('8.0.9');
     });
 
+    it('uses a plain currentValue version without a range strategy', () => {
+      expect(
+        resolveCurrentVersion(
+          '6.2.0',
+          undefined,
+          allVersioning.get('nuget'),
+          null,
+          '7.0.0',
+          [{ version: '6.2.0' }, { version: '7.0.0' }],
+        ),
+      ).toBe('6.2.0');
+    });
+
     it('does not use a range currentValue which exists as a release', () => {
       expect(
         resolveCurrentVersion(
