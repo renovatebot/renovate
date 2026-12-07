@@ -1,5 +1,6 @@
 import type { Category } from '../../../constants/index.ts';
 import { JuliaDatasource } from '../../datasource/julia/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { knownDepTypes } from './dep-types.ts';
@@ -15,8 +16,15 @@ export const defaultConfig = {
   managerFilePatterns: ['/(^|/)(Julia)?Project\\.toml$/'],
 };
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['Manifest.toml', 'JuliaManifest.toml'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: [
+    'Manifest.toml',
+    'JuliaManifest.toml',
+    'Manifest-vX.Y.toml',
+    'JuliaManifest-vX.Y.toml',
+  ],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 
 export const supportedDatasources = [JuliaDatasource.id];
