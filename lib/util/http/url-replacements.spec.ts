@@ -13,6 +13,12 @@ const mavenCentral = 'https://repo.maven.apache.org/maven2/';
 const mirror = 'https://mirror.example.com/maven-public/';
 const artifactUrl = `${mavenCentral}org/example/foo/maven-metadata.xml`;
 
+function rewrite(url: string): string {
+  return applyUrlReplacements(parseUrl(url)!, {
+    hostType: 'maven',
+  }).fetchUrl.toString();
+}
+
 describe('util/http/url-replacements', () => {
   describe('applyUrlReplacements', () => {
     afterEach(() => {
@@ -93,6 +99,60 @@ describe('util/http/url-replacements', () => {
             replaceUrlPrefix: 'https://a.example.com/',
           },
         },
+        'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
+      );
+    });
+
+    it('applies a rule whose matchUrlPrefix only a chained rule matches', () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          {
+            matchUrlPrefix: 'https://a.example.com/',
+            replaceUrlPrefix: 'https://b.example.com/x/',
+          },
+          {
+            matchUrlPrefix: 'https://b.example.com/',
+            replaceUrlPrefix: 'https://m.example.com/',
+          },
+          {
+            matchUrlPrefix: 'https://a.example.com/sub/',
+            replaceUrlPrefix: 'https://n.example.com/',
+          },
+        ],
+      });
+
+      expect(rewrite('https://a.example.com/sub/foo.pom')).toBe(
+        'https://n.example.com/foo.pom',
+      );
+      expect(rewrite('https://a.example.com/foo.pom')).toBe(
+        'https://a.example.com/foo.pom',
+      );
+      expect(rewrite('https://b.example.com/foo.pom')).toBe(
+        'https://m.example.com/foo.pom',
+      );
+    });
+
+    it('drops a Maven Central rule whose mirror another rule rewrites to a second mirror', () => {
+      const central = {
+        matchUrlPrefix: mavenCentral,
+        replaceUrlPrefix: mirror,
+      };
+      GlobalConfig.set({
+        urlReplacements: [
+          central,
+          {
+            matchUrlPrefix: 'https://mirror.example.com/',
+            replaceUrlPrefix: 'https://mirror2.example.com/',
+          },
+        ],
+      });
+
+      expect(rewrite(artifactUrl)).toBe(artifactUrl);
+      expect(rewrite(`${mirror}org/example/foo/maven-metadata.xml`)).toBe(
+        'https://mirror2.example.com/maven-public/org/example/foo/maven-metadata.xml',
+      );
+      expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
+        { rule: central },
         'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
       );
     });

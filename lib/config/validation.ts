@@ -35,11 +35,7 @@ import {
 } from '../util/string-match.ts';
 import * as template from '../util/template/index.ts';
 import { isHttpUrl, isHttpUrlPrefix, parseUrl } from '../util/url.ts';
-import {
-  isChainedUrlReplacement,
-  isShadowedUrlReplacement,
-  isValidUrlReplacement,
-} from '../util/url-replacements.ts';
+import { classifyUrlReplacements } from '../util/url-replacements.ts';
 import {
   AllVersioningsListLiteral,
   type VersioningName,
@@ -65,6 +61,7 @@ import type {
   RenovateOptions,
   StatusCheckKey,
   StatusCheckWhen,
+  UrlReplacement,
   ValidationMessage,
   ValidationResult,
 } from './types.ts';
@@ -1282,8 +1279,13 @@ async function validateGlobalConfig(
           }
         }
         if (key === 'urlReplacements') {
-          errors.push(...validateUrlReplacementChains(val, currentPath!));
-          warnings.push(...validateShadowedUrlReplacements(val, currentPath!));
+          const { chained, shadowed } = classifyUrlReplacements(val);
+          errors.push(
+            ...validateUrlReplacementChains(val, chained, currentPath!),
+          );
+          warnings.push(
+            ...validateShadowedUrlReplacements(val, shadowed, currentPath!),
+          );
         }
 
         if (isRegexOrGlobOption(key)) {
@@ -1465,41 +1467,31 @@ function getUrlPrefixMessage(
 }
 
 /**
- * Checks that no valid `urlReplacements` entry rewrites the `replaceUrlPrefix` of another one.
+ * Returns an error for each chained `urlReplacements` entry of `val`.
  */
 function validateUrlReplacementChains(
   val: unknown[],
+  chained: UrlReplacement[],
   currentPath: string,
 ): ValidationMessage[] {
-  const rules = val.flatMap((rule) =>
-    isPlainObject(rule) && isValidUrlReplacement(rule) ? [rule] : [],
-  );
-  return rules
-    .filter((rule) => isChainedUrlReplacement(rule, rules))
-    .map((rule) => ({
-      topic: ConfigValidationTopic.Error,
-      message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` overlaps the \`matchUrlPrefix\` of another rule, but a rewritten URL cannot be rewritten again.`,
-    }));
+  return chained.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` overlaps the \`matchUrlPrefix\` of another rule, but a rewritten URL cannot be rewritten again.`,
+  }));
 }
 
 /**
- * Checks that the `matchUrlPrefix` of no valid `urlReplacements` entry starts with the `matchUrlPrefix` of an earlier one.
+ * Returns an error for each shadowed `urlReplacements` entry of `val`.
  */
 function validateShadowedUrlReplacements(
   val: unknown[],
+  shadowed: UrlReplacement[],
   currentPath: string,
 ): ValidationMessage[] {
-  const rules = val.flatMap((rule) =>
-    isPlainObject(rule) && isValidUrlReplacement(rule) ? [rule] : [],
-  );
-  return rules
-    .filter((rule, index) =>
-      isShadowedUrlReplacement(rule, rules.slice(0, index)),
-    )
-    .map((rule) => ({
-      topic: ConfigValidationTopic.Error,
-      message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].matchUrlPrefix\` starts with the \`matchUrlPrefix\` of an earlier rule, so this rule never applies.`,
-    }));
+  return shadowed.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].matchUrlPrefix\` starts with the \`matchUrlPrefix\` of an earlier rule, so this rule never applies.`,
+  }));
 }
 
 /**

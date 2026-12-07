@@ -12,7 +12,7 @@ export const urlReplacementHostTypes: readonly string[] = ['maven'];
 /**
  * Returns whether `rule` is an object whose prefixes are both valid url prefixes.
  */
-export function isValidUrlReplacement(rule: unknown): rule is UrlReplacement {
+function isValidUrlReplacement(rule: unknown): rule is UrlReplacement {
   return (
     isPlainObject(rule) &&
     isHttpUrlPrefix(rule.matchUrlPrefix) &&
@@ -30,7 +30,7 @@ function prefixesOverlap(a: string, b: string): boolean {
 /**
  * Returns whether the `replaceUrlPrefix` of `rule` and the `matchUrlPrefix` of another rule of `rules` overlap.
  */
-export function isChainedUrlReplacement(
+function isChainedUrlReplacement(
   rule: UrlReplacement,
   rules: readonly UrlReplacement[],
 ): boolean {
@@ -44,7 +44,7 @@ export function isChainedUrlReplacement(
 /**
  * Returns whether the `matchUrlPrefix` of `rule` starts with the `matchUrlPrefix` of one of `earlierRules`.
  */
-export function isShadowedUrlReplacement(
+function isShadowedUrlReplacement(
   rule: UrlReplacement,
   earlierRules: readonly UrlReplacement[],
 ): boolean {
@@ -53,42 +53,56 @@ export function isShadowedUrlReplacement(
   );
 }
 
-/**
- * Returns whether `rule` is valid, and logs a warning once when it is not.
- */
-function isUsableUrlReplacement(rule: unknown): rule is UrlReplacement {
-  if (isValidUrlReplacement(rule)) {
-    return true;
-  }
-  logger.once.warn({ rule }, 'urlReplacements: ignoring an invalid rule');
-  return false;
+export interface ClassifiedUrlReplacements {
+  /** The entries which are no valid rule. */
+  invalid: unknown[];
+  /** The valid rules whose `replaceUrlPrefix` overlaps the `matchUrlPrefix` of another valid rule. */
+  chained: UrlReplacement[];
+  /** The valid, unchained rules whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier valid, unchained rule. */
+  shadowed: UrlReplacement[];
+  /** The rules which apply, in config order. */
+  active: UrlReplacement[];
 }
 
 /**
- * Returns the valid rules of `rules` whose `replaceUrlPrefix` no other rule rewrites, and whose `matchUrlPrefix` no earlier rule matches, and logs a warning once for each other rule.
+ * Sorts the `urlReplacements` entries into invalid, chained, shadowed and active rules, keeping their order.
+ */
+export function classifyUrlReplacements(
+  rules: unknown[] | null | undefined,
+): ClassifiedUrlReplacements {
+  const entries = coerceArray(rules);
+  const invalid = entries.filter((rule) => !isValidUrlReplacement(rule));
+  const valid = entries.filter(isValidUrlReplacement);
+  const chained = valid.filter((rule) => isChainedUrlReplacement(rule, valid));
+  const unchained = valid.filter((rule) => !chained.includes(rule));
+  const shadowed = unchained.filter((rule, index) =>
+    isShadowedUrlReplacement(rule, unchained.slice(0, index)),
+  );
+  const active = unchained.filter((rule) => !shadowed.includes(rule));
+  return { invalid, chained, shadowed, active };
+}
+
+/**
+ * Returns the active rules of `rules`, and logs a warning once for each other entry.
  */
 export function getUrlReplacements(
   rules: UrlReplacement[] | undefined,
 ): UrlReplacement[] {
-  const validRules = coerceArray(rules).filter(isUsableUrlReplacement);
-  const unchainedRules = validRules.filter((rule) => {
-    if (!isChainedUrlReplacement(rule, validRules)) {
-      return true;
-    }
+  const { invalid, chained, shadowed, active } = classifyUrlReplacements(rules);
+  for (const rule of invalid) {
+    logger.once.warn({ rule }, 'urlReplacements: ignoring an invalid rule');
+  }
+  for (const rule of chained) {
     logger.once.warn(
       { rule },
       'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
     );
-    return false;
-  });
-  return unchainedRules.filter((rule, index) => {
-    if (!isShadowedUrlReplacement(rule, unchainedRules.slice(0, index))) {
-      return true;
-    }
+  }
+  for (const rule of shadowed) {
     logger.once.warn(
       { rule },
       'urlReplacements: ignoring a rule whose matchUrlPrefix an earlier rule matches',
     );
-    return false;
-  });
+  }
+  return active;
 }

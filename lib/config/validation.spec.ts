@@ -4744,6 +4744,78 @@ describe('config/validation', () => {
         ]);
       });
 
+      it('only warns about a rule whose matchUrlPrefix an earlier unchained rule matches', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://a.example.com/',
+              replaceUrlPrefix: 'https://b.example.com/x/',
+            },
+            {
+              matchUrlPrefix: 'https://b.example.com/',
+              replaceUrlPrefix: 'https://m.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://a.example.com/sub/',
+              replaceUrlPrefix: 'https://n.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps the `matchUrlPrefix` of another rule, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for a Maven Central rule whose mirror another rule rewrites to a second mirror', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.maven.apache.org/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'https://mirror.example.com/',
+              replaceUrlPrefix: 'https://mirror2.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://mirror.example.com/maven-public/',
+              replaceUrlPrefix: 'https://mirror3.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps the `matchUrlPrefix` of another rule, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[2].matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule, so this rule never applies.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
       it('does not warn about an earlier rule with a longer matchUrlPrefix', async () => {
         const config: AllConfig = {
           urlReplacements: [
