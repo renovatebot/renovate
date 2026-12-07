@@ -289,7 +289,6 @@ describe('util/http/url-replacements', () => {
         ${'authorization header'}  | ${{ headers: { authorization: 'Bearer abc' } }}
         ${'client certificate'}    | ${{ httpsCertificate: 'cert' }}
         ${'client private key'}    | ${{ httpsPrivateKey: 'key' }}
-        ${'certificate authority'} | ${{ httpsCertificateAuthority: 'ca' }}
       `(
         'does not replace when the host rule for the original url has a $name',
         ({ rule }) => {
@@ -303,8 +302,32 @@ describe('util/http/url-replacements', () => {
             fetchUrl: url,
             hostRule: expect.objectContaining(rule),
           });
+          expect(logger.logger.once.debug).toHaveBeenCalledWith(
+            `urlReplacements: not replacing ${mavenCentral}, the request has credentials`,
+          );
         },
       );
+
+      it('does not replace when the host rule for the original url has a certificate authority', () => {
+        hostRules.add(
+          {
+            matchHost: 'repo.maven.apache.org',
+            httpsCertificateAuthority: 'ca',
+          },
+          { trusted: true },
+        );
+        const url = parseUrl(artifactUrl)!;
+
+        expect(applyUrlReplacements(url, { hostType: 'maven' })).toEqual({
+          fetchUrl: url,
+          hostRule: expect.objectContaining({
+            httpsCertificateAuthority: 'ca',
+          }),
+        });
+        expect(logger.logger.once.debug).toHaveBeenCalledExactlyOnceWith(
+          `urlReplacements: not replacing ${mavenCentral}, the host has a certificate authority`,
+        );
+      });
 
       it('does not replace when the host rule for the original url has any header', () => {
         hostRules.add(

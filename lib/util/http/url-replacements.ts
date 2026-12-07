@@ -74,16 +74,6 @@ function hostRuleHasCredentials(hostRule: HostRule): boolean {
   );
 }
 
-/**
- * Returns whether the host rule has credentials, or a certificate authority.
- */
-function hostRuleHasCredentialsOrCa(hostRule: HostRule): boolean {
-  return (
-    hostRuleHasCredentials(hostRule) ||
-    isNonEmptyString(hostRule.httpsCertificateAuthority)
-  );
-}
-
 export interface UrlReplacementResult {
   /** The URL to request. */
   fetchUrl: URL;
@@ -94,6 +84,7 @@ export interface UrlReplacementResult {
 const skipReasons = {
   'host-disabled': 'the host is disabled',
   'has-credentials': 'the request has credentials',
+  'has-certificate-authority': 'the host has a certificate authority',
   'mirror-has-credentials': 'the mirror has credentials',
 } as const;
 
@@ -144,9 +135,13 @@ function decideUrlReplacement(
     return { type: 'host-disabled', hostRule, matchUrlPrefix };
   }
 
-  // a certificate authority alone is not authentication, but such hosts stay on their own connection settings
-  if (optionsHaveCredentials(options) || hostRuleHasCredentialsOrCa(hostRule)) {
+  if (optionsHaveCredentials(options) || hostRuleHasCredentials(hostRule)) {
     return { type: 'has-credentials', hostRule, matchUrlPrefix };
+  }
+
+  // a certificate authority alone is not authentication, but such hosts stay on their own connection settings
+  if (isNonEmptyString(hostRule.httpsCertificateAuthority)) {
+    return { type: 'has-certificate-authority', hostRule, matchUrlPrefix };
   }
 
   // only mirrors without credentials are supported
