@@ -1,13 +1,16 @@
-import upath from 'upath';
+import { mockDeep } from 'vitest-mock-extended';
 import { type ExecSnapshots, exec, mockExecAll } from '~test/exec-util.ts';
-import { fs } from '~test/util.ts';
+import { hostRules } from '~test/host-rules.ts';
+import { fs, logger } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { ExecError } from '../../../util/exec/exec-error.ts';
+import { getPkgReleases } from '../../datasource/index.ts';
 import type { UpdateArtifact } from '../types.ts';
 import { updateArtifacts } from './index.ts';
 
 vi.mock('../../../util/fs/index.ts');
+vi.mock('../../datasource/index.ts', () => mockDeep());
 
 const juliaCommand =
   'julia --startup-file=no --history-file=no --project=. -e ';
@@ -22,35 +25,27 @@ function mockExec(): ExecSnapshots {
 describe('modules/manager/julia/artifacts', () => {
   describe('updateArtifacts()', () => {
     let updateArtifact: UpdateArtifact;
-    // The manifests' contents, in the order the manager reads them. A parent
-    // project file, read to find a workspace, does not exist.
+    // The manifests' contents, in the order the manager reads them.
     let manifestContents: (string | null)[];
 
     beforeEach(() => {
       manifestContents = [];
-      fs.readLocalFile.mockImplementation((file) =>
-        Promise.resolve(
-          file.endsWith('Project.toml')
-            ? null
-            : (manifestContents.shift() ?? null),
-        ),
+      fs.readLocalFile.mockImplementation(() =>
+        Promise.resolve(manifestContents.shift() ?? null),
       );
       GlobalConfig.set({ localDir: '', binarySource: 'global' });
-      fs.getSiblingFileName.mockImplementation((file, sibling) =>
-        upath.join(upath.dirname(file), sibling),
-      );
-      fs.readLocalDirectory.mockResolvedValue([
-        'Manifest.toml',
-        'Project.toml',
-      ]);
       fs.ensureCacheDir.mockResolvedValue('/cache/julia');
-      fs.isValidLocalPath.mockReturnValue(true);
+      fs.privateCacheDir.mockReturnValue('/cache/private');
       updateArtifact = {
-        config: {},
+        config: { lockFiles: ['pkg/Manifest.toml'] },
         newPackageFileContent: 'new project',
         packageFileName: 'pkg/Project.toml',
         updatedDeps: [{ depName: 'Example', newVersion: '0.5.5' }],
       };
+    });
+
+    afterEach(() => {
+      hostRules.clear();
     });
 
     it('returns null without updated deps or lock file maintenance', async () => {
@@ -59,12 +54,9 @@ describe('modules/manager/julia/artifacts', () => {
     });
 
     it('returns null without a manifest', async () => {
-      fs.readLocalDirectory.mockResolvedValueOnce(['Project.toml']);
+      updateArtifact.config = {};
       await expect(updateArtifacts(updateArtifact)).resolves.toBeNull();
-      expect(fs.readLocalFile).not.toHaveBeenCalledWith(
-        'pkg/Manifest.toml',
-        'utf8',
-      );
+      expect(fs.readLocalFile).not.toHaveBeenCalled();
     });
 
     it('returns null when the manifest cannot be read', async () => {
@@ -103,8 +95,11 @@ describe('modules/manager/julia/artifacts', () => {
           ),
           options: {
             env: {
-              JULIA_DEPOT_PATH: '/cache/julia',
+              JULIA_DEPOT_PATH: '/cache/julia:/cache/private/julia-depot',
+              JULIA_LOAD_PATH: '@stdlib',
               JULIA_PKG_PRECOMPILE_AUTO: '0',
+              JULIA_PKG_USE_CLI_GIT: 'true',
+              RENOVATE_JULIA_REGISTRY_URLS: '',
             },
           },
         },
@@ -164,7 +159,7 @@ describe('modules/manager/julia/artifacts', () => {
           binarySource: 'global',
           ...globalConfig,
         });
-        updateArtifact.config = repoConfig;
+        updateArtifact.config = { ...updateArtifact.config, ...repoConfig };
         manifestContents.push('old');
         manifestContents.push('new');
         const execSnapshots = mockExec();
@@ -175,12 +170,11 @@ describe('modules/manager/julia/artifacts', () => {
       },
     );
 
-    it('updates each manifest that a Julia version uses', async () => {
-      fs.readLocalDirectory.mockResolvedValueOnce([
-        'Manifest-v1.13.toml',
-        'Manifest.toml',
-        'Project.toml',
-      ]);
+    it('updates each manifest of the package file', async () => {
+      updateArtifact.config.lockFiles = [
+        'pkg/Manifest-v1.13.toml',
+        'pkg/Manifest.toml',
+      ];
       manifestContents.push('old 1.13');
       manifestContents.push('new 1.13');
       manifestContents.push('old');
@@ -209,9 +203,8 @@ describe('modules/manager/julia/artifacts', () => {
       ]);
     });
 
-    it('updates the manifest that the project names', async () => {
-      updateArtifact.newPackageFileContent = 'manifest = "../Manifest.toml"\n';
-      fs.localPathExists.mockResolvedValueOnce(true);
+    it('passes the manifest relative to the project', async () => {
+      updateArtifact.config.lockFiles = ['Manifest.toml'];
       manifestContents.push('old');
       manifestContents.push('new');
       const execSnapshots = mockExec();
@@ -326,10 +319,10 @@ describe('modules/manager/julia/artifacts', () => {
     });
 
     it('returns an artifact error when Pkg fails, and goes on', async () => {
-      fs.readLocalDirectory.mockResolvedValueOnce([
-        'Manifest-v1.13.toml',
-        'Manifest.toml',
-      ]);
+      updateArtifact.config.lockFiles = [
+        'pkg/Manifest-v1.13.toml',
+        'pkg/Manifest.toml',
+      ];
       manifestContents.push('old 1.13');
       manifestContents.push('old');
       manifestContents.push('new');
@@ -358,6 +351,135 @@ describe('modules/manager/julia/artifacts', () => {
           },
         },
       ]);
+    });
+    it('passes the other registries of the branch and the updated deps', async () => {
+      GlobalConfig.set({
+        localDir: '',
+        binarySource: 'global',
+        allowCustomJuliaRegistries: true,
+      });
+      updateArtifact.config.registryUrls = [
+        'General',
+        'https://github.com/HolyLab/HolyLabRegistry',
+      ];
+      updateArtifact.updatedDeps = [
+        {
+          depName: 'Example',
+          newVersion: '0.5.5',
+          registryUrls: [
+            'https://github.com/HolyLab/HolyLabRegistry',
+            'git@example.com:org/Registry.git',
+          ],
+        },
+      ];
+      manifestContents.push('old');
+      manifestContents.push('new');
+      const execSnapshots = mockExec();
+
+      await updateArtifacts(updateArtifact);
+
+      expect(execSnapshots[0].options?.env).toMatchObject({
+        RENOVATE_JULIA_REGISTRY_URLS:
+          'https://github.com/HolyLab/HolyLabRegistry\ngit@example.com:org/Registry.git',
+      });
+    });
+
+    it('passes other registries only with allowCustomJuliaRegistries', async () => {
+      updateArtifact.config.registryUrls = [
+        'https://github.com/HolyLab/HolyLabRegistry',
+      ];
+      manifestContents.push('old');
+      manifestContents.push('new');
+      const execSnapshots = mockExec();
+
+      await updateArtifacts(updateArtifact);
+
+      expect(execSnapshots[0].options?.env).toMatchObject({
+        RENOVATE_JULIA_REGISTRY_URLS: '',
+      });
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        { registryUrls: ['https://github.com/HolyLab/HolyLabRegistry'] },
+        'julia: allowCustomJuliaRegistries=true is required for registries other than General',
+      );
+    });
+
+    it('leaves out registries at unsupported URLs', async () => {
+      GlobalConfig.set({
+        localDir: '',
+        binarySource: 'global',
+        allowCustomJuliaRegistries: true,
+      });
+      updateArtifact.config.registryUrls = ['file:///etc/Registry'];
+      manifestContents.push('old');
+      manifestContents.push('new');
+      const execSnapshots = mockExec();
+
+      await updateArtifacts(updateArtifact);
+
+      expect(execSnapshots[0].options?.env).toMatchObject({
+        RENOVATE_JULIA_REGISTRY_URLS: '',
+      });
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        { registryUrl: 'file:///etc/Registry' },
+        'Unsupported Julia registry URL',
+      );
+    });
+
+    it('passes the git credentials of julia host rules', async () => {
+      hostRules.add({
+        hostType: 'julia',
+        matchHost: 'https://git.example.com',
+        token: 'some-token',
+      });
+      manifestContents.push('old');
+      manifestContents.push('new');
+      const execSnapshots = mockExec();
+
+      await updateArtifacts(updateArtifact);
+
+      expect(execSnapshots[0].options?.env).toMatchObject({
+        GIT_CONFIG_COUNT: '3',
+        GIT_CONFIG_KEY_0:
+          'url.https://ssh:some-token@git.example.com/.insteadOf',
+        GIT_CONFIG_VALUE_0: 'ssh://git@git.example.com/',
+      });
+    });
+
+    describe('with binarySource=install', () => {
+      beforeEach(() => {
+        vi.stubEnv('CONTAINERBASE', 'true');
+        GlobalConfig.set({ localDir: '', binarySource: 'install' });
+        vi.mocked(getPkgReleases).mockResolvedValue({
+          releases: [
+            { version: '1.6.6' },
+            { version: '1.6.7' },
+            { version: '1.10.12' },
+            { version: '1.10.14' },
+          ],
+        });
+      });
+
+      it.each`
+        manifest                         | constraints              | version
+        ${'julia_version = "1.10.12"\n'} | ${undefined}             | ${'1.10.12'}
+        ${'old'}                         | ${undefined}             | ${'1.6.7'}
+        ${'julia_version = "1.10.12"\n'} | ${{ julia: '~1.10.12' }} | ${'1.10.14'}
+      `(
+        'installs Julia $version for $manifest with constraints $constraints',
+        async ({ manifest, constraints, version }) => {
+          updateArtifact.config.constraints = constraints;
+          manifestContents.push(manifest);
+          manifestContents.push('new');
+          const execSnapshots = mockExecAll();
+
+          await updateArtifacts(updateArtifact);
+
+          expect(execSnapshots.map(({ cmd }) => cmd.split(' -e ')[0])).toEqual([
+            `install-tool julia ${version}`,
+            'julia --startup-file=no --history-file=no --project=.',
+          ]);
+        },
+      );
     });
   });
 });

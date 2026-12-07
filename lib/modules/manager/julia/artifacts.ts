@@ -8,20 +8,35 @@ import { coerceArray } from '../../../util/array.ts';
 import { getEnv } from '../../../util/env.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
-import { ensureCacheDir, readLocalFile } from '../../../util/fs/index.ts';
-import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
+import {
+  ensureCacheDir,
+  privateCacheDir,
+  readLocalFile,
+} from '../../../util/fs/index.ts';
+import { withGitEnvironment } from '../../../util/git/exec.ts';
+import { JuliaDatasource } from '../../datasource/julia/index.ts';
+import {
+  isCloneableRegistryUrl,
+  isGeneralRegistryUrl,
+} from '../../datasource/julia/registry-url.ts';
+import type {
+  UpdateArtifact,
+  UpdateArtifactsConfig,
+  UpdateArtifactsResult,
+  Upgrade,
+} from '../types.ts';
 import {
   artifactErrorResult,
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
-import { JuliaProject } from './schema.ts';
 import {
   getJuliaConstraint,
   getJuliaMinor,
   getJuliaupChannel,
-  getManifestFileNames,
 } from './utils.ts';
+
+const gitExec = withGitEnvironment([JuliaDatasource.id]);
 
 /**
  * The juliaup settings that the host may set: where juliaup keeps its Julia
@@ -47,6 +62,43 @@ async function hasJuliaup(execOptions: ExecOptions): Promise<boolean> {
 }
 
 /**
+ * Returns the registries other than General that Pkg needs: the
+ * `registryUrls` of the branch and of the updated packages. They are cloned
+ * with the host's credentials, so only with `allowCustomJuliaRegistries`, as
+ * in the datasource.
+ */
+function getRegistryUrls(
+  config: UpdateArtifactsConfig,
+  updatedDeps: Upgrade[],
+): string[] {
+  const registryUrls = [
+    ...new Set(
+      [config, ...updatedDeps].flatMap(({ registryUrls }) =>
+        coerceArray(registryUrls),
+      ),
+    ),
+  ].filter((registryUrl) => !isGeneralRegistryUrl(registryUrl));
+  if (!registryUrls.length) {
+    return [];
+  }
+
+  if (!GlobalConfig.get('allowCustomJuliaRegistries')) {
+    logger.debug(
+      { registryUrls },
+      'julia: allowCustomJuliaRegistries=true is required for registries other than General',
+    );
+    return [];
+  }
+  return registryUrls.filter((registryUrl) => {
+    if (isCloneableRegistryUrl(registryUrl)) {
+      return true;
+    }
+    logger.debug({ registryUrl }, 'Unsupported Julia registry URL');
+    return false;
+  });
+}
+
+/**
  * Updates each manifest of the project with Pkg, in the Julia that runs it.
  * Builds and artifact downloads are skipped unless the repository may run
  * package scripts, `allowScripts` with `ignoreScripts=false`.
@@ -65,10 +117,7 @@ export async function updateArtifacts({
     return null;
   }
 
-  const lockFileNames = await getManifestFileNames(
-    packageFileName,
-    JuliaProject.safeParse(newPackageFileContent).data?.manifest,
-  );
+  const lockFileNames = coerceArray(config.lockFiles);
   const packageSpecs = isLockFileMaintenance
     ? []
     : updatedDeps.flatMap(({ depName, newVersion }) =>
@@ -94,6 +143,8 @@ export async function updateArtifacts({
       extraEnv: juliaupEnv,
     });
   }
+
+  const registryUrls = getRegistryUrls(config, updatedDeps);
 
   const results: UpdateArtifactsResult[] = [];
   for (const lockFileName of lockFileNames) {
@@ -128,10 +179,24 @@ export async function updateArtifacts({
         extraEnv: {
           // Julia 1.13 stores the General registry as a `.tar.zst`, which
           // Julia 1.7 to 1.12 can't read, so each minor version has a depot.
-          JULIA_DEPOT_PATH: await ensureCacheDir(
-            `julia/${getJuliaMinor(existingLockFileContent)}`,
-          ),
+          // The other registries go into the last depot, which is kept for
+          // this repository only: another repository's registries could make
+          // a package name ambiguous.
+          JULIA_DEPOT_PATH: [
+            await ensureCacheDir(
+              `julia/${getJuliaMinor(existingLockFileContent)}`,
+            ),
+            upath.join(privateCacheDir(), 'julia-depot'),
+          ].join(':'),
+          // The repository's project comes first in the default load path,
+          // so a project or dependency named `Pkg` or `TOML` would load the
+          // repository's code instead of the standard library's.
+          JULIA_LOAD_PATH: '@stdlib',
           JULIA_PKG_PRECOMPILE_AUTO: '0',
+          // Pkg's default git client, libgit2, ignores the git config in the
+          // environment, which carries the credentials.
+          JULIA_PKG_USE_CLI_GIT: 'true',
+          RENOVATE_JULIA_REGISTRY_URLS: registryUrls.join('\n'),
           ...juliaupEnv,
         },
       };
@@ -144,7 +209,7 @@ export async function updateArtifacts({
               path: packageFileName,
               contents: newPackageFileContent,
             },
-            run: () => exec(cmd, execOptions),
+            run: () => gitExec(cmd, execOptions),
           }),
         ),
       );

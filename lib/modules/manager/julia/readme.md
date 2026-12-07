@@ -83,11 +83,15 @@ The manager updates the project's manifests with Pkg, as Pkg picks them: those o
 With [`bumpVersion`](../../../configuration-options.md#bumpversion), it also increments the project's `version`.
 An update sets the manifest to the versions that Renovate updates to, and `lockFileMaintenance` updates all the manifest's packages.
 Pkg runs in the Julia that wrote the manifest: exactly its `julia_version`, or the latest 1.6 for a manifest without `julia_version`, which Julia 1.6 or older wrote.
-With `binarySource=install` or `docker`, `constraints.julia` sets another, in Julia's compat syntax, such as `"=1.10.12"`.
+With `binarySource=install` or `docker`, a `constraints.julia`, in Julia's compat syntax such as `"~1.10.12"`, must still resolve to that version, as Pkg refuses to run in another.
 With `binarySource=global`, `julia` on the `PATH` must be that version, or [juliaup](https://github.com/JuliaLang/juliaup) 1.12 or later installed, which runs it as `julia +<version>`.
 juliaup needs the channel of that exact version, such as `1.10.12`, even if a `1.10` channel has it: add it with `juliaup add 1.10.12`, or set `juliaup config autoinstallchannels true` to let juliaup add it, or install it first.
 `JULIAUP_DEPOT_PATH`, `JULIAUP_SERVER` and `JULIAUP_NIGHTLY_SERVER` are passed on to juliaup.
-juliaup has no channel for a manifest written by a nightly build, with a `julia_version` such as `1.14.0-DEV`, so its update fails.
+A manifest written by a nightly build, with a `julia_version` such as `1.14.0-DEV`, fails to update with every `binarySource`, as no Julia release or juliaup channel matches it.
+
+Pkg finds the packages in General and, with [`allowCustomJuliaRegistries`](../../../self-hosted-configuration.md#allowcustomjuliaregistries), in the other registries of `registryUrls`: those of the updated packages, or for `lockFileMaintenance` those of its branch.
+Pkg needs every registry that has a package of the manifest, so set `registryUrls` where it applies to every update of the project, such as in the manager's config, not in `packageRules` for some of its packages.
+Pkg clones the registries, and the packages from git URLs, with `git` and the credentials of the host rules for `julia`, as the datasource does.
 
 The locked versions come from the unversioned manifest, or else from the versioned manifest of the newest Julia, such as `Manifest-v1.12.toml`.
 A package that the manifest takes from a local path or a git URL, as with `Pkg.develop` or `Pkg.add(url=...)`, has no locked version.

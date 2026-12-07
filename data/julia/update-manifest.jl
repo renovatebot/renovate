@@ -1,6 +1,7 @@
 # Updates the manifest at `ARGS[1]`, relative to the project, to the versions
 # in the rest of `ARGS`, given as `Name@version`, or, without any, updates all
-# packages.
+# packages. Pkg finds the packages in General and in the registries at the
+# URLs on the lines of `RENOVATE_JULIA_REGISTRY_URLS`.
 #
 # Julia picks the manifest by its own version, so the script checks that it
 # picked `ARGS[1]`. A Julia other than the one that wrote the manifest would
@@ -25,9 +26,35 @@ elseif VERSION >= v"1.7"
     error("Julia 1.6 or older wrote $(ARGS[1]), but this is Julia $running")
 end
 
+# Pkg installs General only into a depot stack without any registry. General
+# goes into the first depot, the other registries into the last.
+const general_uuid = Base.UUID("23338594-aafe-5451-b93e-139f81909106")
+registries = @static if VERSION < v"1.7"
+    Pkg.Types.collect_registries()
+else
+    Pkg.Registry.reachable_registries()
+end
+any(registry -> registry.uuid == general_uuid, registries) ||
+    Pkg.Registry.add("General")
+registry_urls = split(get(ENV, "RENOVATE_JULIA_REGISTRY_URLS", ""), '\n'; keepempty = false)
+if !isempty(registry_urls)
+    depots = copy(DEPOT_PATH)
+    copy!(DEPOT_PATH, [last(depots)])
+    try
+        Pkg.Registry.add([Pkg.RegistrySpec(url = String(url)) for url in registry_urls])
+    finally
+        copy!(DEPOT_PATH, depots)
+    end
+end
+
+# The UUID tells apart packages of the same name in different registries.
 deps = get(TOML.parsefile(env.project_file), "deps", Dict{String,Any}())
 specs = [
-    Pkg.PackageSpec(name = String(name), version = VersionNumber(version))
+    Pkg.PackageSpec(
+        name = String(name),
+        uuid = Base.UUID(deps[name]),
+        version = VersionNumber(version),
+    )
     for (name, version) in (split(arg, '@'; limit = 2) for arg in ARGS[2:end])
     if haskey(deps, name)
 ]
