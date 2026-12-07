@@ -31,12 +31,7 @@ import {
   updateLockFile,
 } from '../util.ts';
 import { getIncludingConfigFiles } from './include-tree.ts';
-import {
-  findLockFile,
-  getConfigType,
-  getLockFileName,
-  getSidecarDir,
-} from './lockfile.ts';
+import { findLockFile, getConfigType, getSidecarDir } from './lockfile.ts';
 
 /**
  * First mise release that supports the features this manager relies on:
@@ -160,25 +155,30 @@ interface LockTarget {
 }
 
 /**
- * Gets the lock files of the config files which include `packageFileName`, other than `ownLockFileName`.
+ * Gets the lock files of the config files which include `packageFileName`,
+ * each once.
  *
  * @see https://mise.jdx.dev/configuration.html#include
  */
 async function getIncludingLockTargets(
   packageFileName: string,
-  ownLockFileName: string,
 ): Promise<LockTarget[]> {
   const targets: LockTarget[] = [];
-  const lockFileNames = new Set([ownLockFileName]);
+  const lockFileNames = new Set<string>();
   for (const configFileName of await getIncludingConfigFiles(packageFileName)) {
-    const lockFileName = getLockFileName(configFileName);
+    const { lockFileName, rootConfigPath } = await findLockFile(configFileName);
     if (lockFileNames.has(lockFileName)) {
       continue;
     }
     const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
     if (originalLockFileContent) {
       lockFileNames.add(lockFileName);
-      targets.push({ configFileName, lockFileName, originalLockFileContent });
+      targets.push({
+        configFileName,
+        lockFileName,
+        rootConfigPath,
+        originalLockFileContent,
+      });
     }
   }
   return targets;
@@ -199,14 +199,6 @@ export async function updateArtifacts({
   const { lockFileName, rootConfigPath } = await findLockFile(packageFileName);
   const originalLockFileContent = await readLocalFile(lockFileName, 'utf8');
   const targets: LockTarget[] = [];
-  if (newLockFileContent ?? originalLockFileContent) {
-    targets.push({
-      configFileName: packageFileName,
-      lockFileName,
-      rootConfigPath,
-      originalLockFileContent,
-    });
-  }
 
   // `mise lock` normally executes the project's mise config, so it requires
   // `allowedUnsafeExecutions`. When the mise that will run supports safe mode,
@@ -219,10 +211,7 @@ export async function updateArtifacts({
   // config file which includes it. Safe mode skips `include` entries, and lock
   // file maintenance updates those lock files through their own config files.
   if (miseAllowlisted && !config.isLockFileMaintenance) {
-    const includingTargets = await getIncludingLockTargets(
-      packageFileName,
-      lockFileName,
-    );
+    const includingTargets = await getIncludingLockTargets(packageFileName);
     if (includingTargets.length) {
       logger.debug(
         `Updating the mise lock files of the config files which include ${packageFileName}: ${includingTargets.map((target) => target.lockFileName).join(', ')}`,
@@ -231,6 +220,21 @@ export async function updateArtifacts({
     }
   }
 
+  // When an including config shares the package file's lock file, such as a
+  // monorepo root lock file, lock it from there: mise doesn't load an
+  // included file from its own directory.
+  const hasLockFile = !!(newLockFileContent ?? originalLockFileContent);
+  if (
+    hasLockFile &&
+    !targets.some((target) => target.lockFileName === lockFileName)
+  ) {
+    targets.unshift({
+      configFileName: packageFileName,
+      lockFileName,
+      rootConfigPath,
+      originalLockFileContent,
+    });
+  }
   if (!targets.length) {
     logger.debug({ lockFileName }, 'No mise lock file found');
     return null;
@@ -326,7 +330,7 @@ export async function updateArtifacts({
       : [...trustPaths.map((path) => `mise trust ${quote(path)}`), lockCmd];
 
     try {
-      if (newLockFileContent && target.configFileName === packageFileName) {
+      if (newLockFileContent && target.lockFileName === lockFileName) {
         await writeLocalFile(target.lockFileName, newLockFileContent);
       }
       const lockFileResults = await updateLockFile({
