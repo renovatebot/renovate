@@ -8,7 +8,7 @@ import type { CombinedHostRuleWithTrustedHeaders } from '../host-rules.ts';
 import { coerceObject } from '../object.ts';
 import { ensureTrailingSlash, parseUrl } from '../url.ts';
 import {
-  getUrlReplacements,
+  classifyUrlReplacements,
   urlReplacementHostTypes,
 } from '../url-replacements.ts';
 import { credentialHeaders } from './host-guard.ts';
@@ -24,7 +24,7 @@ interface ActiveUrlReplacements {
 let activeUrlReplacements: ActiveUrlReplacements | undefined;
 
 /**
- * Returns the usable global `urlReplacements` as url prefix rules, computed again only when `urlReplacements` changes.
+ * Returns the active global `urlReplacements` as url prefix rules without logging, computed again only when `urlReplacements` changes.
  */
 function getActiveUrlReplacements(): readonly UrlPrefixRule[] {
   const urlReplacements = GlobalConfig.get('urlReplacements');
@@ -34,7 +34,7 @@ function getActiveUrlReplacements(): readonly UrlPrefixRule[] {
   ) {
     activeUrlReplacements = {
       urlReplacements,
-      rules: getUrlReplacements(urlReplacements).map((rule) => ({
+      rules: classifyUrlReplacements(urlReplacements).active.map((rule) => ({
         from: rule.matchUrlPrefix,
         to: rule.replaceUrlPrefix,
       })),

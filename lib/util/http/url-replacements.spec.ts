@@ -27,9 +27,9 @@ describe('util/http/url-replacements', () => {
     });
 
     it('builds the rules again only after urlReplacements changes', () => {
-      const getUrlReplacements = vi.spyOn(
+      const classifyUrlReplacements = vi.spyOn(
         urlReplacementsModule,
-        'getUrlReplacements',
+        'classifyUrlReplacements',
       );
       const urlReplacements = [
         { matchUrlPrefix: mavenCentral, replaceUrlPrefix: mirror },
@@ -46,13 +46,13 @@ describe('util/http/url-replacements', () => {
       expect(res.fetchUrl.toString()).toBe(
         `${mirror}org/example/foo/maven-metadata.xml`,
       );
-      expect(getUrlReplacements).toHaveBeenCalledTimes(2);
+      expect(classifyUrlReplacements).toHaveBeenCalledTimes(2);
     });
 
     it('builds the rules once while urlReplacements is unset', () => {
-      const getUrlReplacements = vi.spyOn(
+      const classifyUrlReplacements = vi.spyOn(
         urlReplacementsModule,
-        'getUrlReplacements',
+        'classifyUrlReplacements',
       );
       GlobalConfig.set({
         urlReplacements: [
@@ -67,10 +67,10 @@ describe('util/http/url-replacements', () => {
       const res = applyUrlReplacements(url, { hostType: 'maven' });
 
       expect(res).toEqual({ fetchUrl: url });
-      expect(getUrlReplacements).toHaveBeenCalledTimes(2);
+      expect(classifyUrlReplacements).toHaveBeenCalledTimes(2);
     });
 
-    it('skips a rule whose replaceUrlPrefix another rule rewrites', () => {
+    it('skips a rule whose replaceUrlPrefix another rule rewrites without logging', () => {
       GlobalConfig.set({
         urlReplacements: [
           {
@@ -93,15 +93,7 @@ describe('util/http/url-replacements', () => {
           hostType: 'maven',
         }).fetchUrl.toString(),
       ).toBe('https://b.example.com/org/example/foo/maven-metadata.xml');
-      expect(logger.logger.once.warn).toHaveBeenCalledWith(
-        {
-          rule: {
-            matchUrlPrefix: mavenCentral,
-            replaceUrlPrefix: 'https://a.example.com/',
-          },
-        },
-        'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
-      );
+      expect(logger.logger.once.warn).not.toHaveBeenCalled();
     });
 
     it('applies a rule whose matchUrlPrefix only a chained rule matches', () => {
@@ -151,10 +143,6 @@ describe('util/http/url-replacements', () => {
       expect(rewrite(artifactUrl)).toBe(artifactUrl);
       expect(rewrite(`${mirror}org/example/foo/maven-metadata.xml`)).toBe(
         'https://mirror2.example.com/maven-public/org/example/foo/maven-metadata.xml',
-      );
-      expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
-        { rule: central },
-        'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
       );
     });
 
