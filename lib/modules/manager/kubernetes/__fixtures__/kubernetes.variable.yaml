@@ -10,3 +10,15 @@ spec:
       image: ${CONTAINER_REGISTRY}/quayio/node:0.0.1
       ports:
         - containerPort: 80
+    - name: nginx
+      image: nginx:0.0.${PATCH_VERSION}
+      ports:
+        - containerPort: 443
+    - name: alpine
+      image: alpine:{{.Values.tag}}
+    - name: alpine
+      image: alpine:1.0.0,
+    - name: alpine
+      image: alpine@${DIGEST}
+    - name: alpine
+      image: alpine:1.0.0@${DIGEST}

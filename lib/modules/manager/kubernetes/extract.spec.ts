@@ -225,7 +225,7 @@ kind: ConfigMap
       expect(res).toBeNull();
     });
 
-    it('extracts images with variables if registry alias exists', () => {
+    it('extracts images with variables in registry if corresponding registry alias exists', () => {
       const res = extractPackageFile(kubernetesVariableFile, 'file.yaml', {
         registryAliases: {
           '${CONTAINER_REGISTRY}/quayio': 'quay.io',
