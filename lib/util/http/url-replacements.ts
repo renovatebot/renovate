@@ -180,6 +180,20 @@ export function applyUrlReplacements(
 }
 
 /**
+ * Returns whether and how the global `urlReplacements` rewrite a read-only request of `hostType` to `url`, deciding on the host rules for `url` and for the mirror URL, without credentials of the request itself.
+ */
+function decideReadOnlyUrlReplacement(
+  url: string,
+  hostType: string | null | undefined,
+): UrlReplacementDecision | undefined {
+  if (!hostType) {
+    return undefined;
+  }
+  const normalizedUrl = parseUrl(url)?.href ?? url;
+  return decideUrlReplacement(normalizedUrl, { hostType, readOnly: true });
+}
+
+/**
  * Returns the URL which a read-only request of `hostType` to `url` goes to according to the global `urlReplacements`, or `undefined` when it keeps `url`.
  *
  * It decides on the host rules for `url` and for the mirror URL, without credentials of the request itself.
@@ -188,18 +202,25 @@ export function getUrlReplacement(
   url: string,
   hostType: string | null | undefined,
 ): string | undefined {
-  if (!hostType) {
-    return undefined;
-  }
-  const normalizedUrl = parseUrl(url)?.href ?? url;
-  const decision = decideUrlReplacement(normalizedUrl, {
-    hostType,
-    readOnly: true,
-  });
+  const decision = decideReadOnlyUrlReplacement(url, hostType);
   if (decision?.type !== 'replaced') {
     return undefined;
   }
   return decision.replacedUrl;
+}
+
+/**
+ * Returns whether a read-only request of `hostType` to `url` keeps `url`, while a request to the `matchUrlPrefix` of the matching global `urlReplacements` rule is rewritten.
+ */
+export function isUrlReplacementSkipped(
+  url: string,
+  hostType: string | null | undefined,
+): boolean {
+  const decision = decideReadOnlyUrlReplacement(url, hostType);
+  if (!decision || decision.type === 'replaced') {
+    return false;
+  }
+  return getUrlReplacement(decision.matchUrlPrefix, hostType) !== undefined;
 }
 
 /**

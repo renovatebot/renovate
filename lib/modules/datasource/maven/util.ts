@@ -22,6 +22,7 @@ import type { HttpOptions, HttpResponse } from '../../../util/http/types.ts';
 import {
   getUrlReplacement,
   isUrlReplacedError,
+  isUrlReplacementSkipped,
 } from '../../../util/http/url-replacements.ts';
 import { refusedHostMessage } from '../../../util/http/util.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -194,9 +195,13 @@ export async function downloadHttpProtocol(
     http.getText(url, { ...opts, cacheProvider: selectCacheProvider(url) }),
   )
     .transform((res): MavenFetchSuccess => {
+      // a response of the original host must not end up under the mirror cache key of its registry
       const result: MavenFetchSuccess = {
         data: res.body,
-        isCacheable: !res.authorization && isDefaultRegistryUrl(url),
+        isCacheable:
+          !res.authorization &&
+          isDefaultRegistryUrl(url) &&
+          !isUrlReplacementSkipped(url, http.hostType),
       };
 
       const lastModified = asTimestamp(res?.headers?.['last-modified']);

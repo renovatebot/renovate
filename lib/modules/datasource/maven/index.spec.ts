@@ -1146,6 +1146,36 @@ describe('modules/datasource/maven/index', () => {
         );
       });
 
+      it('caches the rejection of a 404 of the original host below a mirrored registry under the plain key', async () => {
+        const getSpy = vi.spyOn(packageCache, 'get');
+        const setSpy = vi.spyOn(packageCache, 'set');
+        hostRules.add({
+          matchHost: `${MAVEN_REPO}/foo/bar/1.2.3/`,
+          token: 'secret',
+        });
+        httpMock
+          .scope(MAVEN_REPO)
+          .get('/foo/bar/1.2.3/bar-1.2.3.pom')
+          .reply(404);
+
+        const res = await postprocessRelease(
+          { datasource, packageName: 'foo:bar', registryUrl: MAVEN_REPO },
+          { version: '1.2.3' },
+        );
+
+        expect(res).toBeNull();
+        expect(getSpy).toHaveBeenCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
+        );
+        expect(setSpy).toHaveBeenCalledExactlyOnceWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
+          'reject',
+          24 * 60,
+        );
+      });
+
       it('caches the rejection of a 404 of the original host for 24 hours', async () => {
         const setSpy = vi.spyOn(packageCache, 'set');
         hostRules.add({ matchHost: 'repo.maven.apache.org', token: 'secret' });
@@ -1553,6 +1583,29 @@ describe('modules/datasource/maven/index', () => {
         );
       },
     );
+
+    it('does not cache a lookup of the original host below a mirrored registry', async () => {
+      GlobalConfig.set({ urlReplacements });
+      hostRules.add(
+        {
+          matchHost: `${baseUrl}/org/example/package/`,
+          headers: { 'X-Api-Key': 'secret' },
+        },
+        { trusted: true },
+      );
+      const setSpy = vi.spyOn(packageCache, 'set');
+      mockGenericPackage();
+
+      const res = await get();
+
+      expect(res).toMatchObject({ registryUrl: baseUrl, isPrivate: true });
+      expect(setSpy).not.toHaveBeenCalledWith(
+        'datasource-releases-maven',
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      );
+    });
 
     it('keeps the cache keys when the original host has credentials', async () => {
       GlobalConfig.set({ urlReplacements });

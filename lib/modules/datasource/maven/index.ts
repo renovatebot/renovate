@@ -194,14 +194,14 @@ export class MavenDatasource extends Datasource {
       ? getRegistryUrlReplacements(registryUrl, this.http.hostType)
       : [];
     const releaseKey = [registryUrl, packageName, versionOrig, version];
-    const cacheKey = mirrorUrls.length
-      ? buildCacheKey(
-          'postprocessRelease',
-          'mirror',
-          ...mirrorUrls,
-          ...releaseKey,
-        )
-      : buildCacheKey('postprocessRelease', ...releaseKey);
+    const plainCacheKey = buildCacheKey('postprocessRelease', ...releaseKey);
+    const mirrorCacheKey = buildCacheKey(
+      'postprocessRelease',
+      'mirror',
+      ...mirrorUrls,
+      ...releaseKey,
+    );
+    const cacheKey = mirrorUrls.length ? mirrorCacheKey : plainCacheKey;
     const cachedResult = await packageCache.get<PostprocessReleaseResult>(
       'datasource-maven:postprocess-reject',
       cacheKey,
@@ -233,13 +233,22 @@ export class MavenDatasource extends Datasource {
       if (err.type !== 'not-found') {
         return release;
       }
-      const ttlMinutes = err.isMirror ? MIRROR_NOT_FOUND_TTL_MINUTES : 24 * 60;
-      await packageCache.set(
-        'datasource-maven:postprocess-reject',
-        cacheKey,
-        'reject',
-        ttlMinutes,
-      );
+      // the rejection is stored under the key of the host which was requested
+      if (err.isMirror) {
+        await packageCache.set(
+          'datasource-maven:postprocess-reject',
+          mirrorCacheKey,
+          'reject',
+          MIRROR_NOT_FOUND_TTL_MINUTES,
+        );
+      } else {
+        await packageCache.set(
+          'datasource-maven:postprocess-reject',
+          plainCacheKey,
+          'reject',
+          24 * 60,
+        );
+      }
       return 'reject';
     }
 

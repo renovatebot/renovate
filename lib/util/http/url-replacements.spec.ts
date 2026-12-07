@@ -7,6 +7,7 @@ import {
   applyUrlReplacements,
   getRegistryUrlReplacements,
   getUrlReplacement,
+  isUrlReplacementSkipped,
 } from './url-replacements.ts';
 
 const mavenCentral = 'https://repo.maven.apache.org/maven2/';
@@ -487,6 +488,35 @@ describe('util/http/url-replacements', () => {
 
     it('returns undefined for an invalid url', () => {
       expect(getUrlReplacement('not a url', 'maven')).toBeUndefined();
+    });
+  });
+
+  describe('isUrlReplacementSkipped', () => {
+    beforeEach(() => {
+      GlobalConfig.set({
+        urlReplacements: [
+          { matchUrlPrefix: mavenCentral, replaceUrlPrefix: mirror },
+        ],
+      });
+    });
+
+    afterEach(() => {
+      GlobalConfig.reset();
+    });
+
+    it.each`
+      name                                 | matchHost                        | url                                      | expected
+      ${'a replaced url'}                  | ${undefined}                     | ${artifactUrl}                           | ${false}
+      ${'a url no rule matches'}           | ${undefined}                     | ${'https://repo.example.com/maven2/foo'} | ${false}
+      ${'credentials for the whole host'}  | ${'repo.maven.apache.org'}       | ${artifactUrl}                           | ${false}
+      ${'credentials below the rule'}      | ${`${mavenCentral}org/example/`} | ${artifactUrl}                           | ${true}
+      ${'credentials for another subtree'} | ${`${mavenCentral}org/other/`}   | ${artifactUrl}                           | ${false}
+    `('is $expected for $name', ({ matchHost, url, expected }) => {
+      if (matchHost) {
+        hostRules.add({ matchHost, token: 'secret' });
+      }
+
+      expect(isUrlReplacementSkipped(url, 'maven')).toBe(expected);
     });
   });
 
