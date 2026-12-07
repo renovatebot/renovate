@@ -8,6 +8,8 @@ import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
+import { rawExec } from '../../../util/exec/common.ts';
+import { hash } from '../../../util/hash.ts';
 import { getPkgReleases } from '../index.ts';
 import { HexDatasource } from './index.ts';
 import type { Package } from './v2/package.ts';
@@ -744,7 +746,7 @@ describe('modules/datasource/hex/index', () => {
       });
     });
 
-    it('uses pinned Hex public key for repo.hex.pm', async () => {
+    it('rejects a package rejected by the Hex verifier', async () => {
       const defaultV2RegistryUrl = 'https://repo.hex.pm';
       const v2Body = await makeV2Response({
         name: 'my_package',
@@ -761,7 +763,15 @@ describe('modules/datasource/hex/index', () => {
       httpMock
         .scope(defaultV2RegistryUrl)
         .get('/packages/my_package')
-        .reply(200, v2Body);
+        .reply(200, v2Body)
+        .get('/keys/intermediate')
+        .reply(200, 'intermediate')
+        .get('/keys/signing')
+        .reply(200, 'signing');
+      vi.mocked(rawExec).mockResolvedValueOnce({
+        stdout: 'untrusted',
+        stderr: '',
+      });
 
       const result = await getPkgReleases({
         datasource,
@@ -774,7 +784,7 @@ describe('modules/datasource/hex/index', () => {
 
     it('maps repo.hex.pm host aliases to hexpm repository checks', async () => {
       const hostAliasRegistryUrl = 'https://repo.hex.pm:443';
-      const v2Body = await makeV2Response({
+      const pkg: Package = {
         name: 'my_package',
         repository: 'hexpm',
         releases: [
@@ -784,14 +794,21 @@ describe('modules/datasource/hex/index', () => {
             dependencies: [],
           },
         ],
+      };
+      const v2Body = await makeV2Response(pkg);
+      vi.mocked(rawExec).mockResolvedValueOnce({
+        stdout: hash(await encodePackage(pkg), 'sha256'),
+        stderr: '',
       });
-
-      mockPublicKeyUnavailable(hostAliasRegistryUrl);
 
       httpMock
         .scope(hostAliasRegistryUrl)
         .get('/packages/my_package')
-        .reply(200, v2Body);
+        .reply(200, v2Body, { 'x-hex-freshness': 'proof' })
+        .get('/keys/intermediate')
+        .reply(200, 'intermediate')
+        .get('/keys/signing')
+        .reply(200, 'signing');
 
       const result = await getPkgReleases({
         datasource,

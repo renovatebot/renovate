@@ -1,9 +1,14 @@
 import { verify as verifySignature } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
+import upath from 'upath';
+import dataFiles from '../../../data-files.generated.ts';
 import { logger } from '../../../logger/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
+import { rawExec } from '../../../util/exec/common.ts';
+import { getChildProcessEnv } from '../../../util/exec/env.ts';
+import { hash } from '../../../util/hash.ts';
 import { memCacheProvider } from '../../../util/http/cache/memory-http-cache-provider.ts';
 import { joinUrlParts, parseUrl } from '../../../util/url.ts';
 import * as hexVersioning from '../../versioning/hex/index.ts';
@@ -19,15 +24,7 @@ const defaultHexRepositoryName = 'hexpm';
 const defaultHexRepositoryHostname = parseUrl(
   defaultHexRepositoryUrl,
 )?.hostname;
-const defaultHexPublicKey = `-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApqREcFDt5vV21JVe2QNB
-Edvzk6w36aNFhVGWN5toNJRjRJ6m4hIuG4KaXtDWVLjnvct6MYMfqhC79HAGwyF+
-IqR6Q6a5bbFSsImgBJwz1oadoVKD6ZNetAuCIK84cjMrEFRkELtEIPNHblCzUkkM
-3rS9+DPlnfG8hBvGi6tvQIuZmXGCxF/73hU0/MyGhbmEjIKRtG6b0sJYKelRLTPW
-XgK7s5pESgiwf2YC/2MGDXjAJfpfCd0RpLdvd4eRiXtVlE9qO9bND94E7PgQ/xqZ
-J1i2xWFndWa6nfFnRxZmCStCOZWYYPlaxr+FZceFbpMwzTNs4g3d4tLNUcbKAIH4
-0wIDAQAB
------END PUBLIC KEY-----`;
+const verifyScript = dataFiles.get('data/hex-verify.exs')!;
 const gunzipAsync = promisify(gunzip);
 
 interface ParsedPackageName {
@@ -159,13 +156,56 @@ export class HexDatasource extends Datasource {
       `/${organizationUrlPrefix}packages/${hexPackageName}`,
     );
 
-    const { body } = await this.http.getBuffer(url);
+    const hexpm = parseUrl(registryUrl)?.origin === defaultHexRepositoryUrl;
+    const { body, headers } = await this.http.getBuffer(
+      url,
+      hexpm ? { memCache: false } : {},
+    );
     const decompressed = await gunzipAsync(body);
     const signed = Signed.decode(decompressed);
 
-    const publicKey = await this.getPublicKey(registryUrl);
-    if (publicKey && !isSignedPayloadValid(signed, publicKey, packageName)) {
-      return null;
+    if (hexpm) {
+      const options = { noAuth: true, memCache: false };
+      const lists = await Promise.all(
+        ['intermediate', 'signing'].map((name) =>
+          this.http.getBuffer(
+            `${defaultHexRepositoryUrl}/keys/${name}`,
+            options,
+          ),
+        ),
+      );
+      const freshness = headers['x-hex-freshness'];
+      const fields = [
+        ...lists.map(({ body }) => body),
+        decompressed,
+        Buffer.from(
+          Array.isArray(freshness) ? freshness.join(',') : (freshness ?? ''),
+        ),
+      ];
+      const input = [
+        Math.floor(Date.now() / 1000),
+        ...fields.map((field) => Buffer.from(field).toString('base64')),
+      ].join('\n');
+      const { stdout } = await rawExec(
+        { command: ['elixir', '-e', verifyScript] },
+        {
+          input,
+          // Start the VM outside the checkout; Erlang's code path includes ".".
+          cwd: upath.dirname(process.execPath),
+          env: getChildProcessEnv(['MIX_HOME', 'MIX_ARCHIVES']),
+          timeout: 30000,
+          redactOutput: true,
+        },
+      );
+      if (stdout !== hash(Buffer.from(signed.payload), 'sha256')) {
+        logger.warn({ packageName }, 'hex: untrusted registry response');
+        return null;
+      }
+    } else {
+      const publicKey = await this.getPublicKey(registryUrl);
+      if (publicKey && !isSignedPayloadValid(signed, publicKey, packageName)) {
+        return null;
+      }
     }
 
     const pkg = Package.decode(signed.payload);
@@ -210,10 +250,6 @@ export class HexDatasource extends Datasource {
   }
 
   private async getPublicKey(registryUrl: string): Promise<string | null> {
-    if (registryUrl === defaultHexRepositoryUrl) {
-      return defaultHexPublicKey;
-    }
-
     const url = joinUrlParts(registryUrl, '/public_key');
 
     try {
@@ -264,6 +300,9 @@ export class HexDatasource extends Datasource {
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+    if (parseUrl(config.registryUrl)?.origin === defaultHexRepositoryUrl) {
+      return this._getReleases(config);
+    }
     const isDefault = HexDatasource.isDefaultRegistry(config.registryUrl);
     const registryUrl = isDefault ? defaultRegistryUrl : config.registryUrl;
 
