@@ -1,104 +1,18 @@
-import { generateKeyPair, sign as signPayload } from 'node:crypto';
-import { promisify } from 'node:util';
-import { gzip as _gzip } from 'node:zlib';
-import protobuf from 'protobufjs';
-import upath from 'upath';
 import { Fixtures } from '~test/fixtures.ts';
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import { rawExec } from '../../../util/exec/common.ts';
-import { hash } from '../../../util/hash.ts';
+import { Json } from '../../../util/schema-utils/index.ts';
 import { getPkgReleases } from '../index.ts';
 import { HexDatasource } from './index.ts';
-import type { Package } from './v2/package.ts';
-import { Package as PackageCodec } from './v2/package.ts';
-import { Signed as SignedCodec } from './v2/signed.ts';
 
 const certifiResponse = Fixtures.get('certifi.json');
 const privatePackageResponse = Fixtures.get('private_package.json');
 
 const baseUrl = 'https://hex.pm/api';
 const datasource = HexDatasource.id;
-const gzip = promisify(_gzip);
-
-const { privateKey: testPrivateKey, publicKey: testPublicKey } =
-  await promisify(generateKeyPair)('rsa', {
-    modulusLength: 2048,
-    privateKeyEncoding: {
-      format: 'pem',
-      type: 'pkcs8',
-    },
-    publicKeyEncoding: {
-      format: 'pem',
-      type: 'spki',
-    },
-  });
-
-interface V2ResponseOptions {
-  privateKey?: string;
-  signature?: Buffer;
-}
-
-function protobufLoad(file: string): Promise<protobuf.Root> {
-  const resolvedFile = upath.join(import.meta.dirname, 'v2', file);
-  return new Promise((resolve, reject) => {
-    protobuf.load(resolvedFile, (err, root) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-
-      if (!root) {
-        reject(new Error('Root is empty'));
-        return;
-      }
-
-      resolve(root);
-    });
-  });
-}
-
-async function encodePackage(input: unknown): Promise<Buffer> {
-  const message = PackageCodec.fromJSON(input);
-  const root = await protobufLoad('package.proto');
-  const x = root.lookupType('Package').encode(message).finish();
-  return Buffer.from(x);
-}
-
-async function encodeSigned(input: unknown): Promise<Buffer> {
-  const message = SignedCodec.fromJSON(input);
-  const root = await protobufLoad('signed.proto');
-  const x = root.lookupType('Signed').encode(message).finish();
-  return Buffer.from(x);
-}
-
-async function makeV2Response(
-  pkg: Package,
-  options: V2ResponseOptions = {},
-): Promise<Buffer> {
-  const payload = await encodePackage(pkg);
-  let signature = options.signature;
-  if (options.privateKey) {
-    signature ??= signPayload('RSA-SHA512', payload, options.privateKey);
-  }
-  signature ??= Buffer.from('fake-sig');
-  const signed = await encodeSigned({
-    payload,
-    signature,
-  });
-  return await gzip(signed);
-}
-
-function mockPublicKeyUnavailable(registryUrl: string): void {
-  httpMock.scope(registryUrl).get('/public_key').reply(404);
-}
-
-function mockPublicKey(registryUrl: string, publicKey: string): void {
-  httpMock.scope(registryUrl).get('/public_key').reply(200, publicKey);
-}
-
 describe('modules/datasource/hex/index', () => {
   beforeEach(() => {
     memCache.init();
@@ -332,183 +246,98 @@ describe('modules/datasource/hex/index', () => {
   describe('getReleases (V2 protocol)', () => {
     const customRegistryUrl = 'https://repo.custom-registry.example.com';
 
-    it('extracts versions from V2 response', async () => {
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'custom',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-          {
-            version: '2.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-          {
-            version: '3.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [
-          { version: '1.0.0' },
-          { version: '2.0.0' },
-          { version: '3.0.0' },
-        ],
-      });
-    });
-
-    it('marks retired releases as deprecated', async () => {
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'custom',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-            retired: { reason: 3, message: 'use 2.0.0' },
-          },
-          {
-            version: '2.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [
+    it.each([
+      ['https://repo.hex.pm', 'pkg', 'hexpm'],
+      ['https://repo.hex.pm:443', 'pkg:org', 'org'],
+    ])(
+      'passes Hex.pm records and key lists to the client (%s)',
+      async (registryUrl, packageName, repository) => {
+        const path =
+          repository === 'org' ? '/repos/org/packages/pkg' : '/packages/pkg';
+        httpMock
+          .scope(registryUrl)
+          .get(path)
+          .reply(200, 'record', { 'x-hex-freshness': 'proof' })
+          .get('/keys/intermediate')
+          .reply(200, 'intermediate')
+          .get('/keys/signing')
+          .reply(200, 'signing');
+        const releases = [
           { version: '1.0.0', isDeprecated: true },
           { version: '2.0.0' },
-        ],
-      });
-    });
-
-    it('filters releases without versions', async () => {
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'custom',
-        releases: [
+        ];
+        vi.mocked(rawExec).mockResolvedValueOnce({
+          stdout: JSON.stringify(releases),
+          stderr: '',
+        });
+        const result = await new HexDatasource().getReleases({
+          registryUrl,
+          packageName,
+        });
+        expect(result).toEqual({ releases });
+        expect(Json.parse(vi.mocked(rawExec).mock.lastCall?.[1].input)).toEqual(
           {
-            version: '',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
+            name: 'pkg',
+            repository,
+            record: Buffer.from('record').toString('base64'),
+            headers: { 'x-hex-freshness': 'proof' },
+            keys: {
+              intermediate: Buffer.from('intermediate').toString('base64'),
+              signing: Buffer.from('signing').toString('base64'),
+            },
           },
+        );
+      },
+    );
+
+    it.each([
+      ['pkg', '/packages/pkg', null, 404, '', null],
+      ['pkg', '/packages/pkg', null, 200, ' ', null],
+      ['pkg:org', '/repos/org/packages/pkg', 'org', 200, ' PEM ', 'PEM'],
+    ] as const)(
+      'passes the configured custom registry trust to Hex (%s, %s, %s, %s)',
+      async (packageName, path, repository, status, response, publicKey) => {
+        httpMock
+          .scope(customRegistryUrl)
+          .get(path)
+          .reply(200, 'record')
+          .get('/public_key')
+          .reply(status, response);
+        vi.mocked(rawExec).mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+        const result = await new HexDatasource().getReleases({
+          registryUrl: customRegistryUrl,
+          packageName,
+        });
+        expect(result).toBeNull();
+        expect(Json.parse(vi.mocked(rawExec).mock.lastCall?.[1].input)).toEqual(
           {
-            version: '2.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
+            name: 'pkg',
+            repository,
+            record: Buffer.from('record').toString('base64'),
+            headers: {},
+            publicKey,
           },
-        ],
-      });
+        );
+      },
+    );
 
-      mockPublicKeyUnavailable(customRegistryUrl);
-
+    it('explains how to upgrade the worker runtime', async () => {
       httpMock
         .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
+        .get('/packages/pkg')
+        .reply(200, 'record')
+        .get('/public_key')
+        .reply(404);
+      vi.mocked(rawExec).mockResolvedValueOnce({
+        stdout: 'unsupported-runtime',
+        stderr: '',
       });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '2.0.0' }],
-      });
-    });
-
-    it('handles organization packages via V2', async () => {
-      const v2Body = await makeV2Response({
-        name: 'private_pkg',
-        repository: 'my_org',
-        releases: [
-          {
-            version: '0.1.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/repos/my_org/packages/private_pkg')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'private_pkg:my_org',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '0.1.0' }],
-      });
-    });
-
-    it('returns null for empty releases', async () => {
-      const v2Body = await makeV2Response({
-        name: 'empty_package',
-        repository: 'custom',
-        releases: [],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/empty_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'empty_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
+      await expect(
+        new HexDatasource().getReleases({
+          registryUrl: customRegistryUrl,
+          packageName: 'pkg',
+        }),
+      ).rejects.toThrow('mix local.hex --force');
     });
 
     it('throws for 5xx errors', async () => {
@@ -569,396 +398,6 @@ describe('modules/datasource/hex/index', () => {
           registryUrls: [customRegistryUrl],
         }),
       ).resolves.toBeNull();
-    });
-
-    it('returns null for malformed gzip', async () => {
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/bad_package')
-        .reply(200, Buffer.from('not-gzip-data'));
-
-      await expect(
-        getPkgReleases({
-          datasource,
-          packageName: 'bad_package',
-          registryUrls: [customRegistryUrl],
-        }),
-      ).resolves.toBeNull();
-    });
-
-    it('verifies signature when public key is available', async () => {
-      const v2Body = await makeV2Response(
-        {
-          name: 'my_package',
-          repository: 'custom',
-          releases: [
-            {
-              version: '1.0.0',
-              innerChecksum: new Uint8Array(),
-              dependencies: [],
-            },
-          ],
-        },
-        { privateKey: testPrivateKey },
-      );
-
-      mockPublicKey(customRegistryUrl, testPublicKey);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '1.0.0' }],
-      });
-    });
-
-    it('returns null for invalid signature when public key is available', async () => {
-      const v2Body = await makeV2Response(
-        {
-          name: 'my_package',
-          repository: 'custom',
-          releases: [
-            {
-              version: '1.0.0',
-              innerChecksum: new Uint8Array(),
-              dependencies: [],
-            },
-          ],
-        },
-        { signature: Buffer.from('invalid-signature') },
-      );
-
-      mockPublicKey(customRegistryUrl, testPublicKey);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('returns null for missing signature when public key is available', async () => {
-      const v2Body = await makeV2Response(
-        {
-          name: 'my_package',
-          repository: 'custom',
-          releases: [
-            {
-              version: '1.0.0',
-              innerChecksum: new Uint8Array(),
-              dependencies: [],
-            },
-          ],
-        },
-        { signature: Buffer.alloc(0) },
-      );
-
-      mockPublicKey(customRegistryUrl, testPublicKey);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('returns null for malformed public key when verification is enabled', async () => {
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'custom',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKey(customRegistryUrl, 'not-a-valid-public-key');
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('falls back to unsigned payload when public key response is empty', async () => {
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'custom',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKey(customRegistryUrl, '    ');
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '1.0.0' }],
-      });
-    });
-
-    it('rejects a package rejected by the Hex verifier', async () => {
-      const defaultV2RegistryUrl = 'https://repo.hex.pm';
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'hexpm',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      httpMock
-        .scope(defaultV2RegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body)
-        .get('/keys/intermediate')
-        .reply(200, 'intermediate')
-        .get('/keys/signing')
-        .reply(200, 'signing');
-      vi.mocked(rawExec).mockResolvedValueOnce({
-        stdout: 'untrusted',
-        stderr: '',
-      });
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [defaultV2RegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('maps repo.hex.pm host aliases to hexpm repository checks', async () => {
-      const hostAliasRegistryUrl = 'https://repo.hex.pm:443';
-      const pkg: Package = {
-        name: 'my_package',
-        repository: 'hexpm',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      };
-      const v2Body = await makeV2Response(pkg);
-      vi.mocked(rawExec).mockResolvedValueOnce({
-        stdout: hash(await encodePackage(pkg), 'sha256'),
-        stderr: '',
-      });
-
-      httpMock
-        .scope(hostAliasRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body, { 'x-hex-freshness': 'proof' })
-        .get('/keys/intermediate')
-        .reply(200, 'intermediate')
-        .get('/keys/signing')
-        .reply(200, 'signing');
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [hostAliasRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: hostAliasRegistryUrl,
-        releases: [{ version: '1.0.0' }],
-      });
-    });
-
-    it('caches public key responses for subsequent package lookups', async () => {
-      const v2BodyOne = await makeV2Response(
-        {
-          name: 'first_package',
-          repository: 'custom',
-          releases: [
-            {
-              version: '1.0.0',
-              innerChecksum: new Uint8Array(),
-              dependencies: [],
-            },
-          ],
-        },
-        { privateKey: testPrivateKey },
-      );
-
-      const v2BodyTwo = await makeV2Response(
-        {
-          name: 'second_package',
-          repository: 'custom',
-          releases: [
-            {
-              version: '2.0.0',
-              innerChecksum: new Uint8Array(),
-              dependencies: [],
-            },
-          ],
-        },
-        { privateKey: testPrivateKey },
-      );
-
-      mockPublicKey(customRegistryUrl, testPublicKey);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/first_package')
-        .reply(200, v2BodyOne);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/second_package')
-        .reply(200, v2BodyTwo);
-
-      const firstResult = await getPkgReleases({
-        datasource,
-        packageName: 'first_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      const secondResult = await getPkgReleases({
-        datasource,
-        packageName: 'second_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(firstResult).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '1.0.0' }],
-      });
-
-      expect(secondResult).toEqual({
-        registryUrl: customRegistryUrl,
-        releases: [{ version: '2.0.0' }],
-      });
-    });
-
-    it('returns null for package name mismatch', async () => {
-      const v2Body = await makeV2Response({
-        name: 'different_package',
-        repository: 'custom',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('returns null for organization repository mismatch', async () => {
-      const v2Body = await makeV2Response({
-        name: 'private_pkg',
-        repository: 'wrong_org',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(customRegistryUrl);
-
-      httpMock
-        .scope(customRegistryUrl)
-        .get('/repos/my_org/packages/private_pkg')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'private_pkg:my_org',
-        registryUrls: [customRegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('uses JSON API for hex.pm default registry', async () => {
-      httpMock
-        .scope(baseUrl)
-        .get('/packages/certifi')
-        .reply(200, certifiResponse);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'certifi',
-      });
-
-      expect(result).not.toBeNull();
-      expect(result?.releases.length).toBeGreaterThan(0);
     });
   });
 });

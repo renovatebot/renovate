@@ -1,3 +1,3 @@
-Direct lookups against `https://repo.hex.pm` use the official Hex registry verifier.
-The Renovate worker needs `elixir` on `PATH` and a Hex 2.8.0 or later archive installed for that runtime.
+Registry-protocol lookups, including `https://repo.hex.pm` and custom registries, use the official Hex client.
+The Renovate worker needs `elixir` on `PATH`, Erlang/OTP 27 or later, and Hex 2.8.0 or later installed for that runtime (`mix local.hex --force`).
 The default `https://hex.pm` JSON API lookup does not require Elixir.

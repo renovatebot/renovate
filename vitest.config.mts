@@ -115,8 +115,6 @@ export default defineConfig(() =>
             '*.json',
             'lib/config-validator.ts',
             'lib/constants/category.ts',
-            'lib/modules/datasource/hex/v2/package.ts',
-            'lib/modules/datasource/hex/v2/signed.ts',
             'lib/util/http/legacy.ts',
             'lib/workers/repository/cache.ts',
           ],
