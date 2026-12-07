@@ -212,7 +212,7 @@ const options: Readonly<RenovateOptions>[] = [
   {
     name: 'urlReplacements',
     description:
-      "Rules which rewrite the URL prefix of Renovate's own HTTP requests to Maven registries, for example to use a Maven Central mirror.",
+      'Rules which rewrite the URL prefix for outbound HTTP requests that Renovate makes.',
     type: 'array',
     subType: 'object',
     default: [],

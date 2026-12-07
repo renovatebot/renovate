@@ -1685,61 +1685,57 @@ For example: `:warning:` will be replaced with `⚠️`.
 
 ## `urlReplacements`
 
-Use `urlReplacements` to make Renovate fetch from a mirror instead of a Maven registry, for example from a mirror of Maven Central.
-`urlReplacements` currently applies to Maven registries only: it rewrites the requests of the `maven` datasource, which use the `maven` host type.
-Requests of all other datasources, including `clojure`, `sbt-package` and `sbt-plugin`, keep their original URL.
-Each rule replaces the `matchUrlPrefix` at the start of a request URL with the `replaceUrlPrefix`.
-Renovate ignores rules whose prefixes do not meet the requirements listed below, and logs a warning for them.
-Each rule maps one original prefix to one mirror, and a mirror URL must not be rewritten again.
-So the `replaceUrlPrefix` of a rule must not overlap the `matchUrlPrefix` of another rule: neither may start with the other.
-Renovate ignores such rules too, and logs a warning for them.
-When several rules match a URL, the first one applies.
-So a rule whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule never applies: put the rule with the longer `matchUrlPrefix` first.
-Config validation warns about such rules, and Renovate ignores them and logs a warning.
-`urlReplacements` applies to all repositories, and cannot be set in a [`repositories`](#repositories) object entry.
+You can use `urlReplacements` to make Renovate fetch from a mirror, without any user configuration changes.
+
+For example, if your organization sends all traffic through `https://artifactory.example.com`, you can make Renovate fetch from Maven Central through it:
 
 ```json {configType=global}
 {
   "urlReplacements": [
     {
       "matchUrlPrefix": "https://repo.maven.apache.org/maven2/",
-      "replaceUrlPrefix": "https://mirror.example.com/maven-public/"
+      "replaceUrlPrefix": "https://artifactory.example.com/maven-public/"
     },
     {
       "matchUrlPrefix": "https://repo1.maven.org/maven2/",
-      "replaceUrlPrefix": "https://mirror.example.com/maven-public/"
+      "replaceUrlPrefix": "https://artifactory.example.com/maven-public/"
     }
   ]
 }
 ```
 
-Maven Central is also available at `https://repo1.maven.org/maven2/`, and that URL needs its own rule, like in the example above.
+Maven Central is available at both URLs, so each needs its own rule.
 
-The mirror must not require credentials, as Renovate only supports anonymous mirrors for now.
+!!! note
+  `urlReplacements` currently only supports the `maven` datasource, and lookups using the `maven` host type.
+  Requests of all other datasources, including `clojure`, `sbt-package` and `sbt-plugin`, keep their original URL.
 
-A mirror caches metadata such as `maven-metadata.xml`, so new releases can show up later than on the original registry.
-Set the metadata cache time of the mirror to the delay you accept, for example "Maximum metadata age" in Nexus (24 hours by default) or "Metadata Retrieval Cache Period" in Artifactory.
+When applying `urlReplacements`, Renovate will:
 
-Maven release timestamps come from the `Last-Modified` header of the mirror, which depends on the upstream of the mirror.
-A proxy of `repo.maven.apache.org` keeps the dates of Maven Central, while a proxy of a re-hosted copy, like the Maven Central mirror of Google, reports the upload time of that copy, which is later.
-Timestamps can only be later than the real release, so [`minimumReleaseAge`](./configuration-options.md#minimumreleaseage) waits longer, never shorter.
-If the mirror sends no `Last-Modified` header, the releases have no timestamp.
-With a `minimumReleaseAge`, their updates then stay pending with the default [`minimumReleaseAgeBehaviour`](./configuration-options.md#minimumreleaseagebehaviour) `timestamp-required`, and skip the age check with `timestamp-optional`.
+1. Replace the `matchUrlPrefix` at the start of a request URL with the `replaceUrlPrefix`.
+1. Ignore rules whose prefixes do not meet the [`matchUrlPrefix`](#urlreplacementsmatchurlprefix) requirements, and log a warning for them.
+1. Not chain rules: a rewritten URL is never rewritten again. So the `replaceUrlPrefix` of a rule must not overlap the `matchUrlPrefix` of another rule, meaning neither may start with the other. Renovate ignores such rules and logs a warning, and config validation reports them as errors.
+1. Apply the first matching rule, in the order of the `urlReplacements` array in your config. Renovate does not sort the rules. So a rule whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule never applies: put longer prefixes first. Renovate ignores such rules and logs a warning, and config validation warns about them.
 
-The `maven` datasource treats temporary errors of a Maven Central mirror, like rate limiting (HTTP 429) or server errors (HTTP 5xx), like those of Maven Central itself: it logs them as Maven Central errors and fails the lookup of that dependency.
-Renovate adds a lookup warning for the dependency and still updates the other dependencies of the repository, but in that run it leaves group branches unchanged and does not prune stale branches.
+`urlReplacements` applies to all repositories, and cannot be set in a [`repositories`](#repositories) object entry.
 
 The rewrite only applies to the HTTP requests Renovate makes itself, not to package manager commands.
-It does not apply to `s3://` Maven registries either, as Renovate uses the AWS SDK for them.
-Renovate never rewrites requests to `artifactregistry:` Maven registries.
+
 Registry URLs and lookup results keep the original URL.
 Cached HTTP responses are stored under the mirror URL, so responses of the mirror and of the original host are never mixed up.
-The lookup results and not-found responses of the `maven` datasource are cached separately for a mirror too, so Renovate instances with and without a mirror rule can share a package cache.
+Lookup results and not-found responses are cached separately for a mirror too, so Renovate instances with and without a mirror rule can share a package cache.
 
-The `maven` datasource caches not-found responses (HTTP 404) of a mirror for 15 minutes, while it caches those of the original host for 12 to 24 hours.
-A [`cacheTtlOverride`](#cachettloverride) which matches the `datasource-maven:metadata-not-found` or `datasource-maven:postprocess-reject` namespace replaces these times, for a mirror too.
-Proxies like Nexus or Artifactory also return HTTP 404 when their upstream is unavailable or rate limited, and keep that result in their own negative cache.
-Keep this cache of the mirror short too, for example "Not found cache TTL" in Nexus or "Missed Retrieval Cache Period" in Artifactory.
+Renovate applies only the host rules that match the mirror URL to a rewritten request.
+Host rules for the original URL do not apply to it, including credentials, `abortOnError`, `abortIgnoreStatusCodes`, timeouts and concurrency limits.
+Add a host rule for the mirror with the options you need, such as `timeout` or `concurrentRequestLimit`.
+Any host rule which matches the mirror URL applies, including rules with a broad `matchHost` domain.
+[`internalHostAccess`](#internalhostaccess) is also resolved for the mirror URL only.
+If the mirror is on an internal host, it needs its own host rule in your global config with [`allowInternal=true`](#hostrulesallowinternal).
+
+### Mirror authentication
+
+The mirror must allow anonymous access, as Renovate does not support mirrors with credentials yet.
+Support for mirrors with credentials is tracked in [#48700](https://github.com/renovatebot/renovate/issues/48700).
 
 Renovate does not rewrite a request when:
 
@@ -1749,17 +1745,11 @@ Renovate does not rewrite a request when:
 - the host rule for the mirror URL has a `token`, a `password`, a client certificate or key, or any `headers`
 
 Renovate sends such requests to the original host, or rejects them when the original host is disabled, and logs this at debug level.
-So any host rule with credentials which also matches the original URL keeps the mirror from being used, for example a credential rule with only a `hostType` and no `matchHost`.
+So any host rule with credentials which matches the original URL or the mirror URL keeps the mirror from being used.
 Scope your credential host rules with `matchHost`.
 
-Renovate applies only the host rules that match the mirror URL to a rewritten request.
-Host rules for the original URL do not apply to it, including credentials, `abortOnError`, `abortIgnoreStatusCodes`, timeouts and concurrency limits.
-Add a host rule for the mirror with the options you need, such as `timeout` or `concurrentRequestLimit`.
-Do not set `abortOnError` for a Maven mirror: the `maven` datasource turns the resulting errors into lookups without results, so Renovate can prune branches of updates it then no longer finds.
-[`internalHostAccess`](#internalhostaccess) is also resolved for the mirror URL only.
-Any host rule which matches the mirror URL applies to rewritten requests, including rules with a broad `matchHost` domain.
-So a host rule with credentials which matches the mirror URL keeps the mirror from being used too.
-If the mirror is on an internal host, it needs its own host rule in your global config with [`allowInternal=true`](#hostrulesallowinternal).
+A host rule for the mirror URL with `enabled=false` does not keep the mirror from being used.
+Renovate rejects such rewritten requests, and does not fall back to the original host.
 
 !!! warning
   `urlReplacements` is not a security or egress control.
@@ -1781,6 +1771,31 @@ Config validation skips such values, and Renovate ignores the rule with a warnin
 
 The URL prefix to use instead of `matchUrlPrefix`.
 It has the same requirements as `matchUrlPrefix`.
+
+### Maven datasource specifics
+
+Renovate does not rewrite requests to `s3://` Maven registries, as it uses the AWS SDK for them.
+Renovate never rewrites requests to `artifactregistry:` Maven registries.
+
+A credential host rule without `matchHost`, for example one with only a `hostType` of `maven`, matches the original URL, so it keeps the mirror from being used.
+
+The `maven` datasource treats temporary errors of a Maven Central mirror, like rate limiting (HTTP 429) or server errors (HTTP 5xx), like those of Maven Central itself: it logs them as Maven Central errors and fails the lookup of that dependency.
+Renovate adds a lookup warning for the dependency and still updates the other dependencies of the repository, but in that run it leaves group branches unchanged and does not prune stale branches.
+Do not set `abortOnError` for a Maven mirror: the `maven` datasource turns the resulting errors into lookups without results, so Renovate can prune branches of updates it then no longer finds.
+
+The `maven` datasource caches not-found responses (HTTP 404) of a mirror for 15 minutes, while it caches those of the original host for 12 to 24 hours.
+A [`cacheTtlOverride`](#cachettloverride) which matches the `datasource-maven:metadata-not-found` or `datasource-maven:postprocess-reject` namespace replaces these times, for a mirror too.
+Proxies like Nexus or Artifactory also return HTTP 404 when their upstream is unavailable or rate limited, and keep that result in their own negative cache.
+Keep this cache of the mirror short too, for example "Not found cache TTL" in Nexus or "Missed Retrieval Cache Period" in Artifactory.
+
+A mirror caches metadata such as `maven-metadata.xml`, so new releases can show up later than on the original registry.
+Set the metadata cache time of the mirror to the delay you accept, for example "Maximum metadata age" in Nexus (24 hours by default) or "Metadata Retrieval Cache Period" in Artifactory.
+
+Maven release timestamps come from the `Last-Modified` header of the mirror, which depends on the upstream of the mirror.
+A proxy of `repo.maven.apache.org` keeps the dates of Maven Central, while a proxy of a re-hosted copy, like the Maven Central mirror of Google, reports the upload time of that copy, which is later.
+Timestamps can only be later than the real release, so [`minimumReleaseAge`](./configuration-options.md#minimumreleaseage) waits longer, never shorter.
+If the mirror sends no `Last-Modified` header, the releases have no timestamp.
+With a `minimumReleaseAge`, their updates then stay pending with the default [`minimumReleaseAgeBehaviour`](./configuration-options.md#minimumreleaseagebehaviour) `timestamp-required`, and skip the age check with `timestamp-optional`.
 
 ## `useCloudMetadataServices`
 
