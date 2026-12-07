@@ -186,7 +186,9 @@ export class GoProxyDatasource extends Datasource {
 
     // A package path is not a module path, so if nothing finds it, ask the
     // proxies for each module that could provide it.
-    const paths = [packageName, ...getModulePathCandidates(packageName)];
+    const paths = config.isGoPackagePath
+      ? [packageName, ...getModulePathCandidates(packageName)]
+      : [packageName];
     for (const [index, path] of paths.entries()) {
       ({ result, servedByProxy } = await this.queryProxies(
         { ...config, packageName: path },
@@ -668,6 +670,7 @@ export class GoProxyDatasource extends Datasource {
   static getCacheKey({
     packageName,
     constraintsFiltering,
+    isGoPackagePath,
   }: GetReleasesConfig): string {
     const goproxy = getGoEnv().GOPROXY;
     const noproxy = parseNoproxy();
@@ -679,6 +682,7 @@ export class GoProxyDatasource extends Datasource {
       goproxy,
       noproxy?.toString(),
       constraintsFilteringKey,
+      ...(isGoPackagePath ? ['package-path'] : []),
     );
   }
 

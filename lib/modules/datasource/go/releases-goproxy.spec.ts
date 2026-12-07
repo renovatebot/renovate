@@ -1088,6 +1088,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
 
       const res = await datasource.getReleases({
         packageName: 'github.com/ogen-go/ogen/cmd/ogen',
+        isGoPackagePath: true,
       });
 
       expect(res).toEqual({
@@ -1102,6 +1103,21 @@ describe('modules/datasource/go/releases-goproxy', () => {
         { packageName: 'ogen-go/ogen', registryUrl: 'https://github.com' },
         expect.anything(),
       );
+    });
+
+    it('does not look up the module of a path that is not a package path', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/ogen-go/ogen/cmd/ogen/@v/list')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/ogen-go/ogen/cmd/ogen',
+      });
+
+      expect(res).toBeNull();
     });
 
     it('asks every proxy for a candidate module before a shorter one', async () => {
@@ -1130,6 +1146,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
 
       const res = await datasource.getReleases({
         packageName: 'example.com/tool/cmd/tool',
+        isGoPackagePath: true,
       });
 
       expect(res).toEqual({
@@ -1164,6 +1181,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
 
       const res = await datasource.getReleases({
         packageName: 'example.com/tool/cmd/tool',
+        isGoPackagePath: true,
       });
 
       expect(res).toEqual({
@@ -1200,6 +1218,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
 
       const res = await datasource.getReleases({
         packageName: 'github.com/foo/mono/tools/cmd/x',
+        isGoPackagePath: true,
       });
 
       expect(res).toEqual({
@@ -1226,7 +1245,10 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .reply(404);
 
       await expect(
-        datasource.getReleases({ packageName: 'github.com/foo/bar/cmd/baz' }),
+        datasource.getReleases({
+          packageName: 'github.com/foo/bar/cmd/baz',
+          isGoPackagePath: true,
+        }),
       ).rejects.toThrow(EXTERNAL_HOST_ERROR);
     });
 
@@ -1245,20 +1267,6 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .scope('https://bar.com/github.com/foo/bar')
         .get('/@v/list')
         .reply(410);
-
-      httpMock
-        .scope('https://foo.com')
-        .get('/github.com/foo/@v/list')
-        .reply(404)
-        .get('/github.com/@v/list')
-        .reply(404);
-
-      httpMock
-        .scope('https://bar.com')
-        .get('/github.com/foo/@v/list')
-        .reply(404)
-        .get('/github.com/@v/list')
-        .reply(404);
 
       const res = await datasource.getReleases({
         packageName: 'github.com/foo/bar',
@@ -1591,13 +1599,6 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .get('/@v/list')
         .reply(200)
         .get('/@latest')
-        .reply(404);
-
-      httpMock
-        .scope(baseUrl)
-        .get('/github.com/google/@v/list')
-        .reply(404)
-        .get('/github.com/@v/list')
         .reply(404);
 
       const res = await datasource.getReleases({
