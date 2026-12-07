@@ -224,7 +224,7 @@ export class GoProxyDatasource extends Datasource {
 
   /**
    * Asks each entry of `GOPROXY` in turn for the versions of `config.packageName`, moving on past an entry as the entry's separator allows.
-   * For a candidate module of a package path, it stops at a `direct` entry, treats any error as not found, and returns only the module's own major version.
+   * For a candidate module of a package path, it stops at a `direct` entry and returns only the module's own major version.
    */
   private async queryProxies(
     config: GetReleasesConfig,
@@ -256,10 +256,9 @@ export class GoProxyDatasource extends Datasource {
         const potentialHttpError =
           err instanceof ExternalHostError ? err.err : err;
         const canFallback =
-          isModuleCandidate ||
-          fallback === '|' ||
-          isNotFound(potentialHttpError) ||
-          isGone(potentialHttpError);
+          fallback === '|'
+            ? true
+            : isNotFound(potentialHttpError) || isGone(potentialHttpError);
         if (!canFallback) {
           logger.debug(
             { err },

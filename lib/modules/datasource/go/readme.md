@@ -50,6 +50,6 @@ Some managers, such as `mise`, look up a Go package path like `github.com/ogen-g
 A Go proxy has no versions for a package path.
 So if no lookup finds the path, Renovate asks the Go proxies for each shorter prefix of the path that could be a module path, longest first, in the same order as `go install` chooses its candidate modules.
 The versions come from the first module that a Go proxy has versions for, and only from that module's own major version, because the package path selects it.
-A Go proxy error for a shorter prefix counts as not found.
+Go proxy errors for a shorter prefix follow the same `GOPROXY` fallback rules as for the path itself, so an error other than 404 or 410 fails the lookup unless `|` follows that proxy.
 Renovate does not check that the module contains the package.
 This applies to every manager that uses this datasource.
