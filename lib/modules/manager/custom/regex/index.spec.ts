@@ -1,6 +1,7 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
 import { logger } from '../../../../logger/index.ts';
+import type { PackageDependency } from '../../types.ts';
 import type { CustomExtractConfig } from '../types.ts';
 import { defaultConfig, displayName, extractPackageFile } from './index.ts';
 
@@ -243,6 +244,7 @@ describe('modules/manager/custom/regex/index', () => {
           currentValue: '6.2',
           datasource: 'gradle-version',
           depName: 'gradle',
+          digestPinningUnsupported: true,
           versioning: 'maven',
           replaceString:
             'ENV GRADLE_VERSION=6.2 # gradle-version/gradle&versioning=maven\n',
@@ -342,10 +344,97 @@ describe('modules/manager/custom/regex/index', () => {
         depName: 'my.old.registry/aRepository/andImage',
         packageName: 'my.new.registry/aRepository/andImage',
         currentValue: '1.18-alpine',
+        digestPinningUnsupported: true,
         replaceString:
           'image: my.old.registry/aRepository/andImage:1.18-alpine',
       },
     ]);
+  });
+
+  describe('digest pinning', () => {
+    const content = codeBlock`
+      image: amazon/aws-cli:latest
+      image: node:22.11.0@sha256:abcdef
+    `;
+    const matchStrings = [
+      'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+    ];
+    const awsCli: PackageDependency = {
+      depName: 'amazon/aws-cli',
+      currentValue: 'latest',
+      datasource: 'docker',
+      replaceString: 'image: amazon/aws-cli:latest',
+    };
+    const node: PackageDependency = {
+      depName: 'node',
+      currentValue: '22.11.0',
+      currentDigest: 'sha256:abcdef',
+      datasource: 'docker',
+      replaceString: 'image: node:22.11.0@sha256:abcdef',
+    };
+
+    it('marks dependencies without a digest as not pinnable', async () => {
+      const res = await extractPackageFile(content, 'pipeline.yml', {
+        matchStrings,
+        datasourceTemplate: 'docker',
+      });
+
+      expect(res?.deps).toEqual([
+        { ...awsCli, digestPinningUnsupported: true },
+        node,
+      ]);
+    });
+
+    it('keeps dependencies pinnable when the template writes the digest', async () => {
+      const res = await extractPackageFile(content, 'pipeline.yml', {
+        matchStrings,
+        datasourceTemplate: 'docker',
+        autoReplaceStringTemplate:
+          'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+      });
+
+      expect(res?.deps).toEqual([awsCli, node]);
+    });
+
+    it.each`
+      description                       | autoReplaceStringTemplate
+      ${'has no digest'}                | ${'image: {{{depName}}}:{{{newValue}}}'}
+      ${'only writes the short digest'} | ${'image: {{{depName}}}:{{{newValue}}}{{#if newDigestShort}}@{{{newDigestShort}}}{{/if}}'}
+    `(
+      'marks dependencies as not pinnable when the template $description',
+      async ({ autoReplaceStringTemplate }) => {
+        const res = await extractPackageFile(content, 'pipeline.yml', {
+          matchStrings,
+          datasourceTemplate: 'docker',
+          autoReplaceStringTemplate,
+        });
+
+        expect(res?.deps).toEqual([
+          { ...awsCli, digestPinningUnsupported: true },
+          node,
+        ]);
+      },
+    );
+
+    it('marks dependencies as not pinnable without a currentDigest capture group', async () => {
+      const res = await extractPackageFile(content, 'pipeline.yml', {
+        matchStrings: ['image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)'],
+        datasourceTemplate: 'docker',
+        autoReplaceStringTemplate:
+          'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+      });
+
+      expect(res?.deps).toEqual([
+        { ...awsCli, digestPinningUnsupported: true },
+        {
+          depName: 'node',
+          currentValue: '22.11.0',
+          datasource: 'docker',
+          digestPinningUnsupported: true,
+          replaceString: 'image: node:22.11.0',
+        },
+      ]);
+    });
   });
 
   it('extracts indentation: maintains indentation value if whitespace or empty', async () => {
