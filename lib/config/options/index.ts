@@ -826,7 +826,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:14.1.1',
+    default: 'ghcr.io/renovatebot/base-image:14.8.5',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -2731,7 +2731,14 @@ const options: Readonly<RenovateOptions>[] = [
       'squash',
     ],
     default: 'auto',
-    supportedPlatforms: ['azure', 'bitbucket', 'forgejo', 'gitea', 'github'],
+    supportedPlatforms: [
+      'azure',
+      'bitbucket',
+      'bitbucket-server',
+      'forgejo',
+      'gitea',
+      'github',
+    ],
   },
   {
     name: 'automergeComment',

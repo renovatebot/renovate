@@ -1,5 +1,10 @@
-export async function readStdin(): Promise<string> {
-  return new Promise((resolve) => {
+let input: Promise<string> | undefined;
+
+/**
+ * Reads the hook input from stdin, once per process.
+ */
+export function readStdin(): Promise<string> {
+  input ??= new Promise((resolve) => {
     let data = '';
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', (chunk: string) => {
@@ -7,4 +12,5 @@ export async function readStdin(): Promise<string> {
     });
     process.stdin.on('end', () => resolve(data));
   });
+  return input;
 }

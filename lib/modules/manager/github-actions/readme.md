@@ -107,8 +107,8 @@ Local composite actions are still regenerated, as they can be transitive depende
 
   Digests that are already pinned will be updated by Renovate, until they are removed by `gh actions-lock`.
   <br><br>
-  This does not apply if your organization or repository enables the [_Require actions to be pinned to a full-length commit SHA_](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) policy, found in your Actions settings.
-  If this is enabled, `gh actions-lock` leaves the digests in place, so your workflows stay digest pinned and Renovate carries on updating them.
+  This also applies if your organization or repository enables the [_Require actions to be pinned to a full-length commit SHA_](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) policy, found in your Actions settings: the lockfile satisfies the policy for onboarded workflows.
+  Same-repository composite actions referenced with `uses: $/...` keep their digest pins.
 
 Renovate pins the version of the `actions-lock` extension to provide deterministic updates, which is then bumped in a later Renovate release.
 
@@ -238,7 +238,7 @@ The `github-action` manager understands `ratchet` comments, like `# ratchet:acti
 This means that Renovate will:
 
 - update the version of a _pinned_ Ratchet version if needed
-- not delete Ratchet comments after parsing them
+- not delete Ratchet comments after parsing them, and keep the `ratchet:owner/repo@` prefix when it updates the version in the comment
 - keep `# ratchet:exclude` comments
 
 ### Updating `with:` values in GitHub Actions
@@ -251,7 +251,7 @@ steps:
     with:
       node-version: '22.0.0'
 
-- uses: astral-sh/setup-uv@v10.4.0
+- uses: astral-sh/setup-uv@v10.4.2
   with:
     version: '0.4.x'
 ```
