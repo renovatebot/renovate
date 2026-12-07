@@ -130,13 +130,59 @@ async function serveGit(
   const headers = output.subarray(0, endOfHeaders).toString();
   for (const header of headers.split('\r\n')) {
     const separator = header.indexOf(':');
-    response.setHeader(
-      header.slice(0, separator),
-      header.slice(separator + 1).trim(),
-    );
+    const name = header.slice(0, separator);
+    const value = header.slice(separator + 1).trim();
+    if (name.toLowerCase() === 'status') {
+      const code = Number.parseInt(value, 10);
+      assert.ok(
+        code >= 100 && code <= 599,
+        'git http-backend returned an invalid CGI status',
+      );
+      response.statusCode = code;
+    } else {
+      response.setHeader(name, value);
+    }
   }
-  requests.push(`${operation}: authenticated`);
+  const code = response.statusCode;
+  requests.push(
+    code >= 200 && code < 300
+      ? `${operation}: authenticated`
+      : `${operation}: HTTP ${code}`,
+  );
   response.end(output.subarray(endOfHeaders + 4));
+}
+
+async function withGitFixture(
+  acceptedCredentials: string[],
+  run: (root: string, endpoint: string, requests: string[]) => Promise<void>,
+): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), 'renovate-authenticated-clone-'));
+  const requests: string[] = [];
+  const credentials = new Set(
+    acceptedCredentials.map(
+      (value) => `Basic ${Buffer.from(value).toString('base64')}`,
+    ),
+  );
+  const server = createServer((request, response) => {
+    serveGit(request, response, root, credentials, requests).catch(() => {
+      requests.push('git http-backend failed');
+      response.writeHead(500).end();
+    });
+  });
+
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    await run(root, `http://127.0.0.1:${address.port}`, requests);
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 function cloneTest(
@@ -145,77 +191,77 @@ function cloneTest(
   ...acceptedCredentials: string[]
 ): void {
   void test(name, { timeout: 20_000 }, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'renovate-authenticated-clone-'));
-    const requests: string[] = [];
-    const credentials = new Set(
-      acceptedCredentials.map(
-        (value) => `Basic ${Buffer.from(value).toString('base64')}`,
-      ),
-    );
-    const server = createServer((request, response) => {
-      serveGit(request, response, root, credentials, requests).catch(() => {
-        requests.push('git http-backend failed');
-        response.writeHead(500).end();
-      });
-    });
-
-    try {
-      const gitDir = join(root, `${repository}.git`);
-      await mkdir(gitDir, { recursive: true });
-      await git(['init', '--initial-branch=main'], gitDir, 'init');
-      await writeFile(join(gitDir, 'marker.txt'), marker);
-      await git(['add', 'marker.txt'], gitDir, 'add');
-      await git(
-        [
-          '-c',
-          'user.name=Fixture',
-          '-c',
-          'user.email=fixture@example.invalid',
+    await withGitFixture(
+      acceptedCredentials,
+      async (root, endpoint, requests) => {
+        const gitDir = join(root, `${repository}.git`);
+        await mkdir(gitDir, { recursive: true });
+        await git(['init', '--initial-branch=main'], gitDir, 'init');
+        await writeFile(join(gitDir, 'marker.txt'), marker);
+        await git(['add', 'marker.txt'], gitDir, 'add');
+        await git(
+          [
+            '-c',
+            'user.name=Fixture',
+            '-c',
+            'user.email=fixture@example.invalid',
+            'commit',
+            '-m',
+            'Fixture',
+          ],
+          gitDir,
           'commit',
-          '-m',
-          'Fixture',
-        ],
-        gitDir,
-        'commit',
-      );
+        );
 
-      server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      const address = server.address();
-      assert.ok(address && typeof address !== 'string');
-      const endpoint = `http://127.0.0.1:${address.port}`;
-      const url = buildUrl(endpoint);
-      assert.ok(
-        URL.parse(url)?.origin === endpoint,
-        'Clone URL must target the fixture',
-      );
-      await git(
-        ['-c', 'protocol.version=2', 'clone', url, 'clone'],
-        root,
-        'clone',
-        requests,
-      );
-      assert.ok(
-        requests.includes('info/refs: redirect'),
-        'Git did not follow the discovery redirect',
-      );
-      assert.ok(
-        requests.includes('git-upload-pack: authenticated'),
-        'Git did not authenticate the pack request',
-      );
-      assert.equal(
-        await readFile(join(root, 'clone/marker.txt'), 'utf8'),
-        marker,
-      );
-    } finally {
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        server.closeAllConnections();
-      });
-      await rm(root, { recursive: true, force: true });
-    }
+        const url = buildUrl(endpoint);
+        assert.ok(
+          URL.parse(url)?.origin === endpoint,
+          'Clone URL must target the fixture',
+        );
+        await git(
+          ['-c', 'protocol.version=2', 'clone', url, 'clone'],
+          root,
+          'clone',
+          requests,
+        );
+        assert.ok(
+          requests.includes('info/refs: redirect'),
+          'Git did not follow the discovery redirect',
+        );
+        assert.ok(
+          requests.includes('git-upload-pack: authenticated'),
+          'Git did not authenticate the pack request',
+        );
+        assert.equal(
+          await readFile(join(root, 'clone/marker.txt'), 'utf8'),
+          marker,
+        );
+      },
+    );
   });
 }
+
+void test(
+  'propagates a Git backend error for a missing repository',
+  { timeout: 20_000 },
+  async () => {
+    const credential = `fixture:${token}`;
+    await withGitFixture([credential], async (_root, endpoint, requests) => {
+      const response = await fetch(
+        `${endpoint}${gitPath}//info/refs?service=git-upload-pack`,
+        {
+          headers: {
+            Authorization: `Basic ${Buffer.from(credential).toString('base64')}`,
+          },
+        },
+      );
+
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get('status'), null);
+      assert.deepEqual(requests, ['info/refs: HTTP 404']);
+    });
+  },
+);
 
 // The server accepts the legacy token-as-username form so clone success depends
 // on Git/libcurl actually sending it, as it did before the upstream regression.
