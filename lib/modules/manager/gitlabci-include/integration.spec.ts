@@ -270,4 +270,30 @@ describe('modules/manager/gitlabci-include/integration', () => {
           file: b.yml
     `);
   });
+
+  it('does not pin digests for flow mappings or aliased refs when pinDigests is enabled', async () => {
+    const content = codeBlock`
+      .anchors:
+        ref: &templates_ref "v2.0.0"
+
+      include:
+        - { project: "my-org/flow-tag", ref: "v2.0.0", file: "a.yml" }
+        - project: "my-org/aliased-ref"
+          ref: *templates_ref
+          file: "b.yml"
+    `;
+    const extracted = extractPackageFile(content, '.gitlab-ci.yml');
+
+    for (const dep of extracted!.deps) {
+      getGitlabTags.mockResolvedValueOnce({
+        releases: [{ version: 'v2.0.0', newDigest: shaV200 }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(makeConfig(dep, { pinDigests: true })),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([]);
+    }
+  });
 });
