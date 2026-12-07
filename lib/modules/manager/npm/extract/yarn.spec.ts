@@ -11,11 +11,19 @@ vi.mock('../../../../util/fs/index.ts');
 
 describe('modules/manager/npm/extract/yarn', () => {
   describe('.getZeroInstallPaths()', () => {
-    it('keeps a cache folder from matching similarly prefixed files', () => {
-      const [cacheFolder] = getZeroInstallPaths('cacheFolder: .yarn');
-
-      expect('.yarn/cache/package.zip').toStartWith(cacheFolder);
-      expect('.yarnrc.yml').not.toStartWith(cacheFolder);
+    it('normalizes the cache folder for prefix matching', () => {
+      expect(getZeroInstallPaths('cacheFolder: .yarn')).toEqual([
+        '.yarn/',
+        '.pnp.cjs',
+        '.pnp.js',
+        '.pnp.loader.mjs',
+      ]);
+      expect(getZeroInstallPaths('cacheFolder: .yarn/cache/')).toEqual([
+        '.yarn/cache/',
+        '.pnp.cjs',
+        '.pnp.js',
+        '.pnp.loader.mjs',
+      ]);
     });
   });
 
