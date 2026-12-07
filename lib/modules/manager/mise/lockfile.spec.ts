@@ -1,3 +1,4 @@
+import { codeBlock } from 'common-tags';
 import { fs } from '~test/util.ts';
 import {
   findLockFile,
@@ -68,7 +69,7 @@ describe('modules/manager/mise/lockfile', () => {
   });
 
   describe('findLockFile()', () => {
-    const rootConfig = `
+    const rootConfig = codeBlock`
       monorepo_root = true
 
       [monorepo]
