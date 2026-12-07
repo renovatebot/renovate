@@ -240,12 +240,12 @@ export async function downloadHttpProtocol(
         return Result.err({ type: 'not-found' });
       }
 
+      const failedUrlMeta = getFailedUrlMeta(err, url);
       if (isHostError(err)) {
-        logger.debug(`Cannot connect to host ${failedUrl}`);
+        logger.debug(failedUrlMeta, 'Cannot connect to host');
         return Result.err({ type: 'host-error' });
       }
 
-      const failedUrlMeta = getFailedUrlMeta(err, url);
       if (isPermissionsIssue(err)) {
         if (failedUrlMeta.mirror) {
           logger.debug(
@@ -283,16 +283,16 @@ export async function downloadHttpProtocol(
       }
 
       if (isConnectionError(err)) {
-        logger.debug(`Connection refused to maven registry ${failedUrl}`);
+        logger.debug(failedUrlMeta, 'Connection refused to maven registry');
         return Result.err({ type: 'connection-error' });
       }
 
       if (isUnsupportedHostError(err)) {
-        logger.debug(`Unsupported host ${failedUrl}`);
+        logger.debug(failedUrlMeta, 'Unsupported host');
         return Result.err({ type: 'unsupported-host' });
       }
 
-      logger.info({ failedUrl, err }, 'Unknown HTTP download error');
+      logger.info({ ...failedUrlMeta, err }, 'Unknown HTTP download error');
       return Result.err({ type: 'unknown', err });
     });
 

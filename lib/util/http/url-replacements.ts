@@ -154,7 +154,7 @@ function decideUrlReplacement(
 }
 
 /**
- * Returns the URL to request instead of `url` according to the global `urlReplacements`, or `url` itself when no rule applies, the host type is not supported, the request sets `noUrlReplacements`, the original host is disabled or has credentials, or the mirror has credentials.
+ * Returns the URL to request instead of `url` according to the global `urlReplacements`, or `url` itself when no rule applies, the host type is not supported, the request sets `noUrlReplacements`, the original host is disabled or has credentials or a certificate authority, or the mirror has credentials.
  */
 export function applyUrlReplacements(
   url: URL,

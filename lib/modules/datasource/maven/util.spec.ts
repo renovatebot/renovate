@@ -304,6 +304,43 @@ describe('modules/datasource/maven/util', () => {
         });
 
         it.each`
+          name                     | code              | errorName                     | level      | message
+          ${'a timeout'}           | ${'ETIMEDOUT'}    | ${undefined}                  | ${'debug'} | ${'Cannot connect to host'}
+          ${'a connection error'}  | ${'ECONNREFUSED'} | ${undefined}                  | ${'debug'} | ${'Connection refused to maven registry'}
+          ${'an unsupported host'} | ${undefined}      | ${'UnsupportedProtocolError'} | ${'debug'} | ${'Unsupported host'}
+          ${'an unknown error'}    | ${undefined}      | ${undefined}                  | ${'info'}  | ${'Unknown HTTP download error'}
+        `(
+          'logs the mirror url for $name of the mirror',
+          async ({ code, errorName, level, message }) => {
+            const http = partial<Http>({
+              getText: () =>
+                Promise.reject(
+                  httpError({
+                    name: errorName,
+                    code,
+                    request: {
+                      url: mirrorPomUrl,
+                      context: { urlReplaced: true },
+                    },
+                  }),
+                ),
+            });
+
+            await downloadHttpProtocol(http, pomUrl);
+
+            expect(
+              logger.logger[level as 'debug' | 'info'],
+            ).toHaveBeenCalledWith(
+              expect.objectContaining({
+                failedUrl: mirrorPomUrl,
+                mirror: true,
+              }),
+              message,
+            );
+          },
+        );
+
+        it.each`
           status
           ${429}
           ${503}

@@ -1481,7 +1481,7 @@ function validateUrlReplacementChains(
 }
 
 /**
- * Returns an error for each shadowed `urlReplacements` entry of `val`.
+ * Returns a message for each shadowed `urlReplacements` entry of `val`, which the caller reports as a warning.
  */
 function validateShadowedUrlReplacements(
   val: unknown[],
