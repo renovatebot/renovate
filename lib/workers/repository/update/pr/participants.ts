@@ -39,11 +39,13 @@ function prepareParticipants(
   excluded: string[] | undefined,
 ): Promise<string[]> {
   const excludedUsernames = new Set(
-    coerceArray(excluded).map(noLeadingAtSymbol),
+    coerceArray(excluded).map((username) =>
+      noLeadingAtSymbol(username).toLowerCase(),
+    ),
   );
   const normalizedUsernames = [
     ...new Set(usernames.map(noLeadingAtSymbol).filter(isNonEmptyString)),
-  ].filter((username) => !excludedUsernames.has(username));
+  ].filter((username) => !excludedUsernames.has(username.toLowerCase()));
   return filterUnavailableUsers(config, normalizedUsernames);
 }
 

@@ -188,6 +188,28 @@ describe('workers/repository/update/pr/participants', () => {
       ]);
     });
 
+    it('excludes assignees case-insensitively', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce([
+        'foo',
+        '@Renovate-Bot',
+      ]);
+
+      await addParticipants(
+        {
+          ...config,
+          assignees: ['A', 'b'],
+          assigneesFromCodeOwners: true,
+          excludeAssignees: ['a', '@RENOVATE-bot'],
+        },
+        pr,
+      );
+
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, [
+        'b',
+        'foo',
+      ]);
+    });
+
     it('samples assignees after exclusion', async () => {
       util.sampleSize.mockReturnValueOnce(['b']);
       await addParticipants(
@@ -343,6 +365,28 @@ describe('workers/repository/update/pr/participants', () => {
         'y',
         'z',
         'foo',
+      ]);
+    });
+
+    it('excludes reviewers case-insensitively', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce([
+        'Foo',
+        '@Renovate-Bot',
+      ]);
+
+      await addParticipants(
+        {
+          ...config,
+          reviewers: ['X', 'y'],
+          reviewersFromCodeOwners: true,
+          excludeReviewers: ['x', 'renovate-bot'],
+        },
+        pr,
+      );
+
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, [
+        'y',
+        'Foo',
       ]);
     });
 
