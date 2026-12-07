@@ -9,6 +9,7 @@ import type {
 } from '../../../config/types.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import * as docker from '../../../util/exec/docker/index.ts';
+import { ExecError } from '../../../util/exec/exec-error.ts';
 import type { StatusResult } from '../../../util/git/types.ts';
 import * as _datasource from '../../datasource/index.ts';
 import type { UpdateArtifactsConfig } from '../types.ts';
@@ -1062,9 +1063,14 @@ describe('modules/manager/mise/artifacts', () => {
       mockRepository({ 'mise.toml': 'include = ["tools/shared.toml"]' }, [
         'mise.lock',
       ]);
-      const error = new Error('exec error');
-      (error as any).stderr = 'mise lock failed';
-      mockExecSequence([error]);
+      mockExecSequence([
+        new ExecError('exec error', {
+          cmd: 'mise lock jq',
+          stdout: '',
+          stderr: 'mise lock failed',
+          options: {},
+        }),
+      ]);
 
       const res = await updateArtifacts({
         packageFileName: 'tools/shared.toml',
