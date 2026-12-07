@@ -62,7 +62,7 @@ async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
     monorepoRoot ??= config.monorepo_root;
     lockfile ??= config.monorepo.lockfile;
     if (config.monorepo_root) {
-      declaredIn = name;
+      declaredIn ||= name;
     }
   }
   if (!monorepoRoot) {

@@ -165,6 +165,18 @@ describe('modules/manager/mise/lockfile', () => {
       );
     });
 
+    it('keeps the root lock file at the root when mise.toml and .config/mise.toml both declare the root', async () => {
+      mockConfigs({
+        'mise.toml': rootConfig,
+        '.config/mise.toml': rootConfig,
+        'app/mise.toml': '',
+      });
+      await expect(findLockFile('app/mise.toml')).resolves.toEqual({
+        lockFileName: 'mise.lock',
+        rootConfigPath: 'mise.toml',
+      });
+    });
+
     it('uses the nearest monorepo root, including the config own directory', async () => {
       mockConfigs({
         'mise.toml': rootConfig,
