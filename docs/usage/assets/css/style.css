@@ -35,6 +35,15 @@
   text-decoration: underline;
 }
 
+/* The announcement banner has a dark background in both color schemes. */
+.md-banner .md-typeset a {
+  color: #5aa9f5;
+}
+
+.md-banner .md-typeset a:is(:focus, :hover) {
+  color: #a7d4ff;
+}
+
 .md-typeset .parents {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
