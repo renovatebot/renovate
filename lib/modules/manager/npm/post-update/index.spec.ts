@@ -310,7 +310,12 @@ describe('modules/manager/npm/post-update/index', () => {
       expect(written.packages['node_modules/@vue-repro/app']).toBeDefined();
     });
 
-    it.each(['packageManager', 'devEngines.packageManager'])(
+    it.each([
+      'packageManager',
+      'devEngines.packageManager',
+      'engines',
+      'volta',
+    ])(
       'keeps transitive npm in the lock file for %s upgrades',
       async (depType) => {
         const lockFile = codeBlock`
