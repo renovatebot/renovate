@@ -1,10 +1,36 @@
 Mix.start()
 Mix.Local.append_archives()
 
-unless Code.ensure_loaded?(:json) and Code.ensure_loaded?(:mix_hex_repo) and
-         function_exported?(:mix_hex_repo, :update_key_lists, 1) do
-  IO.write("unsupported-runtime")
+runtime_error = fn message ->
+  IO.write("runtime-error: " <> message)
   System.halt()
+end
+
+unless Code.ensure_loaded?(:json) do
+  runtime_error.(
+    "Erlang/OTP #{System.otp_release()} lacks the JSON module. Install OTP 27+ on the Renovate worker."
+  )
+end
+
+Application.load(:hex)
+version = Application.spec(:hex, :vsn)
+upgrade = "Run mix local.hex --force in the Renovate worker environment."
+
+cond do
+  is_nil(version) ->
+    runtime_error.("Hex is not installed. #{upgrade}")
+
+  Version.compare(to_string(version), "2.8.0") == :lt ->
+    runtime_error.(
+      "Hex #{version} is installed; registry lookups require Hex 2.8.0 or later. #{upgrade}"
+    )
+
+  not (Code.ensure_loaded?(:mix_hex_repo) and
+           function_exported?(:mix_hex_repo, :update_key_lists, 1)) ->
+    runtime_error.("Hex #{version} could not load its registry verifier. #{upgrade}")
+
+  true ->
+    :ok
 end
 
 # Renovate has already fetched these responses using its host rules and proxy.

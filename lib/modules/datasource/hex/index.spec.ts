@@ -321,7 +321,9 @@ describe('modules/datasource/hex/index', () => {
       },
     );
 
-    it('explains how to upgrade the worker runtime', async () => {
+    it('surfaces the installed Hex version and the upgrade instruction', async () => {
+      const message =
+        'Hex 2.3.1 is installed; registry lookups require Hex 2.8.0 or later. Run mix local.hex --force in the Renovate worker environment.';
       httpMock
         .scope(customRegistryUrl)
         .get('/packages/pkg')
@@ -329,7 +331,7 @@ describe('modules/datasource/hex/index', () => {
         .get('/public_key')
         .reply(404);
       vi.mocked(rawExec).mockResolvedValueOnce({
-        stdout: 'unsupported-runtime',
+        stdout: `runtime-error: ${message}`,
         stderr: '',
       });
       await expect(
@@ -337,7 +339,7 @@ describe('modules/datasource/hex/index', () => {
           registryUrl: customRegistryUrl,
           packageName: 'pkg',
         }),
-      ).rejects.toThrow('mix local.hex --force');
+      ).rejects.toThrow(message);
     });
 
     it('throws for 5xx errors', async () => {

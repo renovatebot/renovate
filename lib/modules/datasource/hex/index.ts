@@ -120,10 +120,9 @@ export class HexDatasource extends Datasource {
         redactOutput: true,
       },
     );
-    if (stdout === 'unsupported-runtime') {
-      throw new Error(
-        'Hex registry lookups require Erlang/OTP 27+ and Hex 2.8.0+. Update the worker with mix local.hex --force.',
-      );
+    const errorPrefix = 'runtime-error: ';
+    if (stdout.startsWith(errorPrefix)) {
+      throw new Error(stdout.slice(errorPrefix.length));
     }
     const releases = RegistryReleases.parse(stdout);
     return releases.length ? { releases } : null;
