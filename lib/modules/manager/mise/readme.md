@@ -145,6 +145,7 @@ Self-hosted administrators can permit these operations by adding "mise" to the g
 Renovate then runs `mise lock` without safe mode.
 
 Once allowed, Renovate runs mise trust before mise lock when a mise.lock file is present. This exposes the trust step in execution logs and defers trust rules to mise.
+When it updates a monorepo root lock file, Renovate also runs `mise trust` on the monorepo root config, because `mise lock` loads it.
 
 In particular:
 
