@@ -20,7 +20,10 @@
  * Material does the same lightening for its own dark primaries (e.g. indigo),
  * so mirror that here with a lighter brand blue for dark mode only.
  */
-[data-md-color-scheme='slate'][data-md-color-primary='custom'] {
+[data-md-color-scheme='slate'][data-md-color-primary='custom'],
+/* The announcement banner has a dark background in both color schemes */
+[data-md-color-scheme='default'][data-md-color-primary='custom'] .md-banner .md-typeset
+{
   --md-typeset-a-color: #5aa9f5;
 }
 
@@ -33,15 +36,6 @@
 }
 .md-typeset a {
   text-decoration: underline;
-}
-
-/* The announcement banner has a dark background in both color schemes. */
-.md-banner .md-typeset a {
-  color: #5aa9f5;
-}
-
-.md-banner .md-typeset a:is(:focus, :hover) {
-  color: #a7d4ff;
 }
 
 .md-typeset .parents {
