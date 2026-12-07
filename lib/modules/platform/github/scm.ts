@@ -1,4 +1,5 @@
 import { isString } from '@sindresorhus/is';
+import { logger } from '../../../logger/index.ts';
 import * as git from '../../../util/git/index.ts';
 import type { CommitFilesConfig } from '../../../util/git/types.ts';
 import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
@@ -16,8 +17,15 @@ export class GithubScm extends DefaultGitScm {
     commitConfig: CommitFilesConfig,
   ): Promise<LongCommitSha | null> {
     let platformCommit = commitConfig.platformCommit;
-    // in fork mode the REST calls would use the App token against the fork, so use git instead
-    if (platformCommit === 'auto' && isGHApp() && !isForkMode()) {
+    if (isForkMode()) {
+      // the platform commit REST calls would write to the fork with the main token, while git pushes with forkToken
+      if (platformCommit === 'enabled') {
+        logger.once.warn(
+          'platformCommit is not supported with forkToken, committing with git instead',
+        );
+      }
+      platformCommit = 'disabled';
+    } else if (platformCommit === 'auto' && isGHApp()) {
       platformCommit = 'enabled';
     }
 

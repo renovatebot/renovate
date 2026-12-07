@@ -400,12 +400,6 @@ importers:
       '@containerbase/semantic-release-pnpm':
         specifier: 1.4.4
         version: 1.4.4(semantic-release@25.0.9)
-      '@emulators/core':
-        specifier: 0.15.0
-        version: 0.15.0
-      '@emulators/github':
-        specifier: 0.15.0
-        version: 0.15.0
       '@hyrious/marshal':
         specifier: 0.3.5
         version: 0.3.5
@@ -936,12 +930,6 @@ packages:
 
   '@emnapi/wasi-threads@2.2.0':
     resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
-
-  '@emulators/core@0.15.0':
-    resolution: {integrity: sha512-mfAbjjwUBdi7KC7+YO5epdJtPP865A8wJjp3sk6Y31wlJjPe6jL2YeQNeT/m3vAGz9NBkjOnkqbQLElSFn/Ccw==}
-
-  '@emulators/github@0.15.0':
-    resolution: {integrity: sha512-lFG1hYdK6GrZrJSXSfnUFKkMCAR/FaupODT9tYLGrRvBsc8dIO4QwVxHVQSngSIuFqMCMQiCkpm1kikr2inevg==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -4054,9 +4042,6 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jose@6.2.18:
-    resolution: {integrity: sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==}
-
   js-md4@0.3.2:
     resolution: {integrity: sha512-/GDnfQYsltsjRswQhN9fhv3EMw2sCpUdrdxyWDOUK7eyD++r3gRhzgiQgc/x4MAv2i1iuQ4lxO5mvqM3vj4bwA==}
 
@@ -6630,14 +6615,6 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
-
-  '@emulators/core@0.15.0':
-    dependencies:
-      jose: 6.2.18
-
-  '@emulators/github@0.15.0':
-    dependencies:
-      '@emulators/core': 0.15.0
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -9481,8 +9458,6 @@ snapshots:
       pretty-format: 29.7.0
 
   jiti@2.7.0: {}
-
-  jose@6.2.18: {}
 
   js-md4@0.3.2: {}
 

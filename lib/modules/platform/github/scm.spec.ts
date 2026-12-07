@@ -1,4 +1,4 @@
-import { fakeSha, git } from '~test/util.ts';
+import { fakeSha, git, logger } from '~test/util.ts';
 import { PR_ALREADY_IN_MERGE_QUEUE } from '../../../constants/error-messages.ts';
 import type { CommitFilesConfig } from '../../../util/git/types.ts';
 import * as _github from './index.ts';
@@ -80,7 +80,6 @@ describe('modules/platform/github/scm', () => {
   });
 
   it('platformCommit = auto, github app and fork mode => delegate to git', async () => {
-    github.isGHApp.mockReturnValueOnce(true);
     github.isForkMode.mockReturnValueOnce(true);
 
     await githubScm.commitAndPush({
@@ -93,23 +92,25 @@ describe('modules/platform/github/scm', () => {
       platformCommit: 'auto',
     });
     expect(github.commitFiles).not.toHaveBeenCalled();
+    expect(logger.logger.once.warn).not.toHaveBeenCalled();
   });
 
-  it('platformCommit = enabled, github app and fork mode => delegate to github', async () => {
-    github.isGHApp.mockReturnValueOnce(true);
+  it('platformCommit = enabled and fork mode => delegate to git and warn', async () => {
     github.isForkMode.mockReturnValueOnce(true);
 
-    // an explicit `enabled` is deliberately not downgraded to git in fork mode
     await githubScm.commitAndPush({
       ...commitObj,
       platformCommit: 'enabled',
     });
 
-    expect(git.commitFiles).not.toHaveBeenCalled();
-    expect(github.commitFiles).toHaveBeenCalledExactlyOnceWith({
+    expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith({
       ...commitObj,
       platformCommit: 'enabled',
     });
+    expect(github.commitFiles).not.toHaveBeenCalled();
+    expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
+      'platformCommit is not supported with forkToken, committing with git instead',
+    );
   });
 
   it('replaces links in the commit message', async () => {

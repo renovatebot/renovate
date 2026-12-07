@@ -105,19 +105,26 @@ describe('modules/platform/github/scm.integration', () => {
 
   // The personal access token row passes on the unfixed code too, so it is a guard, not a reproduction
   it.each`
-    token        | desc
-    ${appToken}  | ${'GitHub App token'}
-    ${'ghp_123'} | ${'personal access token (unaffected)'}
-  `('commits with git in fork mode with a $desc', async ({ token }) => {
-    await initGithub(token, 'fork-token');
+    token        | platformCommit | desc
+    ${appToken}  | ${'auto'}      | ${'GitHub App token'}
+    ${appToken}  | ${'enabled'}   | ${'GitHub App token and platformCommit=enabled'}
+    ${'ghp_123'} | ${'auto'}      | ${'personal access token (unaffected)'}
+  `(
+    'commits with git in fork mode with a $desc',
+    async ({ token, platformCommit }) => {
+      await initGithub(token, 'fork-token');
 
-    const res = await githubScm.commitAndPush(commitConfig);
+      const res = await githubScm.commitAndPush({
+        ...commitConfig,
+        platformCommit,
+      });
 
-    expect(res).toBe(gitCommitSha);
-    expect(git.commitFiles).toHaveBeenCalledOnce();
-    expect(git.prepareCommit).not.toHaveBeenCalled();
-    expect(git.pushCommitToRenovateRef).not.toHaveBeenCalled();
-  });
+      expect(res).toBe(gitCommitSha);
+      expect(git.commitFiles).toHaveBeenCalledOnce();
+      expect(git.prepareCommit).not.toHaveBeenCalled();
+      expect(git.pushCommitToRenovateRef).not.toHaveBeenCalled();
+    },
+  );
 
   it('commits via the REST API with a GitHub App token outside fork mode', async () => {
     await initGithub(appToken);
