@@ -82,9 +82,12 @@ export async function updateArtifacts({
 
   let existingLockFileContent = await readLocalFile(lockFileName, 'utf8');
   if (!existingLockFileContent) {
-    const lockFileError = await checkLockFileReadError(lockFileName);
-    if (lockFileError) {
-      return lockFileError;
+    // an empty lock file reads as '' and is treated like a missing one
+    if (existingLockFileContent === null) {
+      const lockFileError = await checkLockFileReadError(lockFileName);
+      if (lockFileError) {
+        return lockFileError;
+      }
     }
 
     const parentLockFileName = await findLocalSiblingOrParent(
@@ -99,7 +102,7 @@ export async function updateArtifacts({
     if (parentLockFileName && existingLockFileContent) {
       lockFileName = parentLockFileName;
       isUmbrella = true;
-    } else if (parentLockFileName) {
+    } else if (parentLockFileName && existingLockFileContent === null) {
       const lockFileError = await checkLockFileReadError(parentLockFileName);
       // v8 ignore else -- needs an umbrella parent lock file that reads cleanly
       if (lockFileError) {

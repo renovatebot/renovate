@@ -16,7 +16,7 @@ import { GitlabCommit, GitlabCommits, GitlabTags } from './schema.ts';
 export class GitlabTagsDatasource extends GitHostTagsDigestDatasource<GitlabHttp> {
   static readonly id = 'gitlab-tags';
 
-  protected getSourceUrl(packageName: string, registryUrl?: string): string {
+  getSourceUrl(packageName: string, registryUrl?: string): string {
     return getSourceUrl(packageName, registryUrl);
   }
 
@@ -62,6 +62,7 @@ export class GitlabTagsDatasource extends GitHostTagsDigestDatasource<GitlabHttp
 
     return gitlabTags.map(({ name, commit }) => ({
       version: name,
+      newDigest: commit.id,
       releaseTimestamp: asTimestamp(commit.created_at),
     }));
   }
