@@ -1133,6 +1133,56 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('throws update-failure when combined value and digest update fails confirmation with no later match', async () => {
+      const yaml = codeBlock`
+        images:
+          - tag: v1.0.0
+            digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+      `;
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'ghcr.io/example/absent-from-file';
+      upgrade.depNameTemplate = 'ghcr.io/example/absent-from-file';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.fileFormat = 'yaml';
+      upgrade.matchStrings = [
+        'images[tag="v1.0.0"].{"currentValue": tag, "currentDigest": digest}',
+      ];
+      upgrade.depIndex = 0;
+      upgrade.currentValue = 'v1.0.0';
+      upgrade.newValue = 'v1.1.0';
+      upgrade.currentDigest =
+        'sha256:1111111111111111111111111111111111111111111111111111111111111111';
+      upgrade.newDigest =
+        'sha256:3333333333333333333333333333333333333333333333333333333333333333';
+      upgrade.updateType = 'minor';
+      upgrade.packageFile = 'config.yaml';
+
+      await expect(
+        doAutoReplace(upgrade, yaml, reuseExistingBranch),
+      ).rejects.toThrow('update-failure');
+    });
+
+    it('returns existing content when neither depName nor currentValue is present in file', async () => {
+      const yaml = codeBlock`
+        images:
+          - tag: v1.0.0
+            digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+      `;
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'ghcr.io/example/absent-from-file';
+      upgrade.currentValue = 'v9.9.9';
+      upgrade.newValue = 'v9.9.10';
+      upgrade.currentDigest =
+        'sha256:1111111111111111111111111111111111111111111111111111111111111111';
+      upgrade.newDigest =
+        'sha256:2222222222222222222222222222222222222222222222222222222222222222';
+      upgrade.updateType = 'minor';
+      upgrade.packageFile = 'config.yaml';
+
+      const res = await doAutoReplace(upgrade, yaml, reuseExistingBranch);
+      expect(res).toBe(yaml);
+    });
+
     it('updates with mix deps replacement', async () => {
       const exs = codeBlock`
         defmodule MyProject.MixProject do
