@@ -16,6 +16,7 @@ import type { PackageRule, RenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
+import { isCustomManager } from '../../../modules/manager/custom/index.ts';
 import type {
   PackageDependency,
   PackageFile,
@@ -655,7 +656,12 @@ export class Vulnerabilities {
       affected,
     );
 
+    // The rule sets this dependency's versioning, which may not fit the same
+    // package in another manager.
+    const manager = packageFileConfig.manager!;
+
     return {
+      matchManagers: [isCustomManager(manager) ? `custom.${manager}` : manager],
       matchDatasources: [datasource],
       matchPackageNames: [packageName],
       ...(depType ? { matchDepTypes: [depType] } : {}),

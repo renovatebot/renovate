@@ -1485,6 +1485,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         allowedVersions?: string;
       } = await applyPackageRules({
         packageRules: config.packageRules,
+        manager: 'gomod',
         depName: 'go',
         packageName: 'go',
         depType: 'toolchain',
@@ -1498,6 +1499,7 @@ describe('workers/repository/process/vulnerabilities', () => {
       const golangDep: PackageRuleInputConfig & { allowedVersions?: string } =
         await applyPackageRules({
           packageRules: config.packageRules,
+          manager: 'gomod',
           depName: 'go',
           packageName: 'go',
           depType: 'golang',
@@ -1639,6 +1641,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         const dep: PackageRuleInputConfig & { allowedVersions?: string } =
           await applyPackageRules({
             packageRules: config.packageRules,
+            manager: 'npm',
             ...semver,
             lockedVersion,
             versioning: 'npm',
@@ -1707,6 +1710,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         const res: PackageRuleInputConfig & { allowedVersions?: string } =
           await applyPackageRules({
             packageRules: config.packageRules,
+            manager: 'npm',
             ...dep,
             versioning: 'npm',
           });
@@ -1857,6 +1861,85 @@ describe('workers/repository/process/vulnerabilities', () => {
           isVulnerabilityAlert: true,
         },
       ]);
+    });
+
+    it('keeps the versioning of a cargo dependency when a custom manager holds the same crate', async () => {
+      // Custom managers come last, so without matchManagers the regex rule would win.
+      const packageFiles: Record<string, PackageFile[]> = {
+        cargo: [
+          {
+            deps: [
+              {
+                depName: 'serde_json',
+                packageName: 'serde_json',
+                currentValue: '1.0',
+                lockedVersion: '1.0.154',
+                datasource: 'crate',
+              },
+            ],
+            packageFile: 'Cargo.toml',
+          },
+        ],
+        regex: [
+          {
+            deps: [
+              {
+                depName: 'serde_json',
+                packageName: 'serde_json',
+                currentValue: '1.0.154',
+                versioning: 'semver',
+                datasource: 'crate',
+              },
+            ],
+            packageFile: 'Cargo.lock',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValue([
+        {
+          id: 'RUSTSEC-2026-0649',
+          modified: '',
+          affected: [
+            {
+              package: { ecosystem: 'crates.io', name: 'serde_json' },
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0.0.0-0' }, { fixed: '1.0.157' }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      function dep(manager: string, currentValue: string, versioning: string) {
+        return applyPackageRules({
+          ...config,
+          manager,
+          datasource: 'crate',
+          depName: 'serde_json',
+          packageName: 'serde_json',
+          currentValue,
+          lockedVersion: '1.0.154',
+          versioning,
+        });
+      }
+      await expect(dep('cargo', '1.0', 'cargo')).resolves.toMatchObject({
+        versioning: 'cargo',
+        allowedVersions: '>= 1.0.157',
+        isVulnerabilityAlert: true,
+      });
+      await expect(dep('regex', '1.0.154', 'semver')).resolves.toMatchObject({
+        versioning: 'semver',
+        allowedVersions: '>= 1.0.157',
+        isVulnerabilityAlert: true,
+      });
     });
 
     it('proposes a fresh security fix immediately despite minimumReleaseAge', async () => {
