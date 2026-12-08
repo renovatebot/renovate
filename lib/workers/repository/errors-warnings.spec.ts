@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial } from '~test/util.ts';
 import type { PackageFile } from '../../modules/manager/types.ts';
 import {
@@ -11,10 +11,10 @@ import {
 
 describe('workers/repository/errors-warnings', () => {
   describe('getWarnings()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>();
+      config = partial<DefaultedRenovateConfig>();
     });
 
     it('returns warning text', () => {
@@ -180,7 +180,7 @@ describe('workers/repository/errors-warnings', () => {
     });
 
     it('suppress notifications contains dependencyLookupWarnings flag then return empty string', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: ['dependencyLookupWarnings'],
       });
       const packageFiles: Record<string, PackageFile[]> = {};
@@ -191,7 +191,7 @@ describe('workers/repository/errors-warnings', () => {
 
   describe('getDepWarningsDashboard()', () => {
     it('returns dependency dashboard warning text', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: [],
       });
       const packageFiles: Record<string, PackageFile[]> = {
@@ -243,7 +243,7 @@ describe('workers/repository/errors-warnings', () => {
     });
 
     it('dependency dashboard warning returns empty string', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: [],
       });
       const packageFiles: Record<string, PackageFile[]> = {};
@@ -252,7 +252,7 @@ describe('workers/repository/errors-warnings', () => {
     });
 
     it('suppress notifications contains dependencyLookupWarnings flag then return empty string', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: ['dependencyLookupWarnings'],
       });
       const packageFiles: Record<string, PackageFile[]> = {};
@@ -262,10 +262,10 @@ describe('workers/repository/errors-warnings', () => {
   });
 
   describe('getErrors()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>();
+      config = partial<DefaultedRenovateConfig>();
     });
 
     it('returns error text', () => {
@@ -298,7 +298,7 @@ describe('workers/repository/errors-warnings', () => {
 
   describe('getDepWarningsOnboardingPR()', () => {
     it('returns onboarding warning text', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: [],
       });
       const packageFiles: Record<string, PackageFile[]> = {
@@ -356,7 +356,7 @@ describe('workers/repository/errors-warnings', () => {
     });
 
     it('handle empty package files', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: [],
       });
       const packageFiles: Record<string, PackageFile[]> = {
@@ -369,7 +369,7 @@ describe('workers/repository/errors-warnings', () => {
     });
 
     it('suppress notifications contains dependencyLookupWarnings flag then return empty string', () => {
-      const config: RenovateConfig = partial<RenovateConfig>({
+      const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
         suppressNotifications: ['dependencyLookupWarnings'],
       });
       const packageFiles: Record<string, PackageFile[]> = {};
@@ -380,7 +380,7 @@ describe('workers/repository/errors-warnings', () => {
     it('handles undefined', () => {
       const res = getDepWarningsOnboardingPR(
         undefined as never,
-        partial<RenovateConfig>({ suppressNotifications: [] }),
+        partial<DefaultedRenovateConfig>({ suppressNotifications: [] }),
       );
       expect(res).toBe('');
     });

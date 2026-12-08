@@ -1,6 +1,6 @@
 import { isUndefined } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { FindPRConfig, Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -19,7 +19,7 @@ export type CheckConfigMigrationBranchResult =
     };
 
 export async function checkConfigMigrationBranch(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   migratedConfigData: MigratedData,
 ): Promise<CheckConfigMigrationBranchResult> {
   logger.debug('checkConfigMigrationBranch()');
@@ -126,7 +126,10 @@ export async function migrationPrExists(
   return await platform.getBranchPr(branchName, targetBranch);
 }
 
-async function handlePr(config: RenovateConfig, pr: Pr): Promise<void> {
+async function handlePr(
+  config: DefaultedRenovateConfig,
+  pr: Pr,
+): Promise<void> {
   if (await scm.branchExists(pr.sourceBranch)) {
     if (GlobalConfig.get('dryRun')) {
       logger.info(`DRY-RUN: Would delete branch ${pr.sourceBranch}`);
@@ -137,7 +140,7 @@ async function handlePr(config: RenovateConfig, pr: Pr): Promise<void> {
 }
 
 async function isMigrationBranchModified(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   configMigrationBranch: string,
 ): Promise<boolean> {
   const baseBranch = config.defaultBranch!;

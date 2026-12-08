@@ -3,7 +3,7 @@ import type { GlobalDefaultedConfigKey } from './defaults.ts';
 import { globalConfigOptions } from './global-options.ts';
 import type {
   InternalGlobalConfigOptions,
-  RenovateConfigFile,
+  RenovateConfig,
   RepoGlobalConfig,
 } from './types.ts';
 
@@ -52,9 +52,7 @@ export class GlobalConfig {
    * Sets the global options of `config`, and gives the config without them.
    */
   static set<
-    T extends RenovateConfigFile &
-      RepoGlobalConfig &
-      InternalGlobalConfigOptions,
+    T extends RenovateConfig & RepoGlobalConfig & InternalGlobalConfigOptions,
   >(config: T): Omit<T, (typeof globalConfigOptions)[number]> {
     GlobalConfig.reset();
 
@@ -76,7 +74,7 @@ export class GlobalConfig {
  * Sets the global options which HTTP requests consult, for the requests made before the full global config is set.
  */
 export function setHttpGlobalConfig(
-  config: RenovateConfigFile & RepoGlobalConfig,
+  config: RenovateConfig & RepoGlobalConfig,
 ): void {
   GlobalConfig.set({
     allowedHeaders: config.allowedHeaders,

@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fakeSha, git, logger, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { type AllConfig } from '../../../config/types.ts';
@@ -31,10 +31,10 @@ const merge = vi.mocked(_merge);
 const cache = vi.mocked(_cache);
 
 describe('workers/repository/reconfigure/index', () => {
-  const config = partial<RenovateConfig>({
+  const config = partial<DefaultedRenovateConfig>({
     branchPrefix: 'prefix/',
     baseBranch: 'base',
-    statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+    statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
       configValidation: 'config-validation',
     }),
   });
@@ -50,7 +50,7 @@ describe('workers/repository/reconfigure/index', () => {
     utils.getReconfigureConfig.mockResolvedValue({
       ok: true,
       configFileName: 'renovate.json',
-      config: partial<RenovateConfig>({ labels: ['label'] }),
+      config: partial<DefaultedRenovateConfig>({ labels: ['label'] }),
     });
     utils.getReconfigureBranchName.mockReturnValue('prefix/reconfigure');
     process.extractDependencies.mockResolvedValue({

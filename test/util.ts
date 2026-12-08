@@ -1,6 +1,9 @@
 import upath from 'upath';
 import type { DeepMockProxy } from 'vitest-mock-extended';
-import type { RenovateConfig } from '../lib/config/types.ts';
+import type {
+  DefaultedRenovateConfig,
+  RenovateConfig,
+} from '../lib/config/types.ts';
 import * as _logger from '../lib/logger/index.ts';
 import type { Platform } from '../lib/modules/platform/index.ts';
 import { platform as _platform } from '../lib/modules/platform/index.ts';
@@ -44,7 +47,7 @@ export const hostRules = vi.mocked(_hostRules);
 export const logger: ReturnType<typeof vi.mockObject<typeof _logger>> =
   vi.mocked(_logger, true);
 
-export type { RenovateConfig };
+export type { DefaultedRenovateConfig, RenovateConfig };
 
 function getCallerFileName(): string | null {
   let result: string | null = null;

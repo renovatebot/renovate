@@ -1,5 +1,5 @@
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -13,7 +13,7 @@ import type { MigratedData } from '../branch/migrated-data.ts';
 import { getMigrationBranchName } from '../common.ts';
 
 export async function ensureConfigMigrationPr(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   migratedConfigData: MigratedData,
 ): Promise<Pr | null> {
   logger.debug('ensureConfigMigrationPr()');

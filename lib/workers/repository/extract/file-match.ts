@@ -1,7 +1,4 @@
-import type {
-  RenovateConfig,
-  RenovateConfigFile,
-} from '../../../config/types.ts';
+import type { RenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { minimatch } from '../../../util/minimatch.ts';
@@ -41,7 +38,7 @@ export function filterIgnoredFiles(
 }
 
 export function getFilteredFileList(
-  config: Pick<RenovateConfigFile, 'includePaths' | 'ignorePaths'>,
+  config: Pick<RenovateConfig, 'includePaths' | 'ignorePaths'>,
   fileList: string[],
 ): string[] {
   return instrument('getFilteredFileList', () => {

@@ -1,6 +1,6 @@
 import { partial, platform } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import type { Pr } from '../../../../modules/platform/types.ts';
 import * as _util from '../../../../util/sample.ts';
 import * as _codeOwners from './code-owners.ts';
@@ -14,7 +14,7 @@ const codeOwners = vi.mocked(_codeOwners);
 
 describe('workers/repository/update/pr/participants', () => {
   // oxlint-disable-next-line renovate/prefer-partial-in-specs -- assigneesSampleSize/reviewersSampleSize intentionally set to null, which the type does not allow, to simulate an unset value
-  const config: RenovateConfig = {
+  const config: DefaultedRenovateConfig = {
     assignees: ['a', 'b', '@c'],
     reviewers: ['x', 'y', '@z'],
     additionalReviewers: [],

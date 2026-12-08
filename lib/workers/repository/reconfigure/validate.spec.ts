@@ -1,5 +1,5 @@
 import { mock } from 'vitest-mock-extended';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fakeSha, git, partial, platform } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { logger } from '../../../logger/index.ts';
@@ -10,16 +10,16 @@ vi.mock('../../../util/git/index.ts');
 vi.mock('../init/merge.ts');
 
 describe('workers/repository/reconfigure/validate', () => {
-  const config: RenovateConfig = partial<RenovateConfig>({
+  const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
     branchPrefix: 'prefix/',
     baseBranch: 'base',
     defaultBranch: 'base',
-    statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+    statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
       configValidation: 'renovate/config-validation',
     }),
   });
 
-  const reconfigureConfig = partial<RenovateConfig>({
+  const reconfigureConfig = partial<DefaultedRenovateConfig>({
     labels: ['foo'],
   });
   const configFileName = 'renovate.json';
@@ -34,7 +34,7 @@ describe('workers/repository/reconfigure/validate', () => {
   it('handles failed validation', async () => {
     await validateReconfigureBranch(
       config,
-      partial<RenovateConfig>({
+      partial<DefaultedRenovateConfig>({
         ...reconfigureConfig,
         enabledManagers: ['docker'],
       }),
@@ -57,7 +57,7 @@ describe('workers/repository/reconfigure/validate', () => {
   it('adds comment if reconfigure PR exists', async () => {
     await validateReconfigureBranch(
       config,
-      partial<RenovateConfig>({
+      partial<DefaultedRenovateConfig>({
         ...reconfigureConfig,
         enabledManagers: ['docker'],
       }),
@@ -92,7 +92,7 @@ describe('workers/repository/reconfigure/validate', () => {
     await validateReconfigureBranch(
       {
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           configValidation: null,
         }),
       },
@@ -111,7 +111,7 @@ describe('workers/repository/reconfigure/validate', () => {
     await validateReconfigureBranch(
       {
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           configValidation: '',
         }),
       },
@@ -143,7 +143,7 @@ describe('workers/repository/reconfigure/validate', () => {
   it('handles non-default config file', async () => {
     await validateReconfigureBranch(
       config,
-      partial<RenovateConfig>({
+      partial<DefaultedRenovateConfig>({
         ...reconfigureConfig,
         enabledManagers: ['npm'],
       }),
@@ -161,7 +161,10 @@ describe('workers/repository/reconfigure/validate', () => {
   it('migrates config before validating', async () => {
     await validateReconfigureBranch(
       config,
-      partial<RenovateConfig>({ ...reconfigureConfig, baseBranches: ['main'] }),
+      partial<DefaultedRenovateConfig>({
+        ...reconfigureConfig,
+        baseBranches: ['main'],
+      }),
       configFileName,
       null,
     );
@@ -176,7 +179,7 @@ describe('workers/repository/reconfigure/validate', () => {
   it('handles array fields which accept strings', async () => {
     await validateReconfigureBranch(
       config,
-      partial<RenovateConfig>({
+      partial<DefaultedRenovateConfig>({
         ...reconfigureConfig,
         packageRules: [
           {

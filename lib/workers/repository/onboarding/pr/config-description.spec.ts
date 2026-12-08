@@ -1,5 +1,5 @@
 import { codeBlock } from 'common-tags';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { PackageFile } from '../../../../modules/manager/types.ts';
@@ -7,11 +7,11 @@ import { getConfigDesc } from './config-description.ts';
 
 describe('workers/repository/onboarding/pr/config-description', () => {
   describe('getConfigDesc()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
       GlobalConfig.reset();
-      config = partial<RenovateConfig>({ schedule: ['at any time'] });
+      config = partial<DefaultedRenovateConfig>({ schedule: ['at any time'] });
     });
 
     it('returns empty', () => {

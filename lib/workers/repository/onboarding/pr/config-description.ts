@@ -1,9 +1,9 @@
 import { isArray, isString } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { PackageFile } from '../../../../modules/manager/types.ts';
 
-export function getScheduleDesc(config: RenovateConfig): string[] {
+export function getScheduleDesc(config: DefaultedRenovateConfig): string[] {
   logger.debug('getScheduleDesc()');
   logger.trace({ config });
   if (
@@ -17,7 +17,7 @@ export function getScheduleDesc(config: RenovateConfig): string[] {
   return [desc];
 }
 
-function getDescriptionArray(config: RenovateConfig): string[] {
+function getDescriptionArray(config: DefaultedRenovateConfig): string[] {
   logger.debug('getDescriptionArray()');
   logger.trace({ config });
   const desc = isArray(config.description, isString) ? config.description : [];
@@ -25,7 +25,7 @@ function getDescriptionArray(config: RenovateConfig): string[] {
 }
 
 export function getConfigDesc(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   // TODO: remove unused parameter
   _packageFiles?: Record<string, PackageFile[]>,
 ): string {

@@ -2,7 +2,7 @@ import type { Indent } from 'detect-indent';
 import { Fixtures } from '~test/fixtures.ts';
 import { partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import type { Pr } from '../../../modules/platform/types.ts';
 import { applyRepoConfigDefaults } from '../init/defaults.ts';
 import { checkConfigMigrationBranch } from './branch/index.ts';
@@ -33,7 +33,7 @@ describe('workers/repository/config-migration/index', () => {
 
   it('does nothing when in silent mode', async () => {
     const res = await configMigration(
-      partial<RenovateConfig>({ ...config, mode: 'silent' }),
+      partial<DefaultedRenovateConfig>({ ...config, mode: 'silent' }),
       [],
     );
     expect(res).toMatchObject({ result: 'no-migration' });

@@ -1,5 +1,5 @@
 import { partial } from '~test/util.ts';
-import type { RenovateConfig } from '../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../config/types.ts';
 import { needsNpmrcFromDisk, withNpmrc, withoutNpmrc } from './npmrc.ts';
 import type { NpmrcPackageFile, PackageFile } from './types.ts';
 
@@ -43,7 +43,7 @@ describe('modules/manager/npmrc', () => {
     it('rebuilds the npmrc of managers with supportsNpmrc only', async () => {
       const result = await withNpmrc(
         withoutNpmrc(packageFiles),
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           npmrc: 'config',
           npmrcMerge: true,
         }),

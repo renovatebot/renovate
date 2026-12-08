@@ -1,5 +1,5 @@
 import { mock } from 'vitest-mock-extended';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fakeSha, fs, git, platform, scm } from '~test/util.ts';
 import { getConfigFileNames } from '../../../../config/app-strings.ts';
 import { getConfig } from '../../../../config/defaults.ts';
@@ -40,7 +40,7 @@ const newOnboardingSha = fakeSha('new-onboarding-sha');
 
 describe('workers/repository/onboarding/branch/index', () => {
   describe('checkOnboardingBranch', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
       memCache.init();

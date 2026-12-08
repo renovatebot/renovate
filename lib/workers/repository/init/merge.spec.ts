@@ -2,14 +2,14 @@ import { isNullOrUndefined } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
 import type { MockInstance } from 'vitest';
 import * as httpMock from '~test/http-mock.ts';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fs, logger, partial, platform, scm } from '~test/util.ts';
 import * as decrypt from '../../../config/decrypt.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import * as _migrateAndValidate from '../../../config/migrate-validate.ts';
 import * as _migrate from '../../../config/migration.ts';
-import type { AllConfig, RenovateConfigFile } from '../../../config/types.ts';
+import type { AllConfig, RenovateConfig } from '../../../config/types.ts';
 import * as configValidation from '../../../config/validation.ts';
 import { CONFIG_VALIDATION } from '../../../constants/error-messages.ts';
 import * as npmApi from '../../../modules/datasource/npm/index.ts';
@@ -44,7 +44,7 @@ const migrate = vi.mocked(_migrate);
 const migrateAndValidate = vi.mocked(_migrateAndValidate);
 const onboardingCache = vi.mocked(_onboardingCache);
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 function mockProcessExitOnce(): [MockInstance<NodeJS.Process['exit']>, Error] {
   const mockedError = new Error('mocked exit called');
@@ -1130,8 +1130,8 @@ describe('workers/repository/init/merge', () => {
       const res = await mergeRenovateConfig({
         ...config,
         configValidationError: true,
-        // oxlint-disable-next-line renovate/prefer-partial-in-specs -- a legacy option name, so deliberately absent from `RenovateConfig`
-        repositoryEntryConfig: { renovateFork: true } as RenovateConfigFile,
+        // oxlint-disable-next-line renovate/prefer-partial-in-specs -- a legacy option name, so deliberately absent from `DefaultedRenovateConfig`
+        repositoryEntryConfig: { renovateFork: true } as RenovateConfig,
       });
 
       expect(res.forkProcessing).toBe('enabled');

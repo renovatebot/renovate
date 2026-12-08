@@ -1,4 +1,4 @@
-import type { GlobalInheritableConfig, RenovateConfigFile } from './types.ts';
+import type { GlobalInheritableConfig, RenovateConfig } from './types.ts';
 
 export const NOT_PRESENT = Symbol('not-present');
 
@@ -29,9 +29,7 @@ export class InheritConfig {
     return NOT_PRESENT;
   }
 
-  static set(
-    config: RenovateConfigFile & GlobalInheritableConfig,
-  ): RenovateConfigFile {
+  static set(config: RenovateConfig & GlobalInheritableConfig): RenovateConfig {
     InheritConfig.reset();
 
     const result = { ...config };

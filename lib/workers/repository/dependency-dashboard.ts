@@ -6,7 +6,7 @@ import {
 } from '@sindresorhus/is';
 import { DateTime } from 'luxon';
 import { GlobalConfig } from '../../config/global.ts';
-import type { RenovateConfig } from '../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../config/types.ts';
 import { logger } from '../../logger/index.ts';
 import type { PackageFile } from '../../modules/manager/types.ts';
 import { platform } from '../../modules/platform/index.ts';
@@ -332,7 +332,10 @@ function getBranchesListMd(
   return `${result.trimEnd()}\n\n`;
 }
 
-function appendRepoProblems(config: RenovateConfig, issueBody: string): string {
+function appendRepoProblems(
+  config: DefaultedRenovateConfig,
+  issueBody: string,
+): string {
   let newIssueBody = issueBody;
   const repoProblems = extractRepoProblems(config.repository);
   if (repoProblems.size) {
@@ -701,7 +704,7 @@ export async function ensureDependencyDashboard(
 }
 
 export function getAbandonedPackagesMd(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): string {
   const abandonedPackages: Record<
@@ -766,7 +769,7 @@ export function getAbandonedPackagesMd(
   return abandonedMd;
 }
 
-function getFooter(config: RenovateConfig): string {
+function getFooter(config: DefaultedRenovateConfig): string {
   let footer = '';
   if (config.dependencyDashboardFooter?.length) {
     footer += `---\n${template.compile(config.dependencyDashboardFooter, config)}\n`;
@@ -776,7 +779,7 @@ function getFooter(config: RenovateConfig): string {
 }
 
 export async function getDashboardMarkdownVulnerabilities(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<string> {
   let result = '';

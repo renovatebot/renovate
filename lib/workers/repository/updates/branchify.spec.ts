@@ -1,4 +1,4 @@
-import { type RenovateConfig, git, partial } from '~test/util.ts';
+import { type DefaultedRenovateConfig, git, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { extractPackageJson } from '../../../modules/manager/npm/extract/common/package-file.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
@@ -15,7 +15,7 @@ const embedChangelogs = vi.mocked(_changelog).embedChangelogs;
 vi.mock('./flatten.ts');
 vi.mock('../changelog/index.ts');
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
   config = applyRepoConfigDefaults(getConfig());

@@ -2,7 +2,7 @@ import type { Indent } from 'detect-indent';
 import type { RequestError, Response } from 'got';
 import { mock } from 'vitest-mock-extended';
 import { Fixtures } from '~test/fixtures.ts';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform, scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -20,7 +20,7 @@ describe('workers/repository/config-migration/pr/index', () => {
     './migrated-data.json',
   );
   const prTitle = new ConfigMigrationCommitMessageFactory(
-    partial<RenovateConfig>(),
+    partial<DefaultedRenovateConfig>(),
     configFileName,
   ).getPrTitle();
   const migratedData: MigratedData = {
@@ -28,7 +28,7 @@ describe('workers/repository/config-migration/pr/index', () => {
     filename: configFileName,
     indent: partial<Indent>(),
   };
-  let config: RenovateConfig;
+  let config: DefaultedRenovateConfig;
 
   beforeEach(() => {
     GlobalConfig.reset();
@@ -165,7 +165,7 @@ describe('workers/repository/config-migration/pr/index', () => {
 
     it('creates PR with no footer configured', async () => {
       await ensureConfigMigrationPr(
-        partial<RenovateConfig>({ ...config, prFooter: undefined }),
+        partial<DefaultedRenovateConfig>({ ...config, prFooter: undefined }),
         migratedData,
       );
 

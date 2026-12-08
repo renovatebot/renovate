@@ -7,7 +7,7 @@ import {
 import { coerceObject } from '../util/object.ts';
 import { regEx } from '../util/regex.ts';
 import { addSecretForSanitizing } from '../util/sanitize.ts';
-import type { AllConfig, RenovateConfigFile } from './types.ts';
+import type { AllConfig, RenovateConfig } from './types.ts';
 
 const namePattern = '[A-Za-z][A-Za-z0-9_]*';
 const nameRegex = regEx(`^${namePattern}$`);
@@ -45,18 +45,18 @@ function validateNestedInterpolatedValues<T extends 'secrets' | 'variables'>(
 }
 
 export function validateConfigSecretsAndVariables(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
 ): void {
   validateNestedInterpolatedValues(config, 'secrets');
   validateNestedInterpolatedValues(config, 'variables');
 }
 
 interface ApplySecretsAndVariablesConfig<
-  T extends RenovateConfigFile = RenovateConfigFile,
+  T extends RenovateConfig = RenovateConfig,
 > {
   config: T;
-  secrets?: RenovateConfigFile['secrets'];
-  variables?: RenovateConfigFile['variables'];
+  secrets?: RenovateConfig['secrets'];
+  variables?: RenovateConfig['variables'];
   deleteSecrets?: boolean;
   deleteVariables?: boolean;
 }
@@ -66,13 +66,13 @@ interface ApplySecretsAndVariablesConfig<
  *
  * The config keeps its type other than the secrets and variables it deletes, as interpolating only replaces strings.
  */
-export function applySecretsAndVariablesToConfig<T extends RenovateConfigFile>(
+export function applySecretsAndVariablesToConfig<T extends RenovateConfig>(
   applyConfig: ApplySecretsAndVariablesConfig<T> & {
     deleteSecrets: false;
     deleteVariables: false;
   },
 ): T;
-export function applySecretsAndVariablesToConfig<T extends RenovateConfigFile>(
+export function applySecretsAndVariablesToConfig<T extends RenovateConfig>(
   applyConfig: ApplySecretsAndVariablesConfig<T> & {
     deleteSecrets?: true;
     deleteVariables?: true;
@@ -80,10 +80,10 @@ export function applySecretsAndVariablesToConfig<T extends RenovateConfigFile>(
 ): Omit<T, 'secrets' | 'variables'>;
 export function applySecretsAndVariablesToConfig(
   applyConfig: ApplySecretsAndVariablesConfig,
-): RenovateConfigFile;
+): RenovateConfig;
 export function applySecretsAndVariablesToConfig(
   applyConfig: ApplySecretsAndVariablesConfig,
-): RenovateConfigFile {
+): RenovateConfig {
   const { config, deleteSecrets, deleteVariables } = applyConfig;
   const secrets = applyConfig.secrets ?? config.secrets;
   const variables = applyConfig.variables ?? config.variables;

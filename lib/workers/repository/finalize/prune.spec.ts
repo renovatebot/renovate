@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { git, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
@@ -6,10 +6,10 @@ import type { Pr } from '../../../modules/platform/types.ts';
 import { PackageFiles } from '../package-files.ts';
 import * as cleanup from './prune.ts';
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
-  config = partial<RenovateConfig>({
+  config = partial<DefaultedRenovateConfig>({
     repoIsOnboarded: true,
     defaultBranch: 'main',
     baseBranchPatterns: [],

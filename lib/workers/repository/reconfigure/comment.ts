@@ -1,6 +1,6 @@
 import { isArray, isString } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../config/global.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import { ensureComment } from '../../../modules/platform/comment.ts';
@@ -75,7 +75,7 @@ function fillReconfigurePrCommentBody(
 }
 
 export async function ensureReconfigurePrComment(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]> | null,
   branches: BranchConfig[],
   branchName: string,
@@ -150,14 +150,14 @@ export async function ensureReconfigurePrComment(
   });
 }
 
-function getDescriptionArray(config: RenovateConfig): string[] {
+function getDescriptionArray(config: DefaultedRenovateConfig): string[] {
   logger.debug('getDescriptionArray()');
   logger.trace({ config });
   const desc = isArray(config.description, isString) ? config.description : [];
   return desc.concat(getScheduleDesc(config));
 }
 
-export function getConfigDesc(config: RenovateConfig): string {
+export function getConfigDesc(config: DefaultedRenovateConfig): string {
   logger.debug('getConfigDesc()');
   logger.trace({ config });
   const descriptionArr = getDescriptionArray(config);

@@ -1,8 +1,8 @@
 import { GlobalConfig } from '../../../config/global.ts';
 import { applySecretsAndVariablesToConfig } from '../../../config/secrets.ts';
 import type {
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
 } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { setRepositoryLogLevelRemaps } from '../../../logger/remap.ts';
@@ -21,7 +21,9 @@ import { getRepoConfig } from './config.ts';
 import { applyRepoConfigDefaults } from './defaults.ts';
 import { detectVulnerabilityAlerts } from './vulnerability.ts';
 
-function initializeConfig(config: RenovateConfig): RenovateConfig {
+function initializeConfig(
+  config: DefaultedRenovateConfig,
+): DefaultedRenovateConfig {
   return {
     ...clone(config),
     errors: [],
@@ -30,7 +32,7 @@ function initializeConfig(config: RenovateConfig): RenovateConfig {
   };
 }
 
-function warnOnUnsupportedOptions(config: RenovateConfigFile): void {
+function warnOnUnsupportedOptions(config: RenovateConfig): void {
   if (config.filterUnavailableUsers && !platform.filterUnavailableUsers) {
     const platform = GlobalConfig.get('platform');
     logger.warn(
@@ -49,8 +51,8 @@ function warnOnUnsupportedOptions(config: RenovateConfigFile): void {
 }
 
 export async function initRepo(
-  config_: RenovateConfig,
-): Promise<RenovateConfig> {
+  config_: DefaultedRenovateConfig,
+): Promise<DefaultedRenovateConfig> {
   PackageFiles.clear();
   const initialConfig = initializeConfig(config_);
   await resetCaches();

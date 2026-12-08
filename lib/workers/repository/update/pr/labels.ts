@@ -1,8 +1,8 @@
 import { isArray, isNonEmptyStringAndNotWhitespace } from '@sindresorhus/is';
 import { dequal } from 'dequal';
 import type {
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
 } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -22,7 +22,8 @@ function trimLabel(label: string, limit: number): string {
 }
 
 export function prepareLabels(
-  config: RenovateConfigFile & Pick<RenovateConfig, 'labels' | 'addLabels'>,
+  config: RenovateConfig &
+    Pick<DefaultedRenovateConfig, 'labels' | 'addLabels'>,
 ): string[] {
   const labelCharLimit = platform.labelCharLimit?.() ?? 50;
   return [...new Set([...config.labels, ...config.addLabels])]

@@ -17,9 +17,9 @@ import * as presets from '../../../config/presets/index.ts';
 import { applySecretsAndVariablesToConfig } from '../../../config/secrets.ts';
 import type {
   AllConfig,
+  DefaultedRenovateConfig,
   MigratedConfig,
   RenovateConfig,
-  RenovateConfigFile,
   ValidationMessage,
 } from '../../../config/types.ts';
 import * as configValidation from '../../../config/validation.ts';
@@ -235,7 +235,7 @@ function throwConfigValidationError(
  * `validationSource` is reported to the user; use `repositoriesEntrySource` and `repositoriesEntryValidationError` for admin-controlled object entries so a fault is not blamed on the repo owner.
  */
 async function validateResolvedConfig(
-  resolved: RenovateConfigFile,
+  resolved: RenovateConfig,
   validationSource: string | undefined,
   strict: boolean,
   validationError?: string,
@@ -347,7 +347,7 @@ function isCoveredByAdminHosts(
  *
  * `hostRules` migration throws when a rule carries more than one host-matching field. That is per-rule invalid config which {@link applyHostRules} logs and skips over, keeping the rest of the run going, so migrating a whole config here must not escalate it into an error which aborts the repository.
  */
-function migrateConfigOrWarn(config: RenovateConfigFile): MigratedConfig {
+function migrateConfigOrWarn(config: RenovateConfig): MigratedConfig {
   try {
     return migrateConfig(config);
   } catch (err) {
@@ -386,7 +386,7 @@ function migratedHostRules(rules: HostRule[] | undefined): HostRule[] {
  * A preset is only ever resolved into the config which extends it, so a config here is the *resolved* form of an admin config: whatever the presets the admin chose to extend contribute is as much theirs as a value they wrote inline.
  */
 function adminSuppliedValues(
-  adminConfigs: RenovateConfigFile[],
+  adminConfigs: RenovateConfig[],
 ): AdminSuppliedValues {
   const env = new Set<string>();
   const headers = new Map<string, Set<string | null>>();
@@ -427,9 +427,9 @@ function adminSuppliedValues(
  * Reporting them would abort the repository and file a "Fix Renovate Configuration" issue whose cause the repository's owners can neither see nor fix.
  */
 function withoutAdminSuppliedValues(
-  resolved: RenovateConfigFile,
+  resolved: RenovateConfig,
   admin: AdminSuppliedValues,
-): RenovateConfigFile {
+): RenovateConfig {
   const result = { ...resolved };
 
   if (result.env) {
@@ -498,17 +498,17 @@ function withoutAdminSuppliedValues(
  * A config with its defaults keeps them, as `mergeChildConfig()` restores an option which the merged config sets to `null`, and `resolveConfigPresets()` keeps the values of the config over those of its presets.
  */
 export function mergeRenovateConfig(
-  config: RenovateConfig & RepositoryWorkerConfig,
+  config: DefaultedRenovateConfig & RepositoryWorkerConfig,
   branchName?: string,
-): Promise<RenovateConfig>;
+): Promise<DefaultedRenovateConfig>;
 export function mergeRenovateConfig(
   config: RepositoryWorkerConfig,
   branchName?: string,
-): Promise<RenovateConfigFile>;
+): Promise<RenovateConfig>;
 export async function mergeRenovateConfig(
   config: RepositoryWorkerConfig,
   branchName?: string,
-): Promise<RenovateConfigFile> {
+): Promise<RenovateConfig> {
   let returnConfig: RepositoryWorkerConfig = { ...config };
   let repoConfig: RepoFileConfig = {};
   if (getInheritedOrGlobal('requireConfig') !== 'ignored') {
@@ -570,11 +570,11 @@ export async function mergeRenovateConfig(
   };
 
   // every config the self-hosted admin supplied, in resolved form, for {@link adminSuppliedValues}
-  const adminConfigs: RenovateConfigFile[] = [config, adminPresetConfig];
+  const adminConfigs: RenovateConfig[] = [config, adminPresetConfig];
 
   if (isNonEmptyObject(repoEntryConfig)) {
-    const repoEntry = repoEntryConfig as RenovateConfigFile;
-    const toResolve: RenovateConfigFile = {
+    const repoEntry = repoEntryConfig as RenovateConfig;
+    const toResolve: RenovateConfig = {
       ...repoEntry,
       extends: [
         ...coerceArray(returnConfig.extends),
@@ -751,7 +751,7 @@ export async function mergeRenovateConfig(
 }
 
 export function applyNpmrc(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   configType?: 'resolved' | 'resolvedRepoEntry' | 'decrypted',
 ): void {
   setNpmTokenInNpmrc(config);
@@ -765,7 +765,7 @@ export function applyNpmrc(
 }
 
 export function applyHostRules(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   options?: hostRules.AddHostRuleOptions,
 ): void {
   if (!config.hostRules) {
@@ -788,7 +788,7 @@ export function applyHostRules(
 }
 
 /** needed when using portal secrets for npmToken */
-export function setNpmTokenInNpmrc(config: RenovateConfigFile): void {
+export function setNpmTokenInNpmrc(config: RenovateConfig): void {
   if (!isString(config.npmToken)) {
     return;
   }
@@ -910,7 +910,7 @@ export function mergeStaticConfig(
 * Due to caching, this doesn't add any additional requests.
  */
 async function logShallowConfig(
-  _decryptedConfig: RenovateConfigFile,
+  _decryptedConfig: RenovateConfig,
   _config: RepositoryWorkerConfig,
 ): Promise<void> {
   // make sure we clone the existing config, so we don't modify the existing settings when resolving this in a shallow fashion

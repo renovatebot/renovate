@@ -1,6 +1,6 @@
 import type { WithDefaults } from '../../../../config/defaults.ts';
 import type {
-  RenovateConfigFile,
+  RenovateConfig,
   RepoDefaultedConfigKey,
   ValidationMessage,
 } from '../../../../config/types.ts';
@@ -35,11 +35,7 @@ export interface RollbackConfig {
 }
 
 interface LookupUpdateFields
-  extends
-    RollbackConfig,
-    FilterConfig,
-    Partial<RangeConfig>,
-    RenovateConfigFile {
+  extends RollbackConfig, FilterConfig, Partial<RangeConfig>, RenovateConfig {
   currentVersion?: string;
   /** Whether the dependency should only be updated in the lockfile. */
   isLockfileOnly?: boolean;
@@ -70,7 +66,7 @@ interface LookupUpdateFields
 }
 
 /**
- * The config a dependency is looked up with, which `fetchUpdates()` merges from the `RenovateConfig`.
+ * The config a dependency is looked up with, which `fetchUpdates()` merges from the `DefaultedRenovateConfig`.
  */
 export type LookupUpdateConfig = WithDefaults<
   LookupUpdateFields,

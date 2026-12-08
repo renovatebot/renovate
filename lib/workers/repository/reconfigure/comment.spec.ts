@@ -1,6 +1,6 @@
 import { logger, partial, platform } from '../../../../test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import type { Pr } from '../../../modules/platform/index.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../types.ts';
@@ -8,14 +8,14 @@ import { ensureReconfigurePrComment, getConfigDesc } from './comment.ts';
 
 describe('workers/repository/reconfigure/comment', () => {
   describe('ensureReconfigurePrComment()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     let packageFiles: Record<string, PackageFile[]>;
     let branches: BranchConfig[];
     const reconfigureBranch = 'renovate/reconfigure';
     const reconfigurePr = partial<Pr>({ number: 1 });
 
     beforeEach(() => {
-      config = partial<RenovateConfig>({
+      config = partial<DefaultedRenovateConfig>({
         errors: [],
         warnings: [],
         description: [],
@@ -160,10 +160,10 @@ describe('workers/repository/reconfigure/comment', () => {
   });
 
   describe('getConfigDesc', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>({
+      config = partial<DefaultedRenovateConfig>({
         schedule: ['at any time'],
         suppressNotifications: [],
         vulnerabilityAlerts: {},

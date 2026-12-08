@@ -1,5 +1,5 @@
 import { isNumber } from '@sindresorhus/is';
-import { type RenovateConfig, partial } from '~test/util.ts';
+import { type DefaultedRenovateConfig, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import type { SkipReason } from '../../../types/skip-reason.ts';
@@ -8,7 +8,7 @@ import { flattenUpdates, sanitizeDepName } from './flatten.ts';
 
 vi.mock('../../../util/git/semantic.ts');
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
   config = applyRepoConfigDefaults(getConfig());
@@ -565,7 +565,7 @@ describe('workers/repository/updates/flatten', () => {
       });
 
       it('applies prConcurrentLimit to updates marked by a packageRule', async () => {
-        config.vulnerabilityAlerts = partial<RenovateConfig>({
+        config.vulnerabilityAlerts = partial<DefaultedRenovateConfig>({
           prConcurrentLimit: 1,
         });
 
@@ -577,7 +577,7 @@ describe('workers/repository/updates/flatten', () => {
       });
 
       it('applies branchConcurrentLimit to updates marked by a packageRule', async () => {
-        config.vulnerabilityAlerts = partial<RenovateConfig>({
+        config.vulnerabilityAlerts = partial<DefaultedRenovateConfig>({
           branchConcurrentLimit: 2,
         });
 
@@ -590,7 +590,7 @@ describe('workers/repository/updates/flatten', () => {
 
       it('keeps the repository-wide limit for regular updates', async () => {
         config.packageRules = [];
-        config.vulnerabilityAlerts = partial<RenovateConfig>({
+        config.vulnerabilityAlerts = partial<DefaultedRenovateConfig>({
           prConcurrentLimit: 1,
           branchConcurrentLimit: 2,
         });

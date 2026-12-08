@@ -5,8 +5,8 @@ import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { getManagerConfig, mergeChildConfig } from '../../../config/index.ts';
 import type {
+  DefaultedRenovateConfig,
   InternalGlobalConfigOptions,
-  RenovateConfig,
   RepoGlobalConfig,
 } from '../../../config/types.ts';
 import { applyPackageRules } from '../../../util/package-rules/index.ts';
@@ -30,7 +30,7 @@ const adminConfig: RepoGlobalConfig & InternalGlobalConfigOptions = {
 describe('modules/manager/nuget/integration', () => {
   const getNugetReleases = vi.spyOn(NugetDatasource.prototype, 'getReleases');
 
-  let baseConfig: RenovateConfig;
+  let baseConfig: DefaultedRenovateConfig;
 
   beforeEach(() => {
     GlobalConfig.set(adminConfig);

@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -16,7 +16,7 @@ describe('workers/repository/update/branch/artifacts', () => {
       branchName: 'renovate/pin',
       upgrades: [],
       artifactErrors: [{ fileName: 'some' }],
-      statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+      statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
         artifactError: 'renovate/artifact',
       }),
       statusCheckWhen: {
@@ -49,7 +49,7 @@ describe('workers/repository/update/branch/artifacts', () => {
     it('skips status if statusCheckNames.artifactError is null', async () => {
       await setArtifactErrorStatus({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           artifactError: null,
         }),
       });
@@ -63,7 +63,7 @@ describe('workers/repository/update/branch/artifacts', () => {
     it('skips status if statusCheckNames.artifactError is empty string', async () => {
       await setArtifactErrorStatus({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           artifactError: '',
         }),
       });

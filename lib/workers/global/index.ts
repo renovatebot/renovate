@@ -19,9 +19,9 @@ import { resolveConfigPresets } from '../../config/presets/index.ts';
 import { validateConfigSecretsAndVariables } from '../../config/secrets.ts';
 import type {
   AllConfig,
+  DefaultedRenovateConfig,
   GlobalWorkerConfig,
   InternalGlobalConfigOptions,
-  RenovateConfig,
   RenovateRepository,
   RepoGlobalConfig,
 } from '../../config/types.ts';
@@ -60,7 +60,7 @@ function applyGlobalOption<
 }
 
 export async function getRepositoryConfig(
-  globalConfig: RenovateConfig,
+  globalConfig: DefaultedRenovateConfig,
   repository: RenovateRepository,
 ): Promise<ResolvedRepositoryWorkerConfig> {
   const repoIsString = isString(repository);

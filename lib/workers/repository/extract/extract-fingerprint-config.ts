@@ -1,5 +1,5 @@
 import { getManagerConfig, mergeChildConfig } from '../../../config/index.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { isCustomManager } from '../../../modules/manager/custom/index.ts';
 import type { RegexManagerTemplates } from '../../../modules/manager/custom/regex/types.ts';
 import type { CustomExtractConfig } from '../../../modules/manager/custom/types.ts';
@@ -58,7 +58,7 @@ function getFilteredManagerConfig(
 }
 
 export function generateFingerprintConfig(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): FingerprintExtractConfig {
   const managerExtractConfigs: WorkerExtractConfig[] = [];
   const managerList = new Set(getEnabledManagersList(config.enabledManagers));

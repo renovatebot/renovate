@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform, scm } from '~test/util.ts';
 import type { Pr } from '../../../modules/platform/types.ts';
 import * as _repositoryCache from '../../../util/cache/repository/index.ts';
@@ -13,10 +13,10 @@ import * as limits from './limits.ts';
 vi.mock('../../../util/cache/repository/index.ts');
 const repositoryCache = vi.mocked(_repositoryCache);
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
-  config = partial<RenovateConfig>({
+  config = partial<DefaultedRenovateConfig>({
     branchPrefix: 'foo/',
     onboardingBranch: 'bar/configure',
     prHourlyLimit: 2,

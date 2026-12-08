@@ -1,5 +1,5 @@
 import { isArray, isNonEmptyArray, isString, isTruthy } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import {
@@ -153,7 +153,7 @@ export function isCacheExtractValid(
 }
 
 export async function extract(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   overwriteCache = true,
 ): Promise<Record<string, PackageFile[]>> {
   logger.debug('extract()');
@@ -325,7 +325,7 @@ function detachRegistryUrlCredentials(
 }
 
 async function fetchVulnerabilities(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<void> {
   if (config.osvVulnerabilityAlerts) {
@@ -343,7 +343,7 @@ async function fetchVulnerabilities(
 }
 
 export async function lookup(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<ExtractResult> {
   await fetchVulnerabilities(config, packageFiles);
@@ -413,7 +413,7 @@ export function reportMaliciousSkippedDependencies(
 }
 
 export function update(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branches: BranchConfig[],
 ): Promise<WriteUpdateResult> {
   return writeUpdates(config, branches);

@@ -1,10 +1,10 @@
-import type { RenovateConfig } from '../../types.ts';
+import type { DefaultedRenovateConfig } from '../../types.ts';
 import { MigrationsService } from '../migrations-service.ts';
 import { PackageRulesMigration, renameMap } from './package-rules-migration.ts';
 
 describe('config/migrations/custom/package-rules-migration', () => {
   it('should preserve config order', () => {
-    const originalConfig: RenovateConfig = {
+    const originalConfig: DefaultedRenovateConfig = {
       packageRules: [
         {
           // @ts-expect-error -- old type

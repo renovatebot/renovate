@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { git, logger, partial, platform, scm } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
@@ -29,7 +29,7 @@ const notFoundError = Object.assign(new Error('Not Found'), {
   response: { statusCode: 404 },
 });
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
   config = applyRepoConfigDefaults(getConfig());

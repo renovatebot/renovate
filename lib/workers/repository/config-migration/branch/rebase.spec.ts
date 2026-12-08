@@ -1,7 +1,7 @@
 import type { Indent } from 'detect-indent';
 import JSON5 from 'json5';
 import { Fixtures } from '~test/fixtures.ts';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { git, partial, scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -28,7 +28,7 @@ describe('workers/repository/config-migration/branch/rebase', () => {
     const indent = '  ';
     const renovateConfigJson = `${JSON.stringify(repoConfig, undefined, indent)}\n`;
     const renovateConfigJson5 = `${JSON5.stringify(repoConfig, undefined, indent)}\n`;
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     const migratedConfigData: MigratedData = {
       content: '',
       filename: '',

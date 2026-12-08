@@ -2,9 +2,9 @@ import { logger } from '~test/util.ts';
 import { getConfig } from './defaults.ts';
 import { migrateAndValidate } from './migrate-validate.ts';
 import * as configMigration from './migration.ts';
-import type { RenovateConfigFile } from './types.ts';
+import type { RenovateConfig } from './types.ts';
 
-let config: RenovateConfigFile;
+let config: RenovateConfig;
 
 beforeEach(() => {
   config = getConfig();
@@ -21,7 +21,7 @@ describe('config/migrate-validate', () => {
     });
 
     it('handles migration', async () => {
-      const input: RenovateConfigFile = { automerge: 'none' as any };
+      const input: RenovateConfig = { automerge: 'none' as any };
       const res = await migrateAndValidate(config, input);
       expect(res).toEqual({
         automerge: false,
@@ -32,7 +32,7 @@ describe('config/migrate-validate', () => {
 
     it('handles invalid', async () => {
       // @ts-expect-error -- invalid option
-      const input: RenovateConfigFile = { foo: 'none' };
+      const input: RenovateConfig = { foo: 'none' };
       const res = await migrateAndValidate(config, input);
       expect(res).toEqual({
         errors: [
@@ -47,7 +47,7 @@ describe('config/migrate-validate', () => {
     });
 
     it('isOnboarded', async () => {
-      const input: RenovateConfigFile = {};
+      const input: RenovateConfig = {};
       const res = await migrateAndValidate(
         { ...config, repoIsOnboarded: true },
         input,

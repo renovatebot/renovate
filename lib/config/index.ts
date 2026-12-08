@@ -5,9 +5,9 @@ import * as options from './options/index.ts';
 import { isFilteredOption } from './stages.ts';
 import type {
   AllConfig,
+  DefaultedRenovateConfig,
   ManagerConfig,
   RenovateConfig,
-  RenovateConfigFile,
   RenovateConfigStage,
 } from './types.ts';
 import { mergeChildConfig } from './utils.ts';
@@ -15,7 +15,7 @@ import { mergeChildConfig } from './utils.ts';
 export { mergeChildConfig };
 
 export function getManagerConfig(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   manager: string,
 ): ManagerConfig {
   let managerConfig: ManagerConfig = {
@@ -52,10 +52,10 @@ export async function applyDatasourceDefaultConfig<
 }
 
 export function removeGlobalConfig(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   keepInherited: boolean,
-): RenovateConfigFile {
-  const outputConfig: RenovateConfigFile = { ...config };
+): RenovateConfig {
+  const outputConfig: RenovateConfig = { ...config };
   for (const option of options.getOptions()) {
     if (keepInherited && option.inheritConfigSupport) {
       continue;

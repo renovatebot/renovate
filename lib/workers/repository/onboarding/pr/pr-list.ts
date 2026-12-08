@@ -2,7 +2,7 @@ import { getDefault } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { getOptions } from '../../../../config/options/index.ts';
 import {
-  type RenovateConfig,
+  type DefaultedRenovateConfig,
   type UpdateType,
   UpdateTypesOptions,
   type VulnerabilityAlertsConfig,
@@ -46,7 +46,9 @@ interface ConcurrentLimit {
  * in which case `calcLimit()` silently inherits the value of `prConcurrentLimit`) and is actually more
  * restrictive - otherwise we'd misattribute the limit to a setting the user never touched.
  */
-function resolveConcurrentLimit(config: RenovateConfig): ConcurrentLimit {
+function resolveConcurrentLimit(
+  config: DefaultedRenovateConfig,
+): ConcurrentLimit {
   const configAsUpgrade = {
     prConcurrentLimit: config.prConcurrentLimit,
     branchConcurrentLimit: config.branchConcurrentLimit,
@@ -79,7 +81,7 @@ function resolveConcurrentLimit(config: RenovateConfig): ConcurrentLimit {
  * unset, via `getDefault()`, rather than duplicating that value here.
  */
 function resolveVulnerabilityConcurrentLimit(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): ConcurrentLimit {
   const { vulnerabilityAlerts } = config;
   const vulnerabilityAlertsDefault: VulnerabilityAlertsConfig = getDefault(
@@ -116,7 +118,7 @@ function resolveVulnerabilityConcurrentLimit(
 }
 
 export function getExpectedPrList(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branches: BranchConfig[],
 ): string {
   logger.debug('getExpectedPrList()');
@@ -452,7 +454,7 @@ function sumCategoryCounts(
 }
 
 export function getExpectedPrListSummary(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branches: BranchConfig[],
 ): string {
   logger.debug('getExpectedPrListSummary()');

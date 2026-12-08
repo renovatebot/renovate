@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import upath from 'upath';
-import type { RenovateConfigFile } from '../types.ts';
+import type { RenovateConfig } from '../types.ts';
 import { AbstractMigration } from './base/abstract-migration.ts';
 import { MigrationsService } from './migrations-service.ts';
 import type { Migration } from './types.ts';
@@ -8,7 +8,7 @@ import type { Migration } from './types.ts';
 describe('config/migrations/migrations-service', () => {
   it('should remove deprecated properties', () => {
     for (const property of MigrationsService.removedProperties) {
-      const originalConfig: RenovateConfigFile = {
+      const originalConfig: RenovateConfig = {
         [property]: 'test',
       };
 
@@ -25,7 +25,7 @@ describe('config/migrations/migrations-service', () => {
       oldPropertyName,
       newPropertyName,
     ] of MigrationsService.renamedProperties.entries()) {
-      const originalConfig: RenovateConfigFile = {
+      const originalConfig: RenovateConfig = {
         [oldPropertyName]: 'test',
       };
 
@@ -59,7 +59,7 @@ describe('config/migrations/migrations-service', () => {
 
   it('should allow custom migrations by regexp', () => {
     let isMigrationDone = false;
-    const originalConfig: RenovateConfigFile = {
+    const originalConfig: RenovateConfig = {
       // @ts-expect-error --  testing
       fooBar: 'one',
     };
@@ -74,8 +74,8 @@ describe('config/migrations/migrations-service', () => {
 
     class CustomMigrationsService extends MigrationsService {
       public static override getMigrations(
-        original: RenovateConfigFile,
-        migrated: RenovateConfigFile,
+        original: RenovateConfig,
+        migrated: RenovateConfig,
       ): readonly Migration[] {
         return [new CustomMigration(original, migrated)];
       }

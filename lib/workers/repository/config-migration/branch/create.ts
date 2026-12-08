@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
 import { parseJson } from '../../../../util/common.ts';
@@ -14,7 +14,7 @@ import {
 } from './migrated-data.ts';
 
 export async function createConfigMigrationBranch(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   migratedConfigData: MigratedData,
 ): Promise<string | null> {
   logger.debug('createConfigMigrationBranch()');
@@ -47,7 +47,7 @@ export async function createConfigMigrationBranch(
 }
 
 async function getMigratedFiles(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   migratedConfigData: MigratedData,
   configFileName: string,
   pJsonMigration: boolean,

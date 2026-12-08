@@ -1,5 +1,8 @@
 // TODO #22198
-import type { RenovateConfig, RenovateConfigFile } from '../../config/types.ts';
+import type {
+  DefaultedRenovateConfig,
+  RenovateConfig,
+} from '../../config/types.ts';
 import { logger } from '../../logger/index.ts';
 import type { PackageFile } from '../../modules/manager/types.ts';
 import { coerceArray } from '../../util/array.ts';
@@ -8,7 +11,7 @@ import { coerceObject } from '../../util/object.ts';
 import { regEx } from '../../util/regex.ts';
 import type { DepWarnings } from '../types.ts';
 
-export function getWarnings(config: RenovateConfigFile): string {
+export function getWarnings(config: RenovateConfig): string {
   if (!config.warnings?.length) {
     return '';
   }
@@ -21,7 +24,7 @@ export function getWarnings(config: RenovateConfigFile): string {
   return warningText;
 }
 
-export function getErrors(config: RenovateConfig): string {
+export function getErrors(config: DefaultedRenovateConfig): string {
   if (!config.errors?.length) {
     return '';
   }
@@ -65,7 +68,7 @@ function getDepWarnings(
 
 export function getDepWarningsOnboardingPR(
   packageFiles: Record<string, PackageFile[]>,
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): string {
   const { warnings, warningFiles } = getDepWarnings(packageFiles);
   if (config.suppressNotifications.includes('dependencyLookupWarnings')) {
@@ -87,7 +90,7 @@ export function getDepWarningsOnboardingPR(
 export function getDepWarningsPR(
   packageFiles: Record<string, PackageFile[]>,
   config: Pick<
-    RenovateConfig,
+    DefaultedRenovateConfig,
     'suppressNotifications' | 'dependencyDashboardIssue'
   >,
   dependencyDashboard?: boolean,
@@ -115,7 +118,7 @@ export function getDepWarningsPR(
 
 export function getDepWarningsDashboard(
   packageFiles: Record<string, PackageFile[]>,
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): string {
   if (config.suppressNotifications.includes('dependencyLookupWarnings')) {
     return '';

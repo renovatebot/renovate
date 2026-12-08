@@ -1,7 +1,7 @@
 import { codeBlock } from 'common-tags';
 import type { Indent } from 'detect-indent';
 import { Fixtures } from '~test/fixtures.ts';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fs, partial, scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -19,7 +19,7 @@ describe('workers/repository/config-migration/branch/create', () => {
   const filename = 'renovate.json';
   const prettierSpy = vi.spyOn(MigratedDataFactory, 'applyPrettierFormatting');
 
-  let config: RenovateConfig;
+  let config: DefaultedRenovateConfig;
   let migratedConfigData: MigratedData;
 
   beforeEach(() => {

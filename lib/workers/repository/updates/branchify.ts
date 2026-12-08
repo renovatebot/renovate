@@ -1,8 +1,8 @@
 // TODO #22198
 import type { Merge } from 'type-fest';
 import type {
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
   ValidationMessage,
 } from '../../../config/types.ts';
 import { addMeta, logger, removeMeta } from '../../../logger/index.ts';
@@ -13,14 +13,14 @@ import { flattenUpdates } from './flatten.ts';
 import { generateBranchConfig } from './generate.ts';
 
 export type BranchifiedConfig = Merge<
-  RenovateConfigFile,
+  RenovateConfig,
   {
     branches: BranchConfig[];
     branchList: string[];
   }
 >;
 export async function branchifyUpgrades(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<BranchifiedConfig> {
   logger.debug('branchifyUpgrades');

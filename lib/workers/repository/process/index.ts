@@ -5,8 +5,8 @@ import { migrateAndValidate } from '../../../config/migrate-validate.ts';
 import { parseFileConfig } from '../../../config/parse.ts';
 import { resolveConfigPresets } from '../../../config/presets/index.ts';
 import type {
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
 } from '../../../config/types.ts';
 import {
   CONFIG_VALIDATION,
@@ -46,8 +46,8 @@ function isPlatformOrTemporaryError(message: unknown): boolean {
  */
 async function readBaseBranchConfig(
   baseBranch: string,
-  config: RenovateConfig,
-): Promise<RenovateConfig | null> {
+  config: DefaultedRenovateConfig,
+): Promise<DefaultedRenovateConfig | null> {
   const mode = config.useBaseBranchConfig;
   logger.debug(
     { baseBranch },
@@ -126,7 +126,7 @@ async function readBaseBranchConfig(
     error.validationMessage = parseResult.validationMessage;
     throw error;
   }
-  const rawBranchConfig = parseResult.parsedContents as RenovateConfigFile;
+  const rawBranchConfig = parseResult.parsedContents as RenovateConfig;
   logger.debug({ config: rawBranchConfig }, 'Base branch config raw');
 
   const migratedConfig = await migrateAndValidate(config, rawBranchConfig);
@@ -157,11 +157,11 @@ async function readBaseBranchConfig(
 
 export async function getBaseBranchConfig(
   baseBranch: string,
-  config: RenovateConfig,
-): Promise<RenovateConfig> {
+  config: DefaultedRenovateConfig,
+): Promise<DefaultedRenovateConfig> {
   logger.debug(`baseBranch: ${baseBranch}`);
 
-  let baseBranchConfig: RenovateConfig = clone(config);
+  let baseBranchConfig: DefaultedRenovateConfig = clone(config);
 
   const usesBaseBranchConfig =
     config.useBaseBranchConfig === 'merge' ||
@@ -210,7 +210,7 @@ function unfoldBaseBranches(
 }
 
 export function isMultiBaseBranch(
-  config: Pick<RenovateConfig, 'baseBranchPatterns'>,
+  config: Pick<DefaultedRenovateConfig, 'baseBranchPatterns'>,
 ): boolean {
   if (!config.baseBranchPatterns.length) {
     return false;
@@ -223,7 +223,7 @@ export function isMultiBaseBranch(
 }
 
 export async function extractDependencies(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   overwriteCache = true,
 ): Promise<ExtractResult> {
   await readDashboardBody(config);
@@ -335,7 +335,7 @@ export async function extractDependencies(
 }
 
 export function updateRepo(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branches: BranchConfig[],
 ): Promise<WriteUpdateResult> {
   logger.debug('processRepo()');

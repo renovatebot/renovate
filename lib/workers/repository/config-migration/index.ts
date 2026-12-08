@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { checkConfigMigrationBranch } from './branch/index.ts';
 import { MigratedDataFactory } from './branch/migrated-data.ts';
@@ -10,7 +10,7 @@ export type ConfigMigrationResult =
   | { result: 'pr-exists' | 'pr-modified'; prNumber: number };
 
 export async function configMigration(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branchList: string[],
 ): Promise<ConfigMigrationResult> {
   if (config.mode === 'silent') {

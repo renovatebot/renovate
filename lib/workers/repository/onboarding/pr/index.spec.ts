@@ -1,6 +1,6 @@
 import type { RequestError, Response } from 'got';
 import { DateTime } from 'luxon';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform, scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -18,7 +18,7 @@ import { ensureOnboardingPr } from './index.ts';
 
 describe('workers/repository/onboarding/pr/index', () => {
   describe('ensureOnboardingPr()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     let packageFiles: Record<string, PackageFile[]>;
     let branches: BranchConfig[];
 
@@ -268,7 +268,7 @@ describe('workers/repository/onboarding/pr/index', () => {
         config.onboardingRebaseCheckbox = onboardingRebaseCheckbox;
         OnboardingState.prUpdateRequested = true; // case 'false' is tested in "breaks early when onboarding"
         const res = await ensureOnboardingPr(
-          partial<RenovateConfig>({
+          partial<DefaultedRenovateConfig>({
             ...config,
             prHeader: undefined,
             prFooter: undefined,

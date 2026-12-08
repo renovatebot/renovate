@@ -1,6 +1,6 @@
 import { GlobalConfig } from '../../config/global.ts';
 import { applySecretsAndVariablesToConfig } from '../../config/secrets.ts';
-import type { RenovateConfig } from '../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../config/types.ts';
 import {
   REPOSITORY_DISABLED_BY_CONFIG,
   REPOSITORY_FORKED,
@@ -63,7 +63,7 @@ export async function renovateRepository(
   const { config, localDir, error } = await instrument(
     'init',
     async (): Promise<{
-      config: RenovateConfig;
+      config: DefaultedRenovateConfig;
       localDir: string;
       error?: Error;
     }> => {

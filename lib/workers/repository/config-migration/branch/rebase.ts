@@ -1,5 +1,5 @@
 import JSON5 from 'json5';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
 import { getFile } from '../../../../util/git/index.ts';
@@ -11,7 +11,7 @@ import type { MigratedData } from './migrated-data.ts';
 import { MigratedDataFactory } from './migrated-data.ts';
 
 export async function rebaseMigrationBranch(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   migratedConfigData: MigratedData,
 ): Promise<string | null> {
   logger.debug('Checking if migration branch needs rebasing');

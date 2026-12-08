@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
@@ -11,7 +11,7 @@ import { getInheritedOrGlobal } from '../../../util/common.ts';
 import type { BranchConfig } from '../../types.ts';
 
 export async function getPrHourlyCount(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): Promise<number> {
   return await instrument('getPrHourlyCount', async () => {
     try {
@@ -42,7 +42,7 @@ export async function getPrHourlyCount(
 }
 
 export async function getConcurrentPrsCount(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branches: BranchConfig[],
 ): Promise<number> {
   return await instrument('getConcurrentPrsCount', async () => {

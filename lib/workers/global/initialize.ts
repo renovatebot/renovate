@@ -10,7 +10,7 @@ import { applySecretsAndVariablesToConfig } from '../../config/secrets.ts';
 import type {
   AllConfig,
   GlobalWorkerConfig,
-  RenovateConfigFile,
+  RenovateConfig,
 } from '../../config/types.ts';
 import { logger } from '../../logger/index.ts';
 import { resetGlobalLogLevelRemaps } from '../../logger/remap.ts';
@@ -55,7 +55,7 @@ async function setDirectories<T extends AllConfig>(input: T): Promise<T> {
   return config;
 }
 
-function limitCommitsPerRun(config: RenovateConfigFile): void {
+function limitCommitsPerRun(config: RenovateConfig): void {
   const limit = config.prCommitsPerRunLimit;
   setMaxLimit('Commits', typeof limit === 'number' && limit > 0 ? limit : null);
 }
@@ -143,9 +143,7 @@ export async function globalInitialize(
   return config;
 }
 
-export async function globalFinalize(
-  config: RenovateConfigFile,
-): Promise<void> {
+export async function globalFinalize(config: RenovateConfig): Promise<void> {
   await Vulnerabilities.cleanup();
   await packageCache.cleanup(config);
   resetGlobalLogLevelRemaps();

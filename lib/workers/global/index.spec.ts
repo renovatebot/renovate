@@ -1,6 +1,6 @@
 import { ERROR, WARN } from 'bunyan';
 import fs from 'fs-extra';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../config/global.ts';
 import { DockerDatasource } from '../../modules/datasource/docker/index.ts';
@@ -54,9 +54,10 @@ describe('workers/global/index', () => {
   });
 
   describe('getRepositoryConfig', () => {
-    const globalConfig: RenovateConfig = partial<RenovateConfig>({
-      baseDir: '/tmp/base',
-    });
+    const globalConfig: DefaultedRenovateConfig =
+      partial<DefaultedRenovateConfig>({
+        baseDir: '/tmp/base',
+      });
 
     GlobalConfig.set({ platform: 'gitlab' });
 

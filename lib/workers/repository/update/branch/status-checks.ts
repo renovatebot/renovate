@@ -1,9 +1,9 @@
 import { isNonEmptyString } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type {
+  DefaultedRenovateConfig,
   MinimumReleaseAgeBehaviour,
   RenovateConfig,
-  RenovateConfigFile,
   UpdateType,
 } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -81,10 +81,10 @@ async function setStatusCheck({
  * The config options of the status checks, which a branch has with their defaults applied.
  */
 type StatusCheckConfig = Omit<
-  RenovateConfigFile,
+  RenovateConfig,
   'statusCheckNames' | 'statusCheckWhen'
 > &
-  Pick<RenovateConfig, 'statusCheckNames' | 'statusCheckWhen'>;
+  Pick<DefaultedRenovateConfig, 'statusCheckNames' | 'statusCheckWhen'>;
 
 export interface StabilityConfig extends StatusCheckConfig {
   stabilityStatus?: BranchStatus;

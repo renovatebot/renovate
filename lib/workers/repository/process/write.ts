@@ -4,7 +4,7 @@ import {
   ATTR_VCS_REF_TYPE,
 } from '@opentelemetry/semantic-conventions/incubating';
 import { isString } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { addMeta, logger, removeMeta } from '../../../logger/index.ts';
 import { hashMap } from '../../../modules/manager/index.ts';
@@ -144,7 +144,7 @@ export async function syncBranchState(
 }
 
 export async function writeUpdates(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   allBranches: BranchConfig[],
 ): Promise<WriteUpdateResult> {
   const branches = allBranches;

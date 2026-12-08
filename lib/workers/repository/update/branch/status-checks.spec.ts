@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -36,7 +36,7 @@ describe('workers/repository/update/branch/status-checks', () => {
     beforeEach(() => {
       config = partial<StabilityConfig>({
         branchName: 'renovate/some-branch',
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           minimumReleaseAge: 'renovate/stability-days',
         }),
         statusCheckWhen: {
@@ -103,7 +103,7 @@ describe('workers/repository/update/branch/status-checks', () => {
       config.stabilityStatus = 'green';
       await setStability({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           minimumReleaseAge: null,
         }),
       });
@@ -118,7 +118,7 @@ describe('workers/repository/update/branch/status-checks', () => {
       config.stabilityStatus = 'green';
       await setStability({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           minimumReleaseAge: '',
         }),
       });
@@ -194,7 +194,7 @@ describe('workers/repository/update/branch/status-checks', () => {
     beforeEach(() => {
       config = {
         branchName: 'renovate/some-branch',
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           mergeConfidence: 'renovate/merge-confidence',
         }),
         statusCheckWhen: {
@@ -260,7 +260,7 @@ describe('workers/repository/update/branch/status-checks', () => {
       config.confidenceStatus = 'green';
       await setConfidence({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           mergeConfidence: null,
         }),
       });
@@ -276,7 +276,7 @@ describe('workers/repository/update/branch/status-checks', () => {
       config.confidenceStatus = 'green';
       await setConfidence({
         ...config,
-        statusCheckNames: partial<RenovateConfig['statusCheckNames']>({
+        statusCheckNames: partial<DefaultedRenovateConfig['statusCheckNames']>({
           mergeConfidence: '',
         }),
       });

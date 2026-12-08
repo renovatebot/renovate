@@ -7,7 +7,7 @@ import { Fixtures } from '~test/fixtures.ts';
 import { logger, partial, platform } from '~test/util.ts';
 import { getConfig } from '../../config/defaults.ts';
 import { GlobalConfig } from '../../config/global.ts';
-import type { RenovateConfig } from '../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../config/types.ts';
 import { pkg } from '../../expose.ts';
 import type {
   PackageDependency,
@@ -45,13 +45,13 @@ type PrUpgrade = BranchUpgradeConfig;
 const massageMdSpy = platform.massageMarkdown;
 const getIssueSpy = platform.getIssue;
 
-let config: BranchConfig & RenovateConfig;
+let config: BranchConfig & DefaultedRenovateConfig;
 
 beforeEach(() => {
   GlobalConfig.reset();
   massageMdSpy.mockImplementation(massageMarkdown);
   platform.maxBodyLength.mockReturnValue(60000); // Github Limit
-  config = getConfig() as BranchConfig & RenovateConfig;
+  config = getConfig() as BranchConfig & DefaultedRenovateConfig;
   config.errors = [];
   config.warnings = [];
 });
@@ -1675,7 +1675,7 @@ None detected
       const packageFilesWithDigest = Fixtures.getJson(
         './package-files-digest.json',
       );
-      let config: RenovateConfig;
+      let config: DefaultedRenovateConfig;
 
       beforeAll(() => {
         GlobalConfig.reset();

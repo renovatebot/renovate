@@ -12,7 +12,10 @@ import upath from 'upath';
 import { z } from 'zod/v4';
 import { GlobalConfig } from '../../../config/global.ts';
 import { getManagerConfig, mergeChildConfig } from '../../../config/index.ts';
-import type { PackageRule, RenovateConfig } from '../../../config/types.ts';
+import type {
+  DefaultedRenovateConfig,
+  PackageRule,
+} from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
@@ -96,7 +99,7 @@ export class Vulnerabilities {
   }
 
   async appendVulnerabilityPackageRules(
-    config: RenovateConfig,
+    config: DefaultedRenovateConfig,
     packageFiles: Record<string, PackageFile[]>,
   ): Promise<void> {
     const dependencyVulnerabilities = await this.fetchDependencyVulnerabilities(
@@ -123,7 +126,7 @@ export class Vulnerabilities {
   }
 
   async fetchVulnerabilities(
-    config: RenovateConfig,
+    config: DefaultedRenovateConfig,
     packageFiles: Record<string, PackageFile[]>,
   ): Promise<Vulnerability[]> {
     const groups = await this.fetchDependencyVulnerabilities(
@@ -134,7 +137,7 @@ export class Vulnerabilities {
   }
 
   private async fetchDependencyVulnerabilities(
-    config: RenovateConfig,
+    config: DefaultedRenovateConfig,
     packageFiles: Record<string, PackageFile[]>,
   ): Promise<DependencyVulnerabilities[]> {
     const managers = Object.keys(packageFiles);
@@ -145,7 +148,7 @@ export class Vulnerabilities {
   }
 
   private async fetchManagerVulnerabilities(
-    config: RenovateConfig,
+    config: DefaultedRenovateConfig,
     packageFiles: Record<string, PackageFile[]>,
     manager: string,
   ): Promise<DependencyVulnerabilities[]> {
@@ -164,7 +167,7 @@ export class Vulnerabilities {
   }
 
   private async fetchManagerPackageFileVulnerabilities(
-    managerConfig: RenovateConfig,
+    managerConfig: DefaultedRenovateConfig,
     pFile: PackageFile,
   ): Promise<DependencyVulnerabilities[]> {
     const { packageFile } = pFile;
@@ -189,7 +192,7 @@ export class Vulnerabilities {
   }
 
   private async fetchDependencyVulnerability(
-    packageFileConfig: RenovateConfig & PackageFile,
+    packageFileConfig: DefaultedRenovateConfig & PackageFile,
     dep: PackageDependency,
   ): Promise<DependencyVulnerabilities | null> {
     const ecosystem = Vulnerabilities.datasourceEcosystemMap[dep.datasource!];

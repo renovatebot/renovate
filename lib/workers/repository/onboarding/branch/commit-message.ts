@@ -1,10 +1,10 @@
 import { isNonEmptyString } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { createConfigFileCommitMessage } from '../../model/commit-config-file.ts';
 
 export function getOnboardingCommitMessage(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   configFile: string,
 ): string {
   const onboardingCommitMessage = getInheritedOrGlobal(

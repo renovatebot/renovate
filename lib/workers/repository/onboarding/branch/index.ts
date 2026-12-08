@@ -1,7 +1,7 @@
 import { isNonEmptyObject, isNullOrUndefined } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { mergeChildConfig } from '../../../../config/index.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { REPOSITORY_NO_PACKAGE_FILES } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
 import { type Pr, platform } from '../../../../modules/platform/index.ts';
@@ -28,8 +28,8 @@ import {
 import { rebaseOnboardingBranch } from './rebase.ts';
 
 export async function checkOnboardingBranch(
-  config: RenovateConfig,
-): Promise<RenovateConfig> {
+  config: DefaultedRenovateConfig,
+): Promise<DefaultedRenovateConfig> {
   logger.debug('checkOnboarding()');
   logger.trace({ config });
   const onboardingBranch = getInheritedOrGlobal('onboardingBranch');

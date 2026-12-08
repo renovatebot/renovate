@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -13,7 +13,7 @@ vi.mock('./config.ts');
 
 describe('workers/repository/onboarding/branch/rebase', () => {
   describe('rebaseOnboardingBranch()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     const hash = 'hash';
 
     beforeEach(() => {
@@ -26,7 +26,7 @@ describe('workers/repository/onboarding/branch/rebase', () => {
       memCache.init();
 
       // using default options
-      config = partial<RenovateConfig>({
+      config = partial<DefaultedRenovateConfig>({
         semanticCommits: 'auto',
         semanticCommitScope: 'deps',
         semanticCommitType: 'chore',

@@ -1,6 +1,9 @@
 import { GlobalConfig } from '../../../config/global.ts';
 import { applySecretsAndVariablesToConfig } from '../../../config/secrets.ts';
-import type { AllConfig, RenovateConfig } from '../../../config/types.ts';
+import type {
+  AllConfig,
+  DefaultedRenovateConfig,
+} from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
 import { scm } from '../../../modules/platform/scm.ts';
@@ -24,7 +27,7 @@ import {
 import { validateReconfigureBranch } from './validate.ts';
 
 export async function checkReconfigureBranch(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   repoConfig: AllConfig,
 ): Promise<void> {
   logger.debug('checkReconfigureBranch()');
@@ -99,7 +102,7 @@ export async function checkReconfigureBranch(
   }
 
   let extractResult: ExtractResult;
-  let reconfigureConfig: RenovateConfig;
+  let reconfigureConfig: DefaultedRenovateConfig;
   // Recompute config similar to repo config processing
   // Get non-global config from file config
   // Merge it with inherited and static repo config

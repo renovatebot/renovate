@@ -1,7 +1,10 @@
 import { isNonEmptyArray, isNonEmptyString } from '@sindresorhus/is';
 import { massageConfig } from '../../../config/massage.ts';
 import { migrateAndValidate } from '../../../config/migrate-validate.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type {
+  DefaultedRenovateConfig,
+  RenovateConfig,
+} from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { ensureComment } from '../../../modules/platform/comment.ts';
 import type { Pr } from '../../../modules/platform/index.ts';
@@ -12,7 +15,7 @@ import { setReconfigureBranchCache } from './reconfigure-cache.ts';
 import { getReconfigureBranchName, setBranchStatus } from './utils.ts';
 
 export async function validateReconfigureBranch(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   reconfigureConfig: RenovateConfig,
   configFileName: string,
   reconfigurePr: Pr | null,

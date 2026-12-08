@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fakeSha, git, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { InheritConfig } from '../../../../config/inherit.ts';
@@ -21,7 +21,7 @@ describe('workers/repository/onboarding/branch/check', () => {
     GlobalConfig.set({ onboarding: true, requireConfig: 'required' });
   });
 
-  const config = partial<RenovateConfig>({
+  const config = partial<DefaultedRenovateConfig>({
     requireConfig: 'required',
     suppressNotifications: [],
   });

@@ -1,5 +1,5 @@
 import { mock } from 'vitest-mock-extended';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { getConfig } from '../../config/defaults.ts';
 import { renovateRepository } from './index.ts';
 import { applyRepoConfigDefaults } from './init/defaults.ts';
@@ -16,7 +16,7 @@ vi.mock('./error.ts');
 
 describe('workers/repository/index', () => {
   describe('renovateRepository()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
       config = applyRepoConfigDefaults(getConfig());

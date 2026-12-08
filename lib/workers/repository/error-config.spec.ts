@@ -1,5 +1,5 @@
 import { mock } from 'vitest-mock-extended';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial, platform } from '~test/util.ts';
 import { GlobalConfig } from '../../config/global.ts';
 import { CONFIG_VALIDATION } from '../../constants/error-messages.ts';
@@ -10,11 +10,11 @@ import {
   raiseCredentialsWarningIssue,
 } from './error-config.ts';
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
   // default values
-  config = partial<RenovateConfig>({
+  config = partial<DefaultedRenovateConfig>({
     onboardingBranch: 'configure/renovate',
     configWarningReuseIssue: true,
     confidential: false,

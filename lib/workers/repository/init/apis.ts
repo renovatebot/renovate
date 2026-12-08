@@ -1,4 +1,4 @@
-import type { RenovateConfigFile } from '../../../config/types.ts';
+import type { RenovateConfig } from '../../../config/types.ts';
 import {
   REPOSITORY_DISABLED_BY_CONFIG,
   REPOSITORY_FORKED,
@@ -13,10 +13,10 @@ import { getDefaultConfigFileName } from '../onboarding/common.ts';
 
 // TODO: fix types (#22198)
 export type WorkerPlatformConfig = RepoResult &
-  RenovateConfigFile &
+  RenovateConfig &
   Record<string, any>;
 
-async function getJsonFile(file: string): Promise<RenovateConfigFile | null> {
+async function getJsonFile(file: string): Promise<RenovateConfig | null> {
   try {
     return await platform.getJsonFile(file);
   } catch {
@@ -25,7 +25,7 @@ async function getJsonFile(file: string): Promise<RenovateConfigFile | null> {
 }
 
 async function validateOptimizeForDisabled(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
 ): Promise<void> {
   if (config.optimizeForDisabled) {
     const renovateConfig = await getJsonFile(getDefaultConfigFileName());
@@ -58,7 +58,7 @@ async function validateOptimizeForDisabled(
   }
 }
 
-async function validateIncludeForks(config: RenovateConfigFile): Promise<void> {
+async function validateIncludeForks(config: RenovateConfig): Promise<void> {
   if (config.forkProcessing !== 'enabled' && config.isFork) {
     const defaultConfigFile = getDefaultConfigFileName();
     const repoConfig = await getJsonFile(defaultConfigFile);
@@ -89,7 +89,7 @@ async function validateIncludeForks(config: RenovateConfigFile): Promise<void> {
   }
 }
 
-async function getPlatformConfig<T extends RenovateConfigFile>(
+async function getPlatformConfig<T extends RenovateConfig>(
   config: T,
 ): Promise<T & RepoResult> {
   // TODO: fix types (#22198)
@@ -100,7 +100,7 @@ async function getPlatformConfig<T extends RenovateConfigFile>(
   };
 }
 
-export async function initApis<T extends RenovateConfigFile>(
+export async function initApis<T extends RenovateConfig>(
   input: T,
 ): Promise<T & RepoResult> {
   const config = await getPlatformConfig({ ...input });

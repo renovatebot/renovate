@@ -8,7 +8,7 @@ import {
   mergeChildConfig,
   removeGlobalConfig,
 } from './index.ts';
-import type { RenovateConfigFile } from './types.ts';
+import type { RenovateConfig } from './types.ts';
 
 vi.mock('../modules/datasource/npm/index.ts');
 vi.mock('../../config.ts', () => ({ default: {} }));
@@ -262,7 +262,7 @@ describe('config/index', () => {
 
     it('keeps the config as-is without a datasource', async () => {
       const getDefaultConfig = vi.spyOn(datasource, 'getDefaultConfig');
-      const config: RenovateConfigFile = { depName: 'dep' };
+      const config: RenovateConfig = { depName: 'dep' };
 
       const res = await applyDatasourceDefaultConfig(config);
 

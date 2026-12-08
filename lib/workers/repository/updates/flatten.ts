@@ -5,7 +5,7 @@ import {
   getManagerConfig,
   mergeChildConfig,
 } from '../../../config/index.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { get } from '../../../modules/manager/index.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
@@ -96,7 +96,7 @@ function applyVulnerabilityConcurrentLimits(
 }
 
 export async function flattenUpdates(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<BranchUpgradeConfig[]> {
   const updates = [];
@@ -113,7 +113,7 @@ export async function flattenUpdates(
     const managerConfig = getManagerConfig(config, manager);
     for (const packageFile of files) {
       const packageFileConfig: BranchUpgradeConfig &
-        Pick<RenovateConfig, 'lockFileMaintenance'> = mergeChildConfig(
+        Pick<DefaultedRenovateConfig, 'lockFileMaintenance'> = mergeChildConfig(
         managerConfig,
         packageFile,
       );

@@ -1,10 +1,7 @@
 import { isArray, isNonEmptyArray, isUndefined } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
 import { GlobalConfig } from '../../../../config/global.ts';
-import type {
-  RenovateConfig,
-  RenovateConfigFile,
-} from '../../../../config/types.ts';
+import type { RenovateConfig } from '../../../../config/types.ts';
 import {
   PLATFORM_INTEGRATION_UNAUTHORIZED,
   PLATFORM_RATE_LIMIT_EXCEEDED,
@@ -56,7 +53,7 @@ import {
 import { tryReuseAutoclosedPr } from './pr-reuse.ts';
 
 export function getPlatformPrOptions(
-  config: RenovateConfigFile &
+  config: RenovateConfig &
     PlatformPrOptions &
     Pick<
       RenovateConfig,

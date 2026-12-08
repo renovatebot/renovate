@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { logger, partial } from '~test/util.ts';
 import {
   CONFIG_SECRETS_EXPOSED,
@@ -38,10 +38,10 @@ import handleError from './error.ts';
 
 vi.mock('./error-config.ts');
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 beforeEach(() => {
-  config = partial<RenovateConfig>({ branchList: [] });
+  config = partial<DefaultedRenovateConfig>({ branchList: [] });
 });
 
 describe('workers/repository/error', () => {

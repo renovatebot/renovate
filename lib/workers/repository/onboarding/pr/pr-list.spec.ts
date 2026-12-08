@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial } from '~test/util.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
 import { getExpectedPrList, getExpectedPrListSummary } from './pr-list.ts';
@@ -22,10 +22,10 @@ function createBranch(letter: string): BranchConfig {
 
 describe('workers/repository/onboarding/pr/pr-list', () => {
   describe('getExpectedPrList()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>({
+      config = partial<DefaultedRenovateConfig>({
         prHourlyLimit: 2, // default
         vulnerabilityAlerts: {},
       });
@@ -611,10 +611,10 @@ describe('workers/repository/onboarding/pr/pr-list', () => {
   });
 
   describe('getExpectedPrListSummary()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>({
+      config = partial<DefaultedRenovateConfig>({
         prHourlyLimit: 2, // default
         vulnerabilityAlerts: {},
       });

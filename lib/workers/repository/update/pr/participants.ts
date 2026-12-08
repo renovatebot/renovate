@@ -1,8 +1,8 @@
 import { isNonEmptyString, isNumber } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type {
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
 } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
@@ -12,7 +12,7 @@ import { sampleSize } from '../../../../util/sample.ts';
 import { codeOwnersForPr } from './code-owners.ts';
 
 async function addCodeOwners(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   assigneesOrReviewers: string[],
   pr: Pr,
 ): Promise<string[]> {
@@ -27,7 +27,7 @@ async function addCodeOwners(
 }
 
 function filterUnavailableUsers(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   users: string[],
 ): Promise<string[]> {
   return config.filterUnavailableUsers && platform.filterUnavailableUsers
@@ -36,7 +36,7 @@ function filterUnavailableUsers(
 }
 
 function prepareParticipants(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   usernames: string[],
 ): Promise<string[]> {
   const normalizedUsernames = [
@@ -46,8 +46,11 @@ function prepareParticipants(
 }
 
 export async function addParticipants(
-  config: RenovateConfigFile &
-    Pick<RenovateConfig, 'additionalReviewers' | 'assignees' | 'reviewers'>,
+  config: RenovateConfig &
+    Pick<
+      DefaultedRenovateConfig,
+      'additionalReviewers' | 'assignees' | 'reviewers'
+    >,
   pr: Pr,
 ): Promise<void> {
   let { assignees } = config;

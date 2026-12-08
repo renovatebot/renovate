@@ -1,4 +1,4 @@
-import type { RenovateConfigFile } from '../../config/types.ts';
+import type { RenovateConfig } from '../../config/types.ts';
 
 import {
   CONFIG_SECRETS_EXPOSED,
@@ -90,7 +90,7 @@ function getExitCode(res: RepositoryResult): number {
 }
 
 export function processResult(
-  config: RenovateConfigFile,
+  config: RenovateConfig,
   res: RepositoryResult,
 ): ProcessResult {
   const enabledStatuses = [

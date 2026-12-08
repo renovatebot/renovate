@@ -1,13 +1,13 @@
 import { isNonEmptyString } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import * as template from '../../../../util/template/index.ts';
 import { createConfigFileCommitMessage } from '../../model/commit-config-file.ts';
 
 export class ConfigMigrationCommitMessageFactory {
-  private readonly config: RenovateConfig;
+  private readonly config: DefaultedRenovateConfig;
   private readonly configFile: string;
 
-  constructor(config: RenovateConfig, configFile: string) {
+  constructor(config: DefaultedRenovateConfig, configFile: string) {
     this.config = config;
     this.configFile = configFile;
   }

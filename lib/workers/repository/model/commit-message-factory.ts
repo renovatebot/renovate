@@ -1,11 +1,11 @@
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { coerceString } from '../../../util/string.ts';
 import type { CommitMessage } from './commit-message.ts';
 import { CustomCommitMessage } from './custom-commit-message.ts';
 import { SemanticCommitMessage } from './semantic-commit-message.ts';
 
 export type CommitMessageConfig = Pick<
-  RenovateConfig,
+  DefaultedRenovateConfig,
   | 'commitMessagePrefix'
   | 'semanticCommits'
   | 'semanticCommitScope'

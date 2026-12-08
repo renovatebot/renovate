@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { MavenDatasource } from '../../../modules/datasource/maven/index.ts';
@@ -16,7 +16,7 @@ vi.mock('./lookup/index.ts');
 
 describe('workers/repository/process/fetch', () => {
   describe('fetchUpdates()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
       config = applyRepoConfigDefaults(getConfig());

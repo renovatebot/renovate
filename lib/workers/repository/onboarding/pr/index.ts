@@ -1,6 +1,6 @@
 import { isNumber } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { REPOSITORY_CLOSED_ONBOARDING } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { PackageFile } from '../../../../modules/manager/types.ts';
@@ -110,7 +110,7 @@ const SUMMARY_SECTION_ORDER = [
 ] as const;
 
 function buildOnboardingPrTemplate(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   configFile: string,
   rebaseCheckBox: string,
   sectionOrder: readonly string[],
@@ -181,14 +181,14 @@ function fillOnboardingPrBody(
 
 function finalizeOnboardingPrBody(
   prBody: string,
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   onboardingConfigHashComment: string,
 ): string {
   return `${getPrHeader(config)}${prBody}${getPrFooter(config)}${onboardingConfigHashComment}`;
 }
 
 export async function ensureOnboardingPr(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]> | null,
   branches: BranchConfig[],
 ): Promise<RepositoryResult> {

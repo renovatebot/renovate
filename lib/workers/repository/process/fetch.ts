@@ -5,7 +5,7 @@ import {
   getManagerConfig,
   mergeChildConfig,
 } from '../../../config/index.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
@@ -33,12 +33,15 @@ type LookupResult = Result<PackageDependency>;
  * `overrides` holds the values which must win over the extracted ones: the repository config for a package file, the package file config for a dependency. They cannot be read from `target`, because `mergeChildConfig()` has already merged `constraintsVersioning` from `extracted` into it, the other way round.
  */
 function mergeExtractedConstraints(
-  target: RenovateConfig,
+  target: DefaultedRenovateConfig,
   extracted: Pick<
     PackageFileContent,
     'extractedConstraints' | 'constraintsVersioning'
   >,
-  overrides: Pick<RenovateConfig, 'constraints' | 'constraintsVersioning'>,
+  overrides: Pick<
+    DefaultedRenovateConfig,
+    'constraints' | 'constraintsVersioning'
+  >,
 ): void {
   if (extracted.extractedConstraints) {
     target.constraints = {
@@ -56,7 +59,7 @@ function mergeExtractedConstraints(
 }
 
 async function lookup(
-  packageFileConfig: RenovateConfig & PackageFile,
+  packageFileConfig: DefaultedRenovateConfig & PackageFile,
   indep: PackageDependency,
 ): Promise<LookupResult> {
   const dep = clone(indep);
@@ -199,8 +202,8 @@ async function lookup(
 }
 
 async function fetchManagerPackagerFileUpdates(
-  config: RenovateConfig,
-  managerConfig: RenovateConfig,
+  config: DefaultedRenovateConfig,
+  managerConfig: DefaultedRenovateConfig,
   pFile: PackageFile,
 ): Promise<void> {
   const { packageFile } = pFile;
@@ -226,7 +229,7 @@ async function fetchManagerPackagerFileUpdates(
 }
 
 async function fetchManagerUpdates(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
   manager: string,
 ): Promise<void> {
@@ -244,7 +247,7 @@ async function fetchManagerUpdates(
 }
 
 export async function fetchUpdates(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<void> {
   const managers = Object.keys(packageFiles);

@@ -1,5 +1,5 @@
 import { getManagerConfig } from '../../config/index.ts';
-import type { RenovateConfig } from '../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../config/types.ts';
 import { coerceObject } from '../../util/object.ts';
 import { get } from './index.ts';
 import { hasUncachedNpmrc, restoreNpmrc, stripNpmrc } from './npm/npmrc.ts';
@@ -33,7 +33,7 @@ export function withoutNpmrc(
  */
 export async function withNpmrc(
   packageFiles: Record<string, PackageFile[]>,
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): Promise<Record<string, PackageFile[]>> {
   const result = { ...coerceObject(packageFiles) };
   for (const [manager, files] of Object.entries(result)) {

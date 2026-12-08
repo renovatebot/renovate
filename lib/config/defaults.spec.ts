@@ -17,8 +17,8 @@ import { globalConfigOptions } from './global-options.ts';
 import { getOptions } from './options/index.ts';
 import type {
   AllConfig,
+  DefaultedRenovateConfig,
   RenovateConfig,
-  RenovateConfigFile,
   RenovateOptions,
   StatusCheckKey,
   StatusCheckWhen,
@@ -220,7 +220,7 @@ describe('config/defaults', () => {
 
   describe('WithDefaults', () => {
     it('makes the defaulted keys required', () => {
-      type Config = WithDefaults<RenovateConfig>;
+      type Config = WithDefaults<DefaultedRenovateConfig>;
 
       expectTypeOf<
         Config['dependencyDashboardTitle']
@@ -231,10 +231,10 @@ describe('config/defaults', () => {
     });
 
     it('gives the merged defaults of statusCheckWhen all its keys', () => {
-      expectTypeOf<RenovateConfigFile['statusCheckWhen']>().toEqualTypeOf<
+      expectTypeOf<RenovateConfig['statusCheckWhen']>().toEqualTypeOf<
         Partial<Record<StatusCheckKey, StatusCheckWhen>> | undefined
       >();
-      expectTypeOf<RenovateConfig['statusCheckWhen']>().toExtend<
+      expectTypeOf<DefaultedRenovateConfig['statusCheckWhen']>().toExtend<
         Record<StatusCheckKey, StatusCheckWhen>
       >();
     });

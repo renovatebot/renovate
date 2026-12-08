@@ -67,7 +67,7 @@ export type BinarySource = 'docker' | 'global' | 'install' | 'hermit';
  * - in a manager-specific configuration
  * - in a Package Rule
  *
- * @see RenovateConfig for the superset of all configuration allowed in a given repository
+ * @see DefaultedRenovateConfig for the superset of all configuration allowed in a given repository
  *
  */
 export interface RenovateSharedConfig {
@@ -115,7 +115,7 @@ export interface RenovateSharedConfig {
   extractVersion?: string;
   managerFilePatterns?: string[];
   followTag?: string;
-  force?: RenovateConfigFile;
+  force?: RenovateConfig;
   gitIgnoredAuthors?: string[];
   gitLabIgnoreApprovals?: boolean;
   goGetDirs?: string[];
@@ -203,7 +203,7 @@ export interface GlobalInheritableConfig {
   onboardingAutoCloseAge?: number;
   onboardingBranch?: string;
   onboardingCommitMessage?: string;
-  onboardingConfig?: RenovateConfigFile;
+  onboardingConfig?: RenovateConfig;
   onboardingConfigFileName?: string;
   onboardingNoDeps?: 'auto' | 'enabled' | 'disabled';
   onboardingPrTitle?: string;
@@ -329,7 +329,7 @@ export interface LegacyAdminConfig {
   onboardingBranch?: string;
   onboardingNoDeps?: 'auto' | 'enabled' | 'disabled';
   onboardingRebaseCheckbox?: boolean;
-  onboardingConfig?: RenovateConfigFile;
+  onboardingConfig?: RenovateConfig;
   onboardingConfigFileName?: string;
 
   optimizeForDisabled?: boolean;
@@ -404,7 +404,7 @@ export interface RenovateInternalConfig {
  *
  * This is a superset of any configuration that a Renovate user (not self-hosted administrator) can set, as written before it is validated and its defaults are applied.
  */
-export interface RenovateConfigFile
+export interface RenovateConfig
   extends
     LegacyAdminConfig,
     RenovateSharedConfig,
@@ -562,10 +562,10 @@ export type RepoDefaultedConfigKey = Exclude<
 /**
  * The config a repository is processed with, once `applyRepoConfigDefaults` has given each option with a default its value.
  *
- * {@link RenovateConfigFile} is the config as written, before validation and defaults.
+ * {@link RenovateConfig} is the config as written, before validation and defaults.
  */
-export type RenovateConfig = WithDefaults<
-  RenovateConfigFile,
+export type DefaultedRenovateConfig = WithDefaults<
+  RenovateConfig,
   RepoDefaultedConfigKey
 >;
 
@@ -589,7 +589,7 @@ export interface CustomDatasourceConfig {
  *
  */
 export interface AllConfig
-  extends RenovateConfigFile, GlobalOnlyConfigLegacy, RepoGlobalConfig {
+  extends RenovateConfig, GlobalOnlyConfigLegacy, RepoGlobalConfig {
   gitUrl?: GitUrlOption;
   password?: string;
   token?: string;
@@ -952,7 +952,7 @@ type ConfigurableOption = { globalOnly?: false } & (
 export type RenovateOptions = RenovateOptionType &
   (SelfHostedOption | ConfigurableOption);
 
-export interface PackageRuleInputConfig extends RenovateConfigFile {
+export interface PackageRuleInputConfig extends RenovateConfig {
   versioning?: string;
   packageFile?: string;
   lockFiles?: string[];
@@ -997,20 +997,20 @@ export interface MigratedConfig {
    * `true` if the configuration was migrated, and if so, `migratedConfig` should be used instead of the provided config
    */
   isMigrated: boolean;
-  migratedConfig: RenovateConfigFile;
+  migratedConfig: RenovateConfig;
 }
 
-export interface MigratedRenovateConfig extends RenovateConfigFile {
+export interface MigratedRenovateConfig extends RenovateConfig {
   endpoints?: HostRule[];
   pathRules: PackageRule[];
   packages: PackageRule[];
 
-  node?: RenovateConfigFile;
-  travis?: RenovateConfigFile;
-  gradle?: RenovateConfigFile;
+  node?: RenovateConfig;
+  travis?: RenovateConfig;
+  gradle?: RenovateConfig;
 }
 
-export interface ManagerConfig extends RenovateConfig {
+export interface ManagerConfig extends DefaultedRenovateConfig {
   manager: string;
   categories?: Category[];
 }

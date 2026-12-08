@@ -1,6 +1,6 @@
 import { fakeSha, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr, PrDebugData } from '../../../../modules/platform/index.ts';
 import type { BranchConfig } from '../../../types.ts';
@@ -144,7 +144,7 @@ describe('workers/repository/update/branch/check-existing', () => {
   });
 
   describe('rebaseCheck', () => {
-    const config: RenovateConfig = partial<RenovateConfig>({
+    const config: DefaultedRenovateConfig = partial<DefaultedRenovateConfig>({
       rebaseLabel: 'rebase',
     });
 

@@ -1,5 +1,5 @@
 import { GlobalConfig } from '../../../../config/global.ts';
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -19,7 +19,7 @@ export interface EnsureConfigPrConfig {
   prTitle: string;
   /** Fully rendered body, including any header and footer. */
   prBody: string;
-  config: RenovateConfig;
+  config: DefaultedRenovateConfig;
   /** Open PR for `branchName`, if the caller already looked it up. */
   existingPr: Pr | null;
   type: ConfigPrKind;

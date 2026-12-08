@@ -2,7 +2,7 @@ import type { Osv, OsvOffline } from '@renovatebot/osv-offline';
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
 import { mockFn } from 'vitest-mock-extended';
-import { type RenovateConfig, logger, partial } from '~test/util.ts';
+import { type DefaultedRenovateConfig, logger, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type { PackageRuleInputConfig } from '../../../config/types.ts';
@@ -123,7 +123,7 @@ describe('workers/repository/process/vulnerabilities', () => {
   });
 
   describe('fetchVulnerabilities()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     let vulnerabilities: Vulnerabilities;
 
     beforeAll(async () => {
@@ -901,7 +901,7 @@ describe('workers/repository/process/vulnerabilities', () => {
   });
 
   describe('appendVulnerabilityPackageRules()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
     let vulnerabilities: Vulnerabilities;
     const lodashVulnerability: Osv.Vulnerability = {
       id: 'GHSA-x5rq-j2xg-h7qm',

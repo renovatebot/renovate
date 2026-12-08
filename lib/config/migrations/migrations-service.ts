@@ -1,6 +1,6 @@
 import { isRegExp } from '@sindresorhus/is';
 import { dequal } from 'dequal';
-import type { RenovateConfigFile } from '../types.ts';
+import type { RenovateConfig } from '../types.ts';
 import { RemovePropertyMigration } from './base/remove-property-migration.ts';
 import { RenamePropertyMigration } from './base/rename-property-migration.ts';
 import { AutomergeMajorMigration } from './custom/automerge-major-migration.ts';
@@ -180,12 +180,12 @@ export class MigrationsService {
   static run(
     originalConfig: MigratableConfig,
     parentKey?: string,
-  ): RenovateConfigFile {
-    const migratedConfig: RenovateConfigFile = {};
+  ): RenovateConfig {
+    const migratedConfig: RenovateConfig = {};
     const migrations = this.getMigrations(originalConfig, migratedConfig);
 
     for (const [key, value] of Object.entries(originalConfig) as [
-      keyof RenovateConfigFile,
+      keyof RenovateConfig,
       unknown,
     ][]) {
       // @ts-expect-error -- can't be narrowed
@@ -206,14 +206,14 @@ export class MigrationsService {
 
   static isMigrated(
     originalConfig: MigratableConfig,
-    migratedConfig: RenovateConfigFile,
+    migratedConfig: RenovateConfig,
   ): boolean {
     return !dequal(originalConfig, migratedConfig);
   }
 
   public static getMigrations(
     originalConfig: MigratableConfig,
-    migratedConfig: RenovateConfigFile,
+    migratedConfig: RenovateConfig,
   ): readonly Migration[] {
     const migrations: Migration[] = [];
 

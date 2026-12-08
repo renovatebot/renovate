@@ -1,6 +1,6 @@
-import type { RenovateConfig } from '../../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../../config/types.ts';
 
-export function getBaseBranchDesc(config: RenovateConfig): string {
+export function getBaseBranchDesc(config: DefaultedRenovateConfig): string {
   // Describe base branch only if it's configured
   if (!config.baseBranchPatterns.length) {
     return '';

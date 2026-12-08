@@ -1,4 +1,7 @@
-import type { AllConfig, RenovateConfig } from '../../../config/types.ts';
+import type {
+  AllConfig,
+  DefaultedRenovateConfig,
+} from '../../../config/types.ts';
 import { addRepositoryMetadata } from '../../../instrumentation/reporting.ts';
 import { logger } from '../../../logger/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
@@ -15,7 +18,7 @@ import {
 
 // istanbul ignore next
 export async function finalizeRepo(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
   branchList: string[],
   repoConfig: AllConfig,
 ): Promise<void> {

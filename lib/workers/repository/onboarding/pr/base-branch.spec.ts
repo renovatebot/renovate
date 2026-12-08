@@ -1,13 +1,13 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { partial } from '~test/util.ts';
 import { getBaseBranchDesc } from './base-branch.ts';
 
 describe('workers/repository/onboarding/pr/base-branch', () => {
   describe('getBaseBranchDesc()', () => {
-    let config: RenovateConfig;
+    let config: DefaultedRenovateConfig;
 
     beforeEach(() => {
-      config = partial<RenovateConfig>({ baseBranchPatterns: [] });
+      config = partial<DefaultedRenovateConfig>({ baseBranchPatterns: [] });
     });
 
     it('returns empty if no baseBranch', () => {

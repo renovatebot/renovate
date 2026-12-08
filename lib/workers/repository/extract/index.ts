@@ -1,6 +1,9 @@
 import { isNonEmptyArray } from '@sindresorhus/is';
 import { getManagerConfig, mergeChildConfig } from '../../../config/index.ts';
-import type { ManagerConfig, RenovateConfig } from '../../../config/types.ts';
+import type {
+  DefaultedRenovateConfig,
+  ManagerConfig,
+} from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { isCustomManager } from '../../../modules/manager/custom/index.ts';
@@ -16,7 +19,7 @@ import { processSupersedesManagers } from './supersedes.ts';
 import { hasVulnerabilityAlertsRules } from './vulnerability-alerts.ts';
 
 export async function extractAllDependencies(
-  config: RenovateConfig,
+  config: DefaultedRenovateConfig,
 ): Promise<ExtractResult> {
   const managerList = getEnabledManagersList(config.enabledManagers);
   const extractList: WorkerExtractConfig[] = [];

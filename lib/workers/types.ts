@@ -2,11 +2,11 @@ import type { Merge } from 'type-fest';
 import type { WithDefaults } from '../config/defaults.ts';
 import type { FilteredConfigKey } from '../config/stages.ts';
 import type {
+  DefaultedRenovateConfig,
   GroupConfig,
   LegacyAdminConfig,
   PostUpgradeTasks,
   RenovateConfig,
-  RenovateConfigFile,
   RenovateSharedConfig,
   RepoDefaultedConfigKey,
   UpdateType,
@@ -53,7 +53,7 @@ type BranchUpgradeRemovedConfigKey =
   | 'vulnerabilityAlerts';
 
 /**
- * The options which have a value in a branch upgrade, as `flattenUpdates()` merges it from the {@link RenovateConfig}.
+ * The options which have a value in a branch upgrade, as `flattenUpdates()` merges it from the {@link DefaultedRenovateConfig}.
  */
 type BranchUpgradeDefaultedConfigKey = Exclude<
   RepoDefaultedConfigKey,
@@ -62,7 +62,7 @@ type BranchUpgradeDefaultedConfigKey = Exclude<
 
 interface BranchUpgradeFields
   extends
-    Merge<RenovateConfigFile, PackageDependency>,
+    Merge<RenovateConfig, PackageDependency>,
     Partial<LookupUpdate>,
     Partial<RegexManagerConfig>,
     Partial<JSONataManagerConfig>,
@@ -307,7 +307,7 @@ export interface DepWarnings {
   warningFiles: string[];
 }
 
-export interface SelectAllConfig extends RenovateConfig {
+export interface SelectAllConfig extends DefaultedRenovateConfig {
   dependencyDashboardRebaseAllOpen?: boolean;
   dependencyDashboardAllPending?: boolean;
   dependencyDashboardAllRateLimited?: boolean;

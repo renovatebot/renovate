@@ -1,6 +1,6 @@
 import type { WithDefaults } from '../../../config/defaults.ts';
 import type {
-  RenovateConfigFile,
+  RenovateConfig,
   RepoDefaultedConfigKey,
   RepoGlobalConfig,
 } from '../../../config/types.ts';
@@ -11,11 +11,11 @@ import type {
  * resolution happens in the correct order.
  *
  * Also extends `RepoGlobalConfig` directly to carry fields like `allowedCommands`,
- * `binarySource`, and `dryRun` that `RenovateConfigFile` does not include.
+ * `binarySource`, and `dryRun` that `RenovateConfig` does not include.
  */
 export interface RepositoryWorkerConfig
-  extends RenovateConfigFile, RepoGlobalConfig {
-  repositoryEntryConfig?: RenovateConfigFile;
+  extends RenovateConfig, RepoGlobalConfig {
+  repositoryEntryConfig?: RenovateConfig;
 }
 
 /**
@@ -33,7 +33,7 @@ export interface RepoConfigError {
 
 export interface RepoFileConfig {
   configFileName?: string;
-  configFileParsed?: RenovateConfigFile;
+  configFileParsed?: RenovateConfig;
   configFileParseError?: RepoConfigError;
 }
 

@@ -1,12 +1,9 @@
 import { isBoolean } from '@sindresorhus/is';
-import type { RenovateConfigFile } from '../../types.ts';
+import type { RenovateConfig } from '../../types.ts';
 import { RenamePropertyMigration } from '../base/rename-property-migration.ts';
 
 export class FetchReleaseNotesMigration extends RenamePropertyMigration {
-  constructor(
-    originalConfig: RenovateConfigFile,
-    migratedConfig: RenovateConfigFile,
-  ) {
+  constructor(originalConfig: RenovateConfig, migratedConfig: RenovateConfig) {
     super(
       'fetchReleaseNotes',
       'fetchChangeLogs',

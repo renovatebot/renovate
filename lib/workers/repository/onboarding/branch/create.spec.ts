@@ -1,4 +1,4 @@
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -13,7 +13,7 @@ vi.mock('./config.ts', () => ({
 }));
 
 describe('workers/repository/onboarding/branch/create', () => {
-  let config: RenovateConfig;
+  let config: DefaultedRenovateConfig;
 
   beforeEach(() => {
     config = applyRepoConfigDefaults(getConfig());

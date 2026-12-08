@@ -1,6 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { fakeSha, fs, logger, partial, scm } from '~test/util.ts';
-import type { RenovateConfig } from '../../../config/types.ts';
+import type { DefaultedRenovateConfig } from '../../../config/types.ts';
 import { mergeChildConfig } from '../../../config/utils.ts';
 import { extractPackageFile as extractRegexPackageFile } from '../../../modules/manager/custom/regex/index.ts';
 import { hashMap } from '../../../modules/manager/index.ts';
@@ -80,7 +80,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('runs with no baseBranchPatterns', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -105,8 +105,8 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('runs with baseBranchPatterns', async () => {
-      const config = partial<RenovateConfig>({
-        // @ts-expect-error -- `javascript` is not a RenovateConfig option
+      const config = partial<DefaultedRenovateConfig>({
+        // @ts-expect-error -- `javascript` is not a DefaultedRenovateConfig option
         baseBranchPatterns: ['master', 'dev'],
         customManagers: [],
         packageRules: [],
@@ -127,7 +127,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('leaves the cache alone when not overwriting it', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -143,7 +143,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('keeps cached scans for branches that are still configured', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -166,7 +166,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('caches package files without URL credentials', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -210,7 +210,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('does not cache package files with URL credentials', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -252,7 +252,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('does not cache a regex manager extract with credentials in a matched URL', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -297,7 +297,7 @@ describe('workers/repository/process/extract-update', () => {
 
     it('uses repository cache', async () => {
       const packageFiles: Record<string, PackageFile[]> = {};
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -332,7 +332,7 @@ describe('workers/repository/process/extract-update', () => {
           },
         ],
       };
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -411,7 +411,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       const res = await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -467,7 +467,7 @@ describe('workers/repository/process/extract-update', () => {
         packageFiles,
         extractionFingerprints: {},
       });
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -528,7 +528,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -601,7 +601,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -655,7 +655,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -712,7 +712,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -762,7 +762,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -814,7 +814,7 @@ describe('workers/repository/process/extract-update', () => {
       });
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -850,7 +850,7 @@ describe('workers/repository/process/extract-update', () => {
       const registryUrls = ['https://nuget.example.com/v3/index.json'];
 
       await extract(
-        partial<RenovateConfig>({
+        partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -871,7 +871,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     describe('cached package files', () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -953,7 +953,7 @@ describe('workers/repository/process/extract-update', () => {
           packageFiles: { npm: [npmFile], gradle: [gradleFile] },
           extractionFingerprints: {},
         });
-        const config = partial<RenovateConfig>({
+        const config = partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -993,7 +993,7 @@ describe('workers/repository/process/extract-update', () => {
         });
 
         await extract(
-          partial<RenovateConfig>({
+          partial<DefaultedRenovateConfig>({
             customManagers: [],
             packageRules: [],
             enabledManagers: [],
@@ -1026,7 +1026,7 @@ describe('workers/repository/process/extract-update', () => {
           ],
           gradle: [{ packageFile: 'build.gradle', deps: [] }],
         };
-        const config = partial<RenovateConfig>({
+        const config = partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -1085,7 +1085,7 @@ describe('workers/repository/process/extract-update', () => {
           packageFiles: { bun: [bunFile] },
           extractionFingerprints: {},
         });
-        const config = partial<RenovateConfig>({
+        const config = partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -1129,7 +1129,7 @@ describe('workers/repository/process/extract-update', () => {
           packageFiles: { bun: [bunFile] },
           extractionFingerprints: {},
         });
-        const config = partial<RenovateConfig>({
+        const config = partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -1157,7 +1157,7 @@ describe('workers/repository/process/extract-update', () => {
             },
           ],
         };
-        const config = partial<RenovateConfig>({
+        const config = partial<DefaultedRenovateConfig>({
           customManagers: [],
           packageRules: [],
           enabledManagers: [],
@@ -1195,7 +1195,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('fetches vulnerabilities', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -1217,7 +1217,7 @@ describe('workers/repository/process/extract-update', () => {
     });
 
     it('handles exception when fetching vulnerabilities', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],
@@ -1272,7 +1272,7 @@ describe('workers/repository/process/extract-update', () => {
             ],
           };
 
-          const config = partial<RenovateConfig>({
+          const config = partial<DefaultedRenovateConfig>({
             customManagers: [],
             packageRules: [],
             enabledManagers: [],
@@ -1375,7 +1375,7 @@ describe('workers/repository/process/extract-update', () => {
               ],
             };
 
-            const config = partial<RenovateConfig>({
+            const config = partial<DefaultedRenovateConfig>({
               customManagers: [],
               packageRules: [],
               enabledManagers: [],
@@ -1433,7 +1433,7 @@ describe('workers/repository/process/extract-update', () => {
               ],
             };
 
-            const config = partial<RenovateConfig>({
+            const config = partial<DefaultedRenovateConfig>({
               customManagers: [],
               packageRules: [],
               enabledManagers: [],
@@ -1500,7 +1500,7 @@ describe('workers/repository/process/extract-update', () => {
             ],
           };
 
-          const config = partial<RenovateConfig>({
+          const config = partial<DefaultedRenovateConfig>({
             customManagers: [],
             packageRules: [],
             enabledManagers: [],
@@ -1528,7 +1528,7 @@ describe('workers/repository/process/extract-update', () => {
 
   describe('update()', () => {
     it('writes the updates', async () => {
-      const config = partial<RenovateConfig>({
+      const config = partial<DefaultedRenovateConfig>({
         customManagers: [],
         packageRules: [],
         enabledManagers: [],

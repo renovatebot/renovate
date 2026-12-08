@@ -1,6 +1,6 @@
 import { isString } from '@sindresorhus/is';
 import { DateTime } from 'luxon';
-import type { RenovateConfig } from '~test/util.ts';
+import type { DefaultedRenovateConfig } from '~test/util.ts';
 import { fakeSha, logger, partial, scm } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
@@ -32,7 +32,7 @@ const branchWorker = vi.mocked(_branchWorker);
 const limits = vi.mocked(_limits);
 const repoCache = vi.mocked(_repoCache);
 
-let config: RenovateConfig;
+let config: DefaultedRenovateConfig;
 
 const branchSha = fakeSha('sha');
 const baseBranchSha = fakeSha('base_sha');
