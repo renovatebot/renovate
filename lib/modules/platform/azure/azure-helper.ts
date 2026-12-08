@@ -149,32 +149,56 @@ export async function getMergeMethod(
     refName?: string;
     matchKind: 'Prefix' | 'Exact' | 'DefaultBranch';
   }
-  function isRelevantScope(scope: Scope): boolean {
+  /**
+   * Returns how specific a policy scope is for this repository and branch,
+   * or -1 when the scope does not apply. Higher values are more specific:
+   * repository-level scopes win over project-wide ones (`repositoryId: null`),
+   * then `Exact` wins over `Prefix` (longer prefixes first) over `DefaultBranch`.
+   */
+  function getScopeSpecificity(scope: Scope): number {
+    const repoBonus = scope.repositoryId === repoId ? 1_000_000 : 0;
     // TODO: types (#22198)
     const isDefaultBranchRef =
       !branchRef || branchRef === `refs/heads/${defaultBranch!}`;
     if (scope.matchKind === 'DefaultBranch' && isDefaultBranchRef) {
-      return true;
+      return repoBonus;
     }
     if (scope.repositoryId !== repoId && scope.repositoryId !== null) {
-      return false;
+      return -1;
     }
     if (!branchRef) {
-      return true;
+      return repoBonus;
     }
-    // TODO #22198
-    return scope.matchKind === 'Exact'
-      ? scope.refName === branchRef
-      : branchRef.startsWith(scope.refName!);
+    if (scope.matchKind === 'Exact') {
+      return scope.refName === branchRef ? repoBonus + 500_000 : -1;
+    }
+    if (!scope.refName || !branchRef.startsWith(scope.refName)) {
+      return -1;
+    }
+    return repoBonus + 1 + scope.refName.length;
   }
 
+  function getPolicySpecificity(policy: PolicyConfiguration): number {
+    return Math.max(
+      ...policy.settings.scope.map((scope: Scope) =>
+        getScopeSpecificity(scope),
+      ),
+    );
+  }
+
+  // The API does not return the most specific policy first, so rank them
   const policyConfigurations = (
     await (
       await azureApi.policyApi()
     ).getPolicyConfigurations(project, undefined, mergePolicyGuid)
   )
-    .filter((p: PolicyConfiguration) => p.settings.scope.some(isRelevantScope))
-    .map((p: PolicyConfiguration) => p.settings)[0];
+    .map((policy: PolicyConfiguration) => ({
+      policy,
+      specificity: getPolicySpecificity(policy),
+    }))
+    .filter(({ specificity }) => specificity >= 0)
+    .sort((a, b) => b.specificity - a.specificity)
+    .map(({ policy }) => policy.settings)[0];
 
   logger.debug(
     { policyConfigurations },
