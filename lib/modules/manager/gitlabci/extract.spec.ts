@@ -720,8 +720,43 @@ describe('modules/manager/gitlabci/extract', () => {
           datasource: 'gitlab-tags',
           depName: 'my-org/flow-project',
           depType: 'repository',
-          pinDigests: false,
+          digestPinningUnsupported: true,
           registryUrls: ['https://gitlab.example.com'],
+          versioning: 'semver-partial',
+        },
+      ]);
+    });
+
+    it('resolves aliased component values without inline digest pinning', () => {
+      const content = codeBlock`
+        .anchors:
+          component: &my_component gitlab.example.com/my-org/aliased-project/my-comp@1.0.0
+          sha_component: &my_sha_component "gitlab.example.com/my-org/aliased-sha/my-comp@e3262fdd0914fa823210cdb79a8c421e2cef79d8" # 1.0.0
+
+        include:
+          - component: *my_component
+          - component: *my_sha_component
+      `;
+
+      const res = extractPackageFile(content, '.gitlab-ci.yml', {});
+
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '1.0.0',
+          datasource: 'gitlab-tags',
+          depName: 'my-org/aliased-project',
+          depType: 'repository',
+          digestPinningUnsupported: true,
+          registryUrls: ['https://gitlab.example.com'],
+          versioning: 'semver-partial',
+        },
+        {
+          currentDigest: 'e3262fdd0914fa823210cdb79a8c421e2cef79d8',
+          datasource: 'gitlab-tags',
+          depName: 'my-org/aliased-sha',
+          depType: 'repository',
+          registryUrls: ['https://gitlab.example.com'],
+          skipReason: 'unversioned-reference',
           versioning: 'semver-partial',
         },
       ]);
