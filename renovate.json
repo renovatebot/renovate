@@ -10,6 +10,13 @@
   "ignorePaths": ["**/node_modules/**", "**/__fixtures__/**", "test/**"],
   "rebaseWhen": "conflicted",
   "baseBranchPatterns": ["$default", "next"],
+  "minimumReleaseAgePackageManagerSync": true,
+  "toolSettings": {
+    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+  },
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": "1 day"
+  },
   "dockerfile": {
     "semanticCommitType": "build"
   },
