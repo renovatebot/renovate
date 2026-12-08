@@ -1,8 +1,8 @@
 [tools]
 node = "26.14.0"
 pnpm = "11.29.0"
-uv   = "0.13.10"
-vale = "3.29.0"
+uv   = "0.13.13"
+vale = "3.30.0"
 
 [hooks]
 postinstall = '''

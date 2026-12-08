@@ -778,6 +778,56 @@ describe('modules/manager/mix/artifacts', () => {
     ]);
   });
 
+  it.each`
+    isLockFileMaintenance
+    ${false}
+    ${true}
+  `(
+    'treats an empty mix.lock as missing (isLockFileMaintenance=$isLockFileMaintenance)',
+    async ({ isLockFileMaintenance }) => {
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('');
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('');
+      const execSnapshots = mockExecAll();
+
+      await expect(
+        updateArtifacts({
+          packageFileName: 'mix.exs',
+          updatedDeps: isLockFileMaintenance ? [] : [{ depName: 'plug' }],
+          newPackageFileContent: '{}',
+          config: { ...config, isLockFileMaintenance },
+        }),
+      ).resolves.toBeNull();
+
+      expect(fs.localPathExists).not.toHaveBeenCalled();
+      expect(execSnapshots).toHaveLength(0);
+    },
+  );
+
+  it('treats an empty parent mix.lock as missing', async () => {
+    fs.getSiblingFileName.mockReturnValueOnce('apps/foo/mix.lock');
+    fs.readLocalFile.mockResolvedValueOnce(null);
+    fs.localPathExists.mockResolvedValueOnce(false);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce('mix.lock');
+    fs.readLocalFile.mockResolvedValueOnce('');
+    const execSnapshots = mockExecAll();
+
+    await expect(
+      updateArtifacts({
+        packageFileName: 'apps/foo/mix.exs',
+        updatedDeps: [{ depName: 'plug' }],
+        newPackageFileContent: '{}',
+        config,
+      }),
+    ).resolves.toBeNull();
+
+    expect(fs.localPathExists).toHaveBeenCalledExactlyOnceWith(
+      'apps/foo/mix.lock',
+    );
+    expect(execSnapshots).toHaveLength(0);
+  });
+
   it("handles updates and doesn't try to create mix.lock file if it doesn't exist", async () => {
     fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
     fs.readLocalFile.mockResolvedValueOnce(null);
