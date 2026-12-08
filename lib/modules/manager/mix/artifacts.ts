@@ -298,7 +298,8 @@ async function getRepoAddCommands(
       };
     }
 
-    const keyFile = upath.join(hexHome, `${name}.pem`);
+    // `name` comes unchecked from `mix.exs`, so it must not form the path.
+    const keyFile = upath.join(hexHome, `repo-${commands.length}.pem`);
     await outputCacheFile(keyFile, publicKey);
 
     logger.debug(`Adding hex repo ${name}`);

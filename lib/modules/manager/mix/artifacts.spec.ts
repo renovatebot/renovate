@@ -473,7 +473,7 @@ describe('modules/manager/mix/artifacts', () => {
     const publicKey =
       '-----BEGIN RSA PUBLIC KEY-----\nabc\n-----END RSA PUBLIC KEY-----';
     const hexHome = upath.join(privateCacheDir, 'hex');
-    const keyFile = upath.join(hexHome, 'oban.pem');
+    const keyFile = upath.join(hexHome, 'repo-0.pem');
     const mixExs = codeBlock`
       defp deps do
         [{:oban_pro, "~> 1.7", repo: "oban"}]
@@ -617,6 +617,37 @@ describe('modules/manager/mix/artifacts', () => {
       expect(execSnapshots.map((s) => s.cmd)).toEqual([
         ...installTools,
         'mix deps.update secret',
+      ]);
+    });
+
+    it('writes the public key inside HEX_HOME when the repo name is a path', async () => {
+      httpMock
+        .scope('https://repo.oban.pro')
+        .get('/public_key')
+        .reply(200, publicKey);
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'oban_pro' }],
+        newPackageFileContent: codeBlock`
+          defp deps do
+            [{:oban_pro, "~> 1.7", repo: "../../x"}]
+          end
+        `,
+        config: {
+          ...config,
+          registryAliases: { '../../x': 'https://repo.oban.pro' },
+        },
+      });
+
+      expect(fs.outputCacheFile).toHaveBeenCalledExactlyOnceWith(
+        keyFile,
+        publicKey,
+      );
+      expect(execSnapshots.map((s) => s.cmd)).toEqual([
+        ...installTools,
+        `mix hex.repo add ../../x https://repo.oban.pro --public-key ${keyFile}`,
+        'mix deps.update oban_pro',
       ]);
     });
 
