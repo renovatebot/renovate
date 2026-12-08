@@ -1,4 +1,3 @@
-import { parsePkgAndParentSelector } from '@pnpm/parse-overrides';
 import {
   isNonEmptyObject,
   isNonEmptyString,
@@ -23,6 +22,7 @@ import {
   parseDepName,
 } from './dependency.ts';
 import { setNodeCommitTopic } from './node.ts';
+import { getPnpmOverridePackageName } from './override-selector.ts';
 import { extractOverrideDepsRec } from './overrides.ts';
 
 export function hasDevEnginesPackageManager(
@@ -107,9 +107,14 @@ export function extractPackageJson(
               val as unknown as NpmPackageDependency,
             )) {
               if (isString(overridesVal)) {
-                // Newer flat syntax: `parent>parent>child`
-                const packageName =
-                  parsePkgAndParentSelector(overridesKey).targetPkg.name;
+                const packageName = getPnpmOverridePackageName(overridesKey);
+                if (!packageName) {
+                  logger.debug(
+                    { packageFile, overridesKey },
+                    'Skipping invalid pnpm override selector',
+                  );
+                  continue;
+                }
                 dep = {
                   depName: overridesKey,
                   packageName,
