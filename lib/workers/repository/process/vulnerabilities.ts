@@ -663,7 +663,7 @@ export class Vulnerabilities {
       matchDatasources: [datasource],
       matchPackageNames: [packageName],
       ...(depType ? { matchDepTypes: [depType] } : {}),
-      matchCurrentVersion: depVersion,
+      matchCurrentVersion: `/^${RegExp.escape(depVersion)}$/`,
       versioning,
       allowedVersions: fixedVersion,
       isVulnerabilityAlert: true,
