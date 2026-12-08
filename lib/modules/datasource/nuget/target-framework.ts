@@ -19,7 +19,7 @@ const netRegex = regEx(/^net(?<major>\d+)\.(?<minor>\d+)(?:-.+)?$/i);
 export function parseDotnetTargetFramework(
   targetFramework: string | undefined,
 ): string | null {
-  const tfm = targetFramework?.trim() ?? '';
+  const tfm = targetFramework ?? '';
 
   const netCoreApp = netCoreAppRegex.exec(tfm)?.groups;
   if (netCoreApp) {

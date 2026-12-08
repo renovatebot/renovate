@@ -10,7 +10,6 @@ describe('modules/datasource/nuget/target-framework', () => {
       targetFramework               | expected
       ${'net10.0'}                  | ${'10.0'}
       ${'NET8.0'}                   | ${'8.0'}
-      ${' net9.0 '}                 | ${'9.0'}
       ${'net5.0'}                   | ${'5.0'}
       ${'net8.0-windows'}           | ${'8.0'}
       ${'net8.0-windows10.0.19041'} | ${'8.0'}
