@@ -3,7 +3,6 @@ import { regEx } from '../../../../util/regex.ts';
 import type { Ctx } from '../types.ts';
 import {
   cleanupTempVars,
-  qStringValue,
   qValueMatcher,
   qVersion,
   storeInTokenMap,
@@ -16,7 +15,9 @@ export const qPlugins = q
   .handler((ctx) => storeInTokenMap(ctx, 'methodName'))
   .alt(
     // id "foo.bar" version "1.2.3"
-    qStringValue
+    // id "${foo}" version "1.2.3"
+    q
+      .alt(qValueMatcher)
       .handler((ctx: Ctx) => storeInTokenMap(ctx, 'pluginName'))
       .sym('version')
       .join(qVersion),
