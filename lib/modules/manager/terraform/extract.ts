@@ -69,10 +69,10 @@ export async function extractPackageFile(
 
   const locks = await extractLocksForPackageFile(packageFile);
 
-  const siblings =
-    isNonEmptyArray(hclMap.locals) || isNonEmptyObject(hclMap.variable)
-      ? await readSiblingHclFiles(packageFile)
-      : [];
+  let siblings: Awaited<ReturnType<typeof readSiblingHclFiles>> = [];
+  if (isNonEmptyArray(hclMap.locals) || isNonEmptyObject(hclMap.variable)) {
+    siblings = await readSiblingHclFiles(packageFile);
+  }
 
   for (const extractor of passedExtractors) {
     const deps = extractor.extract(hclMap, locks, config, siblings);
