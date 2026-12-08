@@ -158,9 +158,18 @@ function firstIndexOf(
   currentValue: string,
   position = 0,
 ): number {
-  const depIndex = existingContent.indexOf(depName, position);
-  const valIndex = existingContent.indexOf(currentValue, position);
-  const index = depIndex < valIndex ? depIndex : valIndex;
+  const depIndex = depName ? existingContent.indexOf(depName, position) : -1;
+  const valIndex = currentValue
+    ? existingContent.indexOf(currentValue, position)
+    : -1;
+  let index = -1;
+  if (depIndex >= 0 && valIndex >= 0) {
+    index = Math.min(depIndex, valIndex);
+  } else if (depIndex >= 0) {
+    index = depIndex;
+  } else if (valIndex >= 0) {
+    index = valIndex;
+  }
   if (index < 0) {
     return position === 0 ? -1 : existingContent.length;
   }

@@ -1095,6 +1095,44 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('updates combined value and digest when depName is absent from file and preserves sibling entry with same tag', async () => {
+      const yaml = codeBlock`
+        images:
+          - tag: v1.0.0
+            digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+          - tag: v1.0.0
+            digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+      `;
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'ghcr.io/example/absent-from-file';
+      upgrade.depNameTemplate = 'ghcr.io/example/absent-from-file';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.fileFormat = 'yaml';
+      upgrade.matchStrings = [
+        'images.{"currentValue": tag, "currentDigest": digest}',
+      ];
+      upgrade.depIndex = 1;
+      upgrade.currentValue = 'v1.0.0';
+      upgrade.newValue = 'v1.1.0';
+      upgrade.currentDigest =
+        'sha256:2222222222222222222222222222222222222222222222222222222222222222';
+      upgrade.newDigest =
+        'sha256:3333333333333333333333333333333333333333333333333333333333333333';
+      upgrade.updateType = 'minor';
+      upgrade.packageFile = 'config.yaml';
+
+      const res = await doAutoReplace(upgrade, yaml, reuseExistingBranch);
+      expect(res).toBe(
+        codeBlock`
+          images:
+            - tag: v1.0.0
+              digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+            - tag: v1.1.0
+              digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+        `,
+      );
+    });
+
     it('updates with mix deps replacement', async () => {
       const exs = codeBlock`
         defmodule MyProject.MixProject do
