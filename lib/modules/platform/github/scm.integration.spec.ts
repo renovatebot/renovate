@@ -103,7 +103,6 @@ describe('modules/platform/github/scm.integration', () => {
     git.fetchBranch.mockResolvedValue(fetchedSha);
   });
 
-  // The personal access token row passes on the unfixed code too, so it is a guard, not a reproduction
   it.each`
     token        | platformCommit | desc
     ${appToken}  | ${'auto'}      | ${'GitHub App token'}
