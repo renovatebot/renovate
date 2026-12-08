@@ -60,7 +60,7 @@ Only the repos that `mix.exs` declares are added, so aliases set for other manag
 `repo: "hexpm"` and `repo: "hexpm:<org>"` point at hex.pm itself, and need no alias: they are the explicit forms of the default registry and of `organization:` respectively.
 
 Renovate fetches the registry's public key from `<url>/public_key` to satisfy `mix`, which refuses to fetch from a repo that has no stored key.
-A registry that does not serve that endpoint is skipped.
+When that endpoint returns no key, Renovate reports an artifact error rather than running `mix`, which would hang until the registry timeout.
 
 !!! note
   `matchHost` matches on hostname and ignores any port.

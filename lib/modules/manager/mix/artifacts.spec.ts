@@ -566,10 +566,6 @@ describe('modules/manager/mix/artifacts', () => {
       await updateObanPro({ 'jfrog.com': 'some.jfrog.mirror' });
 
       expect(fs.outputCacheFile).not.toHaveBeenCalled();
-      expect(logger.logger.warn).not.toHaveBeenCalledWith(
-        expect.anything(),
-        'Skipping hex repo, unable to fetch its registry public key',
-      );
       expect(execSnapshots.map((s) => s.cmd)).toEqual([
         ...installTools,
         'mix deps.update oban_pro',
@@ -624,39 +620,43 @@ describe('modules/manager/mix/artifacts', () => {
       ]);
     });
 
-    it('skips a repo whose public key cannot be fetched', async () => {
-      hostRules.add({
-        matchHost: 'https://repo.oban.pro',
-        token: 'oban_license_key',
-      });
+    it('returns an artifact error without running mix when the public key cannot be fetched', async () => {
       httpMock.scope('https://repo.oban.pro').get('/public_key').reply(404);
 
-      await updateObanPro({ oban: 'https://repo.oban.pro' });
+      const result = await updateObanPro({ oban: 'https://repo.oban.pro' });
 
-      expect(fs.outputCacheFile).not.toHaveBeenCalled();
-      expect(logger.logger.warn).toHaveBeenCalledWith(
-        { repo: 'oban', url: 'https://repo.oban.pro' },
-        'Skipping hex repo, unable to fetch its registry public key',
-      );
-      expect(execSnapshots.map((s) => s.cmd)).toEqual([
-        ...installTools,
-        'mix deps.update oban_pro',
+      expect(result).toEqual([
+        {
+          artifactError: {
+            fileName: 'mix.lock',
+            stderr:
+              'Unable to fetch the registry public key of hex repo oban from https://repo.oban.pro/public_key',
+          },
+        },
       ]);
+      expect(fs.outputCacheFile).not.toHaveBeenCalled();
+      expect(execSnapshots).toEqual([]);
     });
 
-    it('skips a repo serving an empty public key', async () => {
+    it('returns an artifact error without running mix when the registry serves an empty public key', async () => {
       httpMock
         .scope('https://repo.oban.pro')
         .get('/public_key')
         .reply(200, '   ');
 
-      await updateObanPro({ oban: 'https://repo.oban.pro' });
+      const result = await updateObanPro({ oban: 'https://repo.oban.pro' });
 
-      expect(fs.outputCacheFile).not.toHaveBeenCalled();
-      expect(execSnapshots.map((s) => s.cmd)).toEqual([
-        ...installTools,
-        'mix deps.update oban_pro',
+      expect(result).toEqual([
+        {
+          artifactError: {
+            fileName: 'mix.lock',
+            stderr:
+              'Unable to fetch the registry public key of hex repo oban from https://repo.oban.pro/public_key',
+          },
+        },
       ]);
+      expect(fs.outputCacheFile).not.toHaveBeenCalled();
+      expect(execSnapshots).toEqual([]);
     });
   });
 

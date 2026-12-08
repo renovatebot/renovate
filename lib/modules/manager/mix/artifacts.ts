@@ -185,13 +185,15 @@ export async function updateArtifacts({
 
   const hexHome = await hexHomeDir();
 
-  preCommands.push(
-    ...(await getRepoAddCommands(
-      newPackageFileContent,
-      config.registryAliases,
-      hexHome,
-    )),
+  const repoAdd = await getRepoAddCommands(
+    newPackageFileContent,
+    config.registryAliases,
+    hexHome,
   );
+  if ('error' in repoAdd) {
+    return [artifactError(lockFileName, repoAdd.error)];
+  }
+  preCommands.push(...repoAdd.commands);
 
   const execOptions: ExecOptions = {
     extraEnv: {
@@ -257,13 +259,14 @@ async function hexHomeDir(): Promise<string> {
 
 /**
  * Builds a `mix hex.repo add` command for each third-party repo that `mix.exs`
- * declares and `registryAliases` maps to a URL.
+ * declares and `registryAliases` maps to a URL, or returns an error naming the
+ * first repo whose public key cannot be fetched.
  */
 async function getRepoAddCommands(
   packageFileContent: string,
   registryAliases: Record<string, string> | undefined,
   hexHome: string,
-): Promise<string[]> {
+): Promise<{ commands: string[] } | { error: string }> {
   const commands: string[] = [];
   // `registryAliases` is inherited from top-level config, so it may hold
   // entries belonging to other managers.
@@ -285,13 +288,14 @@ async function getRepoAddCommands(
     // fetch hangs until the registry timeout. `registryAliases` has nowhere to
     // put a key or its fingerprint, so fetch the key from the registry. The hex
     // datasource applies the same trust-on-first-use model to V2 payloads.
-    const publicKey = await getRegistryPublicKey(url);
+    // Running `mix` without the key would hang every update branch, so fail
+    // the artifact update instead.
+    const keyUrl = joinUrlParts(url, 'public_key');
+    const publicKey = await getRegistryPublicKey(keyUrl);
     if (!publicKey) {
-      logger.warn(
-        { repo: name, url },
-        'Skipping hex repo, unable to fetch its registry public key',
-      );
-      continue;
+      return {
+        error: `Unable to fetch the registry public key of hex repo ${name} from ${keyUrl}`,
+      };
     }
 
     const keyFile = upath.join(hexHome, `${name}.pem`);
@@ -320,11 +324,10 @@ async function getRepoAddCommands(
     commands.push(command.join(' '));
   }
 
-  return commands;
+  return { commands };
 }
 
-async function getRegistryPublicKey(url: string): Promise<string | null> {
-  const keyUrl = joinUrlParts(url, 'public_key');
+async function getRegistryPublicKey(keyUrl: string): Promise<string | null> {
   try {
     const { body } = await http.getText(keyUrl, {
       cacheProvider: memCacheProvider,
