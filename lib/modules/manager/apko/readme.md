@@ -14,7 +14,8 @@ Packages in an included file are extracted only when that file is read on its ow
 
 ### Lock file
 
-When `apko.lock.json` (or `<name>.lock.json` beside another YAML name) already exists, Renovate runs `apko lock` to regenerate it.
+When the lock file already exists, Renovate runs `apko lock` to regenerate it.
+The default `managerFilePatterns` only match `apko.yaml` and `apko.yml`, so the lock file is `apko.lock.json`. With a custom pattern for another name, such as `base.yaml`, it is `base.lock.json` (the supported lock files list only shows `apko.lock.json`).
 Renovate does not create a lock file that is absent.
 
 `apko lock` moves every unversioned package and every transitive package to the newest version.
