@@ -4,11 +4,29 @@ import {
   extractYarnCatalogs,
   getYarnLock,
   getYarnVersionFromLock,
+  getZeroInstallPaths,
 } from './yarn.ts';
 
 vi.mock('../../../../util/fs/index.ts');
 
 describe('modules/manager/npm/extract/yarn', () => {
+  describe('.getZeroInstallPaths()', () => {
+    it('normalizes the cache folder for prefix matching', () => {
+      expect(getZeroInstallPaths('cacheFolder: .yarn')).toEqual([
+        '.yarn/',
+        '.pnp.cjs',
+        '.pnp.js',
+        '.pnp.loader.mjs',
+      ]);
+      expect(getZeroInstallPaths('cacheFolder: .yarn/cache/')).toEqual([
+        '.yarn/cache/',
+        '.pnp.cjs',
+        '.pnp.js',
+        '.pnp.loader.mjs',
+      ]);
+    });
+  });
+
   describe('.getYarnLock()', () => {
     it('returns empty if exception parsing', async () => {
       fs.readLocalFile.mockResolvedValueOnce('abcd');

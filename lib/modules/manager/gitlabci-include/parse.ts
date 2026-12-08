@@ -56,8 +56,9 @@ export function getScalarQuote(scalar: Scalar): string | null {
 
 /**
  * Builds digest-aware dependency extraction fields (`currentValue`,
- * `currentDigest`, `replaceString`, `autoReplaceStringTemplate`, `pinDigests`,
- * or `skipReason`) for a YAML scalar holding a Git ref or commit SHA.
+ * `currentDigest`, `replaceString`, `autoReplaceStringTemplate`,
+ * `digestPinningUnsupported`, or `skipReason`) for a YAML scalar holding a Git
+ * ref or commit SHA.
  */
 export function buildRefDigestProps({
   content,
@@ -67,15 +68,17 @@ export function buildRefDigestProps({
   ref,
   valuePrefix = '',
   isFlow,
+  isAliased,
 }: RefDigestOptions): RefDigestProps {
   const quote = getScalarQuote(valueNode);
-  const [valueStart, valueEnd, nodeEnd] = valueRange;
-  const keyPrefix = content.slice(keyStart, valueStart);
+  const canPinInline = !isFlow && !isAliased && quote !== null;
 
   if (isLongCommitSha(ref)) {
-    if (!isFlow && quote !== null && valueNode.comment) {
+    if (canPinInline && valueNode.comment) {
       const commentMatch = parseRefComment(valueNode.comment);
       if (commentMatch) {
+        const [valueStart, valueEnd, nodeEnd] = valueRange;
+        const keyPrefix = content.slice(keyStart, valueStart);
         const tail = content.slice(valueEnd, nodeEnd);
         const hashOffset = tail.indexOf('#');
         const commentWs = tail.slice(0, hashOffset);
@@ -97,12 +100,15 @@ export function buildRefDigestProps({
     };
   }
 
-  if (isFlow || quote === null) {
+  if (!canPinInline) {
     return {
       currentValue: ref,
-      pinDigests: false,
+      digestPinningUnsupported: true,
     };
   }
+
+  const [valueStart, valueEnd] = valueRange;
+  const keyPrefix = content.slice(keyStart, valueStart);
 
   return {
     currentValue: ref,

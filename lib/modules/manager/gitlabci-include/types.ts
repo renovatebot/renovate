@@ -14,6 +14,7 @@ export interface RefDigestOptions {
   ref: string;
   valuePrefix?: string;
   isFlow: boolean;
+  isAliased?: boolean;
 }
 
 export type RefDigestProps = Pick<
@@ -22,6 +23,6 @@ export type RefDigestProps = Pick<
   | 'currentDigest'
   | 'replaceString'
   | 'autoReplaceStringTemplate'
-  | 'pinDigests'
+  | 'digestPinningUnsupported'
   | 'skipReason'
 >;

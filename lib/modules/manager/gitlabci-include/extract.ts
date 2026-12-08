@@ -29,26 +29,29 @@ function extractIncludeEntry(
   let refKey: Scalar | undefined;
   let refValue: Scalar | undefined;
   let ref: string | undefined;
+  let refIsAlias = false;
 
   for (const item of node.items) {
     if (!isScalar(item.key)) {
       continue;
     }
 
+    const resolvedValue = resolveNode(item.value, doc);
     if (
       item.key.value === 'project' &&
-      isScalar(item.value) &&
-      is.string(item.value.value)
+      isScalar(resolvedValue) &&
+      is.string(resolvedValue.value)
     ) {
-      project = item.value.value;
+      project = resolvedValue.value;
     } else if (
       item.key.value === 'ref' &&
-      isScalar(item.value) &&
-      is.string(item.value.value)
+      isScalar(resolvedValue) &&
+      is.string(resolvedValue.value)
     ) {
       refKey = item.key;
-      refValue = item.value;
-      ref = item.value.value;
+      refValue = resolvedValue;
+      ref = resolvedValue.value;
+      refIsAlias = isAlias(item.value);
     }
   }
 
@@ -76,6 +79,7 @@ function extractIncludeEntry(
       valueRange: refValue.range!,
       ref,
       isFlow: node.flow === true,
+      isAliased: refIsAlias,
     }),
   };
 }

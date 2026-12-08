@@ -1065,7 +1065,7 @@ describe('modules/platform/bitbucket-server/index', () => {
           .put(
             `${urlPath}/rest/api/1.0/projects/SOME/repos/repo/pull-requests/5`,
             (body) => {
-              const reviewers = body.reviewers.map(
+              const reviewers = body.reviewers?.map(
                 (r: { user: { name: any } }) => r.user.name,
               );
               return (
