@@ -3,19 +3,14 @@ import { ElmPackageDatasource } from '../../datasource/elm-package/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import * as elmVersioning from '../../versioning/elm/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
+import type { knownDepTypes } from './dep-types.ts';
 import {
   type ElmApplicationJson,
   ElmJson,
   type ElmPackageJson,
 } from './schema.ts';
 
-type DepType =
-  | 'dependencies:direct'
-  | 'dependencies:indirect'
-  | 'test-dependencies:direct'
-  | 'test-dependencies:indirect'
-  | 'dependencies'
-  | 'test-dependencies';
+type DepType = (typeof knownDepTypes)[number]['depType'];
 
 function extractApplicationDeps(
   elmJson: ElmApplicationJson,

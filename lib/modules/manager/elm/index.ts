@@ -3,6 +3,7 @@ import { ElmPackageDatasource } from '../../datasource/elm-package/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 
 export { updateArtifacts } from './artifacts.ts';
+export { knownDepTypes } from './dep-types.ts';
 export { extractPackageFile } from './extract.ts';
 
 export const displayName = 'Elm';
