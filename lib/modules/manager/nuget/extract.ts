@@ -6,6 +6,7 @@ import { getSiblingFileName, localPathExists } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
+import { getLowestDotnetTargetFramework } from '../../datasource/nuget/target-framework.ts';
 import * as semver from '../../versioning/semver/index.ts';
 import { getDep } from '../dockerfile/extract.ts';
 import type {
@@ -18,6 +19,7 @@ import { extractPackagesFromSingleCsharpFile } from './extract/single-csharp-fil
 import type { DotnetToolsManifest, NugetPackageDependency } from './types.ts';
 import {
   applyRegistries,
+  findTargetFrameworks,
   findVersion,
   getConfiguredRegistries,
   isXmlElement,
@@ -225,12 +227,16 @@ export async function extractPackageFile(
 
   let deps: PackageDependency[] = [];
   let packageFileVersion: string | undefined;
+  let targetFramework: string | null = null;
   try {
     const parsedXml = new XmlDocument(content);
     deps = extractDepsFromXml(parsedXml).map((dep) =>
       applyRegistries(dep, registries),
     );
     packageFileVersion = findVersion(parsedXml)?.val;
+    targetFramework = getLowestDotnetTargetFramework(
+      findTargetFrameworks(parsedXml),
+    );
   } catch (err) {
     logger.debug({ err, packageFile }, `Failed to parse XML`);
   }
@@ -240,6 +246,10 @@ export async function extractPackageFile(
   }
 
   const res: PackageFileContent = { deps, packageFileVersion };
+  if (targetFramework) {
+    res.extractedConstraints = { '%targetFramework': targetFramework };
+    res.constraintsVersioning = { '%targetFramework': 'nuget' };
+  }
   const lockFileName = getSiblingFileName(packageFile, 'packages.lock.json');
   if (await localPathExists(lockFileName)) {
     res.lockFiles = [lockFileName];

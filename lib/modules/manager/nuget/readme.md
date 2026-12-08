@@ -77,6 +77,46 @@ With `bump`, Renovate raises the minimum to the newest release (for example `1.2
   Earlier versions of Renovate anchored the "current version" directly to the value in your project file, so bare versions received updates under any `rangeStrategy`.
   Since Renovate `43.208.2`, Renovate no longer treats a range (including a bare NuGet version) as the current version, so the `rangeStrategy` now decides the outcome: use `bump` to restore the previous update behavior.
 
+### Filtering updates by target framework
+
+Renovate can skip releases which do not support the .NET version your project targets.
+For example, a `net10.0` project would otherwise get an update to `Microsoft.AspNetCore.OpenApi` `11.0.0`, which only supports `net11.0`.
+
+Renovate extracts the lowest .NET version from the `TargetFramework` or `TargetFrameworks` of each project file as the `%targetFramework` constraint, such as `10.0` for `net10.0`.
+The NuGet datasource reads which target frameworks each release supports from the `dependencyGroups` of NuGet v3 feeds.
+
+This filtering is off by default, set [`constraintsFiltering`](../../../configuration-options.md#constraintsfiltering) to `strict` to enable it:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchManagers": ["nuget"],
+      "constraintsFiltering": "strict"
+    }
+  ]
+}
+```
+
+Renovate only filters releases when it can tell for sure:
+
+- The project must only target .NET 5 or later, or .NET Core, so projects that target .NET Framework or .NET Standard are not filtered
+- The target framework must be set in the project file itself, not with a variable or in a `Directory.Build.props` file
+- A release is only filtered out if every target framework it supports is a newer .NET version than the one your project targets
+
+If Renovate cannot detect the target framework, you can set it with the [`constraints`](../../../configuration-options.md#constraints) config option:
+
+```json
+{
+  "constraints": {
+    "%targetFramework": "10.0"
+  },
+  "constraintsVersioning": {
+    "%targetFramework": "nuget"
+  }
+}
+```
+
 ### Workload restore
 
 Sometimes you need to run `dotnet workload restore` to ensure that all required workloads are installed before restoring the project.
