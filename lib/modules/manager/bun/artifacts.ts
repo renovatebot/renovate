@@ -1,13 +1,16 @@
-import { isEmptyArray } from '@sindresorhus/is';
+import { isEmptyArray, isString } from '@sindresorhus/is';
 import upath from 'upath';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
-import { applyConfigNpmrc, resolveNpmrc } from '../npm/npmrc.ts';
+import { regEx } from '../../../util/regex.ts';
+import { applyConfigNpmrc, sanitizeRepoNpmrc } from '../npm/npmrc.ts';
 import { processHostRules } from '../npm/post-update/rules.ts';
+import type { NpmrcConfig } from '../npm/types.ts';
 import { withNpmrcHostRules } from '../npm/utils.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import {
@@ -15,6 +18,41 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
+
+/**
+ * Returns the `npmrc` and `npmrcMerge` of the repository and bun manager config, from a bun upgrade of the branch, which every artifact update of bun has: a grouped branch takes its config from the upgrade of another manager.
+ *
+ * Bun installs every dependency of the lockfile at once, so an `npmrc` that a package rule, update type, `lockFileMaintenance` or `group` sets for some of them does not apply.
+ */
+function getConfiguredNpmrc({
+  config,
+  updatedDeps,
+}: UpdateArtifact): NpmrcConfig {
+  const bunUpgrade =
+    updatedDeps.find((dep) => dep.manager === 'bun') ??
+    coerceArray(config.upgrades).find((upgrade) => upgrade.manager === 'bun');
+  return {
+    // A configured npmrc may separate its lines with a literal `\n`, as the npm datasource accepts.
+    npmrc: bunUpgrade?.configuredNpmrc?.replace(regEx(/\\n/g), '\n'),
+    npmrcMerge: bunUpgrade?.configuredNpmrcMerge,
+  };
+}
+
+/**
+ * Returns the configured npmrc combined with the sanitized `.npmrc` in `lockFileDir`, or alone when there is none.
+ */
+function combineNpmrc(
+  configuredNpmrc: NpmrcConfig,
+  lockFileDir: string,
+  lockFileNpmrc: string | null,
+): string | undefined {
+  return applyConfigNpmrc(
+    configuredNpmrc,
+    isString(lockFileNpmrc)
+      ? sanitizeRepoNpmrc(lockFileNpmrc, upath.join(lockFileDir, '.npmrc'))
+      : undefined,
+  );
+}
 
 export async function updateArtifacts(
   updateArtifact: UpdateArtifact,
@@ -47,13 +85,7 @@ export async function updateArtifacts(
   }
 
   const lockFileDir = upath.dirname(lockFileName);
-  const { npmrc, npmrcFileName } = await resolveNpmrc(lockFileName, config);
-  // A repository .npmrc outside the lockfile directory is not copied beside it, but the configured npmrc still applies.
-  const isLockFileNpmrc =
-    !npmrcFileName || npmrcFileName === upath.join(lockFileDir, '.npmrc');
-  const baseNpmrcContent = isLockFileNpmrc
-    ? npmrc
-    : applyConfigNpmrc(config, undefined);
+  const configuredNpmrc = getConfiguredNpmrc(updateArtifact);
   const { additionalNpmrcContent } = processHostRules();
 
   try {
@@ -89,7 +121,9 @@ export async function updateArtifacts(
           run: () => exec(cmd, execOptions),
         });
       },
-      baseNpmrcContent,
+      // The branch config's npmrc was resolved for one of its package files, so only the configured npmrc is combined with the .npmrc beside the lockfile, where bun install runs.
+      (lockFileNpmrc) =>
+        combineNpmrc(configuredNpmrc, lockFileDir, lockFileNpmrc),
     );
   } catch (err) {
     if (err.message === TEMPORARY_ERROR) {

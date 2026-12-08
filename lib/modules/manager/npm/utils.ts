@@ -1,3 +1,4 @@
+import { isNullOrUndefined } from '@sindresorhus/is';
 import detectIndent from 'detect-indent';
 import upath from 'upath';
 import { logger } from '../../../logger/index.ts';
@@ -27,11 +28,14 @@ export function composeLockFile(lockFile: LockFile, indent: string): string {
   return `${JSON.stringify(lockFile, null, indent)}\n`;
 }
 
-export async function getNpmrcContent(dir: string): Promise<string | null> {
+/**
+ * Reads the `.npmrc` in `dir` as bytes, so that restoring it does not re-encode a file that is not UTF-8.
+ */
+export async function getNpmrcContent(dir: string): Promise<Buffer | null> {
   const npmrcFilePath = upath.join(dir, '.npmrc');
-  let originalNpmrcContent: string | null = null;
+  let originalNpmrcContent: Buffer | null = null;
   try {
-    originalNpmrcContent = await readLocalFile(npmrcFilePath, 'utf8');
+    originalNpmrcContent = await readLocalFile(npmrcFilePath);
   } catch {
     /* v8 ignore next -- needs test */
     originalNpmrcContent = null;
@@ -39,7 +43,7 @@ export async function getNpmrcContent(dir: string): Promise<string | null> {
   if (originalNpmrcContent) {
     logger.debug(`npmrc file ${npmrcFilePath} found in repository`);
   }
-  return originalNpmrcContent;
+  return originalNpmrcContent ?? null;
 }
 
 export async function updateNpmrcContent(
@@ -65,20 +69,20 @@ export async function updateNpmrcContent(
 
 export async function resetNpmrcContent(
   dir: string,
-  originalContent: string | null,
+  originalContent: Buffer | string | null,
 ): Promise<void> {
   const npmrcFilePath = upath.join(dir, '.npmrc');
-  if (originalContent) {
-    try {
-      await writeLocalFile(npmrcFilePath, originalContent);
-    } catch /* v8 ignore next -- TODO: add test #40625 */ {
-      logger.warn('Unable to reset npmrc to original contents');
-    }
-  } else {
+  if (isNullOrUndefined(originalContent)) {
     try {
       await deleteLocalFile(npmrcFilePath);
     } catch /* v8 ignore next -- TODO: add test #40625 */ {
       logger.warn('Unable to delete custom npmrc');
+    }
+  } else {
+    try {
+      await writeLocalFile(npmrcFilePath, originalContent);
+    } catch /* v8 ignore next -- TODO: add test #40625 */ {
+      logger.warn('Unable to reset npmrc to original contents');
     }
   }
 }
@@ -86,7 +90,7 @@ export async function resetNpmrcContent(
 /**
  * Add the host-rule lines to the `.npmrc` in `dir`, run `fn`, and restore the original `.npmrc` afterwards.
  *
- * When `baseContent` is given, it replaces the original `.npmrc` content as the base the host-rule lines are appended to.
+ * When `getBaseContent` is given, what it returns for the original `.npmrc` content replaces that content as the base the host-rule lines are appended to.
  *
  * The restore runs in a `finally`, so a package manager that throws cannot leave the injected credentials behind in the working tree.
  */
@@ -94,14 +98,20 @@ export async function withNpmrcHostRules<T>(
   dir: string,
   additionalLines: string[],
   fn: (originalNpmrcContent: string | null) => Promise<T>,
-  baseContent?: string,
+  getBaseContent?: (originalNpmrcContent: string | null) => string | undefined,
 ): Promise<T> {
-  const originalContent = await getNpmrcContent(dir);
-  await updateNpmrcContent(dir, originalContent, additionalLines, baseContent);
+  const originalBytes = await getNpmrcContent(dir);
+  const originalContent = originalBytes?.toString('utf8') ?? null;
+  await updateNpmrcContent(
+    dir,
+    originalContent,
+    additionalLines,
+    getBaseContent?.(originalContent),
+  );
   try {
     return await fn(originalContent);
   } finally {
-    await resetNpmrcContent(dir, originalContent);
+    await resetNpmrcContent(dir, originalBytes);
   }
 }
 

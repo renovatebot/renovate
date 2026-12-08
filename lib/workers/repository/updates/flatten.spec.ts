@@ -556,6 +556,45 @@ describe('workers/repository/updates/flatten', () => {
       ]);
     });
 
+    it('passes npmrc and npmrcMerge of the manager config, not of a package rule, as configuredNpmrc and configuredNpmrcMerge', async () => {
+      config.npmrc = 'registry=https://repo.example.com/';
+      config.npmrcMerge = true;
+      // @ts-expect-error -- managers are not defined on RenovateConfig
+      config.bun = { npmrc: 'registry=https://bun.example.com/' };
+      config.packageRules = [
+        {
+          matchDepNames: ['foo'],
+          npmrc: 'registry=https://rule.example.com/',
+          npmrcMerge: false,
+        },
+      ];
+      const packageFiles: Record<string, PackageFile[]> = {
+        bun: [
+          {
+            packageFile: 'package.json',
+            deps: [
+              {
+                depName: 'foo',
+                currentValue: '1.0.0',
+                updates: [{ newValue: '2.0.0', updateType: 'major' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const res = await flattenUpdates(config, packageFiles);
+
+      expect(res).toMatchObject([
+        {
+          depName: 'foo',
+          npmrc: 'registry=https://rule.example.com/',
+          configuredNpmrc: 'registry=https://bun.example.com/',
+          configuredNpmrcMerge: true,
+        },
+      ]);
+    });
+
     it('passes minimumReleaseAgePackageManager of the manager config', async () => {
       config.minimumReleaseAgePackageManager = '1 day';
       // @ts-expect-error -- managers are not defined on RenovateConfig

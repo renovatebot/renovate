@@ -82,8 +82,6 @@ export interface ToolConstraintsConfig {
 
 export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   isLockFileMaintenance?: boolean;
-  npmrc?: string;
-  npmrcMerge?: boolean;
   composerIgnorePlatformReqs?: string[];
   goGetDirs?: string[];
   currentValue?: string;
@@ -369,6 +367,10 @@ export interface Upgrade<
   minimumReleaseAgeExtracted?: string | null;
   /** @see UpdateArtifactsConfig.minimumReleaseAgeRepository */
   minimumReleaseAgeRepository?: string | null;
+  /** @see BranchUpgradeConfig.configuredNpmrc */
+  configuredNpmrc?: string;
+  /** @see BranchUpgradeConfig.configuredNpmrcMerge */
+  configuredNpmrcMerge?: boolean;
   /** @see UpdateArtifactsConfig.minimumReleaseAgePackageManager */
   minimumReleaseAgePackageManager?: string | null;
   minimumReleaseAgePackageManagerSync?: boolean;
