@@ -1415,6 +1415,41 @@ describe('workers/repository/process/vulnerabilities', () => {
       ]);
     });
 
+    // Shape of the GitHub-reviewed record: one `affected` entry per release line
+    const gradleCoreVulnerability: Osv.Vulnerability = {
+      id: 'GHSA-w78c-w6vf-rw82',
+      modified: '',
+      aliases: ['CVE-2026-22816'],
+      affected: [
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '0' }, { fixed: '8.14.4' }],
+            },
+          ],
+        },
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '9.0.0' }, { fixed: '9.3.0' }],
+            },
+          ],
+        },
+      ],
+    };
+
     it('creates vulnerability alert for the gradle wrapper using gradle-core', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         'gradle-wrapper': [
@@ -1433,32 +1468,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
 
-      getVulnerabilitiesMock.mockResolvedValueOnce([
-        {
-          id: 'GRADLE-2026-0001',
-          modified: '',
-          aliases: ['CVE-2026-22816', 'GHSA-w78c-w6vf-rw82'],
-          affected: [
-            {
-              package: {
-                name: 'org.gradle:gradle-core',
-                ecosystem: 'Maven',
-                purl: 'pkg:maven/org.gradle/gradle-core',
-              },
-              ranges: [
-                {
-                  type: 'ECOSYSTEM',
-                  events: [{ introduced: '0' }, { fixed: '8.14.4' }],
-                },
-                {
-                  type: 'ECOSYSTEM',
-                  events: [{ introduced: '9.0.0' }, { fixed: '9.3.0' }],
-                },
-              ],
-            },
-          ],
-        },
-      ]);
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
 
       await vulnerabilities.appendVulnerabilityPackageRules(
         config,
@@ -1470,7 +1480,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         'org.gradle:gradle-core',
       );
       expect(logger.logger.debug).toHaveBeenCalledWith(
-        'Vulnerability GRADLE-2026-0001 affects gradle 8.3',
+        'Vulnerability GHSA-w78c-w6vf-rw82 affects gradle 8.3',
       );
 
       expect(config.packageRules).toHaveLength(1);
@@ -1504,32 +1514,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
 
-      getVulnerabilitiesMock.mockResolvedValueOnce([
-        {
-          id: 'GRADLE-2026-0001',
-          modified: '',
-          aliases: ['CVE-2026-22816', 'GHSA-w78c-w6vf-rw82'],
-          affected: [
-            {
-              package: {
-                name: 'org.gradle:gradle-core',
-                ecosystem: 'Maven',
-                purl: 'pkg:maven/org.gradle/gradle-core',
-              },
-              ranges: [
-                {
-                  type: 'ECOSYSTEM',
-                  events: [{ introduced: '0' }, { fixed: '8.14.4' }],
-                },
-                {
-                  type: 'ECOSYSTEM',
-                  events: [{ introduced: '9.0.0' }, { fixed: '9.3.0' }],
-                },
-              ],
-            },
-          ],
-        },
-      ]);
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
 
       await vulnerabilities.appendVulnerabilityPackageRules(
         config,
@@ -1546,6 +1531,38 @@ describe('workers/repository/process/vulnerabilities', () => {
           isVulnerabilityAlert: true,
         },
       ]);
+    });
+
+    it('creates no vulnerability alert for a fixed gradle version', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'gradle-wrapper': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle',
+                currentValue: '9.3.0',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: 'gradle/wrapper/gradle-wrapper.properties',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'org.gradle:gradle-core',
+      );
+      expect(config.packageRules).toHaveLength(0);
     });
 
     it('does not apply go stdlib toolchain remediation to the module go directive', async () => {
