@@ -1488,7 +1488,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['gradle-version'],
           matchPackageNames: ['gradle'],
-          matchCurrentVersion: '8.3',
+          matchCurrentVersion: '/^\\x38\\.3$/',
           versioning: 'gradle',
           allowedVersions: '[8.14.4,)',
           isVulnerabilityAlert: true,
@@ -1526,7 +1526,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['gradle-version'],
           matchPackageNames: ['gradle/gradle'],
-          matchCurrentVersion: '9.1.0',
+          matchCurrentVersion: '/^\\x39\\.1\\.0$/',
           allowedVersions: '[9.3.0,)',
           isVulnerabilityAlert: true,
         },
