@@ -133,6 +133,83 @@ describe('modules/manager/mise/artifacts', () => {
     ]);
   });
 
+  it('updates the root lock file of a monorepo from the project directory', async () => {
+    GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(path === 'mise.toml'),
+    );
+    const lockFiles = [
+      'existing content',
+      `[[tools.node]]\nversion = "24.16.0"\n`,
+    ];
+    fs.readLocalFile.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'mise.toml'
+          ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+          : (lockFiles.shift() ?? null),
+      ),
+    );
+    const execSnapshots = mockExecAll(safeMiseVersionOutput);
+
+    const res = await updateArtifacts({
+      packageFileName: 'app/mise.toml',
+      updatedDeps: [{ depName: 'node' }],
+      newPackageFileContent: '',
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: {
+          contents: expect.stringContaining('version = "24.16.0"'),
+          path: 'mise.lock',
+          type: 'addition',
+        },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: miseVersionCmd },
+      {
+        cmd: updateToolCmd,
+        options: { cwd: upath.join(adminConfig.localDir!, 'app') },
+      },
+    ]);
+    expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks');
+  });
+
+  it('trusts the monorepo root config before updating its lock file', async () => {
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(path === 'mise.toml'),
+    );
+    const lockFiles = ['existing content', 'new content'];
+    fs.readLocalFile.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'mise.toml'
+          ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+          : (lockFiles.shift() ?? null),
+      ),
+    );
+    const execSnapshots = mockExecAll();
+
+    const res = await updateArtifacts({
+      packageFileName: 'apps/web/mise.toml',
+      updatedDeps: [{ depName: 'node' }],
+      newPackageFileContent: '',
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: { contents: 'new content', path: 'mise.lock', type: 'addition' },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'mise trust mise.toml' },
+      { cmd: 'mise trust ../../mise.toml' },
+      { cmd: updateToolCmd },
+    ]);
+  });
+
   it('returns null when mise is not allowlisted and the detected version predates safe mode', async () => {
     GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
     fs.readLocalFile.mockResolvedValueOnce('existing content');
@@ -987,6 +1064,60 @@ describe('modules/manager/mise/artifacts', () => {
         {
           cmd: 'mise lock jq',
           options: { cwd: '/tmp/github/some/repo/project' },
+        },
+      ]);
+    });
+
+    it('updates a monorepo root lock file from the including config file', async () => {
+      mockRepository(
+        {
+          'mise.toml': 'monorepo_root = true\n[monorepo]\nlockfile = true',
+          'apps/web/mise.toml': 'include = ["../../tools/shared.toml"]',
+          'tools/shared.toml': '[tools]\njq = "1.7.1"',
+        },
+        [],
+      );
+      const lockFiles = [
+        'existing content',
+        'existing content',
+        updatedLockFile,
+      ];
+      const readConfigFile = fs.readLocalFile.getMockImplementation()!;
+      fs.readLocalFile.mockImplementation((path: string) =>
+        path === 'mise.lock'
+          ? Promise.resolve(lockFiles.shift() ?? null)
+          : readConfigFile(path, 'utf8'),
+      );
+      fs.localPathExists.mockImplementation((path) =>
+        Promise.resolve(path === 'mise.toml'),
+      );
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '[tools]\njq = "1.8.2"\n',
+        newLockFileContent: 'new lock content',
+        config,
+      });
+
+      expect(res).toEqual([lockFileAddition('mise.lock')]);
+      expect(fs.writeLocalFile).toHaveBeenCalledWith(
+        'mise.lock',
+        'new lock content',
+      );
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mise trust mise.toml',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
+        },
+        {
+          cmd: 'mise trust ../../mise.toml',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
+        },
+        {
+          cmd: 'mise lock jq',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
         },
       ]);
     });
