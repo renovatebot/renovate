@@ -95,7 +95,7 @@ describe('modules/manager/julia/artifacts', () => {
           ),
           options: {
             env: {
-              JULIA_DEPOT_PATH: '/cache/julia:/cache/private/julia-depot',
+              JULIA_DEPOT_PATH: '/cache/private/julia-depot:/cache/julia',
               JULIA_LOAD_PATH: '@stdlib',
               JULIA_PKG_PRECOMPILE_AUTO: '0',
               JULIA_PKG_USE_CLI_GIT: 'true',

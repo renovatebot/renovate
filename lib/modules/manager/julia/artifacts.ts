@@ -177,16 +177,17 @@ export async function updateArtifacts({
           },
         ],
         extraEnv: {
-          // Julia 1.13 stores the General registry as a `.tar.zst`, which
+          // Pkg writes the package sources and the other registries into the
+          // first depot, which is kept for this repository only: they may be
+          // private, and another repository's registries could make a package
+          // name ambiguous. General goes into the last depot, shared by the
+          // repositories. Julia 1.13 stores General as a `.tar.zst`, which
           // Julia 1.7 to 1.12 can't read, so each minor version has a depot.
-          // The other registries go into the last depot, which is kept for
-          // this repository only: another repository's registries could make
-          // a package name ambiguous.
           JULIA_DEPOT_PATH: [
+            upath.join(privateCacheDir(), 'julia-depot'),
             await ensureCacheDir(
               `julia/${getJuliaMinor(existingLockFileContent)}`,
             ),
-            upath.join(privateCacheDir(), 'julia-depot'),
           ].join(':'),
           // The repository's project comes first in the default load path,
           // so a project or dependency named `Pkg` or `TOML` would load the

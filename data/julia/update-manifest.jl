@@ -27,25 +27,26 @@ elseif VERSION >= v"1.7"
 end
 
 # Pkg installs General only into a depot stack without any registry. General
-# goes into the first depot, the other registries into the last.
+# goes into the last depot, which the repositories share, the other registries
+# into the first, which is kept for this repository.
 const general_uuid = Base.UUID("23338594-aafe-5451-b93e-139f81909106")
 registries = @static if VERSION < v"1.7"
     Pkg.Types.collect_registries()
 else
     Pkg.Registry.reachable_registries()
 end
-any(registry -> registry.uuid == general_uuid, registries) ||
-    Pkg.Registry.add("General")
-registry_urls = split(get(ENV, "RENOVATE_JULIA_REGISTRY_URLS", ""), '\n'; keepempty = false)
-if !isempty(registry_urls)
+if !any(registry -> registry.uuid == general_uuid, registries)
     depots = copy(DEPOT_PATH)
     copy!(DEPOT_PATH, [last(depots)])
     try
-        Pkg.Registry.add([Pkg.RegistrySpec(url = String(url)) for url in registry_urls])
+        Pkg.Registry.add("General")
     finally
         copy!(DEPOT_PATH, depots)
     end
 end
+registry_urls = split(get(ENV, "RENOVATE_JULIA_REGISTRY_URLS", ""), '\n'; keepempty = false)
+isempty(registry_urls) ||
+    Pkg.Registry.add([Pkg.RegistrySpec(url = String(url)) for url in registry_urls])
 
 # The UUID tells apart packages of the same name in different registries.
 deps = get(TOML.parsefile(env.project_file), "deps", Dict{String,Any}())
