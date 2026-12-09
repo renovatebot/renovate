@@ -115,8 +115,8 @@ importers:
         specifier: 6.4.0
         version: 6.4.0(@opentelemetry/api@1.10.0)
       '@renovatebot/base-image':
-        specifier: 14.9.0
-        version: 14.9.0(zod@4.6.7)
+        specifier: 14.9.1
+        version: 14.9.1(zod@4.6.7)
       '@renovatebot/detect-tools':
         specifier: 5.0.0
         version: 5.0.0
@@ -894,8 +894,8 @@ packages:
     peerDependencies:
       commander: ~15.1.0
 
-  '@containerbase/base@15.1.20':
-    resolution: {integrity: sha512-B5bS+hXIeLeMtMsFHWkjqyMkHO0ZoTQCc5XAQzObjFKs/lYnQAN6FEOauwjnGSSw7mpsu+cSAgCFFKVuEnNlAA==}
+  '@containerbase/base@15.1.21':
+    resolution: {integrity: sha512-rcAuCdGzYz5zZ3/TdM5hb4J2dXOTpk0abKrIM81jP2wmBIbjr9BKuAHDI3mL7K6hUD7SdZzAjpTnR1ZqpacaXA==}
     engines: {node: '>=24.10.0'}
     peerDependencies:
       zod: ^4.0.0
@@ -2043,8 +2043,8 @@ packages:
       '@opentelemetry/api':
         optional: true
 
-  '@renovatebot/base-image@14.9.0':
-    resolution: {integrity: sha512-zwpduASomOTQs8HCI/5Q6So+oRsFDewBS9VGr7jZvdUlHVkMyODe8XzdMOqQxnV90myc24Dlpr5M6iImVc12WQ==}
+  '@renovatebot/base-image@14.9.1':
+    resolution: {integrity: sha512-hQibwrfl2wZ4P+3MjOMdiyshTp6s03mmjiT6U2339i7gaCUItelXMSY4OV4qc9INaQtzeRq0PMeODkgvut4QcQ==}
     engines: {node: '>=24.10.0'}
     peerDependencies:
       zod: ^4.0.0
@@ -6546,7 +6546,7 @@ snapshots:
     dependencies:
       commander: 15.1.0
 
-  '@containerbase/base@15.1.20(zod@4.6.7)':
+  '@containerbase/base@15.1.21(zod@4.6.7)':
     dependencies:
       semver: 7.8.6
     optionalDependencies:
@@ -7472,9 +7472,9 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@renovatebot/base-image@14.9.0(zod@4.6.7)':
+  '@renovatebot/base-image@14.9.1(zod@4.6.7)':
     dependencies:
-      '@containerbase/base': 15.1.20(zod@4.6.7)
+      '@containerbase/base': 15.1.21(zod@4.6.7)
     optionalDependencies:
       zod: 4.6.7
 
@@ -7494,7 +7494,7 @@ snapshots:
 
   '@renovatebot/osv-offline-db@4.5.13(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
-      '@containerbase/base': 15.1.20(zod@4.6.7)
+      '@containerbase/base': 15.1.21(zod@4.6.7)
       debug: 4.4.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
