@@ -6,7 +6,7 @@ import {
   getSourceUrl,
 } from '../../../util/gitlab/url.ts';
 import { GitlabHttp } from '../../../util/http/gitlab.ts';
-import { HttpError } from '../../../util/http/index.ts';
+import { isNotFound } from '../../../util/http/status.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import { GitHostTagsDigestDatasource } from '../git-host-tags.ts';
@@ -16,7 +16,7 @@ import { GitlabCommit, GitlabCommits, GitlabTags } from './schema.ts';
 export class GitlabTagsDatasource extends GitHostTagsDigestDatasource<GitlabHttp> {
   static readonly id = 'gitlab-tags';
 
-  protected getSourceUrl(packageName: string, registryUrl?: string): string {
+  getSourceUrl(packageName: string, registryUrl?: string): string {
     return getSourceUrl(packageName, registryUrl);
   }
 
@@ -62,6 +62,7 @@ export class GitlabTagsDatasource extends GitHostTagsDigestDatasource<GitlabHttp
 
     return gitlabTags.map(({ name, commit }) => ({
       version: name,
+      newDigest: commit.id,
       releaseTimestamp: asTimestamp(commit.created_at),
     }));
   }
@@ -103,7 +104,7 @@ export class GitlabTagsDatasource extends GitHostTagsDigestDatasource<GitlabHttp
     try {
       return await super.fetchDigest(config, newValue);
     } catch (err) {
-      if (err instanceof HttpError && err.response?.statusCode === 404) {
+      if (isNotFound(err)) {
         logger.debug(
           {
             gitlabRepo: config.packageName,
