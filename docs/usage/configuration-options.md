@@ -5336,6 +5336,7 @@ For pnpm:
 
 When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
 This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
+With this option disabled, pnpm refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
 
 For npm:
 
@@ -5361,9 +5362,6 @@ Renovate does not change the Cargo config.
   Cargo cannot exclude a single crate, so the flag turns off the publish age check for the whole command.
   New dependencies which the fixed version pulls in can also be younger than the `min-publish-age`.
   A later full `cargo update`, like lock file maintenance, can downgrade the fixed version again while it is younger than the `min-publish-age`, see [rust-lang/cargo#17642](https://github.com/rust-lang/cargo/issues/17642).
-
-This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude` and passes neither `--min-release-age-exclude` nor `resolver.incompatible-publish-age`.
-pnpm then refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
 
 Set this option to `true` to have Renovate add the exclusions.
 Be aware that this means a newly published release, which could be malicious, is installed without waiting for the minimum release age.
