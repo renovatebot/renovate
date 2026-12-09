@@ -5345,7 +5345,9 @@ Renovate does not change the `.npmrc`.
 Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as the flag replaces that list.
 
 !!! warning
-  npm excludes package names, not versions, so npm can pick any version of that package in the range, including releases younger than the minimum release age.
+  npm excludes package names, not versions.
+  If the `package.json` uses a range for the package, npm installs the newest version in that range, even if it is younger than the minimum release age.
+  If the `package.json` pins the version, or Renovate only updates the lock file, npm installs the fixed version.
   The dependencies of the package still follow the minimum release age.
 
 This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude` and does not pass `--min-release-age-exclude`.
