@@ -1744,11 +1744,14 @@ export async function clearRenovateRefs(): Promise<void> {
   remoteRefsExist = false;
 }
 
+// Object names are 40 hex characters in SHA-1 and 64 in SHA-256 repositories.
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)\s+(?<newSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
 );
 
-const treeShaRegex = regEx(/tree\s+(?<treeSha>[0-9a-f]{40})\s*/);
+const treeShaRegex = regEx(
+  /^tree\s+(?<treeSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)$/m,
+);
 
 /**
  * Get the tree SHA for a commit.
