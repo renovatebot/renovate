@@ -53,7 +53,7 @@ minimumReleaseAgeExclude:
   - '@containerbase/semantic-release-pnpm'
   # Renovate security update: glob@14.0.2
   - glob@14.0.2
-  # Renovate security update: minimatch@11.0.1
-  - minimatch@11.0.1
+  # Renovate security update: minimatch@11.0.1 || 11.0.10
+  - minimatch@11.0.1 || 11.0.10
 
 provenance: true
