@@ -49,6 +49,14 @@ function lockfilePlugin(version?: string): string {
   return `<plugins><plugin><groupId>io.github.chains-project</groupId><artifactId>maven-lockfile</artifactId>${versionTag}</plugin></plugins>`;
 }
 
+function modules(...paths: string[]): string {
+  return `<modules>${paths.map((path) => `<module>${path}</module>`).join('')}</modules>`;
+}
+
+function reader(poms: Record<string, string>) {
+  return (file: string) => Promise.resolve(poms[file] ?? null);
+}
+
 function generateCmd(version: string): string {
   return `mvn --batch-mode --no-transfer-progress -Dmaven.repo.local=/tmp/cache/private/maven-repository io.github.chains-project:maven-lockfile:${version}:generate`;
 }
@@ -117,7 +125,21 @@ describe('modules/manager/maven/artifacts', () => {
       'standalone/pom.xml',
       'standalone/sub/pom.xml',
       'standalone/sub/lockfile.json',
+      'extra/pom.xml',
+      'extra/lockfile.json',
+      'lib.xml/pom.xml',
+      'lib.xml/lockfile.json',
+      'tools/pom.xml',
+      'tools/lockfile.json',
     ];
+    const poms = reader({
+      'pom.xml': pom(
+        '',
+        `${modules('core', 'standalone', 'lib.xml')}<profiles><profile>${modules('extra')}</profile></profiles>`,
+      ),
+      'core/pom.xml': pom('', modules('nested/pom.xml')),
+      'standalone/pom.xml': pom('', modules('sub/')),
+    });
 
     it.each`
       packageFile                 | root
@@ -126,18 +148,44 @@ describe('modules/manager/maven/artifacts', () => {
       ${'.mvn/extensions.xml'}    | ${'.'}
       ${'standalone/sub/pom.xml'} | ${'.'}
       ${'standalone/sub/x/a.xml'} | ${'.'}
-    `('$packageFile -> $root', ({ packageFile, root }) => {
-      expect(findReactorRoot(packageFile, files)).toBe(root);
-    });
-
-    it('stops at the topmost directory with a lock file', () => {
-      expect(findReactorRoot('standalone/sub/pom.xml', files.slice(2))).toBe(
-        'standalone/sub',
+      ${'extra/pom.xml'}          | ${'.'}
+      ${'lib.xml/pom.xml'}        | ${'.'}
+      ${'tools/pom.xml'}          | ${'tools'}
+    `('$packageFile -> $root', async ({ packageFile, root }) => {
+      await expect(findReactorRoot(packageFile, files, poms)).resolves.toBe(
+        root,
       );
     });
 
-    it('returns null without a lock file', () => {
-      expect(findReactorRoot('pom.xml', ['pom.xml'])).toBeNull();
+    it('stops at the topmost directory with a lock file', async () => {
+      await expect(
+        findReactorRoot('standalone/sub/pom.xml', files.slice(2), poms),
+      ).resolves.toBe('standalone/sub');
+    });
+
+    it('stops following modules that loop or leave the repository', async () => {
+      await expect(
+        findReactorRoot(
+          'app/pom.xml',
+          [
+            'pom.xml',
+            'lockfile.json',
+            'lib/pom.xml',
+            'app/pom.xml',
+            'app/lockfile.json',
+          ],
+          reader({
+            'pom.xml': pom('', modules('lib')),
+            'lib/pom.xml': pom('', modules('..', '../../outside')),
+          }),
+        ),
+      ).resolves.toBe('app');
+    });
+
+    it('returns null without a lock file', async () => {
+      await expect(
+        findReactorRoot('pom.xml', ['pom.xml'], poms),
+      ).resolves.toBeNull();
     });
   });
 
@@ -169,10 +217,6 @@ describe('modules/manager/maven/artifacts', () => {
   });
 
   describe('getPomPluginVersion', () => {
-    function reader(poms: Record<string, string>) {
-      return (file: string) => Promise.resolve(poms[file] ?? null);
-    }
-
     it('reads the version from build plugins', async () => {
       await expect(
         getPomPluginVersion(
@@ -323,6 +367,7 @@ describe('modules/manager/maven/artifacts', () => {
         'core/lockfile.json',
         'other/lockfile.json.bak',
       ]);
+      lockFiles['pom.xml'] = pom('', modules('core'));
       git.getFiles.mockResolvedValue({
         'lockfile.json': 'old',
         'core/lockfile.json': 'old',
@@ -353,6 +398,45 @@ describe('modules/manager/maven/artifacts', () => {
       ]);
       expect(execSnapshots).toMatchObject([
         { options: { cwd: '/tmp/github/some/repo' } },
+      ]);
+    });
+
+    it('regenerates a project no ancestor aggregates from its own directory', async () => {
+      scm.getFileList.mockResolvedValue([
+        'pom.xml',
+        'lockfile.json',
+        'tools/pom.xml',
+        'tools/lockfile.json',
+      ]);
+      lockFiles['pom.xml'] = pom();
+      lockFiles['tools/lockfile.json'] = lockfile();
+      git.getFiles.mockResolvedValue({ 'tools/lockfile.json': 'old' });
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: ['tools/pom.xml', 'tools/lockfile.json'],
+        }),
+      );
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockImplementation((name: string) =>
+        Promise.resolve(
+          execSnapshots.length ? 'new' : (lockFiles[name] ?? null),
+        ),
+      );
+
+      await expect(
+        updateArtifacts(input({ packageFileName: 'tools/pom.xml' })),
+      ).resolves.toEqual([
+        {
+          file: {
+            type: 'addition',
+            path: 'tools/lockfile.json',
+            contents: 'new',
+          },
+        },
+      ]);
+      expect(git.getFiles).toHaveBeenCalledWith(['tools/lockfile.json']);
+      expect(execSnapshots).toMatchObject([
+        { options: { cwd: '/tmp/github/some/repo/tools' } },
       ]);
     });
 
@@ -415,7 +499,7 @@ describe('modules/manager/maven/artifacts', () => {
         'core/pom.xml',
         'core/lockfile.json',
       ]);
-      lockFiles['pom.xml'] = pom(lockfilePlugin('5.20.0'));
+      lockFiles['pom.xml'] = pom(lockfilePlugin('5.20.0'), modules('core'));
       const execSnapshots = mockExecAll();
 
       await updateArtifacts(input({ packageFileName: 'core/pom.xml' }));
@@ -463,6 +547,7 @@ describe('modules/manager/maven/artifacts', () => {
         'core/pom.xml',
         'core/lockfile.json',
       ]);
+      lockFiles['pom.xml'] = pom('', modules('core'));
       const execSnapshots = mockExecAll();
 
       await expect(

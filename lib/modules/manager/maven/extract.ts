@@ -39,7 +39,7 @@ function isModelVersion4(child: any): boolean {
   return child.name === 'modelVersion' && child.val === '4.0.0';
 }
 
-function parsePom(raw: string, packageFile: string): XmlDocument | null {
+export function parsePom(raw: string, packageFile: string): XmlDocument | null {
   let project: XmlDocument;
   try {
     project = new XmlDocument(raw);

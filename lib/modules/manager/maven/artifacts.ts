@@ -4,6 +4,7 @@ import upath from 'upath';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
@@ -20,7 +21,7 @@ import type {
   Upgrade,
 } from '../types.ts';
 import { resolveToolConstraint } from '../util.ts';
-import { extractPackage } from './extract.ts';
+import { extractPackage, parsePom } from './extract.ts';
 import type {
   MavenInterimPackageFile,
   MavenLockfileMetadata,
@@ -37,6 +38,8 @@ const LOCK_FILE_NAME = 'lockfile.json';
 // The version ends up in `groupId:artifactId:version:goal`, so a `:` or any
 // shell metacharacter from a hostile lock file must be rejected, not just quoted.
 const safeVersionRegex = regEx(/^[0-9A-Za-z][0-9A-Za-z.+_-]*$/);
+
+type PomReader = (file: string) => Promise<string | null>;
 
 /**
  * Detects a maven-lockfile lock file by content: `lockfile.json` is a generic
@@ -79,29 +82,100 @@ export function isMavenExecutionAllowed(): boolean {
 }
 
 /**
- * The topmost ancestor directory of the package file that holds both a
- * pom.xml and a lock file. Running there regenerates every module's lock
- * file, which a parent POM change needs.
+ * The module POMs a POM lists under `<modules>`, including those in profiles,
+ * since which profiles are active cannot be known here.
  */
-export function findReactorRoot(
+function getModulePoms(
+  pomFile: string,
+  content: string | null,
+  files: Set<string>,
+): string[] {
+  const project = content ? parsePom(content, pomFile) : null;
+  if (!project) {
+    return [];
+  }
+  const profiles = coerceArray(
+    project.childNamed('profiles')?.childrenNamed('profile'),
+  );
+  return [project, ...profiles]
+    .flatMap((node) =>
+      coerceArray(node.childNamed('modules')?.childrenNamed('module')),
+    )
+    .map((module) => {
+      // Like Maven, treat the path as a POM file only if that file exists;
+      // otherwise it is a directory, even if its name ends in `.xml`.
+      const path = upath.join(upath.dirname(pomFile), module.val.trim());
+      return files.has(path) ? path : upath.join(path, 'pom.xml');
+    });
+}
+
+/**
+ * Whether `mvn` run in `rootDir` builds the module in `moduleDir`, following
+ * `<modules>` through every POM in between.
+ */
+async function aggregates(
+  rootDir: string,
+  moduleDir: string,
+  files: Set<string>,
+  readPom: PomReader,
+): Promise<boolean> {
+  const queue = [upath.join(rootDir, 'pom.xml')];
+  const seen = new Set<string>();
+  for (const pomFile of queue) {
+    if (seen.has(pomFile)) {
+      continue;
+    }
+    seen.add(pomFile);
+    const content = await readPom(pomFile);
+    for (const modulePom of getModulePoms(pomFile, content, files)) {
+      if (upath.dirname(modulePom) === moduleDir) {
+        return true;
+      }
+      if (files.has(modulePom)) {
+        queue.push(modulePom);
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The directory to run `generate` in: the topmost ancestor holding a pom.xml
+ * and a lock file whose reactor builds the package file's nearest such
+ * directory. Running there regenerates every module's lock file, which a
+ * parent POM change needs. A project no ancestor aggregates is its own root,
+ * since `mvn` in an unrelated ancestor would not touch its lock file.
+ */
+export async function findReactorRoot(
   packageFileName: string,
   fileList: string[],
-): string | null {
+  readPom: PomReader,
+): Promise<string | null> {
   const files = new Set(fileList);
-  let root: string | null = null;
+  const candidates: string[] = [];
   let dir = upath.dirname(packageFileName);
   for (;;) {
     if (
       files.has(upath.join(dir, 'pom.xml')) &&
       files.has(upath.join(dir, LOCK_FILE_NAME))
     ) {
-      root = dir;
+      candidates.push(dir);
     }
     if (dir === '.') {
-      return root;
+      break;
     }
     dir = upath.dirname(dir);
   }
+  const [nearest, ...ancestors] = candidates;
+  if (!nearest) {
+    return null;
+  }
+  for (const ancestor of ancestors.reverse()) {
+    if (await aggregates(ancestor, nearest, files, readPom)) {
+      return ancestor;
+    }
+  }
+  return nearest;
 }
 
 function isLockFileUnder(root: string, fileName: string): boolean {
@@ -135,7 +209,7 @@ function resolvePlaceholders(
 export async function getPomPluginVersion(
   rootPom: string,
   fileList: string[],
-  readPom: (file: string) => Promise<string | null>,
+  readPom: PomReader,
 ): Promise<string | undefined> {
   const files = new Set(fileList);
   const chain: MavenInterimPackageFile[] = [];
@@ -201,7 +275,13 @@ export async function updateArtifacts({
   logger.debug(`maven.updateArtifacts(${packageFileName})`);
 
   const fileList = await scm.getFileList();
-  const root = findReactorRoot(packageFileName, fileList);
+  // The updated POM is only written to disk right before `mvn` runs.
+  function readPom(file: string): Promise<string | null> {
+    return file === packageFileName
+      ? Promise.resolve(newPackageFileContent)
+      : readLocalFile(file, 'utf8');
+  }
+  const root = await findReactorRoot(packageFileName, fileList, readPom);
   if (!root) {
     logger.debug('No maven-lockfile lock file found - skipping update');
     return null;
@@ -238,11 +318,7 @@ export async function updateArtifacts({
     ];
   }
 
-  const pomVersion = await getPomPluginVersion(rootPom, fileList, (file) =>
-    file === packageFileName
-      ? Promise.resolve(newPackageFileContent)
-      : readLocalFile(file, 'utf8'),
-  );
+  const pomVersion = await getPomPluginVersion(rootPom, fileList, readPom);
   const version = getPluginVersion(
     updatedDeps,
     pomVersion,
