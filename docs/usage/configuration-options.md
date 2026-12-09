@@ -5330,7 +5330,7 @@ Defaults to `jvmMaxMemory`.
 ### `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`
 
 This option controls whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager.
-It is supported for Cargo, npm and pnpm.
+The [table of package managers](./key-concepts/minimum-release-age.md#my-package-manager-has-support-for-minimum-release-age-how-does-renovate-work-with-that-do-i-need-to-set-it-in-both) lists which package managers support it.
 
 For pnpm:
 

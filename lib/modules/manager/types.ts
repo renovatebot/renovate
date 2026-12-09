@@ -536,6 +536,8 @@ export interface MinimumReleaseAgeToolSupport {
   readsConfiguredAge?: MinimumReleaseAgeToolCapability;
   /** The package manager enforces the minimum release age during lock file maintenance */
   enforcedInLockFile?: MinimumReleaseAgeToolCapability;
+  /** Renovate excludes the fixed versions of security updates from the package manager's minimum release age, with `toolSettings.minimumReleaseAgeExcludeSecurityUpdates` */
+  excludesSecurityUpdates?: MinimumReleaseAgeToolCapability;
   /** Markdown note */
   note?: string;
 }
