@@ -1111,6 +1111,37 @@ describe('modules/manager/gradle/parser', () => {
         { depName: 'foo:qux', currentValue: '7.8.9' },
       ]);
     });
+
+    it('handles 3 independent dependencies where some omit the version', () => {
+      const input = codeBlock`
+        someConfig(
+          'foo:bar:1.2.3',
+          'foo:baz',
+          'foo:qux:4.5.6'
+        )
+      `;
+
+      const { deps } = parseGradle(input);
+
+      expect(deps).toMatchObject([
+        { depName: 'foo:bar', currentValue: '1.2.3' },
+        { depName: 'foo:qux', currentValue: '4.5.6' },
+      ]);
+      expect(deps).toHaveLength(2);
+      for (const { managerData, currentValue } of deps) {
+        expect(
+          input.slice(managerData!.fileReplacePosition).indexOf(currentValue!),
+        ).toBe(0);
+      }
+    });
+
+    it('ignores 3 independent dependencies that all omit the version', () => {
+      const { deps } = parseGradle(
+        'someConfig("foo:bar", "foo:baz", "foo:qux")',
+      );
+
+      expect(deps).toBeEmpty();
+    });
   });
 
   describe('calculations', () => {
