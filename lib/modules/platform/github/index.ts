@@ -2333,6 +2333,11 @@ async function tryEnqueuePr(pr: GhPr): Promise<boolean> {
     );
 
     if (res?.errors) {
+      logger.debug(
+        { errors: res.errors },
+        `Failed to enqueue PR #${prNo} to the merge queue`,
+      );
+
       // GitHub does not document the exact message, so match loosely.
       // "enqueue" contains "queue", so both wordings are covered.
       if (
