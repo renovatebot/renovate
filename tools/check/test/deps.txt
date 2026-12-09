@@ -113,13 +113,15 @@ api.ts -> index.spec.ts
 [@datasource]
 api.ts -> common.spec.ts
 datasource.ts -> buildpacks-registry/index.spec.ts
-git-host-tags.ts -> {azure,gitea}-tags/index.spec.ts
+git-host-tags.ts -> {azure,bitbucket,gitea}-tags/index.spec.ts, git-tags/platforms.spec.ts
 metadata-manual.ts -> metadata.spec.ts
 metadata.ts -> index.spec.ts
 postprocess-release.ts -> @repo/process/lookup/filter-checks.spec.ts
 span-processor.ts -> /lib/instrumentation/index.spec.ts
 util.ts -> nuget/index.spec.ts, pypi/host-rules.spec.ts, utils.spec.ts
 endoflife-date/**/*.ts, !@support -> python-version/index.spec.ts
+{bitbucket,forgejo,gitea,github,gitlab}-tags/index.ts,
+  gitea-tags/{base,util}.ts -> git-tags/platforms.spec.ts
 gitea-tags/**/*.ts, !@support -> forgejo-tags/**/*.spec.ts
 gitea-tags/**/*.ts, !gitea-tags/index.ts, !@support -> {gitea,forgejo}-releases/**/*.spec.ts
 gitea-releases/**/*.ts, !@support -> forgejo-releases/**/*.spec.ts
@@ -277,7 +279,7 @@ __fixtures__/* -> artifacts.spec.ts
 *.pom.xml -> ../{index,update}.spec.ts
 
 [@manager/npm]
-dep-types.ts -> ../index.spec.ts
+dep-types.ts -> ../index.spec.ts, extract/post/locked-versions.spec.ts, post-update/index.spec.ts
 
 [@manager/npm/__fixtures__]
 *, inputs/*.json -> ../extract/index.spec.ts
@@ -449,7 +451,7 @@ init.ts, impl/null.ts -> index.spec.ts
 *.ts, !containerbase.ts, !types.ts, !@support -> index.spec.ts
 containerbase.ts -> @manager/mix/artifacts.spec.ts
 exec-error.ts -> common.spec.ts, common.integration.spec.ts
-index.ts -> index.integration.spec.ts, @manager/npm/artifacts.spec.ts
+index.ts -> index.integration.spec.ts, @manager/npm/artifacts.spec.ts, @manager/npm/post-update/pnpm.spec.ts
 types.ts -> @config/validation.spec.ts
 
 [@util/git]
@@ -479,6 +481,9 @@ persisted-headers.ts ->
 
 [@util/package-rules]
 **/*.ts, !base.ts, !types.ts, !@support -> index.spec.ts
+
+[@util/vulnerability]
+ecosystem.ts -> @repo/process/vulnerabilities.spec.ts
 
 [lib/workers, @datasource/custom, @manager/custom, @util/package-rules]
 **/*.ts, !**/*.{spec,test}.* -> @config/options/index.spec.ts
@@ -514,6 +519,9 @@ commit-message.ts -> *-commit-message.spec.ts
 
 [@repo/onboarding/branch]
 commit-message.ts -> create.spec.ts
+
+[@repo/onboarding/pr]
+base-branch.ts -> @repo/reconfigure/comment.spec.ts
 
 [@repo/process]
 fetch.ts -> lockfile-only-vulnerability.integration.spec.ts
