@@ -5343,8 +5343,10 @@ When a security update updates an npm package of a `package-lock.json` or `npm-s
 This needs npm v11.17.0 or later.
 Renovate does not change the `.npmrc`.
 Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as the flag replaces that list.
-npm excludes package names, not versions, so npm can pick any version of that package in the range, including releases younger than the minimum release age.
-The dependencies of the package still follow the minimum release age.
+
+!!! warning
+  npm excludes package names, not versions, so npm can pick any version of that package in the range, including releases younger than the minimum release age.
+  The dependencies of the package still follow the minimum release age.
 
 This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude` and does not pass `--min-release-age-exclude`.
 pnpm then refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
