@@ -25,3 +25,9 @@ export interface ToolingDefinition {
   config: ToolingConfig;
   misePluginUrl?: string;
 }
+
+export interface MiseLockFileLocation {
+  lockFileName: string;
+  /** The monorepo root config, when the lock file is the root's. */
+  rootConfigPath?: string;
+}
