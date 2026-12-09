@@ -17,7 +17,7 @@ dedupePeers: true
 
 catalog:
   esbuild: 0.28.2
-  tar: 7.5.23
+  tar: 8.0.2
   vite: 8.3.8
 
 overrides:
@@ -55,5 +55,7 @@ minimumReleaseAgeExclude:
   - glob@14.0.2
   # Renovate security update: minimatch@11.0.1
   - minimatch@11.0.1
+  # Renovate security update: tar@8.0.2
+  - tar@8.0.2
 
 provenance: true
