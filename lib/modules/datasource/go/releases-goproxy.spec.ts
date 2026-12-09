@@ -1192,43 +1192,58 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
     });
 
-    it('uses the tags of the module that provides a package path', async () => {
-      vi.stubEnv('GOPROXY', baseUrl);
+    it.each`
+      goproxy
+      ${baseUrl}
+      ${`${baseUrl},direct`}
+    `(
+      'uses the tags of the module that provides a package path with GOPROXY=$goproxy',
+      async ({ goproxy }: { goproxy: string }) => {
+        vi.stubEnv('GOPROXY', goproxy);
+        const isDirect = goproxy.endsWith(',direct');
+        if (isDirect) {
+          // a direct lookup of the package path finds the repository, but none of its tags
+          githubGetTags.mockResolvedValueOnce({
+            releases: [{ version: 'tools/v1.0.0' }],
+          });
+        }
 
-      httpMock
-        .scope(baseUrl)
-        .get('/github.com/foo/mono/tools/cmd/x/@v/list')
-        .reply(404)
-        .get('/github.com/foo/mono/tools/cmd/@v/list')
-        .reply(404)
-        .get('/github.com/foo/mono/tools/@v/list')
-        .reply(200, 'v1.0.0\n')
-        .get('/github.com/foo/mono/tools/@v/v1.0.0.info')
-        .reply(200, { Version: 'v1.0.0', Time: '2026-01-10T00:00:00Z' })
-        .get('/github.com/foo/mono/tools/@latest')
-        .reply(200, { Version: 'v1.0.0' });
-      githubQueryTags.mockResolvedValueOnce([
-        {
-          version: 'tools/v1.0.0',
-          gitRef: 'tools/v1.0.0',
-          hash: 'abc123',
-          releaseTimestamp: '2026-01-11T00:00:00.000Z' as Timestamp,
-        },
-      ]);
+        httpMock
+          .scope(baseUrl)
+          .get('/github.com/foo/mono/tools/cmd/x/@v/list')
+          .reply(404)
+          .get('/github.com/foo/mono/tools/cmd/@v/list')
+          .reply(404)
+          .get('/github.com/foo/mono/tools/@v/list')
+          .reply(200, 'v1.0.0\n')
+          .get('/github.com/foo/mono/tools/@v/v1.0.0.info')
+          .reply(200, { Version: 'v1.0.0', Time: '2026-01-10T00:00:00Z' })
+          .get('/github.com/foo/mono/tools/@latest')
+          .reply(200, { Version: 'v1.0.0' });
+        githubQueryTags.mockResolvedValueOnce([
+          {
+            version: 'tools/v1.0.0',
+            gitRef: 'tools/v1.0.0',
+            hash: 'abc123',
+            releaseTimestamp: '2026-01-11T00:00:00.000Z' as Timestamp,
+          },
+        ]);
 
-      const res = await datasource.getReleases({
-        packageName: 'github.com/foo/mono/tools/cmd/x',
-        isGoPackagePath: true,
-      });
+        const res = await datasource.getReleases({
+          packageName: 'github.com/foo/mono/tools/cmd/x',
+          isGoPackagePath: true,
+        });
 
-      expect(res).toEqual({
-        releases: [
-          { releaseTimestamp: '2026-01-11T00:00:00.000Z', version: 'v1.0.0' },
-        ],
-        sourceUrl: 'https://github.com/foo/mono',
-        tags: { latest: 'v1.0.0' },
-      });
-    });
+        expect(res).toEqual({
+          releases: [
+            { releaseTimestamp: '2026-01-11T00:00:00.000Z', version: 'v1.0.0' },
+          ],
+          sourceUrl: 'https://github.com/foo/mono',
+          tags: { latest: 'v1.0.0' },
+        });
+        expect(githubGetTags).toHaveBeenCalledTimes(isDirect ? 1 : 0);
+      },
+    );
 
     it('stops looking for the module of a package path at an error other than 404 or 410', async () => {
       vi.stubEnv('GOPROXY', `${baseUrl},https://foo.com`);

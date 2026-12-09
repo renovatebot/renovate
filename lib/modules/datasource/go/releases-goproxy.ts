@@ -190,13 +190,18 @@ export class GoProxyDatasource extends Datasource {
       ? [packageName, ...getModulePathCandidates(packageName)]
       : [packageName];
     for (const [index, path] of paths.entries()) {
-      ({ result, servedByProxy } = await this.queryProxies(
+      const lookup = await this.queryProxies(
         { ...config, packageName: path },
         proxyList,
         index > 0,
-      ));
-      if (result) {
+      );
+      // A candidate module is only ever found with versions, while the path
+      // itself can be found without any, which is kept if no candidate has some.
+      if (index === 0 || lookup.result) {
+        ({ result, servedByProxy } = lookup);
         modulePath = path;
+      }
+      if (result?.releases.length) {
         break;
       }
     }
