@@ -130,8 +130,8 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       '@renovatebot/pgp':
-        specifier: 2.0.6
-        version: 2.0.6
+        specifier: 2.0.7
+        version: 2.0.7
       '@renovatebot/ruby-semver':
         specifier: 6.0.0
         version: 6.0.0
@@ -2053,8 +2053,8 @@ packages:
     resolution: {integrity: sha512-+pt8ngwl68ZqsTp5nhNwx3XxgfD+BIL+0tsH9vkEEFzrF5X0B//O7Vd1VInhwmcCjwOMNptjaL9HBA84++ZPrw==}
     engines: {node: '>=24.10.0', pnpm: '>=10.0.0'}
 
-  '@renovatebot/pgp@2.0.6':
-    resolution: {integrity: sha512-F+bk3E4Nu7V/fZzqgiHHLk9+g+YHNzgA9pU+If1uUZG/VFfvK0dbI6GrmxcwzEecswSwumFU0lCZXKtDpHQsmw==}
+  '@renovatebot/pgp@2.0.7':
+    resolution: {integrity: sha512-5eSiDmajGMDjr0m0BasliLBZT8XCXnSnei4ceDKaKB81vIE2+w1dx4DFES304VD4zbZQ1I85pfcGFJZyrEpNwg==}
     engines: {node: '>=24.10.0', pnpm: '>=10.0.0'}
 
   '@renovatebot/ruby-semver@6.0.0':
@@ -7470,7 +7470,7 @@ snapshots:
 
   '@renovatebot/pep440@6.0.1': {}
 
-  '@renovatebot/pgp@2.0.6': {}
+  '@renovatebot/pgp@2.0.7': {}
 
   '@renovatebot/ruby-semver@6.0.0': {}
 
