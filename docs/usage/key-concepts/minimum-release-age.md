@@ -711,7 +711,9 @@ If the fixed version is younger than that, the lock file update fails, and the P
 This keeps a fix which your package manager would reject visible, instead of holding it back without a PR.
 Set the minimum release age of your package manager to the smallest age which you want security updates to wait for.
 
-For pnpm, you can opt in to an exception: if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.
+You can opt in to an exception for npm and pnpm.
+For npm, if the `.npmrc` next to the lock file sets `min-release-age` or `before`, Renovate passes the package name with `--min-release-age-exclude` while it updates the lock file, so npm can install the fixed version straight away.
+For pnpm, if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.
 To turn this on, set [`toolSettings.minimumReleaseAgeExcludeSecurityUpdates`](../configuration-options.md#toolsettingsminimumreleaseageexcludesecurityupdates) to `true`.
 Renovate removes these entries again once the lock file no longer resolves them, see [`toolSettings.pnpmMinimumReleaseAgeExcludePrune`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludeprune).
 
