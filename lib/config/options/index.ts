@@ -4091,7 +4091,7 @@ const options: Readonly<RenovateOptions>[] = [
   {
     name: 'minimumReleaseAgeExcludeSecurityUpdates',
     description:
-      'Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. For pnpm, Renovate adds the versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. For npm, Renovate passes the package names with `--min-release-age-exclude` while it updates the lock file. Repo configuration can change this value, unless the global configuration sets it to `false`.',
+      'Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. For pnpm, Renovate adds the versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. For npm, Renovate passes the package names with `--min-release-age-exclude` while it updates the lock file. For Cargo, Renovate turns off the publish age check for the `cargo update` command of the crate. Repo configuration can change this value, unless the global configuration sets it to `false`.',
     type: 'boolean',
     default: false,
     parents: ['toolSettings'],
