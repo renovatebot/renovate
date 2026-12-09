@@ -354,9 +354,9 @@ export async function generateLockFile(
       pnpmMinimumReleaseAgeExcludePrune &&
       isNullOrUndefined(pnpmWorkspace?.minimumReleaseAgeExcludePrune)
     ) {
-      // pnpm install removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml
-      // env vars take precedence over the pnpm-workspace.yaml, so only set it if the repository does not
-      extraEnv.pnpm_config_minimum_release_age_exclude_prune = 'true';
+      // removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml, read by pnpm >=11.22.0 <12 and >12.28.0, ignored by others
+      // the flag takes precedence over the pnpm-workspace.yaml, so only pass it if the repository does not set it
+      args += ' --config.minimum-release-age-exclude-prune=true';
     }
     if (!GlobalConfig.get('allowScripts')) {
       // If the admin disallows scripts, then neither scripts nor the pnpmfile should be run
