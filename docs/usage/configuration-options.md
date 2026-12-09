@@ -3208,6 +3208,7 @@ Renovate only queries the OSV database for dependencies that use one of these da
 
 - [`crate`](./modules/datasource/crate/index.md)
 - [`go`](./modules/datasource/go/index.md)
+- [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)
 - [`hex`](./modules/datasource/hex/index.md)
 - [`maven`](./modules/datasource/maven/index.md)
@@ -5330,6 +5331,10 @@ Defaults to `jvmMaxMemory`.
 
 !!! note
   This does not apply to _every_ Node process created by Renovate, only the managers noted above.
+
+### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
+
+Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
 
 ### `toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`
 
