@@ -4100,6 +4100,17 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
     name: 'constraintsVersioning',
     scopes: lookupScopes,
     description:
