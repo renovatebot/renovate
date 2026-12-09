@@ -554,7 +554,10 @@
     "langchain4j": "https://github.com/langchain4j/langchain4j",
     "lerna": "https://github.com/lerna/lerna",
     "lerna-lite": "https://github.com/lerna-lite/lerna-lite",
-    "lexical": "https://github.com/facebook/lexical",
+    "lexical": [
+      "https://github.com/facebook/lexical",
+      "https://github.com/meta/lexical"
+    ],
     "linguijs": "https://github.com/lingui/js-lingui",
     "linkifyjs": "https://github.com/nfrasser/linkifyjs",
     "log4j2": "https://github.com/apache/logging-log4j2",
@@ -583,6 +586,7 @@
     "mikro-orm": "https://github.com/mikro-orm/mikro-orm",
     "ml-dotnet": "https://github.com/dotnet/machinelearning",
     "mockito": "https://github.com/mockito/mockito",
+    "module-federation": "https://github.com/module-federation/core",
     "mongo-csharp-driver": "https://github.com/mongodb/mongo-csharp-driver",
     "mongo-java-driver": "https://github.com/mongodb/mongo-java-driver",
     "mstest": "https://github.com/microsoft/testfx",
@@ -620,6 +624,10 @@
       "https://github.com/nuxt/nuxt"
     ],
     "okhttp": "https://github.com/square/okhttp",
+    "okio": [
+      "https://github.com/lysine-dev/okio",
+      "https://github.com/square/okio"
+    ],
     "openapi-dotnet": "https://github.com/microsoft/OpenAPI.NET",
     "opencost": [
       "https://github.com/opencost/opencost",
