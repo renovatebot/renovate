@@ -306,9 +306,14 @@ export async function generateLockFile(
       pnpm_config_store_dir: pnpmConfigStoreDir,
     };
 
-    const { nodeMaxMemory } = getToolSettingsOptions(config.toolSettings);
+    const { nodeMaxMemory, pnpmMinimumReleaseAgeExcludePrune } =
+      getToolSettingsOptions(config.toolSettings);
     if (nodeMaxMemory) {
       extraEnv.NODE_OPTIONS = getNodeOptions(nodeMaxMemory);
+    }
+    if (pnpmMinimumReleaseAgeExcludePrune) {
+      // pnpm v11.22.0+ removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml
+      extraEnv.pnpm_config_minimum_release_age_exclude_prune = 'true';
     }
 
     const execOptions: ExecOptions = {

@@ -713,6 +713,7 @@ Set the minimum release age of your package manager to the smallest age which yo
 
 For pnpm, you can opt in to an exception: if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.
 To turn this on, set [`toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludesecurityupdates) to `true`.
+With pnpm v11.22.0 or later, pnpm removes these entries again once the lock file no longer resolves them, see [`toolSettings.pnpmMinimumReleaseAgeExcludePrune`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludeprune).
 
 ### What happens if a package has multiple updates available?
 

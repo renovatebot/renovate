@@ -579,6 +579,7 @@ describe('modules/manager/npm/post-update/pnpm', () => {
           'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
           '-v "/tmp":"/tmp" ' +
           '-e CI ' +
+          '-e pnpm_config_minimum_release_age_exclude_prune ' +
           '-e CONTAINERBASE_CACHE_DIR ' +
           '-w "some-dir" ' +
           'ghcr.io/renovatebot/base-image ' +
@@ -747,6 +748,40 @@ describe('modules/manager/npm/post-update/pnpm', () => {
       expect(execSnapshots[0].options?.env?.NODE_OPTIONS).toEqual(
         '--max-old-space-size=1234',
       );
+    });
+  });
+
+  describe('pnpm_config_minimum_release_age_exclude_prune', () => {
+    it('is set by default', async () => {
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValue('package-lock-contents');
+
+      await pnpmHelper.generateLockFile('some-dir', {}, config, upgrades);
+
+      expect(
+        execSnapshots[0].options?.env
+          ?.pnpm_config_minimum_release_age_exclude_prune,
+      ).toBe('true');
+    });
+
+    it('is not set if disabled', async () => {
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValue('package-lock-contents');
+
+      await pnpmHelper.generateLockFile(
+        'some-dir',
+        {},
+        {
+          ...config,
+          toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+        },
+        upgrades,
+      );
+
+      expect(
+        execSnapshots[0].options?.env
+          ?.pnpm_config_minimum_release_age_exclude_prune,
+      ).toBeUndefined();
     });
   });
 
