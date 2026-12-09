@@ -1182,10 +1182,10 @@ export class DockerDatasource extends Datasource {
         }
 
         // Docker Hub rejects anonymous requests beyond the first 1000 tags with a 403.
-        // The pages already fetched hold the newest tags, so keep them and their timestamps.
+        // The pages already fetched hold the newest tags, so keep their timestamps.
         logger.debug(
           { err },
-          `Docker: error fetching page ${page + 1} of Docker Hub tags for ${dockerRepository}, keeping the tags already fetched`,
+          `Docker: error fetching page ${page + 1} of Docker Hub tags for ${dockerRepository}, using the registry tags with the timestamps already fetched`,
         );
         isPartial = true;
         break;
@@ -1212,13 +1212,8 @@ export class DockerDatasource extends Datasource {
       url = nextUrl;
     }
 
-    // Do not cache an incomplete result, so the next lookup fetches all pages again
-    if (!isPartial) {
-      await cache.save();
-    }
-
     const items = cache.getItems();
-    return items.map(({ name: version, tag_last_pushed }) => {
+    const releases = items.map(({ name: version, tag_last_pushed }) => {
       const release: Release = { version };
 
       const releaseTimestamp = asTimestamp(tag_last_pushed);
@@ -1230,6 +1225,36 @@ export class DockerDatasource extends Datasource {
       // returns the manifest-list digest, which would bypass arch-aware
       // resolution in `getDigest()`. `getDigest()` consults the same cache
       // as a shortcut when no arch resolution is needed.
+      return release;
+    });
+
+    if (!isPartial) {
+      await cache.save();
+      return releases;
+    }
+
+    // Do not save the incomplete Docker Hub cache: the next lookup would stop after
+    // the first page, since it matches the cache, and never see the older tags.
+    // The registry lists every tag, so take the tags from there instead.
+    const tags = await this.getTags(DOCKER_HUB, dockerRepository);
+    if (!tags) {
+      return null;
+    }
+
+    const timestamps = new Map(
+      releases.map(({ version, releaseTimestamp }) => [
+        version,
+        releaseTimestamp,
+      ]),
+    );
+    return tags.map((version) => {
+      const release: Release = { version };
+
+      const releaseTimestamp = timestamps.get(version);
+      if (releaseTimestamp) {
+        release.releaseTimestamp = releaseTimestamp;
+      }
+
       return release;
     });
   }
