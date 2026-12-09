@@ -6,7 +6,6 @@ import { getSiblingFileName, localPathExists } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
-import { getLowestDotnetTargetFramework } from '../../datasource/nuget/target-framework.ts';
 import * as semver from '../../versioning/semver/index.ts';
 import { getDep } from '../dockerfile/extract.ts';
 import type {
@@ -16,10 +15,10 @@ import type {
 } from '../types.ts';
 import { extractMsbuildGlobalManifest } from './extract/global-manifest.ts';
 import { extractPackagesFromSingleCsharpFile } from './extract/single-csharp-file.ts';
+import { getTargetFrameworkConstraint } from './target-framework.ts';
 import type { DotnetToolsManifest, NugetPackageDependency } from './types.ts';
 import {
   applyRegistries,
-  findTargetFrameworks,
   findVersion,
   getConfiguredRegistries,
   isXmlElement,
@@ -227,25 +226,26 @@ export async function extractPackageFile(
 
   let deps: PackageDependency[] = [];
   let packageFileVersion: string | undefined;
-  let targetFramework: string | null = null;
+  let parsedXml: XmlDocument | undefined;
   try {
-    const parsedXml = new XmlDocument(content);
+    parsedXml = new XmlDocument(content);
     deps = extractDepsFromXml(parsedXml).map((dep) =>
       applyRegistries(dep, registries),
     );
     packageFileVersion = findVersion(parsedXml)?.val;
-    targetFramework = getLowestDotnetTargetFramework(
-      findTargetFrameworks(parsedXml),
-    );
   } catch (err) {
     logger.debug({ err, packageFile }, `Failed to parse XML`);
   }
 
-  if (!deps.length) {
+  if (!parsedXml || !deps.length) {
     return null;
   }
 
   const res: PackageFileContent = { deps, packageFileVersion };
+  const targetFramework = await getTargetFrameworkConstraint(
+    packageFile,
+    parsedXml,
+  );
   if (targetFramework) {
     res.extractedConstraints = { '%targetFramework': targetFramework };
     res.constraintsVersioning = { '%targetFramework': 'nuget' };

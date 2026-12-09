@@ -114,7 +114,7 @@ Must be prefixed with \`v\`.`,
       name: '%targetFramework',
       description: `Used in the \`nuget\` manager and datasource to filter out releases which do not support the .NET version a project targets.
 
-The \`nuget\` manager extracts it from the \`TargetFramework\` or \`TargetFrameworks\` of a project file, as the lowest .NET version targeted, such as \`10.0\` for \`net10.0\`.
+The \`nuget\` manager extracts it as the lowest .NET version targeted, such as \`10.0\` for \`net10.0\`, from the \`TargetFramework\` or \`TargetFrameworks\` of a project file, its \`Directory.Build.props\` file, or the projects which use a \`Directory.Packages.props\` file.
 It is only extracted when every target framework is .NET 5 or later, or .NET Core.
 
 Note that this is prefixed with a \`%\` to explicitly note that this is not a tool that Containerbase knows.`,

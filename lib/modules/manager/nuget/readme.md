@@ -82,7 +82,13 @@ With `bump`, Renovate raises the minimum to the newest release (for example `1.2
 Renovate can skip releases which do not support the .NET version your project targets.
 For example, a `net10.0` project would otherwise get an update to `Microsoft.AspNetCore.OpenApi` `11.0.0`, which only supports `net11.0`.
 
-Renovate extracts the lowest .NET version from the `TargetFramework` or `TargetFrameworks` of each project file as the `%targetFramework` constraint, such as `10.0` for `net10.0`.
+Renovate extracts the lowest .NET version that a file targets as the `%targetFramework` constraint, such as `10.0` for `net10.0`.
+It reads the `TargetFramework` or `TargetFrameworks` property from:
+
+1. The file itself, if it sets the property
+1. For a project file: the nearest `Directory.Build.props` file in the same folder or a parent folder
+1. For a `Directory.Packages.props`, `Packages.props` or `Directory.Build.props` file, such as with [Central Package Management](https://learn.microsoft.com/nuget/consume-packages/central-package-management): all projects in the same folder or below, each using their own target framework or that of their nearest `Directory.Build.props` file
+
 The NuGet datasource reads which target frameworks each release supports from the `dependencyGroups` of NuGet v3 feeds.
 
 This filtering is off by default, set [`constraintsFiltering`](../../../configuration-options.md#constraintsfiltering) to `strict` to enable it:
@@ -100,9 +106,10 @@ This filtering is off by default, set [`constraintsFiltering`](../../../configur
 
 Renovate only filters releases when it can tell for sure:
 
-- The project must only target .NET 5 or later, or .NET Core, so projects that target .NET Framework or .NET Standard are not filtered
-- The target framework must be set in the project file itself, not with a variable or in a `Directory.Build.props` file
+- Every target framework must be .NET 5 or later, or .NET Core, so if any project targets .NET Framework or .NET Standard, the file is not filtered
+- Every project must have a target framework that Renovate can find, so target frameworks set with a variable, or in files other than those listed above, are not detected
 - A release is only filtered out if every target framework it supports is a newer .NET version than the one your project targets
+- The feed must include `dependencyGroups` in its registration responses, otherwise nothing is filtered for packages from that feed
 
 If Renovate cannot detect the target framework, you can set it with the [`constraints`](../../../configuration-options.md#constraints) config option:
 
