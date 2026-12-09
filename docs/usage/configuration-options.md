@@ -5334,15 +5334,7 @@ Defaults to `jvmMaxMemory`.
 
 ### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
 
-When Renovate updates a `pnpm-lock.yaml`, it tells pnpm to remove the entries of the `minimumReleaseAgeExclude` list in the `pnpm-workspace.yaml` which the updated lock file no longer resolves.
-Renovate does this by setting the `pnpm_config_minimum_release_age_exclude_prune` environment variable to `true`, which enables the [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) setting of pnpm.
-pnpm v11.22.0 added this setting; older pnpm versions ignore the variable.
-
-Renovate does not set the variable if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAgeExcludePrune`, because pnpm prefers environment variables over the `pnpm-workspace.yaml`.
-Set this option to `false` to stop Renovate from setting the variable for all `pnpm-lock.yaml` files.
-
-You can set this option in the repository config and in the [global self-hosted configuration](./self-hosted-configuration.md).
-The repository config takes precedence over the global self-hosted configuration.
+Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
 
 ### `toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`
 

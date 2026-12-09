@@ -354,7 +354,7 @@ export async function generateLockFile(
       pnpmMinimumReleaseAgeExcludePrune &&
       isNullOrUndefined(pnpmWorkspace?.minimumReleaseAgeExcludePrune)
     ) {
-      // pnpm v11.22.0+ removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml
+      // pnpm install removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml
       // env vars take precedence over the pnpm-workspace.yaml, so only set it if the repository does not
       extraEnv.pnpm_config_minimum_release_age_exclude_prune = 'true';
     }
