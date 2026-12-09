@@ -5348,6 +5348,7 @@ Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as t
   npm excludes package names, not versions.
   If the `package.json` uses a range for the package, npm installs the newest version in that range, even if it is younger than the minimum release age.
   The dependencies of the package still follow the minimum release age.
+  Support for exact versions is requested in [this npm discussion](https://github.com/orgs/community/discussions/215162).
 
 This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude` and does not pass `--min-release-age-exclude`.
 pnpm then refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
