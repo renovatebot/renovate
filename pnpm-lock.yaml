@@ -8,8 +8,8 @@ settings:
 catalogs:
   default:
     tar:
-      specifier: 8.0.4
-      version: 8.0.4
+      specifier: 8.0.5
+      version: 8.0.5
 
 overrides:
   esbuild: 0.28.2
@@ -362,7 +362,7 @@ importers:
         version: 5.1.0
       tar:
         specifier: 'catalog:'
-        version: 8.0.4
+        version: 8.0.5
       toml-eslint-parser:
         specifier: 1.0.3
         version: 1.0.3
@@ -5523,8 +5523,8 @@ packages:
     resolution: {integrity: sha512-lkukzdoGngZHJZXxW4S/E4Fp9ghTDlyZXrQGRNoJ/LXvDKcXUTq2sg5yQe74po7Voea6n/IN09+wE/QvJMiifA==}
     engines: {node: '>=18'}
 
-  tar@8.0.4:
-    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+  tar@8.0.5:
+    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
     engines: {node: '>=22'}
 
   temp-dir@3.0.0:
@@ -11153,7 +11153,7 @@ snapshots:
       minizlib: 3.1.0
       yallist: 5.0.0
 
-  tar@8.0.4: {}
+  tar@8.0.5: {}
 
   temp-dir@3.0.0: {}
 
