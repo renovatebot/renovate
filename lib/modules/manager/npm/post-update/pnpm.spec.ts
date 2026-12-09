@@ -783,6 +783,21 @@ describe('modules/manager/npm/post-update/pnpm', () => {
           ?.pnpm_config_minimum_release_age_exclude_prune,
       ).toBeUndefined();
     });
+
+    it.each([true, false])(
+      'is not set if the pnpm-workspace.yaml sets minimumReleaseAgeExcludePrune to %s',
+      async (value) => {
+        const execSnapshots = mockExecAll();
+        mockPnpmFiles(`minimumReleaseAgeExcludePrune: ${value}\n`);
+
+        await pnpmHelper.generateLockFile('some-folder', {}, config, upgrades);
+
+        expect(
+          execSnapshots[0].options?.env
+            ?.pnpm_config_minimum_release_age_exclude_prune,
+        ).toBeUndefined();
+      },
+    );
   });
 
   const pnpmInstall =
