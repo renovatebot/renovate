@@ -1,4 +1,5 @@
 import { isNonEmptyArray } from '@sindresorhus/is';
+import semver from 'semver';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
@@ -41,21 +42,19 @@ export async function updateArtifacts({
   try {
     await writeLocalFile(packageFileName, newPackageFileContent);
 
-    // Renovate runs every child process with `CI=true`, and APM 0.37.0+ then
-    // installs as `--frozen`, which refuses the manifest Renovate just updated.
-    // `--no-frozen` would opt out, but older APM versions reject that flag.
-    // `extraEnv` forwards the variable into the Docker sidecar, and `env`
-    // keeps the hardcoded `CI=true` from winning.
-    const ciEnv = { CI: 'false' };
+    const apmConstraint = await resolveToolConstraint(config, 'apm');
+    // Renovate runs commands with `CI=true`, which makes APM 0.37.0+ install
+    // as `--frozen`.
+    const supportsNoFrozen = apmConstraint
+      ? semver.intersects(apmConstraint, '>=0.37.0')
+      : true;
     const execOptions: ExecOptions = {
       cwdFile: packageFileName,
       docker: {},
-      extraEnv: ciEnv,
-      env: ciEnv,
       toolConstraints: [
         {
           toolName: 'apm',
-          constraint: await resolveToolConstraint(config, 'apm'),
+          constraint: apmConstraint,
         },
       ],
     };
@@ -68,10 +67,13 @@ export async function updateArtifacts({
     // it owns, so without it `apm install` skips the committed files as
     // unmanaged: the ownership ledger and file hashes are lost, and when a ref
     // moves, the deployed files stay at the old version.
-    await exec(
-      isLockFileMaintenance ? 'apm install --update' : 'apm install',
-      execOptions,
-    );
+    let cmd = 'apm install';
+    if (isLockFileMaintenance) {
+      cmd += ' --update';
+    } else if (supportsNoFrozen) {
+      cmd += ' --no-frozen';
+    }
+    await exec(cmd, execOptions);
 
     // The command regenerates the lockfile and re-deploys the harness
     // directories (`.github/`, `.claude/`, ...) that APM consumers commit, so
