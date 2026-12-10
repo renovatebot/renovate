@@ -24,7 +24,7 @@ vi.mock('../../../util/exec/env.ts');
 const adminConfig: RepoGlobalConfig & InternalGlobalConfigOptions = {
   localDir: upath.join('/tmp/github/some/repo'),
   cacheDir: upath.join('/tmp/cache'),
-  allowedUnsafeExecutions: ['maven'],
+  allowedUnsafeExecutions: ['mavenLockfile'],
   binarySource: 'global',
 };
 

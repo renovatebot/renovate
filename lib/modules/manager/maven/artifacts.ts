@@ -70,11 +70,11 @@ export function parseMavenLockfile(
   };
 }
 
-export function isMavenExecutionAllowed(): boolean {
+export function isMavenLockfileAllowed(): boolean {
   const allowlist = GlobalConfig.get('allowedUnsafeExecutions');
-  if (!allowlist.includes('maven')) {
+  if (!allowlist.includes('mavenLockfile')) {
     logger.once.warn(
-      'Found maven-lockfile lock files, but `maven` is not permitted in allowedUnsafeExecutions',
+      'Found maven-lockfile lock files, but `mavenLockfile` is not permitted in allowedUnsafeExecutions',
     );
     return false;
   }
@@ -344,7 +344,7 @@ export async function updateArtifacts({
     return null;
   }
 
-  if (!isMavenExecutionAllowed()) {
+  if (!isMavenLockfileAllowed()) {
     return null;
   }
 

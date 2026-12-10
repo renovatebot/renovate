@@ -3803,7 +3803,7 @@ const options: Readonly<RenovateOptions>[] = [
       'bazelModDeps',
       'goGenerate',
       'gradleWrapper',
-      'maven',
+      'mavenLockfile',
       'mise',
       'pixi',
     ],
