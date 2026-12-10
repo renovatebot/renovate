@@ -46,7 +46,7 @@ import { getChildEnv } from '../exec/utils.ts';
 import { coerceObject } from '../object.ts';
 import { newlineRegex, regEx } from '../regex.ts';
 import type { LongCommitSha } from '../schema-utils/git.ts';
-import { toLongCommitSha } from '../schema-utils/git.ts';
+import { longShaPattern, toLongCommitSha } from '../schema-utils/git.ts';
 import { matchRegexOrGlobList } from '../string-match.ts';
 import { logWarningIfUnicodeHiddenCharactersInPackageFile } from '../unicode.ts';
 import { getGitEnvironmentVariables } from './auth.ts';
@@ -1744,13 +1744,13 @@ export async function clearRenovateRefs(): Promise<void> {
   remoteRefsExist = false;
 }
 
-// Object names are 40 hex characters in SHA-1 and 64 in SHA-256 repositories.
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)\s+(?<newSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  String.raw`^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>${longShaPattern})\s+(?<newSha>${longShaPattern})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$`,
 );
 
 const treeShaRegex = regEx(
-  /^tree\s+(?<treeSha>[0-9a-f]{40}(?:[0-9a-f]{24})?)$/m,
+  String.raw`^tree\s+(?<treeSha>${longShaPattern})$`,
+  'm',
 );
 
 /**

@@ -1,9 +1,15 @@
 import { z } from 'zod/v4';
 import { regEx } from '../regex.ts';
 
+/**
+ * A full git object name: 40 hex characters in SHA-1 and 64 in SHA-256
+ * repositories.
+ */
+export const longShaPattern = '(?:[a-f0-9]{40}|[a-f0-9]{64})';
+
 export const LongCommitSha = z
   .string()
-  .regex(regEx(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/))
+  .regex(regEx(`^${longShaPattern}$`))
   .brand('LongCommitSha');
 export type LongCommitSha = z.infer<typeof LongCommitSha>;
 
