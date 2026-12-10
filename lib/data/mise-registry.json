@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.10.25 linux-x64 (2026-10-31)"
+    "version": "2026.12.3 linux-x64 (2026-12-04)"
   },
   "tools": {
     "1password": {
@@ -26,39 +26,38 @@
       "aqua": "atlassian.com/acli"
     },
     "act": {
-      "aqua": "nektos/act",
-      "asdf": "gr1m0h/asdf-act"
+      "aqua": "nektos/act"
     },
     "action-validator": {
       "aqua": "mpalmer/action-validator",
-      "asdf": "mpalmer/action-validator",
       "cargo": "action-validator"
     },
     "actionlint": {
       "aqua": "rhysd/actionlint",
-      "asdf": "crazy-matt/asdf-actionlint",
       "go": "github.com/rhysd/actionlint/cmd/actionlint"
     },
     "adr-tools": {
-      "aqua": "npryce/adr-tools",
-      "asdf": "https"
+      "aqua": "npryce/adr-tools"
     },
     "ag": {
-      "asdf": "mise-plugins/mise-ag",
       "vfox": "jdx/vfox-ag"
     },
     "age": {
-      "aqua": "FiloSottile/age",
-      "asdf": "threkk/asdf-age"
+      "aqua": "FiloSottile/age"
+    },
+    "age-plugin-se": {
+      "aqua": "remko/age-plugin-se",
+      "github": "remko/age-plugin-se"
+    },
+    "age-plugin-tpm": {
+      "github": "Foxboron/age-plugin-tpm"
     },
     "age-plugin-yubikey": {
-      "asdf": "joke/asdf-age-plugin-yubikey",
       "cargo": "age-plugin-yubikey",
       "github": "str4d/age-plugin-yubikey"
     },
     "agebox": {
-      "aqua": "slok/agebox",
-      "asdf": "slok/asdf-agebox"
+      "aqua": "slok/agebox"
     },
     "agent-browser": {
       "aqua": "vercel-labs/agent-browser"
@@ -70,31 +69,25 @@
       "aqua": "sigoden/aichat"
     },
     "air": {
-      "aqua": "air-verse/air",
-      "asdf": "pdemagny/asdf-air"
+      "aqua": "air-verse/air"
     },
     "aks-engine": {
-      "aqua": "Azure/aks-engine",
-      "asdf": "robsonpeixoto/asdf-aks-engine"
+      "aqua": "Azure/aks-engine"
     },
     "allure": {
-      "asdf": "mise-plugins/mise-allure",
       "github": "allure-framework/allure2"
     },
     "allurectl": {
       "github": "allure-framework/allurectl"
     },
     "alp": {
-      "aqua": "tkuchiki/alp",
-      "asdf": "asdf-community/asdf-alp"
+      "aqua": "tkuchiki/alp"
     },
     "amass": {
-      "asdf": "dhoeric/asdf-amass",
       "github": "owasp-amass/amass"
     },
     "amazon-ecr-credential-helper": {
-      "aqua": "awslabs/amazon-ecr-credential-helper",
-      "asdf": "dex4er/asdf-amazon-ecr-credential-helper"
+      "aqua": "awslabs/amazon-ecr-credential-helper"
     },
     "amazon-ecs-cli": {
       "aqua": "aws/amazon-ecs-cli"
@@ -103,7 +96,6 @@
       "npm": "@ampcode/cli"
     },
     "amplify": {
-      "asdf": "LozanoMatheus/asdf-aws-amplify-cli",
       "github": "aws-amplify/amplify-cli"
     },
     "android-cli": {
@@ -128,8 +120,7 @@
       "aqua": "google-antigravity/antigravity-cli"
     },
     "apko": {
-      "aqua": "chainguard-dev/apko",
-      "asdf": "omissis/asdf-apko"
+      "aqua": "chainguard-dev/apko"
     },
     "apm": {
       "github": "microsoft/apm"
@@ -141,7 +132,6 @@
       "github": "apollographql/apollo-ios"
     },
     "apollo-router": {
-      "asdf": "safx/asdf-apollo-router",
       "github": "apollographql/router"
     },
     "apollo-rover": {
@@ -151,37 +141,30 @@
       "github": "aquaproj/aqua"
     },
     "arduino": {
-      "aqua": "arduino/arduino-cli",
-      "asdf": "egnor/asdf-arduino-cli"
+      "aqua": "arduino/arduino-cli"
     },
     "arduino-cli": {
-      "aqua": "arduino/arduino-cli",
-      "asdf": "egnor/asdf-arduino-cli"
+      "aqua": "arduino/arduino-cli"
     },
     "argc": {
       "github": "sigoden/argc"
     },
     "argo": {
-      "aqua": "argoproj/argo-workflows",
-      "asdf": "sudermanjr/asdf-argo"
+      "aqua": "argoproj/argo-workflows"
     },
     "argo-rollouts": {
-      "aqua": "argoproj/argo-rollouts",
-      "asdf": "abatilo/asdf-argo-rollouts"
+      "aqua": "argoproj/argo-rollouts"
     },
     "argocd": {
-      "aqua": "argoproj/argo-cd",
-      "asdf": "beardix/asdf-argocd"
+      "aqua": "argoproj/argo-cd"
     },
     "asciidoctorj": {
-      "asdf": "mise-plugins/mise-asciidoctorj",
       "vfox": "jdx/vfox-asciidoctorj"
     },
     "aspire": {
       "github": "microsoft/aspire"
     },
     "assh": {
-      "asdf": "mise-plugins/mise-assh",
       "github": "moul/assh"
     },
     "ast-grep": {
@@ -193,15 +176,13 @@
       "github": "astronomer/astro-cli"
     },
     "atlas": {
-      "aqua": "ariga/atlas",
-      "asdf": "komi1230/asdf-atlas"
+      "aqua": "ariga/atlas"
     },
     "atlas-community": {
       "aqua": "ariga/atlas/community"
     },
     "atmos": {
-      "aqua": "cloudposse/atmos",
-      "asdf": "cloudposse/asdf-atmos"
+      "aqua": "cloudposse/atmos"
     },
     "atuin": {
       "aqua": "atuinsh/atuin",
@@ -214,56 +195,45 @@
       "packslip": "github.com/aubepkg/aube"
     },
     "auto-doc": {
-      "asdf": "mise-plugins/mise-auto-doc",
       "github": "tj-actions/auto-doc"
     },
     "aws": {
-      "aqua": "aws/aws-cli",
-      "asdf": "MetricMike/asdf-awscli"
+      "aqua": "aws/aws-cli"
     },
     "aws-amplify": {
-      "asdf": "LozanoMatheus/asdf-aws-amplify-cli",
       "github": "aws-amplify/amplify-cli"
     },
     "aws-cdk": {
       "npm": "aws-cdk"
     },
     "aws-cli": {
-      "aqua": "aws/aws-cli",
-      "asdf": "MetricMike/asdf-awscli"
+      "aqua": "aws/aws-cli"
     },
     "aws-copilot": {
-      "aqua": "aws/copilot-cli",
-      "asdf": "NeoHsu/asdf-copilot"
+      "aqua": "aws/copilot-cli"
     },
     "aws-iam-authenticator": {
-      "aqua": "kubernetes-sigs/aws-iam-authenticator",
-      "asdf": "zekker6/asdf-aws-iam-authenticator"
+      "aqua": "kubernetes-sigs/aws-iam-authenticator"
     },
     "aws-nuke": {
-      "aqua": "ekristen/aws-nuke",
-      "asdf": "bersalazar/asdf-aws-nuke"
+      "aqua": "ekristen/aws-nuke"
     },
     "aws-sam": {
       "aqua": "aws/aws-sam-cli",
-      "asdf": "mise-plugins/mise-pyapp",
       "pypi": "aws-sam-cli"
     },
     "aws-sam-cli": {
       "aqua": "aws/aws-sam-cli",
-      "asdf": "mise-plugins/mise-pyapp",
       "pypi": "aws-sam-cli"
     },
     "aws-sso": {
-      "aqua": "synfinatic/aws-sso-cli",
-      "asdf": "adamcrews/asdf-aws-sso-cli"
+      "aqua": "synfinatic/aws-sso-cli"
     },
     "aws-vault": {
       "aqua": "ByteNess/aws-vault"
     },
     "awscli": {
-      "aqua": "aws/aws-cli",
-      "asdf": "MetricMike/asdf-awscli"
+      "aqua": "aws/aws-cli"
     },
     "awscli-local": {
       "pypi": "awscli-local"
@@ -273,15 +243,12 @@
       "pypi": "awsebcli"
     },
     "awsls": {
-      "asdf": "chessmango/asdf-awsls",
       "github": "jckuester/awsls"
     },
     "awsrm": {
-      "asdf": "chessmango/asdf-awsrm",
       "github": "jckuester/awsrm"
     },
     "awsweeper": {
-      "asdf": "chessmango/asdf-awsweeper",
       "github": "jckuester/awsweeper"
     },
     "azd": {
@@ -294,38 +261,31 @@
       "pypi": "azure-cli"
     },
     "azure-functions-core-tools": {
-      "asdf": "mise-plugins/mise-azure-functions-core-tools",
       "vfox": "jdx/vfox-azure-functions-core-tools"
     },
     "azure-kubelogin": {
-      "aqua": "Azure/kubelogin",
-      "asdf": "sechmann/asdf-kubelogin"
+      "aqua": "Azure/kubelogin"
     },
     "babashka": {
-      "asdf": "pitch-io/asdf-babashka",
       "github": "babashka/babashka"
     },
     "balena": {
-      "asdf": "jaredallard/asdf-balena-cli",
       "github": "balena-io/balena-cli"
     },
     "balena-cli": {
-      "asdf": "jaredallard/asdf-balena-cli",
       "github": "balena-io/balena-cli"
     },
     "basecamp": {
       "github": "basecamp/basecamp-cli"
     },
     "bashbot": {
-      "aqua": "mathew-fleisch/bashbot",
-      "asdf": "mathew-fleisch/asdf-bashbot"
+      "aqua": "mathew-fleisch/bashbot"
     },
     "bashly": {
       "gem": "bashly"
     },
     "bat": {
       "aqua": "sharkdp/bat",
-      "asdf": "https",
       "cargo": "bat"
     },
     "bat-extras": {
@@ -333,51 +293,43 @@
       "asdf": "mise-plugins/mise-bat-extras"
     },
     "bats": {
-      "aqua": "bats-core/bats-core",
-      "asdf": "timgluz/asdf-bats"
+      "aqua": "bats-core/bats-core"
     },
     "bazel": {
-      "aqua": "bazelbuild/bazel",
-      "asdf": "rajatvig/asdf-bazel"
+      "aqua": "bazelbuild/bazel"
     },
     "bazel-watcher": {
       "aqua": "bazelbuild/bazel-watcher"
     },
     "bazelisk": {
       "aqua": "bazelbuild/bazelisk",
-      "asdf": "josephtate/asdf-bazelisk",
       "npm": "@bazel/bazelisk"
     },
     "benthos": {
-      "aqua": "redpanda-data/connect",
-      "asdf": "benthosdev/benthos-asdf"
+      "aqua": "redpanda-data/connect"
     },
     "betterleaks": {
       "aqua": "betterleaks/betterleaks",
       "github": "betterleaks/betterleaks"
     },
     "bfs": {
-      "asdf": "mise-plugins/mise-bfs",
       "vfox": "jdx/vfox-bfs"
     },
     "bibtex-tidy": {
       "npm": "bibtex-tidy"
     },
     "binnacle": {
-      "aqua": "Traackr/binnacle",
-      "asdf": "Traackr/asdf-binnacle"
+      "aqua": "Traackr/binnacle"
     },
     "biome": {
       "aqua": "biomejs/biome",
       "npm": "@biomejs/biome"
     },
     "bitwarden": {
-      "aqua": "bitwarden/clients",
-      "asdf": "vixus0/asdf-bitwarden"
+      "aqua": "bitwarden/clients"
     },
     "bitwarden-secrets-manager": {
       "aqua": "bitwarden/sdk-sm",
-      "asdf": "asdf-community/asdf-bitwarden-secrets-manager",
       "github": "bitwarden/sdk"
     },
     "black": {
@@ -397,12 +349,10 @@
       "aqua": "gruntwork-io/boilerplate"
     },
     "bombardier": {
-      "aqua": "codesenberg/bombardier",
-      "asdf": "NeoHsu/asdf-bombardier"
+      "aqua": "codesenberg/bombardier"
     },
     "borg": {
-      "aqua": "borgbackup/borg",
-      "asdf": "lwiechec/asdf-borg"
+      "aqua": "borgbackup/borg"
     },
     "bosh": {
       "aqua": "cloudfoundry/bosh-cli",
@@ -410,7 +360,6 @@
     },
     "bottom": {
       "aqua": "ClementTsang/bottom",
-      "asdf": "carbonteq/asdf-btm",
       "cargo": "bottom"
     },
     "boundary": {
@@ -418,7 +367,6 @@
       "asdf": "mise-plugins/mise-hashicorp"
     },
     "bpkg": {
-      "asdf": "mise-plugins/mise-bpkg",
       "vfox": "jdx/vfox-bpkg"
     },
     "broot": {
@@ -432,19 +380,16 @@
       "github": "facebook/buck2"
     },
     "buf": {
-      "aqua": "bufbuild/buf",
-      "asdf": "truepay/asdf-buf"
+      "aqua": "bufbuild/buf"
     },
     "buildifier": {
       "aqua": "bazelbuild/buildtools/buildifier"
     },
     "buildpack": {
-      "aqua": "buildpacks/pack",
-      "asdf": "johnlayton/asdf-buildpack"
+      "aqua": "buildpacks/pack"
     },
     "buildpacks": {
-      "aqua": "buildpacks/pack",
-      "asdf": "johnlayton/asdf-buildpack"
+      "aqua": "buildpacks/pack"
     },
     "bun": {
       "core": "bun"
@@ -456,19 +401,19 @@
       "aqua": "haskell/cabal/cabal-install"
     },
     "caddy": {
-      "aqua": "caddyserver/caddy",
-      "asdf": "salasrod/asdf-caddy"
+      "aqua": "caddyserver/caddy"
     },
     "calendarsync": {
-      "aqua": "inovex/CalendarSync",
-      "asdf": "FeryET/asdf-calendarsync"
+      "aqua": "inovex/CalendarSync"
     },
     "calicoctl": {
-      "aqua": "projectcalico/calico/calicoctl",
-      "asdf": "TheCubicleJockey/asdf-calicoctl"
+      "aqua": "projectcalico/calico/calicoctl"
     },
     "carapace": {
       "aqua": "carapace-sh/carapace-bin"
+    },
+    "cargo-audit": {
+      "aqua": "rustsec/rustsec/cargo-audit"
     },
     "cargo-binstall": {
       "aqua": "cargo-bins/cargo-binstall",
@@ -488,73 +433,65 @@
     },
     "cargo-make": {
       "aqua": "sagiegurari/cargo-make",
-      "asdf": "mise-plugins/asdf-cargo-make",
       "cargo": "cargo-make"
     },
     "cargo-msrv": {
       "aqua": "foresterre/cargo-msrv",
       "cargo": "cargo-msrv"
     },
+    "cargo-nextest": {
+      "aqua": "nextest-rs/nextest/cargo-nextest"
+    },
     "cargo-release": {
       "github": "crate-ci/cargo-release"
     },
     "carthage": {
-      "asdf": "mise-plugins/mise-carthage",
       "vfox": "jdx/vfox-carthage"
     },
     "ccache": {
-      "asdf": "asdf-community/asdf-ccache",
       "github": "ccache/ccache"
     },
     "cdk": {
       "npm": "aws-cdk"
     },
     "certstrap": {
-      "asdf": "carnei-ro/asdf-certstrap",
       "github": "square/certstrap"
     },
     "cf": {
-      "asdf": "mise-plugins/mise-cf",
       "github": "cloudfoundry/cli"
     },
     "cfn-lint": {
       "pypi": "cfn-lint"
     },
     "cfssl": {
-      "aqua": "cloudflare/cfssl/cfssl",
-      "asdf": "mathew-fleisch/asdf-cfssl"
+      "aqua": "cloudflare/cfssl/cfssl"
     },
     "cfssljson": {
       "aqua": "cloudflare/cfssl/cfssljson"
     },
     "chamber": {
-      "aqua": "segmentio/chamber",
-      "asdf": "mintel/asdf-chamber"
+      "aqua": "segmentio/chamber"
     },
     "changie": {
-      "aqua": "miniscruff/changie",
-      "asdf": "pdemagny/asdf-changie"
+      "aqua": "miniscruff/changie"
     },
     "cheat": {
-      "aqua": "cheat/cheat",
-      "asdf": "jmoratilla/asdf-cheat-plugin"
+      "aqua": "cheat/cheat"
     },
     "checkmake": {
       "aqua": "checkmake/checkmake"
     },
     "checkov": {
       "aqua": "bridgecrewio/checkov",
-      "asdf": "bosmak/asdf-checkov"
+      "pypi": "checkov"
     },
     "checkstyle": {
       "aqua": "checkstyle/checkstyle"
     },
     "chezmoi": {
-      "aqua": "twpayne/chezmoi",
-      "asdf": "joke/asdf-chezmoi"
+      "aqua": "twpayne/chezmoi"
     },
     "chezscheme": {
-      "asdf": "mise-plugins/mise-chezscheme",
       "vfox": "jdx/vfox-chezscheme"
     },
     "chicken": {
@@ -562,45 +499,35 @@
     },
     "chisel": {
       "aqua": "jpillora/chisel",
-      "asdf": "lwiechec/asdf-chisel",
       "go": "github.com/jpillora/chisel"
     },
     "choose": {
       "aqua": "theryangeary/choose",
-      "asdf": "carbonteq/asdf-choose",
       "cargo": "choose"
     },
     "chromedriver": {
-      "asdf": "mise-plugins/mise-chromedriver",
       "vfox": "jdx/vfox-chromedriver"
     },
     "cidr-merger": {
-      "asdf": "ORCID/asdf-cidr-merger",
       "github": "zhanhb/cidr-merger"
     },
     "cidrchk": {
-      "asdf": "ORCID/asdf-cidrchk",
       "github": "mhausenblas/cidrchk"
     },
     "cilium-cli": {
-      "aqua": "cilium/cilium-cli",
-      "asdf": "carnei-ro/asdf-cilium-cli"
+      "aqua": "cilium/cilium-cli"
     },
     "cilium-hubble": {
       "aqua": "cilium/hubble",
-      "asdf": "NitriKx/asdf-cilium-hubble",
       "github": "cilium/hubble"
     },
     "circleci": {
-      "aqua": "CircleCI-Public/circleci-cli",
-      "asdf": "ucpr/asdf-circleci-cli"
+      "aqua": "CircleCI-Public/circleci-cli"
     },
     "circleci-cli": {
-      "aqua": "CircleCI-Public/circleci-cli",
-      "asdf": "ucpr/asdf-circleci-cli"
+      "aqua": "CircleCI-Public/circleci-cli"
     },
     "clang": {
-      "asdf": "mise-plugins/mise-llvm",
       "conda": "clang",
       "vfox": "jdx/vfox-clang"
     },
@@ -626,61 +553,50 @@
       "github": "bjarneo/cliamp"
     },
     "clickhouse": {
-      "asdf": "mise-plugins/mise-clickhouse",
       "vfox": "jdx/vfox-clickhouse"
     },
     "clipboard": {
       "github": "Slackadays/Clipboard"
     },
     "clj-kondo": {
-      "asdf": "rynkowsg/asdf-clj-kondo",
       "github": "clj-kondo/clj-kondo"
     },
     "cljstyle": {
-      "asdf": "abogoyavlensky/asdf-cljstyle",
       "github": "greglook/cljstyle"
     },
     "cloc": {
       "github": "AlDanial/cloc"
     },
     "clojure": {
-      "asdf": "mise-plugins/mise-clojure",
       "vfox": "jdx/vfox-clojure"
     },
     "cloud-sql-proxy": {
-      "aqua": "GoogleCloudPlatform/cloud-sql-proxy",
-      "asdf": "pbr0ck3r/asdf-cloud-sql-proxy"
+      "aqua": "GoogleCloudPlatform/cloud-sql-proxy"
     },
     "cloudflare-cf": {
       "npm": "cf"
     },
     "cloudflared": {
-      "aqua": "cloudflare/cloudflared",
-      "asdf": "threkk/asdf-cloudflared"
+      "aqua": "cloudflare/cloudflared"
     },
     "clusterawsadm": {
-      "asdf": "kahun/asdf-clusterawsadm",
       "github": "kubernetes-sigs/cluster-api-provider-aws"
     },
     "clusterctl": {
-      "aqua": "kubernetes-sigs/cluster-api",
-      "asdf": "pfnet-research/asdf-clusterctl"
+      "aqua": "kubernetes-sigs/cluster-api"
     },
     "cmake": {
       "aqua": "Kitware/CMake",
-      "asdf": "mise-plugins/mise-cmake",
       "vfox": "jdx/vfox-cmake"
     },
     "cmctl": {
-      "aqua": "cert-manager/cmctl",
-      "asdf": "asdf-community/asdf-cmctl"
+      "aqua": "cert-manager/cmctl"
     },
     "cmdx": {
       "aqua": "suzuki-shunsuke/cmdx"
     },
     "cockroach": {
-      "aqua": "cockroachdb/cockroach",
-      "asdf": "salasrod/asdf-cockroach"
+      "aqua": "cockroachdb/cockroach"
     },
     "cocoapods": {
       "gem": "cocoapods"
@@ -698,14 +614,12 @@
       "npm": "codebuff"
     },
     "codefresh": {
-      "asdf": "gurukulkarni/asdf-codefresh",
       "github": "codefresh-io/cli"
     },
     "codegraph": {
       "aqua": "colbymchenry/codegraph"
     },
     "codeql": {
-      "asdf": "mise-plugins/mise-codeql",
       "github": "github/codeql-cli-binaries"
     },
     "coder": {
@@ -720,8 +634,7 @@
       "github": "exaloop/codon"
     },
     "colima": {
-      "aqua": "abiosoft/colima",
-      "asdf": "CrouchingMuppet/asdf-colima"
+      "aqua": "abiosoft/colima"
     },
     "committed": {
       "aqua": "crate-ci/committed"
@@ -735,12 +648,10 @@
       "pypi": "conan"
     },
     "conform": {
-      "aqua": "siderolabs/conform",
-      "asdf": "skyzyx/asdf-conform"
+      "aqua": "siderolabs/conform"
     },
     "conftest": {
-      "aqua": "open-policy-agent/conftest",
-      "asdf": "looztra/asdf-conftest"
+      "aqua": "open-policy-agent/conftest"
     },
     "consul": {
       "aqua": "hashicorp/consul",
@@ -750,18 +661,15 @@
       "aqua": "apple/container"
     },
     "container-structure-test": {
-      "aqua": "GoogleContainerTools/container-structure-test",
-      "asdf": "FeryET/asdf-container-structure-test"
+      "aqua": "GoogleContainerTools/container-structure-test"
     },
     "container-use": {
       "aqua": "dagger/container-use"
     },
     "cookiecutter": {
-      "asdf": "shawon-crosen/asdf-cookiecutter",
       "pypi": "cookiecutter"
     },
     "copier": {
-      "asdf": "looztra/asdf-copier",
       "pypi": "copier"
     },
     "copilot": {
@@ -775,18 +683,15 @@
       "npm": "@github/copilot"
     },
     "coredns": {
-      "asdf": "s3than/asdf-coredns",
       "github": "coredns/coredns"
     },
     "coreutils": {
       "aqua": "uutils/coreutils"
     },
     "cosign": {
-      "aqua": "sigstore/cosign",
-      "asdf": "https"
+      "aqua": "sigstore/cosign"
     },
     "coursier": {
-      "asdf": "jiahuili430/asdf-coursier",
       "github": "coursier/coursier"
     },
     "cowsay": {
@@ -796,29 +701,24 @@
       "aqua": "SUPERCILEX/fuc/cpz"
     },
     "crane": {
-      "aqua": "google/go-containerregistry",
-      "asdf": "dmpe/asdf-crane"
+      "aqua": "google/go-containerregistry"
     },
     "crictl": {
-      "aqua": "kubernetes-sigs/cri-tools/crictl",
-      "asdf": "FairwindsOps/asdf-crictl"
+      "aqua": "kubernetes-sigs/cri-tools/crictl"
     },
     "croc": {
       "aqua": "schollz/croc"
     },
     "crossplane": {
-      "aqua": "crossplane/cli",
-      "asdf": "joke/asdf-crossplane-cli"
+      "aqua": "crossplane/cli"
     },
     "crossplane-cli": {
-      "aqua": "crossplane/cli",
-      "asdf": "joke/asdf-crossplane-cli"
+      "aqua": "crossplane/cli"
     },
     "crush": {
       "aqua": "charmbracelet/crush"
     },
     "crystal": {
-      "asdf": "mise-plugins/mise-crystal",
       "github": "crystal-lang/crystal",
       "vfox": "jdx/vfox-crystal"
     },
@@ -826,16 +726,13 @@
       "npm": "cspell"
     },
     "ctlptl": {
-      "aqua": "tilt-dev/ctlptl",
-      "asdf": "ezcater/asdf-ctlptl"
+      "aqua": "tilt-dev/ctlptl"
     },
     "ctop": {
-      "aqua": "bcicen/ctop",
-      "asdf": "NeoHsu/asdf-ctop"
+      "aqua": "bcicen/ctop"
     },
     "cue": {
-      "aqua": "cue-lang/cue",
-      "asdf": "asdf-community/asdf-cue"
+      "aqua": "cue-lang/cue"
     },
     "curlie": {
       "aqua": "rs/curlie"
@@ -847,16 +744,14 @@
       "http": "cursor-agent"
     },
     "cyclonedx": {
-      "aqua": "CycloneDX/cyclonedx-cli",
-      "asdf": "xeedio/asdf-cyclonedx"
+      "aqua": "CycloneDX/cyclonedx-cli"
     },
     "d2": {
       "aqua": "d2lang/d2",
       "github": "terrastruct/d2"
     },
     "dagger": {
-      "aqua": "dagger/dagger",
-      "asdf": "virtualstaticvoid/asdf-dagger"
+      "aqua": "dagger/dagger"
     },
     "dagu": {
       "aqua": "dagucloud/dagu",
@@ -869,43 +764,36 @@
       "spm": "danger/swift"
     },
     "dapr": {
-      "aqua": "dapr/cli",
-      "asdf": "asdf-community/asdf-dapr-cli"
+      "aqua": "dapr/cli"
     },
     "dart": {
-      "asdf": "mise-plugins/mise-dart",
       "http": "dart",
       "vfox": "jdx/vfox-dart"
     },
     "dasel": {
-      "aqua": "TomWright/dasel",
-      "asdf": "asdf-community/asdf-dasel"
+      "aqua": "TomWright/dasel"
     },
     "databricks-cli": {
       "aqua": "databricks/cli",
       "github": "databricks/cli"
     },
     "daytona": {
-      "asdf": "mise-plugins/mise-daytona",
       "github": "daytonaio/daytona"
     },
     "dbmate": {
-      "aqua": "amacneil/dbmate",
-      "asdf": "juusujanar/asdf-dbmate"
+      "aqua": "amacneil/dbmate"
     },
     "dbt-fusion": {
       "aqua": "getdbt.com/dbt-fusion"
     },
     "deck": {
-      "aqua": "Kong/deck",
-      "asdf": "nutellinoit/asdf-deck"
+      "aqua": "Kong/deck"
     },
     "dekit": {
       "aqua": "pvolok/dekit"
     },
     "delta": {
       "aqua": "dandavison/delta",
-      "asdf": "andweeb/asdf-delta",
       "cargo": "git-delta"
     },
     "deno": {
@@ -915,19 +803,16 @@
       "aqua": "dependency-check/DependencyCheck"
     },
     "depot": {
-      "asdf": "depot/asdf-depot",
       "github": "depot/cli"
     },
     "desk": {
-      "aqua": "jamesob/desk",
-      "asdf": "endorama/asdf-desk"
+      "aqua": "jamesob/desk"
     },
     "devcontainer-cli": {
       "npm": "@devcontainers/cli"
     },
     "devspace": {
-      "aqua": "devspace-sh/devspace",
-      "asdf": "NeoHsu/asdf-devspace"
+      "aqua": "devspace-sh/devspace"
     },
     "dhall": {
       "aqua": "dhall-lang/dhall-haskell",
@@ -938,16 +823,13 @@
     },
     "difftastic": {
       "aqua": "Wilfred/difftastic",
-      "asdf": "volf52/asdf-difftastic",
       "cargo": "difftastic"
     },
     "direnv": {
-      "aqua": "direnv/direnv",
-      "asdf": "asdf-community/asdf-direnv"
+      "aqua": "direnv/direnv"
     },
     "dive": {
-      "aqua": "wagoodman/dive",
-      "asdf": "looztra/asdf-dive"
+      "aqua": "wagoodman/dive"
     },
     "docker-cli": {
       "aqua": "docker/cli"
@@ -956,44 +838,36 @@
       "github": "docker/compose"
     },
     "docker-slim": {
-      "aqua": "mintoolkit/mint",
-      "asdf": "xataz/asdf-docker-slim"
+      "aqua": "mintoolkit/mint"
     },
     "dockle": {
-      "aqua": "goodwithtech/dockle",
-      "asdf": "mathew-fleisch/asdf-dockle"
+      "aqua": "goodwithtech/dockle"
     },
     "doctl": {
-      "aqua": "digitalocean/doctl",
-      "asdf": "maristgeek/asdf-doctl"
+      "aqua": "digitalocean/doctl"
     },
     "docuum": {
       "aqua": "stepchowfun/docuum",
-      "asdf": "bradym/asdf-docuum",
       "cargo": "docuum"
     },
     "doggo": {
       "aqua": "mr-karan/doggo"
     },
     "doppler": {
-      "asdf": "takutakahashi/asdf-doppler",
       "github": "DopplerHQ/cli"
     },
     "dotenv-linter": {
       "aqua": "dotenv-linter/dotenv-linter",
-      "asdf": "wesleimp/asdf-dotenv-linter",
       "cargo": "dotenv-linter"
     },
     "dotenvx": {
       "aqua": "dotenvx/dotenvx"
     },
     "dotnet": {
-      "asdf": "mise-plugins/mise-dotnet",
       "core": "dotnet",
       "vfox": "mise-plugins/vfox-dotnet"
     },
     "dotnet-core": {
-      "asdf": "mise-plugins/mise-dotnet",
       "core": "dotnet",
       "vfox": "mise-plugins/vfox-dotnet"
     },
@@ -1001,20 +875,16 @@
       "github": "facebook/dotslash"
     },
     "dprint": {
-      "aqua": "dprint/dprint",
-      "asdf": "asdf-community/asdf-dprint"
+      "aqua": "dprint/dprint"
     },
     "driftctl": {
-      "aqua": "snyk/driftctl",
-      "asdf": "nlamirault/asdf-driftctl"
+      "aqua": "snyk/driftctl"
     },
     "drone": {
-      "aqua": "harness/drone-cli",
-      "asdf": "virtualstaticvoid/asdf-drone"
+      "aqua": "harness/drone-cli"
     },
     "dt": {
-      "aqua": "so-dang-cool/dt",
-      "asdf": "so-dang-cool/asdf-dt"
+      "aqua": "so-dang-cool/dt"
     },
     "dua": {
       "aqua": "Byron/dua-cli",
@@ -1024,57 +894,46 @@
       "aqua": "duckdb/duckdb"
     },
     "duf": {
-      "aqua": "muesli/duf",
-      "asdf": "NeoHsu/asdf-duf"
+      "aqua": "muesli/duf"
     },
     "dust": {
       "aqua": "bootandy/dust",
-      "asdf": "looztra/asdf-dust",
       "cargo": "du-dust"
     },
     "dvc": {
       "pypi": "dvc"
     },
     "dyff": {
-      "aqua": "homeport/dyff",
-      "asdf": "https"
+      "aqua": "homeport/dyff"
     },
     "dynatrace-monaco": {
-      "asdf": "nsaputro/asdf-monaco",
       "github": "Dynatrace/dynatrace-configuration-as-code"
     },
     "e1s": {
-      "aqua": "keidarcy/e1s",
-      "asdf": "tbobm/asdf-e1s"
+      "aqua": "keidarcy/e1s"
     },
     "earthly": {
-      "aqua": "earthly/earthly",
-      "asdf": "YR-ZR0/asdf-earthly"
+      "aqua": "earthly/earthly"
     },
     "ecs-cli": {
       "aqua": "aws/amazon-ecs-cli"
     },
     "ecspresso": {
-      "aqua": "kayac/ecspresso",
-      "asdf": "kayac/asdf-ecspresso"
+      "aqua": "kayac/ecspresso"
     },
     "edit": {
       "aqua": "microsoft/edit"
     },
     "editorconfig-checker": {
-      "asdf": "gabitchov/asdf-editorconfig-checker",
       "github": "editorconfig-checker/editorconfig-checker"
     },
     "ejson": {
-      "aqua": "Shopify/ejson",
-      "asdf": "cipherstash/asdf-ejson"
+      "aqua": "Shopify/ejson"
     },
     "eksctl": {
-      "aqua": "eksctl-io/eksctl",
-      "asdf": "elementalvoid/asdf-eksctl"
+      "aqua": "eksctl-io/eksctl"
     },
     "elasticsearch": {
-      "asdf": "mise-plugins/mise-elasticsearch",
       "vfox": "jdx/vfox-elasticsearch"
     },
     "elixir": {
@@ -1085,11 +944,9 @@
       "asdf": "mise-plugins/mise-elixir-ls"
     },
     "elm": {
-      "asdf": "asdf-community/asdf-elm",
       "github": "elm/compiler"
     },
     "emsdk": {
-      "asdf": "mise-plugins/mise-emsdk",
       "vfox": "jdx/vfox-emsdk"
     },
     "engram": {
@@ -1107,24 +964,20 @@
       "go": "github.com/entireio/cli/cmd/entire"
     },
     "envsubst": {
-      "aqua": "a8m/envsubst",
-      "asdf": "dex4er/asdf-envsubst"
+      "aqua": "a8m/envsubst"
     },
     "erlang": {
       "core": "erlang"
     },
     "esc": {
-      "aqua": "pulumi/esc",
-      "asdf": "fxsalazar/asdf-esc"
+      "aqua": "pulumi/esc"
     },
     "etcd": {
       "aqua": "etcd-io/etcd",
-      "asdf": "particledecay/asdf-etcd",
       "vfox": "jdx/vfox-etcd"
     },
     "evans": {
-      "aqua": "ktr0731/evans",
-      "asdf": "goki90210/asdf-evans"
+      "aqua": "ktr0731/evans"
     },
     "exiftool": {
       "conda": "exiftool"
@@ -1143,7 +996,6 @@
     },
     "fd": {
       "aqua": "sharkdp/fd",
-      "asdf": "https",
       "cargo": "fd-find"
     },
     "ffmpeg": {
@@ -1151,37 +1003,29 @@
       "conda": "ffmpeg"
     },
     "figma-export": {
-      "asdf": "younke/asdf-figma-export",
       "github": "RedMadRobot/figma-export"
     },
     "fillin": {
-      "aqua": "itchyny/fillin",
-      "asdf": "ouest/asdf-fillin"
+      "aqua": "itchyny/fillin"
     },
     "firebase": {
       "aqua": "firebase/firebase-tools",
-      "asdf": "jthegedus/asdf-firebase",
       "npm": "firebase-tools"
     },
     "fission": {
-      "aqua": "fission/fission",
-      "asdf": "virtualstaticvoid/asdf-fission"
+      "aqua": "fission/fission"
     },
     "flamingo": {
-      "asdf": "log2/asdf-flamingo",
       "github": "flux-subsystem-argo/flamingo"
     },
     "flatc": {
-      "asdf": "TheOpenDictionary/asdf-flatc",
       "github": "google/flatbuffers"
     },
     "flutter": {
-      "asdf": "mise-plugins/mise-flutter",
       "http": "flutter",
       "vfox": "jdx/vfox-flutter"
     },
     "fluttergen": {
-      "asdf": "FlutterGen/asdf-fluttergen",
       "github": "FlutterGen/flutter_gen"
     },
     "flux-operator": {
@@ -1191,19 +1035,16 @@
       "aqua": "controlplaneio-fluxcd/flux-operator/flux-operator-mcp"
     },
     "flux2": {
-      "aqua": "fluxcd/flux2",
-      "asdf": "tablexi/asdf-flux2"
+      "aqua": "fluxcd/flux2"
     },
     "fly": {
       "aqua": "concourse/concourse/fly",
       "asdf": "mise-plugins/tanzu-plug-in-for-asdf"
     },
     "flyctl": {
-      "aqua": "superfly/flyctl",
-      "asdf": "chessmango/asdf-flyctl"
+      "aqua": "superfly/flyctl"
     },
     "flyway": {
-      "asdf": "mise-plugins/mise-flyway",
       "github": "flyway/flyway"
     },
     "fnox": {
@@ -1214,38 +1055,30 @@
       "aqua": "foundry-rs/foundry"
     },
     "func-e": {
-      "asdf": "mise-plugins/mise-func-e",
       "github": "tetratelabs/func-e"
     },
     "furyctl": {
-      "asdf": "sighupio/asdf-furyctl",
       "github": "sighupio/furyctl"
     },
     "fx": {
-      "aqua": "antonmedv/fx",
-      "asdf": "https"
+      "aqua": "antonmedv/fx"
     },
     "fzf": {
-      "aqua": "junegunn/fzf",
-      "asdf": "kompiro/asdf-fzf"
+      "aqua": "junegunn/fzf"
     },
     "gallery-dl": {
       "pypi": "gallery-dl"
     },
     "gam": {
-      "asdf": "offbyone/asdf-gam",
       "github": "GAM-team/GAM"
     },
     "gator": {
-      "aqua": "open-policy-agent/gatekeeper",
-      "asdf": "MxNxPx/asdf-gator"
+      "aqua": "open-policy-agent/gatekeeper"
     },
     "gcc-arm-none-eabi": {
-      "asdf": "mise-plugins/mise-gcc-arm-none-eabi",
       "vfox": "jdx/vfox-gcc-arm-none-eabi"
     },
     "gcloud": {
-      "asdf": "mise-plugins/mise-gcloud",
       "vfox": "jdx/vfox-gcloud"
     },
     "gdal": {
@@ -1265,7 +1098,6 @@
       "github": "Gentleman-Programming/gentle-ai"
     },
     "getenvoy": {
-      "asdf": "mise-plugins/mise-getenvoy",
       "github": "tetratelabs-attic/getenvoy"
     },
     "ggshield": {
@@ -1273,8 +1105,7 @@
       "pypi": "ggshield"
     },
     "gh": {
-      "aqua": "cli/cli",
-      "asdf": "bartlomiejdanek/asdf-github-cli"
+      "aqua": "cli/cli"
     },
     "ghalint": {
       "aqua": "suzuki-shunsuke/ghalint"
@@ -1288,12 +1119,10 @@
       "asdf": "mise-plugins/mise-ghcup"
     },
     "ghorg": {
-      "aqua": "gabrie30/ghorg",
-      "asdf": "gbloquel/asdf-ghorg"
+      "aqua": "gabrie30/ghorg"
     },
     "ghq": {
-      "aqua": "x-motemen/ghq",
-      "asdf": "kajisha/asdf-ghq"
+      "aqua": "x-motemen/ghq"
     },
     "ghtkn": {
       "aqua": "suzuki-shunsuke/ghtkn",
@@ -1303,16 +1132,13 @@
       "npm": "@kitlangton/ghui"
     },
     "ginkgo": {
-      "asdf": "mise-plugins/mise-ginkgo",
       "go": "github.com/onsi/ginkgo/v2/ginkgo"
     },
     "git-chglog": {
-      "aqua": "git-chglog/git-chglog",
-      "asdf": "GoodwayGroup/asdf-git-chglog"
+      "aqua": "git-chglog/git-chglog"
     },
     "git-cliff": {
-      "aqua": "orhun/git-cliff",
-      "asdf": "jylenhof/asdf-git-cliff"
+      "aqua": "orhun/git-cliff"
     },
     "git-filter-repo": {
       "pypi": "git-filter-repo"
@@ -1324,24 +1150,19 @@
       "aqua": "git-town/git-town"
     },
     "gitconfig": {
-      "asdf": "0ghny/asdf-gitconfig",
       "github": "0ghny/gitconfig"
     },
     "github-cli": {
-      "aqua": "cli/cli",
-      "asdf": "bartlomiejdanek/asdf-github-cli"
+      "aqua": "cli/cli"
     },
     "github-markdown-toc": {
-      "aqua": "ekalinin/github-markdown-toc",
-      "asdf": "skyzyx/asdf-github-markdown-toc"
+      "aqua": "ekalinin/github-markdown-toc"
     },
     "gitleaks": {
-      "aqua": "gitleaks/gitleaks",
-      "asdf": "jmcvetta/asdf-gitleaks"
+      "aqua": "gitleaks/gitleaks"
     },
     "gitsign": {
-      "aqua": "sigstore/gitsign",
-      "asdf": "spencergilbert/asdf-gitsign"
+      "aqua": "sigstore/gitsign"
     },
     "gitu": {
       "aqua": "altsem/gitu",
@@ -1349,7 +1170,6 @@
     },
     "gitui": {
       "aqua": "gitui-org/gitui",
-      "asdf": "looztra/asdf-gitui",
       "cargo": "gitui"
     },
     "gitversion": {
@@ -1360,11 +1180,9 @@
       "gitlab": "gitlab-org/cli"
     },
     "gleam": {
-      "aqua": "gleam-lang/gleam",
-      "asdf": "asdf-community/asdf-gleam"
+      "aqua": "gleam-lang/gleam"
     },
     "glooctl": {
-      "asdf": "halilkaya/asdf-glooctl",
       "github": "solo-io/gloo"
     },
     "glow": {
@@ -1375,31 +1193,25 @@
       "core": "go"
     },
     "go-containerregistry": {
-      "aqua": "google/go-containerregistry",
-      "asdf": "dex4er/asdf-go-containerregistry"
+      "aqua": "google/go-containerregistry"
     },
     "go-getter": {
       "aqua": "hashicorp/go-getter",
       "asdf": "mise-plugins/mise-go-getter"
     },
     "go-jira": {
-      "aqua": "go-jira/jira",
-      "asdf": "dguihal/asdf-go-jira"
+      "aqua": "go-jira/jira"
     },
     "go-jsonnet": {
-      "aqua": "google/go-jsonnet",
-      "asdf": "https"
+      "aqua": "google/go-jsonnet"
     },
     "go-junit-report": {
-      "aqua": "jstemmer/go-junit-report",
-      "asdf": "jwillker/asdf-go-junit-report"
+      "aqua": "jstemmer/go-junit-report"
     },
     "go-swagger": {
-      "aqua": "go-swagger/go-swagger",
-      "asdf": "jfreeland/asdf-go-swagger"
+      "aqua": "go-swagger/go-swagger"
     },
     "goconvey": {
-      "asdf": "mise-plugins/mise-goconvey",
       "go": "github.com/smartystreets/goconvey"
     },
     "gocryptfs": {
@@ -1409,20 +1221,17 @@
       "aqua": "godotengine/godot"
     },
     "gofumpt": {
-      "aqua": "mvdan/gofumpt",
-      "asdf": "looztra/asdf-gofumpt"
+      "aqua": "mvdan/gofumpt"
     },
     "gojq": {
       "aqua": "itchyny/gojq",
-      "asdf": "jimmidyson/asdf-gojq",
       "go": "github.com/itchyny/gojq/cmd/gojq"
     },
     "gokey": {
       "aqua": "cloudflare/gokey"
     },
     "golangci-lint": {
-      "aqua": "golangci/golangci-lint",
-      "asdf": "hypnoglow/asdf-golangci-lint"
+      "aqua": "golangci/golangci-lint"
     },
     "golangci-lint-langserver": {
       "aqua": "nametake/golangci-lint-langserver",
@@ -1433,12 +1242,10 @@
       "go": "github.com/segmentio/golines"
     },
     "gomigrate": {
-      "aqua": "golang-migrate/migrate",
-      "asdf": "joschi/asdf-gomigrate"
+      "aqua": "golang-migrate/migrate"
     },
     "gomplate": {
-      "aqua": "hairyhenderson/gomplate",
-      "asdf": "sneakybeaky/asdf-gomplate"
+      "aqua": "hairyhenderson/gomplate"
     },
     "google-java-format": {
       "aqua": "google/google-java-format"
@@ -1447,20 +1254,16 @@
       "aqua": "aaif-goose/goose"
     },
     "gopass": {
-      "aqua": "gopasspw/gopass",
-      "asdf": "trallnag/asdf-gopass"
+      "aqua": "gopasspw/gopass"
     },
     "goreleaser": {
-      "aqua": "goreleaser/goreleaser",
-      "asdf": "kforsthoevel/asdf-goreleaser"
+      "aqua": "goreleaser/goreleaser"
     },
     "goss": {
-      "aqua": "goss-org/goss",
-      "asdf": "raimon49/asdf-goss"
+      "aqua": "goss-org/goss"
     },
     "gotestsum": {
-      "aqua": "gotestyourself/gotestsum",
-      "asdf": "pmalek/mise-gotestsum"
+      "aqua": "gotestyourself/gotestsum"
     },
     "gping": {
       "aqua": "orf/gping",
@@ -1468,7 +1271,6 @@
       "github": "orf/gping"
     },
     "graalvm": {
-      "asdf": "mise-plugins/mise-graalvm",
       "vfox": "jdx/vfox-graalvm"
     },
     "gradle": {
@@ -1479,8 +1281,7 @@
       "aqua": "ricoberger/grafana-kubernetes-plugin"
     },
     "granted": {
-      "aqua": "fwdcloudsec/granted",
-      "asdf": "dex4er/asdf-granted"
+      "aqua": "fwdcloudsec/granted"
     },
     "graphite": {
       "github": "withgraphite/homebrew-tap",
@@ -1488,7 +1289,6 @@
     },
     "grex": {
       "aqua": "pemistahl/grex",
-      "asdf": "ouest/asdf-grex",
       "cargo": "grex"
     },
     "grok": {
@@ -1499,38 +1299,31 @@
       "aqua": "tomnomnom/gron"
     },
     "groovy": {
-      "asdf": "mise-plugins/mise-groovy",
       "vfox": "jdx/vfox-groovy"
     },
     "grpc-health-probe": {
-      "aqua": "grpc-ecosystem/grpc-health-probe",
-      "asdf": "zufardhiyaulhaq/asdf-grpc-health-probe"
+      "aqua": "grpc-ecosystem/grpc-health-probe"
     },
     "grpcurl": {
-      "aqua": "fullstorydev/grpcurl",
-      "asdf": "asdf-community/asdf-grpcurl"
+      "aqua": "fullstorydev/grpcurl"
     },
     "grype": {
-      "aqua": "anchore/grype",
-      "asdf": "poikilotherm/asdf-grype"
+      "aqua": "anchore/grype"
     },
     "gsudo": {
       "github": "gerardog/gsudo"
     },
     "gum": {
-      "aqua": "charmbracelet/gum",
-      "asdf": "lwiechec/asdf-gum"
+      "aqua": "charmbracelet/gum"
     },
     "gup": {
       "aqua": "nao1215/gup"
     },
     "gwvault": {
-      "aqua": "GoodwayGroup/gwvault",
-      "asdf": "GoodwayGroup/asdf-gwvault"
+      "aqua": "GoodwayGroup/gwvault"
     },
     "hadolint": {
-      "aqua": "hadolint/hadolint",
-      "asdf": "devlincashman/asdf-hadolint"
+      "aqua": "hadolint/hadolint"
     },
     "harper-cli": {
       "aqua": "Automattic/harper/harper-cli"
@@ -1539,62 +1332,53 @@
       "aqua": "Automattic/harper/harper-ls"
     },
     "has": {
-      "aqua": "kdabir/has",
-      "asdf": "sylvainmetayer/asdf-has"
+      "aqua": "kdabir/has"
     },
     "hasura-cli": {
-      "aqua": "hasura/graphql-engine",
-      "asdf": "gurukulkarni/asdf-hasura"
+      "aqua": "hasura/graphql-engine"
     },
     "hatch": {
       "pypi": "hatch"
     },
     "haxe": {
-      "asdf": "mise-plugins/mise-haxe",
       "github": "HaxeFoundation/haxe"
     },
     "hcl2json": {
-      "aqua": "tmccombs/hcl2json",
-      "asdf": "dex4er/asdf-hcl2json"
+      "aqua": "tmccombs/hcl2json"
     },
     "hcloud": {
-      "aqua": "hetznercloud/cli",
-      "asdf": "chessmango/asdf-hcloud"
+      "aqua": "hetznercloud/cli"
+    },
+    "headscale": {
+      "aqua": "juanfont/headscale"
     },
     "helix": {
       "aqua": "helix-editor/helix"
     },
     "helm": {
-      "aqua": "helm/helm",
-      "asdf": "Antiarchitect/asdf-helm"
+      "aqua": "helm/helm"
     },
     "helm-cr": {
-      "aqua": "helm/chart-releaser",
-      "asdf": "Antiarchitect/asdf-helm-cr"
+      "aqua": "helm/chart-releaser"
     },
     "helm-ct": {
-      "aqua": "helm/chart-testing",
-      "asdf": "tablexi/asdf-helm-ct"
+      "aqua": "helm/chart-testing"
     },
     "helm-diff": {
-      "asdf": "mise-plugins/mise-helm-diff",
       "github": "databus23/helm-diff"
     },
     "helm-docs": {
-      "aqua": "norwoodj/helm-docs",
-      "asdf": "sudermanjr/asdf-helm-docs"
+      "aqua": "norwoodj/helm-docs"
     },
     "helm-ls": {
       "aqua": "mrjosh/helm-ls"
     },
     "helmfile": {
       "aqua": "helmfile/helmfile",
-      "asdf": "feniix/asdf-helmfile",
       "packslip": "github.com/helmfile/helmfile"
     },
     "helmsman": {
       "aqua": "mkubaczyk/helmsman",
-      "asdf": "luisdavim/asdf-helmsman",
       "github": "mkubaczyk/helmsman"
     },
     "helmwave": {
@@ -1623,7 +1407,6 @@
       "github": "pimalaya/himalaya"
     },
     "hishtory": {
-      "asdf": "asdf-community/asdf-hishtory",
       "github": "ddworken/hishtory"
     },
     "hivemind": {
@@ -1635,35 +1418,30 @@
       "packslip": "github.com/jdx/hk"
     },
     "hledger": {
-      "asdf": "airtonix/asdf-hledger",
       "github": "simonmichael/hledger"
     },
     "hledger-flow": {
-      "asdf": "airtonix/asdf-hledger-flow",
       "github": "apauley/hledger-flow"
     },
     "hlint": {
       "github": "ndmitchell/hlint"
     },
     "hostctl": {
-      "aqua": "guumaster/hostctl",
-      "asdf": "svenluijten/asdf-hostctl"
+      "aqua": "guumaster/hostctl"
     },
     "htmlq": {
       "aqua": "mgdm/htmlq",
       "cargo": "htmlq"
     },
     "httpie-go": {
-      "aqua": "nojima/httpie-go",
-      "asdf": "abatilo/asdf-httpie-go"
+      "aqua": "nojima/httpie-go"
     },
     "hub": {
       "aqua": "mislav/hub",
       "asdf": "mise-plugins/asdf-hub"
     },
     "hugo": {
-      "aqua": "gohugoio/hugo",
-      "asdf": "nklmilojevic/asdf-hugo"
+      "aqua": "gohugoio/hugo"
     },
     "hugo-extended": {
       "aqua": "gohugoio/hugo/hugo-extended"
@@ -1681,59 +1459,52 @@
     },
     "hurl": {
       "aqua": "Orange-OpenSource/hurl",
-      "asdf": "raimon49/asdf-hurl",
       "cargo": "hurl"
     },
     "hwatch": {
-      "aqua": "blacknon/hwatch",
-      "asdf": "chessmango/asdf-hwatch"
+      "aqua": "blacknon/hwatch"
     },
     "hygen": {
-      "asdf": "brentjanderson/asdf-hygen",
       "github": "jondot/hygen"
     },
     "hyperfine": {
       "aqua": "sharkdp/hyperfine",
-      "asdf": "volf52/asdf-hyperfine",
       "cargo": "hyperfine"
     },
     "iam-policy-json-to-terraform": {
-      "aqua": "flosell/iam-policy-json-to-terraform",
-      "asdf": "carlduevel/asdf-iam-policy-json-to-terraform"
+      "aqua": "flosell/iam-policy-json-to-terraform"
     },
     "iamlive": {
-      "aqua": "iann0036/iamlive",
-      "asdf": "chessmango/asdf-iamlive"
+      "aqua": "iann0036/iamlive"
     },
     "ibmcloud": {
       "aqua": "IBM-Cloud/ibm-cloud-cli-release"
     },
     "imagemagick": {
-      "asdf": "mise-plugins/mise-imagemagick",
       "conda": "imagemagick"
     },
     "imessage-exporter": {
       "github": "ReagentX/imessage-exporter"
     },
     "imgpkg": {
-      "aqua": "carvel-dev/imgpkg",
-      "asdf": "vmware-tanzu/asdf-carvel"
+      "aqua": "carvel-dev/imgpkg"
     },
     "infisical": {
       "github": "Infisical/cli"
     },
     "infracost": {
-      "aqua": "infracost/infracost",
-      "asdf": "dex4er/asdf-infracost"
+      "aqua": "infracost/infracost"
     },
     "istioctl": {
-      "aqua": "istio/istio/istioctl",
-      "asdf": "virtualstaticvoid/asdf-istioctl"
+      "aqua": "istio/istio/istioctl"
     },
     "jactionlint": {
       "aqua": "jdx/jactionlint",
       "github": "jdx/jactionlint",
       "packslip": "github.com/jdx/jactionlint"
+    },
+    "jadx": {
+      "github": "skylot/jadx"
     },
     "janet": {
       "github": "janet-lang/janet"
@@ -1746,8 +1517,7 @@
       "core": "java"
     },
     "jb": {
-      "aqua": "jsonnet-bundler/jsonnet-bundler",
-      "asdf": "beardix/asdf-jb"
+      "aqua": "jsonnet-bundler/jsonnet-bundler"
     },
     "jbang": {
       "aqua": "jbangdev/jbang",
@@ -1766,12 +1536,10 @@
       "conda": "jfrog-cli"
     },
     "jib": {
-      "asdf": "mise-plugins/mise-jib",
       "vfox": "jdx/vfox-jib"
     },
     "jiq": {
-      "aqua": "fiatjaf/jiq",
-      "asdf": "chessmango/asdf-jiq"
+      "aqua": "fiatjaf/jiq"
     },
     "jj": {
       "aqua": "jj-vcs/jj",
@@ -1782,16 +1550,13 @@
     },
     "jless": {
       "aqua": "PaulJuliusMartinez/jless",
-      "asdf": "jc00ke/asdf-jless",
       "cargo": "jless"
     },
     "jmespath": {
-      "aqua": "jmespath/jp",
-      "asdf": "skyzyx/asdf-jmespath"
+      "aqua": "jmespath/jp"
     },
     "jnv": {
-      "aqua": "ynqa/jnv",
-      "asdf": "raimon49/asdf-jnv"
+      "aqua": "ynqa/jnv"
     },
     "jouet": {
       "github": "jdx/jouet",
@@ -1802,19 +1567,19 @@
       "asdf": "mise-plugins/asdf-jq"
     },
     "jqp": {
-      "aqua": "noahgorstein/jqp",
-      "asdf": "https"
+      "aqua": "noahgorstein/jqp"
     },
     "jreleaser": {
-      "aqua": "jreleaser/jreleaser",
-      "asdf": "joschi/asdf-jreleaser"
+      "aqua": "jreleaser/jreleaser"
+    },
+    "jscpd": {
+      "github": "kucherenko/jscpd"
     },
     "json5": {
       "npm": "json5"
     },
     "jsonnet-bundler": {
-      "aqua": "jsonnet-bundler/jsonnet-bundler",
-      "asdf": "beardix/asdf-jb"
+      "aqua": "jsonnet-bundler/jsonnet-bundler"
     },
     "jsonschema": {
       "aqua": "sourcemeta/jsonschema"
@@ -1835,7 +1600,6 @@
     },
     "just": {
       "aqua": "casey/just",
-      "asdf": "olofvndrhr/asdf-just",
       "cargo": "just"
     },
     "jwt": {
@@ -1847,23 +1611,18 @@
       "github": "jwt-rs/jwt-ui"
     },
     "jx": {
-      "aqua": "jenkins-x/jx",
-      "asdf": "vbehar/asdf-jx"
+      "aqua": "jenkins-x/jx"
     },
     "k0sctl": {
-      "aqua": "k0sproject/k0sctl",
-      "asdf": "Its-Alex/asdf-plugin-k0sctl"
+      "aqua": "k0sproject/k0sctl"
     },
     "k2tf": {
-      "aqua": "sl1pm4t/k2tf",
-      "asdf": "carlduevel/asdf-k2tf"
+      "aqua": "sl1pm4t/k2tf"
     },
     "k3d": {
-      "aqua": "k3d-io/k3d",
-      "asdf": "spencergilbert/asdf-k3d"
+      "aqua": "k3d-io/k3d"
     },
     "k3kcli": {
-      "asdf": "xanmanning/asdf-k3kcli",
       "github": "rancher/k3k"
     },
     "k3s": {
@@ -1871,160 +1630,132 @@
       "asdf": "mise-plugins/mise-k3s"
     },
     "k3sup": {
-      "aqua": "alexellis/k3sup",
-      "asdf": "cgroschupp/asdf-k3sup"
+      "aqua": "alexellis/k3sup"
     },
     "k6": {
-      "aqua": "grafana/k6",
-      "asdf": "gr1m0h/asdf-k6"
+      "aqua": "grafana/k6"
     },
     "k9s": {
-      "aqua": "derailed/k9s",
-      "asdf": "looztra/asdf-k9s"
+      "aqua": "derailed/k9s"
     },
     "kafkactl": {
-      "aqua": "deviceinsight/kafkactl",
-      "asdf": "anweber/asdf-kafkactl"
+      "aqua": "deviceinsight/kafkactl"
     },
     "kapp": {
-      "aqua": "carvel-dev/kapp",
-      "asdf": "vmware-tanzu/asdf-carvel"
+      "aqua": "carvel-dev/kapp"
     },
     "kbld": {
-      "aqua": "carvel-dev/kbld",
-      "asdf": "vmware-tanzu/asdf-carvel"
+      "aqua": "carvel-dev/kbld"
     },
     "kcl": {
       "aqua": "kcl-lang/cli",
       "asdf": "mise-plugins/mise-kcl"
     },
     "kconf": {
-      "aqua": "particledecay/kconf",
-      "asdf": "particledecay/asdf-kconf"
+      "aqua": "particledecay/kconf"
     },
     "killport": {
       "aqua": "jkfran/killport",
       "cargo": "killport"
     },
     "kind": {
-      "aqua": "kubernetes-sigs/kind",
-      "asdf": "johnlayton/asdf-kind"
+      "aqua": "kubernetes-sigs/kind"
     },
     "kingfisher": {
       "github": "mongodb/kingfisher"
     },
     "kiota": {
-      "aqua": "microsoft/kiota",
-      "asdf": "asdf-community/asdf-kiota"
+      "aqua": "microsoft/kiota"
     },
     "kn": {
-      "aqua": "knative/client",
-      "asdf": "joke/asdf-kn"
+      "aqua": "knative/client"
     },
     "ko": {
-      "aqua": "ko-build/ko",
-      "asdf": "zasdaym/asdf-ko"
+      "aqua": "ko-build/ko"
     },
     "koka": {
-      "asdf": "susurri/asdf-koka",
       "github": "koka-lang/koka"
     },
     "kompose": {
-      "aqua": "kubernetes/kompose",
-      "asdf": "technikhil314/asdf-kompose"
+      "aqua": "kubernetes/kompose"
     },
     "kopia": {
       "aqua": "kopia/kopia",
       "github": "kopia/kopia"
     },
     "kops": {
-      "aqua": "kubernetes/kops",
-      "asdf": "Antiarchitect/asdf-kops"
+      "aqua": "kubernetes/kops"
     },
     "kotlin": {
-      "asdf": "mise-plugins/mise-kotlin",
       "github": "JetBrains/kotlin",
       "vfox": "jdx/vfox-kotlin"
     },
+    "kotlin-lsp": {
+      "aqua": "Kotlin/kotlin-lsp"
+    },
+    "kotlin-toolchain": {
+      "http": "kotlin-toolchain"
+    },
     "kpt": {
-      "aqua": "kptdev/kpt",
-      "asdf": "nlamirault/asdf-kpt"
+      "aqua": "kptdev/kpt"
     },
     "krew": {
-      "aqua": "kubernetes-sigs/krew",
-      "asdf": "bjw-s/asdf-krew"
+      "aqua": "kubernetes-sigs/krew"
     },
     "kscript": {
-      "asdf": "edgelevel/asdf-kscript",
       "github": "kscripting/kscript"
     },
     "ksops": {
-      "aqua": "viaduct-ai/kustomize-sops",
-      "asdf": "janpieper/asdf-ksops"
+      "aqua": "viaduct-ai/kustomize-sops"
     },
     "ktlint": {
       "aqua": "ktlint/ktlint",
       "asdf": "mise-plugins/mise-ktlint"
     },
     "kube-capacity": {
-      "aqua": "robscott/kube-capacity",
-      "asdf": "looztra/asdf-kube-capacity"
+      "aqua": "robscott/kube-capacity"
     },
     "kube-controller-tools": {
-      "asdf": "jimmidyson/asdf-kube-controller-tools",
       "github": "kubernetes-sigs/controller-tools"
     },
     "kube-linter": {
-      "aqua": "stackrox/kube-linter",
-      "asdf": "devlincashman/asdf-kube-linter"
+      "aqua": "stackrox/kube-linter"
     },
     "kube-score": {
-      "aqua": "zegl/kube-score",
-      "asdf": "bageljp/asdf-kube-score"
+      "aqua": "zegl/kube-score"
     },
     "kubebuilder": {
-      "aqua": "kubernetes-sigs/kubebuilder",
-      "asdf": "virtualstaticvoid/asdf-kubebuilder"
+      "aqua": "kubernetes-sigs/kubebuilder"
     },
     "kubecm": {
-      "aqua": "sunny0826/kubecm",
-      "asdf": "samhvw8/asdf-kubecm"
+      "aqua": "sunny0826/kubecm"
     },
     "kubecolor": {
-      "aqua": "kubecolor/kubecolor",
-      "asdf": "dex4er/asdf-kubecolor"
+      "aqua": "kubecolor/kubecolor"
     },
     "kubeconform": {
-      "aqua": "yannh/kubeconform",
-      "asdf": "lirlia/asdf-kubeconform"
+      "aqua": "yannh/kubeconform"
     },
     "kubectl": {
-      "aqua": "kubernetes/kubernetes/kubectl",
-      "asdf": "asdf-community/asdf-kubectl"
+      "aqua": "kubernetes/kubernetes/kubectl"
     },
     "kubectl-bindrole": {
-      "aqua": "Ladicle/kubectl-rolesum",
-      "asdf": "looztra/asdf-kubectl-bindrole"
+      "aqua": "Ladicle/kubectl-rolesum"
     },
     "kubectl-convert": {
-      "aqua": "kubernetes/kubernetes/kubectl-convert",
-      "asdf": "iul1an/asdf-kubectl-convert"
+      "aqua": "kubernetes/kubernetes/kubectl-convert"
     },
     "kubectl-kots": {
-      "aqua": "replicatedhq/kots",
-      "asdf": "ganta/asdf-kubectl-kots"
+      "aqua": "replicatedhq/kots"
     },
     "kubectl-kuttl": {
-      "aqua": "kudobuilder/kuttl",
-      "asdf": "jimmidyson/asdf-kuttl"
+      "aqua": "kudobuilder/kuttl"
     },
     "kubectl-rolesum": {
-      "aqua": "Ladicle/kubectl-rolesum",
-      "asdf": "looztra/asdf-kubectl-bindrole"
+      "aqua": "Ladicle/kubectl-rolesum"
     },
     "kubectx": {
-      "aqua": "ahmetb/kubectx",
-      "asdf": "https"
+      "aqua": "ahmetb/kubectx"
     },
     "kubelogin": {
       "aqua": "int128/kubelogin"
@@ -2033,69 +1764,56 @@
       "aqua": "ahmetb/kubectx/kubens"
     },
     "kubent": {
-      "aqua": "doitintl/kube-no-trouble",
-      "asdf": "virtualstaticvoid/asdf-kubent"
+      "aqua": "doitintl/kube-no-trouble"
     },
     "kubeone": {
       "aqua": "kubermatic/kubeone"
     },
     "kubergrunt": {
-      "aqua": "gruntwork-io/kubergrunt",
-      "asdf": "NeoHsu/asdf-kubergrunt"
+      "aqua": "gruntwork-io/kubergrunt"
     },
     "kubeseal": {
-      "aqua": "bitnami/sealed-secrets",
-      "asdf": "stefansedich/asdf-kubeseal"
+      "aqua": "bitnami/sealed-secrets"
     },
     "kubesec": {
-      "aqua": "controlplaneio/kubesec",
-      "asdf": "vitalis/asdf-kubesec"
+      "aqua": "controlplaneio/kubesec"
     },
     "kubeshark": {
-      "aqua": "kubeshark/kubeshark",
-      "asdf": "carnei-ro/asdf-kubeshark"
+      "aqua": "kubeshark/kubeshark"
     },
     "kubespy": {
-      "aqua": "pulumi/kubespy",
-      "asdf": "jfreeland/asdf-kubespy"
+      "aqua": "pulumi/kubespy"
     },
     "kubeswitch": {
       "aqua": "danielfoehrKn/kubeswitch",
       "github": "danielfoehrKn/kubeswitch"
     },
     "kubeval": {
-      "aqua": "instrumenta/kubeval",
-      "asdf": "stefansedich/asdf-kubeval"
+      "aqua": "instrumenta/kubeval"
     },
     "kubevela": {
-      "aqua": "kubevela/kubevela",
-      "asdf": "gustavclausen/asdf-kubevela"
+      "aqua": "kubevela/kubevela"
     },
     "kubie": {
-      "aqua": "kubie-org/kubie",
-      "asdf": "johnhamelink/asdf-kubie"
+      "aqua": "kubie-org/kubie"
     },
     "kustomize": {
-      "aqua": "kubernetes-sigs/kustomize",
-      "asdf": "Banno/asdf-kustomize"
+      "aqua": "kubernetes-sigs/kustomize"
     },
     "kuttl": {
-      "aqua": "kudobuilder/kuttl",
-      "asdf": "jimmidyson/asdf-kuttl"
+      "aqua": "kudobuilder/kuttl"
     },
     "kwokctl": {
       "aqua": "kubernetes-sigs/kwok/kwokctl"
     },
     "kyverno": {
-      "aqua": "kyverno/kyverno",
-      "asdf": "https"
+      "aqua": "kyverno/kyverno"
     },
     "lazydocker": {
       "aqua": "jesseduffield/lazydocker"
     },
     "lazygit": {
-      "aqua": "jesseduffield/lazygit",
-      "asdf": "nklmilojevic/asdf-lazygit"
+      "aqua": "jesseduffield/lazygit"
     },
     "lazyjournal": {
       "aqua": "Lifailon/lazyjournal"
@@ -2106,33 +1824,32 @@
     "ldc": {
       "github": "ldc-developers/ldc"
     },
+    "lean": {
+      "github": "leanprover/lean4"
+    },
+    "lean4": {
+      "github": "leanprover/lean4"
+    },
     "lefthook": {
       "aqua": "evilmartians/lefthook",
-      "asdf": "jtzero/asdf-lefthook",
       "go": "github.com/evilmartians/lefthook"
     },
     "leiningen": {
-      "asdf": "mise-plugins/mise-lein",
       "vfox": "jdx/vfox-leiningen"
     },
     "libsql-server": {
-      "asdf": "jonasb/asdf-libsql-server",
       "github": "tursodatabase/libsql"
     },
     "license-plist": {
-      "aqua": "mono0926/LicensePlist",
-      "asdf": "MacPaw/asdf-license-plist"
+      "aqua": "mono0926/LicensePlist"
     },
     "lima": {
-      "aqua": "lima-vm/lima",
-      "asdf": "CrouchingMuppet/asdf-lima"
+      "aqua": "lima-vm/lima"
     },
     "linkerd": {
-      "aqua": "linkerd/linkerd2",
-      "asdf": "kforsthoevel/asdf-linkerd"
+      "aqua": "linkerd/linkerd2"
     },
     "liquibase": {
-      "asdf": "mise-plugins/mise-liquibase",
       "github": "liquibase/liquibase"
     },
     "lisette": {
@@ -2140,8 +1857,7 @@
       "github": "ivov/lisette"
     },
     "litestream": {
-      "aqua": "benbjohnson/litestream",
-      "asdf": "threkk/asdf-litestream"
+      "aqua": "benbjohnson/litestream"
     },
     "llama.cpp": {
       "github": "ggml-org/llama.cpp"
@@ -2157,8 +1873,7 @@
       "github": "localstack/localstack-cli"
     },
     "loki-logcli": {
-      "aqua": "grafana/loki/logcli",
-      "asdf": "comdotlinux/asdf-loki-logcli"
+      "aqua": "grafana/loki/logcli"
     },
     "longbridge-terminal": {
       "cargo": "longbridge-terminal",
@@ -2169,24 +1884,20 @@
     },
     "ls-lint": {
       "aqua": "loeffel-io/ls-lint",
-      "asdf": "Ameausoone/asdf-ls-lint",
       "npm": "@ls-lint/ls-lint"
     },
     "lsd": {
       "aqua": "lsd-rs/lsd",
-      "asdf": "mise-plugins/asdf-lsd",
       "cargo": "lsd"
     },
     "lstk": {
       "github": "localstack/lstk"
     },
     "lua": {
-      "asdf": "mise-plugins/mise-lua",
       "vfox": "jdx/vfox-lua"
     },
     "lua-language-server": {
-      "aqua": "LuaLS/lua-language-server",
-      "asdf": "bellini666/asdf-lua-language-server"
+      "aqua": "LuaLS/lua-language-server"
     },
     "luajit": {
       "asdf": "mise-plugins/mise-luaJIT",
@@ -2200,12 +1911,10 @@
       "cargo": "lychee"
     },
     "maestro": {
-      "asdf": "dotanuki-labs/asdf-maestro",
       "github": "mobile-dev-inc/maestro"
     },
     "mage": {
-      "aqua": "magefile/mage",
-      "asdf": "mathew-fleisch/asdf-mage"
+      "aqua": "magefile/mage"
     },
     "magika": {
       "cargo": "magika-cli",
@@ -2222,24 +1931,20 @@
       "conda": "make"
     },
     "mani": {
-      "aqua": "alajmo/mani",
-      "asdf": "anweber/asdf-mani"
+      "aqua": "alajmo/mani"
     },
     "mark": {
       "aqua": "kovetskiy/mark",
-      "asdf": "jfreeland/asdf-mark",
       "github": "kovetskiy/mark"
     },
     "markdownlint-cli2": {
-      "asdf": "paulo-ferraz-oliveira/asdf-markdownlint-cli2",
       "npm": "markdownlint-cli2"
     },
     "marksman": {
       "aqua": "artempyanykh/marksman"
     },
     "marp-cli": {
-      "aqua": "marp-team/marp-cli",
-      "asdf": "xataz/asdf-marp-cli"
+      "aqua": "marp-team/marp-cli"
     },
     "martin": {
       "github": "maplibre/martin"
@@ -2248,15 +1953,13 @@
       "aqua": "mas-cli/mas"
     },
     "mask": {
-      "aqua": "jacobdeichert/mask",
-      "asdf": "aaaaninja/asdf-mask"
+      "aqua": "jacobdeichert/mask"
     },
     "maturin": {
       "github": "PyO3/maturin"
     },
     "maven": {
       "aqua": "apache/maven",
-      "asdf": "mise-plugins/mise-maven",
       "vfox": "jdx/vfox-maven"
     },
     "mbx": {
@@ -2269,17 +1972,14 @@
     },
     "mdbook": {
       "aqua": "rust-lang/mdBook",
-      "asdf": "cipherstash/asdf-mdbook",
       "cargo": "mdbook"
     },
     "mdbook-linkcheck": {
-      "asdf": "mise-plugins/mise-mdbook-linkcheck",
       "cargo": "mdbook-linkcheck",
       "github": "Michael-F-Bryan/mdbook-linkcheck"
     },
     "melange": {
-      "aqua": "chainguard-dev/melange",
-      "asdf": "omissis/asdf-melange"
+      "aqua": "chainguard-dev/melange"
     },
     "mermaid-ascii": {
       "aqua": "AlexanderGrooff/mermaid-ascii",
@@ -2296,7 +1996,6 @@
       "github": "mamba-org/micromamba-releases"
     },
     "micronaut": {
-      "asdf": "mise-plugins/mise-micronaut",
       "github": "micronaut-projects/micronaut-starter"
     },
     "microsandbox": {
@@ -2306,16 +2005,13 @@
       "aqua": "johnkerl/miller"
     },
     "mimirtool": {
-      "aqua": "grafana/mimir/mimirtool",
-      "asdf": "asdf-community/asdf-mimirtool"
+      "aqua": "grafana/mimir/mimirtool"
     },
     "minify": {
-      "aqua": "tdewolff/minify",
-      "asdf": "axilleas/asdf-minify"
+      "aqua": "tdewolff/minify"
     },
     "minikube": {
-      "aqua": "kubernetes/minikube",
-      "asdf": "alvarobp/asdf-minikube"
+      "aqua": "kubernetes/minikube"
     },
     "minio": {
       "asdf": "mise-plugins/mise-minio",
@@ -2325,34 +2021,28 @@
       "aqua": "svenstaro/miniserve"
     },
     "minishift": {
-      "aqua": "minishift/minishift",
-      "asdf": "sqtran/asdf-minishift"
+      "aqua": "minishift/minishift"
     },
     "minisign": {
       "aqua": "jedisct1/minisign"
     },
     "mint": {
-      "asdf": "mint-lang/asdf-mint",
       "github": "mint-lang/mint"
     },
     "mirrord": {
-      "aqua": "metalbear-co/mirrord",
-      "asdf": "metalbear-co/asdf-mirrord"
+      "aqua": "metalbear-co/mirrord"
     },
     "mitmproxy": {
       "asdf": "mise-plugins/mise-mitmproxy",
       "pypi": "mitmproxy"
     },
     "mkcert": {
-      "aqua": "FiloSottile/mkcert",
-      "asdf": "salasrod/asdf-mkcert"
+      "aqua": "FiloSottile/mkcert"
     },
     "mockery": {
-      "aqua": "vektra/mockery",
-      "asdf": "cabify/asdf-mockery"
+      "aqua": "vektra/mockery"
     },
     "mockolo": {
-      "asdf": "mise-plugins/mise-mockolo",
       "github": "uber/mockolo"
     },
     "mold": {
@@ -2362,12 +2052,10 @@
       "github": "tw93/Mole"
     },
     "mongodb": {
-      "asdf": "mise-plugins/mise-mongodb",
       "conda": "mongodb",
       "vfox": "jdx/vfox-mongod"
     },
     "mongosh": {
-      "asdf": "itspngu/asdf-mongosh",
       "github": "mongodb-js/mongosh"
     },
     "mosh": {
@@ -2394,11 +2082,9 @@
       "github": "mutagen-io/mutagen"
     },
     "mvnd": {
-      "aqua": "apache/maven-mvnd",
-      "asdf": "joschi/asdf-mvnd"
+      "aqua": "apache/maven-mvnd"
     },
     "mysql": {
-      "asdf": "mise-plugins/mise-mysql",
       "vfox": "jdx/vfox-mysql"
     },
     "mysql-client": {
@@ -2408,8 +2094,7 @@
       "aqua": "sqldef/sqldef/mysqldef"
     },
     "nancy": {
-      "aqua": "sonatype-nexus-community/nancy",
-      "asdf": "iilyak/asdf-nancy"
+      "aqua": "sonatype-nexus-community/nancy"
     },
     "native-sdk": {
       "npm": "@native-sdk/cli"
@@ -2422,7 +2107,6 @@
       "cargo": "navi"
     },
     "neko": {
-      "asdf": "asdf-community/asdf-neko",
       "github": "HaxeFoundation/neko"
     },
     "nelm": {
@@ -2439,20 +2123,16 @@
       "vfox": "jdx/vfox-neovim"
     },
     "nerdctl": {
-      "aqua": "containerd/nerdctl",
-      "asdf": "dmpe/asdf-nerdctl"
+      "aqua": "containerd/nerdctl"
     },
     "newrelic": {
-      "aqua": "newrelic/newrelic-cli",
-      "asdf": "NeoHsu/asdf-newrelic-cli"
+      "aqua": "newrelic/newrelic-cli"
     },
     "newrelic-cli": {
-      "aqua": "newrelic/newrelic-cli",
-      "asdf": "NeoHsu/asdf-newrelic-cli"
+      "aqua": "newrelic/newrelic-cli"
     },
     "nfpm": {
-      "aqua": "goreleaser/nfpm",
-      "asdf": "ORCID/asdf-nfpm"
+      "aqua": "goreleaser/nfpm"
     },
     "ni": {
       "npm": "@antfu/ni"
@@ -2461,8 +2141,7 @@
       "http": "nim"
     },
     "ninja": {
-      "aqua": "ninja-build/ninja",
-      "asdf": "asdf-community/asdf-ninja"
+      "aqua": "ninja-build/ninja"
     },
     "node": {
       "core": "node"
@@ -2472,26 +2151,22 @@
       "asdf": "mise-plugins/mise-hashicorp"
     },
     "nomad-pack": {
-      "asdf": "mise-plugins/mise-hashicorp",
       "http": "nomad-pack"
     },
     "nono": {
       "github": "nolabs-ai/nono"
     },
     "notation": {
-      "aqua": "notaryproject/notation",
-      "asdf": "bodgit/asdf-notation"
+      "aqua": "notaryproject/notation"
     },
     "nova": {
-      "aqua": "FairwindsOps/nova",
-      "asdf": "elementalvoid/asdf-nova"
+      "aqua": "FairwindsOps/nova"
     },
     "npm": {
       "aqua": "npm/cli",
       "npm": "npm"
     },
     "nsc": {
-      "asdf": "dex4er/asdf-nsc",
       "github": "nats-io/nsc"
     },
     "nu": {
@@ -2512,31 +2187,26 @@
       "aqua": "nushell/nushell"
     },
     "oapi-codegen": {
-      "asdf": "dylanrayboss/asdf-oapi-codegen",
       "go": "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen"
     },
     "oauth2c": {
       "aqua": "SecureAuthCorp/oauth2c"
     },
     "oc": {
-      "asdf": "mise-plugins/mise-oc",
       "conda": "openshift-cli",
       "http": "oc"
     },
     "oci": {
-      "asdf": "mise-plugins/mise-oci",
       "vfox": "jdx/vfox-oci"
     },
     "octosql": {
       "github": "cube2222/octosql"
     },
     "odin": {
-      "asdf": "jtakakura/asdf-odin",
       "github": "odin-lang/Odin"
     },
     "odo": {
-      "aqua": "redhat-developer/odo",
-      "asdf": "rm3l/asdf-odo"
+      "aqua": "redhat-developer/odo"
     },
     "oh-my-pi": {
       "github": "can1357/oh-my-pi"
@@ -2549,20 +2219,16 @@
       "github": "hatoo/oha"
     },
     "okta-aws": {
-      "aqua": "okta/okta-aws-cli",
-      "asdf": "bennythejudge/asdf-plugin-okta-aws-cli"
+      "aqua": "okta/okta-aws-cli"
     },
     "okta-aws-cli": {
-      "aqua": "okta/okta-aws-cli",
-      "asdf": "bennythejudge/asdf-plugin-okta-aws-cli"
+      "aqua": "okta/okta-aws-cli"
     },
     "okteto": {
-      "aqua": "okteto/okteto",
-      "asdf": "BradenM/asdf-okteto"
+      "aqua": "okteto/okteto"
     },
     "ollama": {
-      "aqua": "ollama/ollama",
-      "asdf": "virtualstaticvoid/asdf-ollama"
+      "aqua": "ollama/ollama"
     },
     "ols": {
       "github": "DanielGavin/ols"
@@ -2579,7 +2245,6 @@
       "github": "o2sh/onefetch"
     },
     "onyx": {
-      "asdf": "jtakakura/asdf-onyx",
       "github": "onyx-lang/onyx"
     },
     "op": {
@@ -2587,11 +2252,9 @@
       "vfox": "jdx/vfox-1password"
     },
     "opa": {
-      "aqua": "open-policy-agent/opa",
-      "asdf": "tochukwuvictor/asdf-opa"
+      "aqua": "open-policy-agent/opa"
     },
     "opam": {
-      "asdf": "asdf-community/asdf-opam",
       "github": "ocaml/opam"
     },
     "openbao": {
@@ -2603,8 +2266,7 @@
       "npm": "@opencode/cli"
     },
     "openfaas-cli": {
-      "aqua": "openfaas/faas-cli",
-      "asdf": "zekker6/asdf-faas-cli"
+      "aqua": "openfaas/faas-cli"
     },
     "openfga": {
       "github": "openfga/openfga"
@@ -2613,23 +2275,19 @@
       "aqua": "opengrep/opengrep"
     },
     "opensearch-cli": {
-      "asdf": "mise-plugins/mise-opensearch-cli",
       "github": "opensearch-project/opensearch-cli"
     },
     "openshift-install": {
       "http": "openshift-install"
     },
     "opentofu": {
-      "aqua": "opentofu/opentofu",
-      "asdf": "virtualroot/asdf-opentofu"
+      "aqua": "opentofu/opentofu"
     },
     "operator-sdk": {
-      "aqua": "operator-framework/operator-sdk",
-      "asdf": "Medium/asdf-operator-sdk"
+      "aqua": "operator-framework/operator-sdk"
     },
     "oras": {
-      "aqua": "oras-project/oras",
-      "asdf": "bodgit/asdf-oras"
+      "aqua": "oras-project/oras"
     },
     "ori": {
       "aqua": "OpenRouterLabs/ori-releases"
@@ -2664,8 +2322,7 @@
       "npm": "oxlint"
     },
     "pack": {
-      "aqua": "buildpacks/pack",
-      "asdf": "johnlayton/asdf-buildpack"
+      "aqua": "buildpacks/pack"
     },
     "packer": {
       "aqua": "hashicorp/packer",
@@ -2677,7 +2334,6 @@
       "packslip": "packslip.dev"
     },
     "pandoc": {
-      "asdf": "Fbrisset/asdf-pandoc",
       "github": "jgm/pandoc"
     },
     "pastel": {
@@ -2685,30 +2341,25 @@
       "github": "sharkdp/pastel"
     },
     "patat": {
-      "asdf": "airtonix/asdf-patat",
       "github": "jaspervdj/patat"
     },
     "pdm": {
-      "asdf": "1oglop1/asdf-pdm",
       "pypi": "pdm"
     },
     "peco": {
-      "aqua": "peco/peco",
-      "asdf": "asdf-community/asdf-peco"
+      "aqua": "peco/peco"
     },
     "periphery": {
       "aqua": "peripheryapp/periphery",
       "asdf": "mise-plugins/mise-periphery"
     },
     "perl": {
-      "aqua": "skaji/relocatable-perl",
-      "asdf": "ouest/asdf-perl"
+      "aqua": "skaji/relocatable-perl"
     },
     "pgroll": {
       "aqua": "xataio/pgroll"
     },
     "php": {
-      "asdf": "mise-plugins/asdf-php",
       "vfox": "jdx/vfox-php"
     },
     "pi": {
@@ -2723,12 +2374,10 @@
       "github": "vmware/pinniped"
     },
     "pint": {
-      "aqua": "cloudflare/pint",
-      "asdf": "sam-burrell/asdf-pint"
+      "aqua": "cloudflare/pint"
     },
     "pipectl": {
-      "aqua": "pipe-cd/pipecd/pipectl",
-      "asdf": "pipe-cd/asdf-pipectl"
+      "aqua": "pipe-cd/pipecd/pipectl"
     },
     "pipenv": {
       "pypi": "pipenv",
@@ -2761,12 +2410,10 @@
       "npm": "playwright"
     },
     "please": {
-      "aqua": "thought-machine/please",
-      "asdf": "asdf-community/asdf-please"
+      "aqua": "thought-machine/please"
     },
     "pluto": {
-      "aqua": "FairwindsOps/pluto",
-      "asdf": "FairwindsOps/asdf-pluto"
+      "aqua": "FairwindsOps/pluto"
     },
     "pnpm": {
       "aqua": "pnpm/pnpm",
@@ -2781,7 +2428,6 @@
       "github": "containers/podlet"
     },
     "podman": {
-      "asdf": "tvon/asdf-podman",
       "github": "podman-container-tools/podman"
     },
     "podman-tui": {
@@ -2792,12 +2438,10 @@
       "vfox": "jdx/vfox-poetry"
     },
     "polaris": {
-      "aqua": "FairwindsOps/polaris",
-      "asdf": "particledecay/asdf-polaris"
+      "aqua": "FairwindsOps/polaris"
     },
     "popeye": {
-      "aqua": "derailed/popeye",
-      "asdf": "nlamirault/asdf-popeye"
+      "aqua": "derailed/popeye"
     },
     "poppler": {
       "conda": "poppler"
@@ -2810,29 +2454,23 @@
       "npm": "portless"
     },
     "postgres": {
-      "asdf": "mise-plugins/mise-postgres",
       "conda": "postgresql",
       "vfox": "jdx/vfox-postgres"
     },
     "powerline-go": {
-      "aqua": "justjanne/powerline-go",
-      "asdf": "dex4er/asdf-powerline-go"
+      "aqua": "justjanne/powerline-go"
     },
     "powerpipe": {
-      "aqua": "turbot/powerpipe",
-      "asdf": "jc00ke/asdf-powerpipe"
+      "aqua": "turbot/powerpipe"
     },
     "powershell": {
-      "aqua": "PowerShell/PowerShell",
-      "asdf": "daveneeley/asdf-powershell-core"
+      "aqua": "PowerShell/PowerShell"
     },
     "powershell-core": {
-      "aqua": "PowerShell/PowerShell",
-      "asdf": "daveneeley/asdf-powershell-core"
+      "aqua": "PowerShell/PowerShell"
     },
     "pre-commit": {
       "aqua": "pre-commit/pre-commit",
-      "asdf": "jonathanmorley/asdf-pre-commit",
       "pypi": "pre-commit"
     },
     "prek": {
@@ -2846,31 +2484,24 @@
       "github": "F1bonacc1/process-compose"
     },
     "promtool": {
-      "aqua": "prometheus/prometheus",
-      "asdf": "asdf-community/asdf-promtool"
+      "aqua": "prometheus/prometheus"
     },
     "protobuf": {
-      "aqua": "protocolbuffers/protobuf/protoc",
-      "asdf": "paxosglobal/asdf-protoc"
+      "aqua": "protocolbuffers/protobuf/protoc"
     },
     "protoc": {
-      "aqua": "protocolbuffers/protobuf/protoc",
-      "asdf": "paxosglobal/asdf-protoc"
+      "aqua": "protocolbuffers/protobuf/protoc"
     },
     "protoc-gen-connect-go": {
-      "asdf": "dylanrayboss/asdf-protoc-gen-connect-go",
       "go": "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go"
     },
     "protoc-gen-go": {
-      "aqua": "protocolbuffers/protobuf-go/protoc-gen-go",
-      "asdf": "pbr0ck3r/asdf-protoc-gen-go"
+      "aqua": "protocolbuffers/protobuf-go/protoc-gen-go"
     },
     "protoc-gen-go-grpc": {
-      "aqua": "grpc/grpc-go/protoc-gen-go-grpc",
-      "asdf": "pbr0ck3r/asdf-protoc-gen-go-grpc"
+      "aqua": "grpc/grpc-go/protoc-gen-go-grpc"
     },
     "protoc-gen-js": {
-      "asdf": "pbr0ck3r/asdf-protoc-gen-js",
       "github": "protocolbuffers/protobuf-javascript"
     },
     "protoc-gen-validate": {
@@ -2878,18 +2509,15 @@
       "go": "github.com/envoyproxy/protoc-gen-validate"
     },
     "protolint": {
-      "aqua": "yoheimuta/protolint",
-      "asdf": "spencergilbert/asdf-protolint"
+      "aqua": "yoheimuta/protolint"
     },
     "psqldef": {
       "aqua": "sqldef/sqldef/psqldef"
     },
     "pulumi": {
-      "aqua": "pulumi/pulumi",
-      "asdf": "canha/asdf-pulumi"
+      "aqua": "pulumi/pulumi"
     },
     "purescript": {
-      "asdf": "jrrom/asdf-purescript",
       "github": "purescript/purescript"
     },
     "purty": {
@@ -2899,16 +2527,13 @@
       "core": "python"
     },
     "qdns": {
-      "asdf": "moritz-makandra/asdf-plugin-qdns",
       "github": "natesales/q"
     },
     "qsv": {
       "aqua": "dathere/qsv",
-      "asdf": "vjda/asdf-qsv",
       "github": "dathere/qsv"
     },
     "quarkus": {
-      "asdf": "mise-plugins/mise-quarkus",
       "github": "quarkusio/quarkus"
     },
     "quicktype": {
@@ -2928,16 +2553,13 @@
       "github": "railwayapp/cli"
     },
     "rancher": {
-      "aqua": "rancher/cli",
-      "asdf": "abinet/asdf-rancher"
+      "aqua": "rancher/cli"
     },
     "rbac-lookup": {
-      "aqua": "FairwindsOps/rbac-lookup",
-      "asdf": "looztra/asdf-rbac-lookup"
+      "aqua": "FairwindsOps/rbac-lookup"
     },
     "rclone": {
-      "aqua": "rclone/rclone",
-      "asdf": "johnlayton/asdf-rclone"
+      "aqua": "rclone/rclone"
     },
     "rea": {
       "npm": "rea-agents"
@@ -2946,33 +2568,30 @@
       "github": "erlang/rebar3"
     },
     "reckoner": {
-      "asdf": "FairwindsOps/asdf-reckoner",
       "github": "FairwindsOps/reckoner"
     },
+    "recyclarr": {
+      "github": "recyclarr/recyclarr"
+    },
     "redis": {
-      "asdf": "mise-plugins/mise-redis",
       "conda": "redis-server",
       "vfox": "jdx/vfox-redis"
     },
     "redpanda-connect": {
-      "aqua": "redpanda-data/connect",
-      "asdf": "benthosdev/benthos-asdf"
+      "aqua": "redpanda-data/connect"
     },
     "reg": {
-      "aqua": "genuinetools/reg",
-      "asdf": "looztra/asdf-reg"
+      "aqua": "genuinetools/reg"
     },
     "regal": {
       "aqua": "open-policy-agent/regal",
       "asdf": "mise-plugins/mise-regal"
     },
     "regctl": {
-      "aqua": "regclient/regclient/regctl",
-      "asdf": "ORCID/asdf-regctl"
+      "aqua": "regclient/regclient/regctl"
     },
     "regsync": {
-      "aqua": "regclient/regclient/regsync",
-      "asdf": "rsrchboy/asdf-regsync"
+      "aqua": "regclient/regclient/regsync"
     },
     "release-plz": {
       "aqua": "release-plz/release-plz",
@@ -2989,8 +2608,7 @@
       "github": "restatedev/restate"
     },
     "restic": {
-      "aqua": "restic/restic",
-      "asdf": "xataz/asdf-restic"
+      "aqua": "restic/restic"
     },
     "restish": {
       "aqua": "rest-sh/restish",
@@ -3004,21 +2622,21 @@
       "aqua": "reviewdog/reviewdog"
     },
     "revive": {
-      "aqua": "mgechev/revive",
-      "asdf": "bjw-s/asdf-revive"
+      "aqua": "mgechev/revive"
+    },
+    "reylo": {
+      "aqua": "reylosql/reylo",
+      "github": "reylosql/reylo"
     },
     "rg": {
       "aqua": "BurntSushi/ripgrep",
-      "asdf": "https",
       "cargo": "ripgrep"
     },
     "richgo": {
-      "aqua": "kyoh86/richgo",
-      "asdf": "paxosglobal/asdf-richgo"
+      "aqua": "kyoh86/richgo"
     },
     "ripgrep": {
       "aqua": "BurntSushi/ripgrep",
-      "asdf": "https",
       "cargo": "ripgrep"
     },
     "ripgrep-all": {
@@ -3026,11 +2644,13 @@
       "cargo": "ripgrep_all"
     },
     "ripsecrets": {
-      "aqua": "sirwart/ripsecrets",
-      "asdf": "https"
+      "aqua": "sirwart/ripsecrets"
     },
     "rmz": {
       "aqua": "SUPERCILEX/fuc/rmz"
+    },
+    "roc": {
+      "github": "roc-lang/roc"
     },
     "rpk": {
       "aqua": "redpanda-data/redpanda"
@@ -3039,12 +2659,14 @@
       "aqua": "rtk-ai/rtk",
       "github": "rtk-ai/rtk"
     },
+    "rtk-proxy": {
+      "github": "rtk-ai/rtk"
+    },
     "ruby": {
       "core": "ruby"
     },
     "ruff": {
-      "aqua": "astral-sh/ruff",
-      "asdf": "simhem/asdf-ruff"
+      "aqua": "astral-sh/ruff"
     },
     "rumdl": {
       "aqua": "rvben/rumdl",
@@ -3054,12 +2676,10 @@
       "aqua": "shenwei356/rush"
     },
     "rust": {
-      "asdf": "code-lever/asdf-rust",
       "core": "rust"
     },
     "rust-analyzer": {
-      "aqua": "rust-lang/rust-analyzer",
-      "asdf": "Xyven1/asdf-rust-analyzer"
+      "aqua": "rust-lang/rust-analyzer"
     },
     "rustfs": {
       "github": "rustfs/rustfs"
@@ -3070,61 +2690,50 @@
     },
     "rye": {
       "aqua": "astral-sh/rye",
-      "asdf": "Azuki-bar/asdf-rye",
       "cargo": "rye"
     },
     "s5cmd": {
       "aqua": "peak/s5cmd"
     },
     "saml2aws": {
-      "aqua": "Versent/saml2aws",
-      "asdf": "elementalvoid/asdf-saml2aws"
+      "aqua": "Versent/saml2aws"
     },
     "sampler": {
       "aqua": "sqshq/sampler"
     },
     "sbt": {
-      "asdf": "mise-plugins/mise-sbt",
       "conda": "sbt",
       "github": "sbt/sbt"
     },
     "scala": {
-      "asdf": "mise-plugins/mise-scala",
       "vfox": "jdx/vfox-scala"
     },
     "scala-cli": {
-      "asdf": "mise-plugins/mise-scala-cli",
       "github": "VirtusLab/scala-cli"
     },
     "scalafmt": {
       "github": "scalameta/scalafmt"
     },
     "scaleway": {
-      "aqua": "scaleway/scaleway-cli",
-      "asdf": "albarralnunez/asdf-plugin-scaleway-cli"
+      "aqua": "scaleway/scaleway-cli"
     },
     "scaleway-cli": {
-      "aqua": "scaleway/scaleway-cli",
-      "asdf": "albarralnunez/asdf-plugin-scaleway-cli"
+      "aqua": "scaleway/scaleway-cli"
     },
     "scalingo-cli": {
-      "aqua": "Scalingo/cli",
-      "asdf": "brandon-welsch/asdf-scalingo-cli"
+      "aqua": "Scalingo/cli"
     },
     "scarb": {
-      "asdf": "software-mansion/asdf-scarb",
       "github": "software-mansion/scarb"
     },
     "sccache": {
       "aqua": "mozilla/sccache",
-      "asdf": "emersonmx/asdf-sccache",
       "cargo": "sccache"
     },
     "schemacrawler": {
       "github": "schemacrawler/SchemaCrawler"
     },
     "scie-pants": {
-      "asdf": "robzr/asdf-scie-pants",
       "github": "pantsbuild/scie-pants"
     },
     "scooter": {
@@ -3144,11 +2753,9 @@
     },
     "semver": {
       "aqua": "fsaintjacques/semver-tool",
-      "asdf": "mathew-fleisch/asdf-semver",
       "vfox": "jdx/vfox-semver"
     },
     "sentinel": {
-      "asdf": "mise-plugins/mise-hashicorp",
       "http": "sentinel"
     },
     "sentry": {
@@ -3171,26 +2778,22 @@
       "github": "rossmacarthur/sheldon"
     },
     "shell2http": {
-      "aqua": "msoap/shell2http",
-      "asdf": "ORCID/asdf-shell2http"
+      "aqua": "msoap/shell2http"
     },
     "shellcheck": {
-      "aqua": "koalaman/shellcheck",
-      "asdf": "luizm/asdf-shellcheck"
+      "aqua": "koalaman/shellcheck"
     },
     "shellharden": {
       "aqua": "anordal/shellharden"
     },
     "shellspec": {
-      "aqua": "shellspec/shellspec",
-      "asdf": "poikilotherm/asdf-shellspec"
+      "aqua": "shellspec/shellspec"
     },
     "sherif": {
       "github": "QuiiBz/sherif"
     },
     "shfmt": {
       "aqua": "mvdan/sh",
-      "asdf": "luizm/asdf-shfmt",
       "go": "mvdan.cc/sh/v3/cmd/shfmt"
     },
     "signadot": {
@@ -3200,12 +2803,10 @@
       "github": "sagernet/sing-box"
     },
     "skaffold": {
-      "aqua": "GoogleContainerTools/skaffold",
-      "asdf": "nklmilojevic/asdf-skaffold"
+      "aqua": "GoogleContainerTools/skaffold"
     },
     "skate": {
-      "aqua": "charmbracelet/skate",
-      "asdf": "chessmango/asdf-skate"
+      "aqua": "charmbracelet/skate"
     },
     "skeema": {
       "aqua": "skeema/skeema"
@@ -3216,8 +2817,7 @@
       "github": "skim-rs/skim"
     },
     "sloth": {
-      "aqua": "slok/sloth",
-      "asdf": "slok/asdf-sloth"
+      "aqua": "slok/sloth"
     },
     "slsa-verifier": {
       "aqua": "slsa-framework/slsa-verifier",
@@ -3230,29 +2830,24 @@
     },
     "snyk": {
       "aqua": "snyk/cli",
-      "asdf": "nirfuchs/asdf-snyk",
       "github": "snyk/cli"
     },
     "sofka": {
       "aqua": "nklmilojevic/sofka"
     },
     "soft-serve": {
-      "asdf": "chessmango/asdf-soft-serve",
       "github": "charmbracelet/soft-serve"
     },
     "solidity": {
-      "asdf": "diegodorado/asdf-solidity",
       "github": "ethereum/solidity"
     },
     "sonar-scanner-cli": {
-      "aqua": "SonarSource/sonar-scanner-cli",
-      "asdf": "virtualstaticvoid/asdf-sonarscanner"
+      "aqua": "SonarSource/sonar-scanner-cli"
     },
     "sonarqube-cli": {
       "aqua": "SonarSource/sonarqube-cli"
     },
     "sonobuoy": {
-      "asdf": "Nick-Triller/asdf-sonobuoy",
       "github": "vmware-tanzu/sonobuoy"
     },
     "sops": {
@@ -3260,19 +2855,15 @@
       "asdf": "mise-plugins/mise-sops"
     },
     "sopstool": {
-      "aqua": "ibotta/sopstool",
-      "asdf": "elementalvoid/asdf-sopstool"
+      "aqua": "ibotta/sopstool"
     },
     "sourcery": {
-      "asdf": "mise-plugins/mise-sourcery",
       "github": "krzysztofzablocki/Sourcery"
     },
     "spacectl": {
-      "aqua": "spacelift-io/spacectl",
-      "asdf": "bodgit/asdf-spacectl"
+      "aqua": "spacelift-io/spacectl"
     },
     "spago": {
-      "asdf": "jrrom/asdf-spago",
       "github": "purescript/spago"
     },
     "spark": {
@@ -3283,15 +2874,13 @@
       "aqua": "specstoryai/getspecstory"
     },
     "spectral": {
-      "aqua": "stoplightio/spectral",
-      "asdf": "vbyrd/asdf-spectral"
+      "aqua": "stoplightio/spectral"
     },
     "spicedb": {
       "github": "authzed/spicedb"
     },
     "spin": {
-      "aqua": "spinnaker/spin",
-      "asdf": "pavloos/asdf-spin"
+      "aqua": "spinnaker/spin"
     },
     "spin-framework": {
       "aqua": "spinframework/spin",
@@ -3304,12 +2893,10 @@
       "github": "aome510/spotify-player"
     },
     "spring-boot": {
-      "asdf": "mise-plugins/mise-spring-boot",
       "vfox": "jdx/vfox-spring-boot"
     },
     "spruce": {
-      "aqua": "geofffranks/spruce",
-      "asdf": "woneill/asdf-spruce"
+      "aqua": "geofffranks/spruce"
     },
     "sqlc": {
       "aqua": "sqlc-dev/sqlc",
@@ -3347,41 +2934,32 @@
     },
     "starship": {
       "aqua": "starship/starship",
-      "asdf": "gr1m0h/asdf-starship",
       "cargo": "starship"
     },
     "staticcheck": {
       "aqua": "dominikh/go-tools/staticcheck",
-      "asdf": "pbr0ck3r/asdf-staticcheck",
       "go": "honnef.co/go/tools/cmd/staticcheck"
     },
     "steampipe": {
-      "aqua": "turbot/steampipe",
-      "asdf": "carnei-ro/asdf-steampipe"
+      "aqua": "turbot/steampipe"
     },
     "step": {
-      "aqua": "smallstep/cli",
-      "asdf": "log2/asdf-step"
+      "aqua": "smallstep/cli"
     },
     "stern": {
-      "aqua": "stern/stern",
-      "asdf": "looztra/asdf-stern"
+      "aqua": "stern/stern"
     },
     "stripe": {
-      "aqua": "stripe/stripe-cli",
-      "asdf": "offbyone/asdf-stripe"
+      "aqua": "stripe/stripe-cli"
     },
     "stripe-cli": {
-      "aqua": "stripe/stripe-cli",
-      "asdf": "offbyone/asdf-stripe"
+      "aqua": "stripe/stripe-cli"
     },
     "stylua": {
       "aqua": "JohnnyMorganz/StyLua",
-      "asdf": "jc00ke/asdf-stylua",
       "cargo": "stylua"
     },
     "sui": {
-      "asdf": "placeholder-soft/asdf-sui",
       "github": "MystenLabs/sui"
     },
     "supabase": {
@@ -3397,27 +2975,22 @@
       "npm": "svgo"
     },
     "svu": {
-      "aqua": "caarlos0/svu",
-      "asdf": "asdf-community/asdf-svu"
+      "aqua": "caarlos0/svu"
     },
     "swag": {
-      "aqua": "swaggo/swag",
-      "asdf": "behoof4mind/asdf-swag"
+      "aqua": "swaggo/swag"
     },
     "swift": {
       "core": "swift"
     },
     "swift-package-list": {
-      "asdf": "mise-plugins/mise-swift-package-list",
       "github": "FelixHerrmann/swift-package-list",
       "spm": "FelixHerrmann/swift-package-list"
     },
     "swiftformat": {
-      "asdf": "mise-plugins/mise-swiftformat",
       "github": "nicklockwood/SwiftFormat"
     },
     "swiftgen": {
-      "asdf": "mise-plugins/mise-swiftgen",
       "github": "SwiftGen/SwiftGen"
     },
     "swiftlint": {
@@ -3425,8 +2998,7 @@
       "asdf": "mise-plugins/mise-swiftlint"
     },
     "syft": {
-      "aqua": "anchore/syft",
-      "asdf": "davidgp1701/asdf-syft"
+      "aqua": "anchore/syft"
     },
     "syncthing": {
       "aqua": "syncthing/syncthing",
@@ -3438,13 +3010,15 @@
     "tailpipe": {
       "aqua": "turbot/tailpipe"
     },
+    "tailscale": {
+      "aqua": "tailscale/tailscale"
+    },
     "tak": {
       "cargo": "tak-cli",
       "github": "jdx/tak"
     },
     "talhelper": {
-      "aqua": "budimanjojo/talhelper",
-      "asdf": "bjw-s/asdf-talhelper"
+      "aqua": "budimanjojo/talhelper"
     },
     "talos": {
       "aqua": "siderolabs/talos"
@@ -3453,8 +3027,7 @@
       "aqua": "siderolabs/talos"
     },
     "tanka": {
-      "aqua": "grafana/tanka",
-      "asdf": "trotttrotttrott/asdf-tanka"
+      "aqua": "grafana/tanka"
     },
     "tanzu": {
       "github": "vmware-tanzu/tanzu-cli"
@@ -3467,8 +3040,7 @@
       "aqua": "openai/tart"
     },
     "task": {
-      "aqua": "go-task/task",
-      "asdf": "particledecay/asdf-task"
+      "aqua": "go-task/task"
     },
     "tauri-cli": {
       "aqua": "tauri-apps/tauri/cargo-tauri"
@@ -3477,124 +3049,97 @@
       "aqua": "k1LoW/tbls"
     },
     "tctl": {
-      "aqua": "temporalio/tctl",
-      "asdf": "eko/asdf-tctl"
+      "aqua": "temporalio/tctl"
     },
     "tealdeer": {
       "aqua": "tealdeer-rs/tealdeer",
       "github": "tealdeer-rs/tealdeer"
     },
     "tekton": {
-      "aqua": "tektoncd/cli",
-      "asdf": "johnhamelink/asdf-tekton-cli"
+      "aqua": "tektoncd/cli"
     },
     "tekton-cli": {
-      "aqua": "tektoncd/cli",
-      "asdf": "johnhamelink/asdf-tekton-cli"
+      "aqua": "tektoncd/cli"
     },
     "teleport-community": {
-      "asdf": "mise-plugins/mise-teleport-community",
       "vfox": "jdx/vfox-teleport-community"
     },
     "teleport-ent": {
-      "asdf": "mise-plugins/mise-teleport-ent",
       "vfox": "jdx/vfox-teleport-ent"
     },
     "telepresence": {
-      "aqua": "telepresenceio/telepresence",
-      "asdf": "pirackr/asdf-telepresence"
+      "aqua": "telepresenceio/telepresence"
     },
     "television": {
       "aqua": "alexpasmantier/television"
     },
     "teller": {
-      "aqua": "tellerops/teller",
-      "asdf": "pdemagny/asdf-teller"
+      "aqua": "tellerops/teller"
     },
     "temporal": {
-      "aqua": "temporalio/temporal",
-      "asdf": "asdf-community/asdf-temporal"
+      "aqua": "temporalio/cli"
     },
     "terraform": {
       "aqua": "hashicorp/terraform",
-      "asdf": "mise-plugins/mise-hashicorp",
       "vfox": "jdx/vfox-terraform"
     },
     "terraform-docs": {
-      "aqua": "terraform-docs/terraform-docs",
-      "asdf": "looztra/asdf-terraform-docs"
+      "aqua": "terraform-docs/terraform-docs"
     },
     "terraform-ls": {
       "aqua": "hashicorp/terraform-ls",
       "asdf": "mise-plugins/mise-hashicorp"
     },
     "terraform-lsp": {
-      "aqua": "juliosueiras/terraform-lsp",
-      "asdf": "bartlomiejdanek/asdf-terraform-lsp"
+      "aqua": "juliosueiras/terraform-lsp"
     },
     "terraform-validator": {
-      "aqua": "thazelart/terraform-validator",
-      "asdf": "looztra/asdf-terraform-validator"
+      "aqua": "thazelart/terraform-validator"
     },
     "terraformer": {
-      "aqua": "GoogleCloudPlatform/terraformer",
-      "asdf": "gr1m0h/asdf-terraformer"
+      "aqua": "GoogleCloudPlatform/terraformer"
     },
     "terragrunt": {
-      "aqua": "gruntwork-io/terragrunt",
-      "asdf": "gruntwork-io/asdf-terragrunt"
+      "aqua": "gruntwork-io/terragrunt"
     },
     "terramate": {
-      "aqua": "terramate-io/terramate",
-      "asdf": "martinlindner/asdf-terramate"
+      "aqua": "terramate-io/terramate"
     },
     "terrascan": {
-      "aqua": "tenable/terrascan",
-      "asdf": "hpdobrica/asdf-terrascan"
+      "aqua": "tenable/terrascan"
     },
     "tf-summarize": {
-      "aqua": "dineshba/tf-summarize",
-      "asdf": "adamcrews/asdf-tf-summarize"
+      "aqua": "dineshba/tf-summarize"
     },
     "tfc-agent": {
-      "asdf": "mise-plugins/mise-hashicorp",
       "http": "tfc-agent"
     },
     "tfctl": {
-      "aqua": "flux-iac/tofu-controller/tfctl",
-      "asdf": "deas/asdf-tfctl"
+      "aqua": "flux-iac/tofu-controller/tfctl"
     },
     "tfenv": {
-      "aqua": "tfutils/tfenv",
-      "asdf": "carlduevel/asdf-tfenv"
+      "aqua": "tfutils/tfenv"
     },
     "tflint": {
-      "aqua": "terraform-linters/tflint",
-      "asdf": "skyzyx/asdf-tflint"
+      "aqua": "terraform-linters/tflint"
     },
     "tfmigrate": {
-      "aqua": "minamijoyo/tfmigrate",
-      "asdf": "dex4er/asdf-tfmigrate"
+      "aqua": "minamijoyo/tfmigrate"
     },
     "tfnotify": {
-      "aqua": "mercari/tfnotify",
-      "asdf": "jnavarrof/asdf-tfnotify"
+      "aqua": "mercari/tfnotify"
     },
     "tfsec": {
-      "aqua": "aquasecurity/tfsec",
-      "asdf": "woneill/asdf-tfsec"
+      "aqua": "aquasecurity/tfsec"
     },
     "tfstate-lookup": {
-      "aqua": "fujiwara/tfstate-lookup",
-      "asdf": "carnei-ro/asdf-tfstate-lookup"
+      "aqua": "fujiwara/tfstate-lookup"
     },
     "tfswitch": {
-      "asdf": "iul1an/asdf-tfswitch",
       "github": "warrensbox/terraform-switcher"
     },
     "tfupdate": {
-      "aqua": "minamijoyo/tfupdate",
-      "asdf": "yuokada/asdf-tfupdate"
+      "aqua": "minamijoyo/tfupdate"
     },
     "ticker": {
       "github": "achannarasappa/ticker"
@@ -3603,12 +3148,10 @@
       "github": "tigerbeetle/tigerbeetle"
     },
     "tilt": {
-      "aqua": "tilt-dev/tilt",
-      "asdf": "eaceaser/asdf-tilt"
+      "aqua": "tilt-dev/tilt"
     },
     "timoni": {
       "aqua": "stefanprodan/timoni",
-      "asdf": "Smana/asdf-timoni",
       "packslip": "github.com/stefanprodan/timoni"
     },
     "tiny": {
@@ -3623,7 +3166,6 @@
       "cargo": "tinymist"
     },
     "tinytex": {
-      "asdf": "mise-plugins/mise-tinytex",
       "vfox": "jdx/vfox-tinytex"
     },
     "tirith": {
@@ -3640,7 +3182,6 @@
     },
     "tokei": {
       "aqua": "XAMPPRocky/tokei",
-      "asdf": "gasuketsu/asdf-tokei",
       "cargo": "tokei"
     },
     "tombi": {
@@ -3651,7 +3192,6 @@
       "asdf": "mise-plugins/mise-tomcat"
     },
     "tonnage": {
-      "asdf": "elementalvoid/asdf-tonnage",
       "github": "elementalvoid/tonnage"
     },
     "topgrade": {
@@ -3660,28 +3200,22 @@
       "github": "topgrade-rs/topgrade"
     },
     "traefik": {
-      "asdf": "Dabolus/asdf-traefik",
       "github": "traefik/traefik"
     },
     "transifex": {
-      "asdf": "ORCID/asdf-transifex",
       "github": "transifex/cli"
     },
     "trdsql": {
-      "aqua": "noborus/trdsql",
-      "asdf": "johnlayton/asdf-trdsql"
+      "aqua": "noborus/trdsql"
     },
     "tree-sitter": {
-      "aqua": "tree-sitter/tree-sitter",
-      "asdf": "ivanvc/asdf-tree-sitter"
+      "aqua": "tree-sitter/tree-sitter"
     },
     "tridentctl": {
-      "aqua": "NetApp/trident/tridentctl",
-      "asdf": "asdf-community/asdf-tridentctl"
+      "aqua": "NetApp/trident/tridentctl"
     },
     "trivy": {
-      "aqua": "aquasecurity/trivy",
-      "asdf": "zufardhiyaulhaq/asdf-trivy"
+      "aqua": "aquasecurity/trivy"
     },
     "trufflehog": {
       "aqua": "trufflesecurity/trufflehog",
@@ -3703,12 +3237,10 @@
       "go": "github.com/trzsz/trzsz-ssh/cmd/tssh"
     },
     "tsuru": {
-      "asdf": "virtualstaticvoid/asdf-tsuru",
       "github": "tsuru/tsuru-client"
     },
     "ttyd": {
-      "aqua": "tsl0922/ttyd",
-      "asdf": "ivanvc/asdf-ttyd"
+      "aqua": "tsl0922/ttyd"
     },
     "tuios": {
       "aqua": "Gaurav-Gosain/tuios",
@@ -3737,12 +3269,10 @@
     },
     "typos": {
       "aqua": "crate-ci/typos",
-      "asdf": "aschiavon91/asdf-typos",
       "cargo": "typos-cli"
     },
     "typst": {
       "aqua": "typst/typst",
-      "asdf": "stephane-klein/asdf-typst",
       "cargo": "typst-cli",
       "github": "typst/typst"
     },
@@ -3757,80 +3287,65 @@
       "aqua": "opencontainers/umoci"
     },
     "unison": {
-      "asdf": "susurri/asdf-unison",
       "github": "unisonweb/unison"
     },
     "upctl": {
       "aqua": "UpCloudLtd/upcloud-cli"
     },
     "updatecli": {
-      "aqua": "updatecli/updatecli",
-      "asdf": "updatecli/asdf-updatecli"
+      "aqua": "updatecli/updatecli"
     },
     "upt": {
-      "asdf": "ORCID/asdf-upt",
       "github": "sigoden/upt"
     },
     "upx": {
-      "aqua": "upx/upx",
-      "asdf": "jimmidyson/asdf-upx"
+      "aqua": "upx/upx"
     },
     "usage": {
       "aqua": "jdx/usage",
-      "asdf": "mise-plugins/mise-usage",
       "cargo": "usage-cli",
       "packslip": "github.com/jdx/usage"
     },
     "usql": {
-      "aqua": "xo/usql",
-      "asdf": "itspngu/asdf-usql"
+      "aqua": "xo/usql"
     },
     "uv": {
       "aqua": "astral-sh/uv",
-      "asdf": "asdf-community/asdf-uv",
       "pypi": "uv"
     },
     "v": {
-      "asdf": "mise-plugins/mise-v",
       "vfox": "jdx/vfox-v"
     },
     "vacuum": {
       "aqua": "daveshanley/vacuum"
     },
     "vale": {
-      "aqua": "vale-cli/vale",
-      "asdf": "pdemagny/asdf-vale"
+      "aqua": "vale-cli/vale"
     },
     "vals": {
-      "aqua": "helmfile/vals",
-      "asdf": "dex4er/asdf-vals"
+      "aqua": "helmfile/vals"
     },
     "vault": {
       "aqua": "hashicorp/vault",
       "asdf": "mise-plugins/mise-hashicorp"
     },
     "vcluster": {
-      "aqua": "loft-sh/vcluster",
-      "asdf": "https"
+      "aqua": "loft-sh/vcluster"
     },
     "vector": {
       "aqua": "vectordotdev/vector"
     },
     "velad": {
-      "asdf": "mise-plugins/mise-velad",
       "github": "kubevela/velad"
     },
     "velero": {
-      "aqua": "velero-io/velero",
-      "asdf": "looztra/asdf-velero"
+      "aqua": "velero-io/velero"
     },
     "vendir": {
-      "aqua": "carvel-dev/vendir",
-      "asdf": "vmware-tanzu/asdf-carvel"
+      "aqua": "carvel-dev/vendir"
     },
     "venom": {
-      "aqua": "ovh/venom",
-      "asdf": "aabouzaid/asdf-venom"
+      "aqua": "ovh/venom"
     },
     "vercel": {
       "npm": "vercel"
@@ -3842,15 +3357,13 @@
       "aqua": "version-fox/vfox"
     },
     "vhs": {
-      "aqua": "charmbracelet/vhs",
-      "asdf": "chessmango/asdf-vhs"
+      "aqua": "charmbracelet/vhs"
     },
     "victoria-metrics": {
       "aqua": "VictoriaMetrics/VictoriaMetrics/victoria-metrics"
     },
     "viddy": {
-      "aqua": "sachaos/viddy",
-      "asdf": "ryodocx/asdf-viddy"
+      "aqua": "sachaos/viddy"
     },
     "vim": {
       "asdf": "mise-plugins/mise-vim",
@@ -3864,7 +3377,6 @@
       "cargo": "vivid"
     },
     "vlang": {
-      "asdf": "mise-plugins/mise-v",
       "vfox": "jdx/vfox-v"
     },
     "vp": {
@@ -3874,11 +3386,9 @@
       "aqua": "microsoft/vscode/code"
     },
     "vultr": {
-      "asdf": "ikuradon/asdf-vultr-cli",
       "github": "vultr/vultr-cli"
     },
     "vultr-cli": {
-      "asdf": "ikuradon/asdf-vultr-cli",
       "github": "vultr/vultr-cli"
     },
     "wacli": {
@@ -3896,12 +3406,10 @@
       "cargo": "wasm-tools"
     },
     "wasmer": {
-      "aqua": "wasmerio/wasmer",
-      "asdf": "tachyonicbytes/asdf-wasmer"
+      "aqua": "wasmerio/wasmer"
     },
     "wasmtime": {
-      "aqua": "bytecodealliance/wasmtime",
-      "asdf": "tachyonicbytes/asdf-wasmtime"
+      "aqua": "bytecodealliance/wasmtime"
     },
     "watchexec": {
       "aqua": "watchexec/watchexec",
@@ -3912,12 +3420,10 @@
       "asdf": "mise-plugins/mise-hashicorp"
     },
     "weave-gitops": {
-      "asdf": "deas/asdf-weave-gitops",
       "github": "weaveworks/weave-gitops"
     },
     "websocat": {
       "aqua": "vi/websocat",
-      "asdf": "bdellegrazie/asdf-websocat",
       "cargo": "websocat"
     },
     "werf": {
@@ -3942,12 +3448,10 @@
       "npm": "wrangler"
     },
     "wtfutil": {
-      "aqua": "wtfutil/wtf",
-      "asdf": "NeoHsu/asdf-wtfutil"
+      "aqua": "wtfutil/wtf"
     },
     "xc": {
-      "aqua": "joerdav/xc",
-      "asdf": "airtonix/asdf-xc"
+      "aqua": "joerdav/xc"
     },
     "xcbeautify": {
       "aqua": "cpisciotta/xcbeautify",
@@ -3972,7 +3476,6 @@
     },
     "xh": {
       "aqua": "ducaale/xh",
-      "asdf": "NeoHsu/asdf-xh",
       "cargo": "xh"
     },
     "xxh": {
@@ -3980,11 +3483,9 @@
     },
     "yamlfmt": {
       "aqua": "google/yamlfmt",
-      "asdf": "mise-plugins/asdf-yamlfmt",
       "go": "github.com/google/yamlfmt/cmd/yamlfmt"
     },
     "yamllint": {
-      "asdf": "ericcornelissen/asdf-yamllint",
       "pypi": "yamllint"
     },
     "yamlscript": {
@@ -3996,7 +3497,6 @@
     },
     "yarn": {
       "aqua": "yarnpkg/berry",
-      "asdf": "mise-plugins/mise-yarn",
       "npm": "@yarnpkg/cli-dist",
       "vfox": "jdx/vfox-yarn"
     },
@@ -4005,12 +3505,10 @@
       "cargo": "yazi-fm"
     },
     "yj": {
-      "aqua": "sclevine/yj",
-      "asdf": "ryodocx/asdf-yj"
+      "aqua": "sclevine/yj"
     },
     "yor": {
-      "aqua": "bridgecrewio/yor",
-      "asdf": "ordinaryexperts/asdf-yor"
+      "aqua": "bridgecrewio/yor"
     },
     "youtube-dl": {
       "aqua": "ytdl-org/ytdl-nightly",
@@ -4018,38 +3516,32 @@
     },
     "yq": {
       "aqua": "mikefarah/yq",
-      "asdf": "sudermanjr/asdf-yq",
       "go": "github.com/mikefarah/yq/v4"
     },
     "yt-dlp": {
-      "asdf": "duhow/asdf-yt-dlp",
       "github": "yt-dlp/yt-dlp"
     },
     "yt-dlp-nightly": {
       "github": "yt-dlp/yt-dlp-nightly-builds"
     },
     "ytt": {
-      "aqua": "carvel-dev/ytt",
-      "asdf": "vmware-tanzu/asdf-carvel"
+      "aqua": "carvel-dev/ytt"
     },
     "zarf": {
       "aqua": "zarf-dev/zarf"
     },
     "zellij": {
       "aqua": "zellij-org/zellij",
-      "asdf": "chessmango/asdf-zellij",
       "cargo": "zellij"
     },
     "zephyr": {
-      "aqua": "MaybeJustJames/zephyr",
-      "asdf": "nsaunders/asdf-zephyr"
+      "aqua": "MaybeJustJames/zephyr"
     },
     "zig": {
       "core": "zig"
     },
     "zigmod": {
       "aqua": "nektro/zigmod",
-      "asdf": "mise-plugins/asdf-zigmod",
       "github": "nektro/zigmod"
     },
     "zizmor": {
@@ -4066,8 +3558,7 @@
       "github": "neurosnap/zmx"
     },
     "zola": {
-      "aqua": "getzola/zola",
-      "asdf": "salasrod/asdf-zola"
+      "aqua": "getzola/zola"
     },
     "zoxide": {
       "aqua": "ajeetdsouza/zoxide",
