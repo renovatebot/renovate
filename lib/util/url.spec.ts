@@ -225,6 +225,364 @@ describe('util/url', () => {
         next: { rel: 'next', url: 'https://example.com/b' },
       });
     });
+
+    it('decodes repeated query keys, plus signs and percent escapes', () => {
+      expect(
+        parseLinkHeader(
+          '<https://example.com/?tag=a&tag=b&tag=c&q=x+y&p=%C3%A4%20z>; rel="next"',
+        ),
+      ).toStrictEqual({
+        next: {
+          tag: ['a', 'b', 'c'],
+          q: 'x y',
+          p: 'ä z',
+          rel: 'next',
+          url: 'https://example.com/?tag=a&tag=b&tag=c&q=x+y&p=%C3%A4%20z',
+        },
+      });
+      expect(
+        parseLinkHeader(
+          '<https://example.com/?bad=%zz&half=%4&empty=&flag&=v>; rel="next"',
+        ),
+      ).toStrictEqual({
+        next: {
+          bad: '%zz',
+          half: '%4',
+          empty: '',
+          flag: '',
+          '': 'v',
+          rel: 'next',
+          url: 'https://example.com/?bad=%zz&half=%4&empty=&flag&=v',
+        },
+      });
+    });
+
+    it('does not recognize a key with trailing whitespace', () => {
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; rel = "next"'),
+      ).toStrictEqual({});
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; REL="next"'),
+      ).toStrictEqual({});
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel=next=prev'),
+      ).toStrictEqual({});
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next">; x=1'),
+      ).toStrictEqual({
+        next: { rel: 'next', x: '1', url: 'https://example.com/a' },
+      });
+    });
+
+    it('keeps trailing whitespace of unquoted values', () => {
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; rel=next '),
+      ).toStrictEqual({
+        next: { page: '2', rel: 'next', url: 'https://example.com/?page=2' },
+        '': { page: '2', rel: '', url: 'https://example.com/?page=2' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel=next ; title="x"'),
+      ).toStrictEqual({
+        next: { rel: 'next', title: 'x', url: 'https://example.com/a' },
+        '': { rel: '', title: 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="a b "'),
+      ).toStrictEqual({
+        a: { rel: 'a', url: 'https://example.com/a' },
+        b: { rel: 'b', url: 'https://example.com/a' },
+        '': { rel: '', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="a  b"'),
+      ).toStrictEqual({
+        a: { rel: 'a', url: 'https://example.com/a' },
+        b: { rel: 'b', url: 'https://example.com/a' },
+      });
+    });
+
+    it('handles whitespace around and inside rel values', () => {
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; rel=" next"'),
+      ).toStrictEqual({
+        '': { page: '2', rel: '', url: 'https://example.com/?page=2' },
+        next: { page: '2', rel: 'next', url: 'https://example.com/?page=2' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; rel= next'),
+      ).toStrictEqual({
+        next: { page: '2', rel: 'next', url: 'https://example.com/?page=2' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel=\t"a"'),
+      ).toStrictEqual({ a: { rel: 'a', url: 'https://example.com/a' } });
+      expect(parseLinkHeader('<https://example.com/a>; rel= ""')).toStrictEqual(
+        { '': { rel: '', url: 'https://example.com/a' } },
+      );
+    });
+
+    it('drops entries without a closing angle bracket or without params', () => {
+      expect(parseLinkHeader('<https://example.com/a>')).toStrictEqual({});
+      expect(
+        parseLinkHeader('https://example.com/a; rel="next"'),
+      ).toStrictEqual({});
+      expect(
+        parseLinkHeader(
+          '<https://example.com/a>; rel="next", <https://example.com/b>',
+        ),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader(',<https://example.com/a>; rel="next"'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+    });
+
+    it('accepts a missing opening angle bracket', () => {
+      expect(
+        parseLinkHeader('https://example.com/a>; rel="next"'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+    });
+
+    it('ignores params without an equals sign', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; foo; bar="x"'),
+      ).toStrictEqual({
+        next: { rel: 'next', bar: 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; "="'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; ""'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+    });
+
+    it('splits the key at the last equals sign that has a value', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a=b=c; d="e=f"'),
+      ).toStrictEqual({
+        next: {
+          rel: 'next',
+          'a=b': 'c',
+          'd="e': 'f',
+          url: 'https://example.com/a',
+        },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a==b'),
+      ).toStrictEqual({
+        next: { rel: 'next', 'a=': 'b', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a=="b"'),
+      ).toStrictEqual({
+        next: { rel: 'next', 'a=': 'b', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a="b" =c'),
+      ).toStrictEqual({
+        next: { rel: 'next', 'a="b" ': 'c', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a="" ="c"'),
+      ).toStrictEqual({
+        next: { rel: 'next', 'a="" ': 'c', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; a=b"'),
+      ).toStrictEqual({
+        next: { rel: 'next', a: 'b', url: 'https://example.com/a' },
+      });
+    });
+
+    it('handles empty values', () => {
+      expect(parseLinkHeader('<https://example.com/a>; rel=""')).toStrictEqual(
+        {},
+      );
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; x=""'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; ='),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; =='),
+      ).toStrictEqual({
+        next: { rel: 'next', ' ': '=', url: 'https://example.com/a' },
+      });
+    });
+
+    it('handles whitespace-only keys', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next";   =x'),
+      ).toStrictEqual({
+        next: { rel: 'next', ' ': 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; =x'),
+      ).toStrictEqual({
+        next: { rel: 'next', ' ': 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next";\t=x'),
+      ).toStrictEqual({
+        next: { rel: 'next', '\t': 'x', url: 'https://example.com/a' },
+      });
+    });
+
+    it('stops values at a double quote', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next" "x"'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; title="x"y"'),
+      ).toStrictEqual({
+        next: { rel: 'next', title: 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; title="a,b"'),
+      ).toStrictEqual({
+        next: { rel: 'next', title: 'a,b', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; x=\'y\''),
+      ).toStrictEqual({
+        next: { rel: 'next', x: "'y'", url: 'https://example.com/a' },
+      });
+    });
+
+    it('uses the last of repeated params', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>;rel=a;rel=b'),
+      ).toStrictEqual({ b: { rel: 'b', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; rel2="x"'),
+      ).toStrictEqual({
+        next: { rel: 'next', rel2: 'x', url: 'https://example.com/a' },
+      });
+    });
+
+    it('takes the query before a fragment', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a?b=1#frag>; rel="next"'),
+      ).toStrictEqual({
+        next: { b: '1', rel: 'next', url: 'https://example.com/a?b=1#frag' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a#frag?b=1>; rel="next"'),
+      ).toStrictEqual({
+        next: { rel: 'next', url: 'https://example.com/a#frag?b=1' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a?b=1&c=2#f?d=3>; rel="next"'),
+      ).toStrictEqual({
+        next: {
+          b: '1',
+          c: '2',
+          rel: 'next',
+          url: 'https://example.com/a?b=1&c=2#f?d=3',
+        },
+      });
+    });
+
+    it('parses relative URLs', () => {
+      expect(parseLinkHeader('<../a?b=1>; rel="next"')).toStrictEqual({
+        next: { b: '1', rel: 'next', url: '../a?b=1' },
+      });
+      expect(parseLinkHeader('<a?b=1>; rel="next"')).toStrictEqual({
+        next: { b: '1', rel: 'next', url: 'a?b=1' },
+      });
+      expect(parseLinkHeader('</a?b>; rel="next"')).toStrictEqual({
+        next: { b: '', rel: 'next', url: '/a?b' },
+      });
+      expect(parseLinkHeader('</a?>; rel="next"')).toStrictEqual({
+        next: { rel: 'next', url: '/a?' },
+      });
+      expect(parseLinkHeader('</a?b=1&=2&c>; rel="next"')).toStrictEqual({
+        next: { b: '1', '': '2', c: '', rel: 'next', url: '/a?b=1&=2&c' },
+      });
+      expect(parseLinkHeader('<  /a?b=1 >; rel="next"')).toStrictEqual({
+        next: { b: '1', rel: 'next', url: '  /a?b=1 ' },
+      });
+    });
+
+    it('handles separators between entries', () => {
+      expect(
+        parseLinkHeader(
+          '<https://example.com/a>; rel="next",\n<https://example.com/b>; rel="last"',
+        ),
+      ).toStrictEqual({
+        next: { rel: 'next', url: 'https://example.com/a' },
+        last: { rel: 'last', url: 'https://example.com/b' },
+      });
+      expect(parseLinkHeader('<a>; rel="x", <a>; rel="x y"')).toStrictEqual({
+        x: { rel: 'x', url: 'a' },
+        y: { rel: 'y', url: 'a' },
+      });
+      expect(
+        parseLinkHeader(
+          '<https://example.com/a>; rel="next"; title="x" ,\t <https://example.com/b>; rel="last"',
+        ),
+      ).toStrictEqual({
+        next: { rel: 'next', title: 'x', url: 'https://example.com/a' },
+        last: { rel: 'last', url: 'https://example.com/b' },
+      });
+      expect(
+        parseLinkHeader('</v2/x/tags/list?n=100&last=1.0>; rel="next", '),
+      ).toStrictEqual({
+        next: {
+          n: '100',
+          last: '1.0',
+          rel: 'next',
+          url: '/v2/x/tags/list?n=100&last=1.0',
+        },
+      });
+    });
+
+    it('ends the parameters at a line terminator', () => {
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"\n; title="x"'),
+      ).toStrictEqual({ next: { rel: 'next', url: 'https://example.com/a' } });
+      expect(
+        parseLinkHeader('<https://example.com/a>; rel="next"; title="x"\r\n'),
+      ).toStrictEqual({
+        next: { rel: 'next', title: 'x', url: 'https://example.com/a' },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/a>; title="x"\n; rel="next"'),
+      ).toStrictEqual({});
+    });
+
+    it('takes rel from the query string', () => {
+      expect(
+        parseLinkHeader('<https://example.com/?rel=next&page=2>; title="x"'),
+      ).toStrictEqual({
+        next: {
+          rel: 'next',
+          page: '2',
+          title: 'x',
+          url: 'https://example.com/?rel=next&page=2',
+        },
+      });
+      expect(
+        parseLinkHeader('<https://example.com/?rel=next>; rel="prev"'),
+      ).toStrictEqual({
+        prev: { rel: 'prev', url: 'https://example.com/?rel=next' },
+      });
+    });
+
+    it('parses headers of exactly 2000 characters', () => {
+      const header = `<https://example.com/?page=2>; rel="next"; x="${'a'.repeat(1953)}"`;
+      expect(header).toHaveLength(2000);
+      expect(parseLinkHeader(header)).toStrictEqual({
+        next: {
+          page: '2',
+          rel: 'next',
+          x: 'a'.repeat(1953),
+          url: 'https://example.com/?page=2',
+        },
+      });
+    });
   });
 
   it.each`
