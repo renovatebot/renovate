@@ -872,7 +872,7 @@ describe('util/url', () => {
       expect(parseLinkHeader('<https://x.test/a; rel="next"')).toEqual({});
     });
 
-    it('parses long whitespace runs in linear time', () => {
+    it('ignores long parameters without a value', () => {
       const spaces = ' '.repeat(1900 - 30);
       const header = `<https://x.test/a>; rel="next"; a${spaces}b`;
 
