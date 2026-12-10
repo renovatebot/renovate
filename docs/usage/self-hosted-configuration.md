@@ -180,14 +180,14 @@ For more details of where this may be found, see ["Trusting Repository Developer
 
 Allowed options:
 
-| Option          | Description                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `bazelModDeps`  | Allows the `bazel mod deps` when perfoming bazelisk or bazel-module updates.                  |
-| `goGenerate`    | Allows the `goGenerate` `postUpdateOption` to run after a go mod update.                      |
-| `gradleWrapper` | Allows using `./gradlew` or `gradle.bat` when performing updates with Gradle.                 |
-| `mavenLockfile` | Allows running `mvn` to regenerate maven-lockfile `lockfile.json` files.                      |
-| `mise`          | Allows running any `mise` commands, for instance `mise lock` when updating `mise.lock` files. |
-| `pixi`          | Allows running `pixi lock` when updating `pixi.lock` files (`pixi` and `pep621` managers).    |
+| Option          | Description                                                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bazelModDeps`  | Allows the `bazel mod deps` when perfoming bazelisk or bazel-module updates.                                                                                                                                      |
+| `goGenerate`    | Allows the `goGenerate` `postUpdateOption` to run after a go mod update.                                                                                                                                          |
+| `gradleWrapper` | Allows using `./gradlew` or `gradle.bat` when performing updates with Gradle.                                                                                                                                     |
+| `mavenLockfile` | Allows running `mvn io.github.chains-project:maven-lockfile:<version>:generate` to regenerate `lockfile.json` files of the third-party [maven-lockfile](https://github.com/chains-project/maven-lockfile) plugin. |
+| `mise`          | Allows running any `mise` commands, for instance `mise lock` when updating `mise.lock` files.                                                                                                                     |
+| `pixi`          | Allows running `pixi lock` when updating `pixi.lock` files (`pixi` and `pep621` managers).                                                                                                                        |
 
 ## `autodiscover`
 

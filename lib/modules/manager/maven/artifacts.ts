@@ -29,7 +29,8 @@ import type {
 } from './types.ts';
 
 /**
- * Lock files written by https://github.com/chains-project/maven-lockfile.
+ * Lock files written by https://github.com/chains-project/maven-lockfile, a
+ * third-party Maven plugin: Maven itself has no lock file format.
  * The plugin writes one lock file per module, next to the module's pom.xml.
  */
 export const MAVEN_LOCKFILE_PLUGIN = 'io.github.chains-project:maven-lockfile';
@@ -74,7 +75,7 @@ export function isMavenLockfileAllowed(): boolean {
   const allowlist = GlobalConfig.get('allowedUnsafeExecutions');
   if (!allowlist.includes('mavenLockfile')) {
     logger.once.warn(
-      'Found maven-lockfile lock files, but `mavenLockfile` is not permitted in allowedUnsafeExecutions',
+      'Found lock files from the third-party maven-lockfile plugin, but `mavenLockfile` is not permitted in allowedUnsafeExecutions',
     );
     return false;
   }
@@ -312,7 +313,7 @@ export async function updateArtifacts({
         artifactError: {
           fileName: rootLockFile,
           stderr:
-            'maven-lockfile hermetic lock files cannot be regenerated without a full build; update this lock file manually',
+            'Lock files from the third-party maven-lockfile plugin cannot be regenerated in hermetic mode without a full build; update this lock file manually',
         },
       },
     ];
