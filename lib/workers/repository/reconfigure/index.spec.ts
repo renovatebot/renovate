@@ -157,6 +157,67 @@ describe('workers/repository/reconfigure/index', () => {
     expect(prComment.ensureReconfigurePrComment).toHaveBeenCalled();
   });
 
+  it('tells the pr comment that the config file is kept', async () => {
+    await checkReconfigureBranch(config, repoConfig);
+
+    expect(prComment.ensureReconfigurePrComment).toHaveBeenCalledWith(
+      expect.anything(),
+      {},
+      [expect.anything()],
+      'prefix/reconfigure',
+      { number: 1 },
+      false,
+    );
+  });
+
+  describe('when the reconfigure branch has no config file', () => {
+    beforeEach(() => {
+      utils.getReconfigureConfig.mockResolvedValue({
+        ok: true,
+        configFileName: null,
+        config: {},
+      });
+    });
+
+    it('passes the status check without validating a config file', async () => {
+      platform.findPr.mockResolvedValue(null);
+
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(validate.validateReconfigureBranch).not.toHaveBeenCalled();
+      expect(utils.setBranchStatus).toHaveBeenCalledExactlyOnceWith(
+        'prefix/reconfigure',
+        'Validation Successful',
+        'green',
+        'config-validation',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'No reconfigure pr found. Skipping dependencies extraction',
+      );
+    });
+
+    it('extracts deps and tells the pr comment that the global config only is used', async () => {
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(validate.validateReconfigureBranch).not.toHaveBeenCalled();
+      expect(process.extractDependencies).toHaveBeenCalled();
+      expect(prComment.ensureReconfigurePrComment).toHaveBeenCalledWith(
+        expect.anything(),
+        {},
+        [expect.anything()],
+        'prefix/reconfigure',
+        { number: 1 },
+        true,
+      );
+      expect(utils.setBranchStatus).toHaveBeenLastCalledWith(
+        'prefix/reconfigure',
+        'Validation Successful',
+        'green',
+        'config-validation',
+      );
+    });
+  });
+
   it('passes the default branch to the extraction config', async () => {
     await checkReconfigureBranch(
       { ...config, defaultBranch: 'main' },

@@ -49,8 +49,12 @@ const SUMMARY_SECTION_ORDER = [
 
 function buildReconfigurePrCommentTemplate(
   sectionOrder: readonly string[],
+  usesGlobalConfigOnly: boolean,
 ): string {
   let prCommentTemplate = `This is a reconfigure PR comment to help you understand and re-configure your Renovate settings. If this Reconfigure PR were to be merged, we'd expect to see the following outcome:\n\n`;
+  if (usesGlobalConfigOnly) {
+    prCommentTemplate += `This branch has no Renovate config file, so this repository will use the global config only.\n\n`;
+  }
 
   // TODO #22198
   prCommentTemplate += `
@@ -84,6 +88,7 @@ export async function ensureReconfigurePrComment(
   branches: BranchConfig[],
   branchName: string,
   pr: Pr,
+  usesGlobalConfigOnly = false,
 ): Promise<boolean> {
   logger.debug('ensureReconfigurePrComment()');
   logger.trace({ config });
@@ -112,7 +117,7 @@ export async function ensureReconfigurePrComment(
   };
   function render(prSections: ReconfigurePrCommentSections): string {
     return fillReconfigurePrCommentBody(
-      buildReconfigurePrCommentTemplate(sectionOrder),
+      buildReconfigurePrCommentTemplate(sectionOrder, usesGlobalConfigOnly),
       prSections,
     );
   }

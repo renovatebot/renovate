@@ -76,19 +76,29 @@ export async function checkReconfigureBranch(
     return;
   }
 
-  const isValidConfig = await validateReconfigureBranch(
-    config,
-    result.config,
-    result.configFileName,
-    existingPr,
-  );
-
-  if (!isValidConfig) {
-    logger.debug(
-      'Found errors in reconfigure config. Skipping dependencies extraction',
+  // without a config file there is nothing to validate: the repository uses the global config only
+  if (result.configFileName === null) {
+    await setBranchStatus(
+      reconfigureBranch,
+      'Validation Successful',
+      'green',
+      context,
     );
-    await scm.checkoutBranch(config.defaultBranch!);
-    return;
+  } else {
+    const isValidConfig = await validateReconfigureBranch(
+      config,
+      result.config,
+      result.configFileName,
+      existingPr,
+    );
+
+    if (!isValidConfig) {
+      logger.debug(
+        'Found errors in reconfigure config. Skipping dependencies extraction',
+      );
+      await scm.checkoutBranch(config.defaultBranch!);
+      return;
+    }
   }
 
   if (!existingPr) {
@@ -146,6 +156,7 @@ export async function checkReconfigureBranch(
     extractResult.branches,
     reconfigureBranch,
     existingPr,
+    result.configFileName === null,
   );
 
   await setBranchStatus(

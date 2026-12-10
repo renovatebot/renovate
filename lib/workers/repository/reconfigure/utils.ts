@@ -4,7 +4,7 @@ import { logger } from '../../../logger/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
 import { scm } from '../../../modules/platform/scm.ts';
 import type { BranchStatus } from '../../../types/index.ts';
-import { parseJson } from '../../../util/common.ts';
+import { getInheritedOrGlobal, parseJson } from '../../../util/common.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
 import { detectConfigFile } from '../init/merge.ts';
 
@@ -32,7 +32,7 @@ export async function setBranchStatus(
 }
 
 type GetReconfigureConfigResult =
-  | { ok: true; config: RenovateConfig; configFileName: string }
+  | { ok: true; config: RenovateConfig; configFileName: string | null }
   | { ok: false; errMessage: string; configFileName?: string };
 
 export async function getReconfigureConfig(
@@ -43,6 +43,14 @@ export async function getReconfigureConfig(
 
   if (configFileName === null) {
     logger.debug('No config file found in reconfigure branch');
+    const requireConfig = getInheritedOrGlobal('requireConfig');
+    if (requireConfig === 'optional' || requireConfig === 'ignored') {
+      logger.debug(
+        `Config file is not required (requireConfig=${requireConfig}), the repository will use the global config only`,
+      );
+      return { ok: true, config: {}, configFileName: null };
+    }
+
     return {
       ok: false,
       errMessage: 'Validation Failed - No config file found',
