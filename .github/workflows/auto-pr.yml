@@ -20,10 +20,37 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: hkusu/review-assign-action@5bee595fdb9765d4a0bd35724b6302fa15569158 # v1.4.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REVIEWERS: ${{ vars.REVIEWERS }}
+          MAX_REVIEWERS: '2'
         with:
-          reviewers: ${{ vars.REVIEWERS }}
-          max-num-of-reviewers: 2
+          script: |
+            const pr = context.payload.pull_request;
+            const title = pr.title.toUpperCase();
+            if (pr.draft || title.includes('SKIP ASSIGN') || title.includes('ASSIGN SKIP')) {
+              return;
+            }
+            const candidates = new Set(
+              (process.env.REVIEWERS ?? '')
+                .replace(/\s/g, '')
+                .split(',')
+                .filter((r) => r.length > 0),
+            );
+            candidates.delete(pr.user.login);
+            const reviewers = [...candidates];
+            const max = parseInt(process.env.MAX_REVIEWERS, 10);
+            while (reviewers.length > max) {
+              reviewers.splice(Math.floor(Math.random() * reviewers.length), 1);
+            }
+            if (reviewers.length) {
+              await github.rest.pulls.requestReviewers({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                reviewers,
+              });
+            }
 
   remove-review:
     if: >-
