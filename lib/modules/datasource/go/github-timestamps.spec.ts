@@ -320,14 +320,16 @@ describe('modules/datasource/go/github-timestamps', () => {
       expect(queryByName).toHaveBeenCalledTimes(2);
     });
 
-    it('keeps settled results for days and other results for 30 minutes', async () => {
+    it('keeps settled results for days, old tags without a Release for a day and other results for 30 minutes', async () => {
       const setCache = vi.spyOn(packageCache, 'set');
       queryByName.mockResolvedValueOnce(
         tagsAndReleases({
           tags: [
             tag('v1.0.0', '2026-01-01T00:00:00Z'),
             tag('v1.1.0', '2026-11-01T00:00:00Z'),
+            tag('v1.5.0', '2026-01-01T00:00:00Z'),
           ],
+          releases: [release('v1.5.0', '2026-01-02T00:00:00Z')],
         }),
       );
 
@@ -335,8 +337,10 @@ describe('modules/datasource/go/github-timestamps', () => {
         http,
         repository,
         [
-          // found, and published more than 90 days ago
+          // tag without a Release, created more than 90 days ago
           { name: 'v1.0.0', proxyTimestamp: undefined },
+          // Release published more than 90 days ago
+          { name: 'v1.5.0', proxyTimestamp: undefined },
           // found, and published less than 90 days ago
           {
             name: 'v1.1.0',
@@ -362,7 +366,8 @@ describe('modules/datasource/go/github-timestamps', () => {
         setCache.mock.calls.map(([, key, , ttl]) => [key, ttl]),
       );
       expect(ttls).toEqual({
-        'tag:https://github.com:foo/bar:v1.0.0': 7 * 24 * 60,
+        'tag:https://github.com:foo/bar:v1.0.0': 24 * 60,
+        'tag:https://github.com:foo/bar:v1.5.0': 7 * 24 * 60,
         'tag:https://github.com:foo/bar:v1.1.0': 30,
         'tag:https://github.com:foo/bar:v1.2.0': 7 * 24 * 60,
         'tag:https://github.com:foo/bar:v1.3.0': 30,

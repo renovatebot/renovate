@@ -37,6 +37,11 @@ const unsettledTtlMinutes = 30;
 const settledTtlMinutes = 7 * 24 * 60;
 
 /**
+ * A tag without a Release is checked again sooner, as a Release which is published for it later takes precedence over the time of the tag.
+ */
+const tagOnlyTtlMinutes = 24 * 60;
+
+/**
  * As long as the default `cacheHardTtlMinutes`, for which the releases cache keeps a stale copy of the releases.
  */
 const sourceTtlMinutes = 7 * 24 * 60;
@@ -163,17 +168,32 @@ async function getCachedTimestamp(
     ?.timestamp;
 }
 
+function getTtlMinutes(
+  timestamp: Timestamp | null,
+  proxyTimestamp: Timestamp | null | undefined,
+  hasRelease: boolean,
+): number {
+  if (!isSettled(timestamp ?? proxyTimestamp)) {
+    return unsettledTtlMinutes;
+  }
+
+  if (timestamp && !hasRelease) {
+    return tagOnlyTtlMinutes;
+  }
+
+  return settledTtlMinutes;
+}
+
 /**
- * A timestamp which is older than `githubRefinementDays` is kept for days. For a name without a tag, the timestamp the Go proxy reports for the version decides.
+ * A timestamp which is older than `githubRefinementDays` is kept for days, and for one day if it is the time of a tag without a Release. For a name without a tag, the timestamp the Go proxy reports for the version decides.
  */
 async function setCachedTimestamp(
   source: GithubPackageConfig,
   { name, proxyTimestamp }: TagRequest,
   timestamp: Timestamp | null,
+  hasRelease: boolean,
 ): Promise<void> {
-  const ttlMinutes = isSettled(timestamp ?? proxyTimestamp)
-    ? settledTtlMinutes
-    : unsettledTtlMinutes;
+  const ttlMinutes = getTtlMinutes(timestamp, proxyTimestamp, hasRelease);
   await packageCache.set(
     cacheNamespace,
     getTagCacheKey(source, name),
@@ -229,6 +249,7 @@ async function fetchTimestamps(
   );
   const timestamps = getTimestampsByName(github);
   const failedNames = new Set(github.failedNames);
+  const releaseNames = new Set(github.releases.map(({ version }) => version));
   const resolved = missing.filter(({ name }) => !failedNames.has(name));
   for (const { name } of resolved) {
     result.set(name, timestamps.get(name) ?? null);
@@ -236,7 +257,12 @@ async function fetchTimestamps(
 
   if (isCacheable(isPublic)) {
     await p.map(resolved, (request) =>
-      setCachedTimestamp(source, request, timestamps.get(request.name) ?? null),
+      setCachedTimestamp(
+        source,
+        request,
+        timestamps.get(request.name) ?? null,
+        releaseNames.has(request.name),
+      ),
     );
   }
 
