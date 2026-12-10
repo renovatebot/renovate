@@ -1,3 +1,4 @@
+import { parse as parseQuery } from 'node:querystring';
 import {
   isArray,
   isNonEmptyString,
@@ -350,30 +351,128 @@ export type Links = Record<string, Link>;
 
 export type LinkHeaderLinks = Links;
 
-function isEntrySeparator(char: string): boolean {
-  return char === ',' || char.trim() === '';
+function isWhitespace(char: string): boolean {
+  return char.trim() === '';
+}
+
+function skipWhitespace(text: string, from: number): number {
+  let index = from;
+  while (index < text.length && isWhitespace(text[index])) {
+    index++;
+  }
+  return index;
 }
 
 /**
- * Registries such as Docker Hub end the header with `, `, which must not end up in the last parameter value.
+ * Splits at runs of whitespace like `split(/\s+/)`, which keeps empty strings at the edges.
+ * The `regEx` function does not match all Unicode whitespace with `\s`.
  */
-function trimTrailingSeparators(entry: string): string {
-  let end = entry.length;
-  while (end > 0 && isEntrySeparator(entry[end - 1])) {
-    end--;
+function splitOnWhitespace(text: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let index = 0;
+  while (index < text.length) {
+    if (isWhitespace(text[index])) {
+      parts.push(text.slice(start, index));
+      index = skipWhitespace(text, index);
+      start = index;
+    } else {
+      index++;
+    }
   }
-  return entry.slice(0, end);
+  parts.push(text.slice(start));
+  return parts;
 }
 
-function stripQuotes(value: string): string {
-  let result = value;
-  if (result.startsWith('"')) {
-    result = result.slice(1);
+/**
+ * Splits at each `,`, optional whitespace and `<`, like `split(/,\s*</)`.
+ */
+function splitEntries(header: string): string[] {
+  const entries: string[] = [];
+  let start = 0;
+  let from = 0;
+  for (
+    let comma = header.indexOf(',', from);
+    comma !== -1;
+    comma = header.indexOf(',', from)
+  ) {
+    const next = skipWhitespace(header, comma + 1);
+    if (header[next] === '<') {
+      entries.push(header.slice(start, comma));
+      start = next + 1;
+      from = start;
+    } else {
+      from = comma + 1;
+    }
   }
-  if (result.endsWith('"')) {
-    result = result.slice(0, -1);
+  entries.push(header.slice(start));
+  return entries;
+}
+
+/**
+ * Returns the query of a URL like `url.parse(url).query`.
+ */
+function getUrlQuery(url: string): string {
+  const hash = url.indexOf('#');
+  let end = hash === -1 ? url.length : hash;
+  if (hash === -1) {
+    while (end > 0 && isUrlWhitespace(url[end - 1])) {
+      end--;
+    }
   }
-  return result;
+  const queryStart = url.indexOf('?');
+  return queryStart === -1 || queryStart >= end
+    ? ''
+    : url.slice(queryStart + 1, end);
+}
+
+function isUrlWhitespace(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code <= 32 || code === 0xa0 || code === 0xfeff;
+}
+
+/**
+ * Finds where the value of a `name=value` parameter starts after the `=` at `afterEquals - 1`,
+ * like the regex `\s*"?([^"]+)"?` would match it. Returns -1 if there is no value.
+ */
+function findValueStart(param: string, afterEquals: number): number {
+  const position = skipWhitespace(param, afterEquals);
+  const char = param.charAt(position);
+  if (char !== '' && char !== '"') {
+    return position;
+  }
+  const next = param.charAt(position + 1);
+  if (char === '"' && next !== '' && next !== '"') {
+    return position + 1;
+  }
+  // the regex gives back one whitespace character to the value
+  return position > afterEquals ? position - 1 : -1;
+}
+
+/**
+ * Emulates `param.match(/\s*(.+)\s*=\s*"?([^"]+)"?/)` and returns `[m[1], m[2]]`.
+ *
+ * The key is greedy, so it ends at the last `=` that is followed by a value. It keeps trailing whitespace.
+ */
+function parseParam(param: string): [string, string] | null {
+  const first = skipWhitespace(param, 0);
+  // the key needs at least one character, which can be the last leading whitespace character
+  const lowest = Math.max(first, 1);
+  for (
+    let equals = param.lastIndexOf('=');
+    equals >= lowest;
+    equals = param.lastIndexOf('=', equals - 1)
+  ) {
+    const valueStart = findValueStart(param, equals + 1);
+    if (valueStart !== -1) {
+      const quote = param.indexOf('"', valueStart);
+      return [
+        param.slice(equals > first ? first : first - 1, equals),
+        param.slice(valueStart, quote === -1 ? param.length : quote),
+      ];
+    }
+  }
+  return null;
 }
 
 function parseLinkEntry(entry: string): Link | null {
@@ -382,36 +481,31 @@ function parseLinkEntry(entry: string): Link | null {
     return null;
   }
   const url = entry.slice(entry.startsWith('<') ? 1 : 0, urlEnd);
-  const info: Record<string, string> = {};
-  try {
-    for (const [key, value] of new URL(url, 'http://localhost').searchParams) {
-      if (!(key in info)) {
-        info[key] = value;
-      }
-    }
-  } catch {
-    // keep the entry, but without query parameters
-  }
-
-  const params = entry.slice(urlEnd + 1).split(';');
+  // `.*` does not match line terminators
+  const rest = entry.slice(urlEnd + 1);
+  const lineEnd = rest.search(regEx(/[\n\r\u2028\u2029]/));
+  const params = (lineEnd === -1 ? rest : rest.slice(0, lineEnd)).split(';');
   // the text before the first `;` is not a parameter
-  for (const param of params.slice(1)) {
-    const eq = param.indexOf('=');
-    if (eq === -1) {
-      continue;
-    }
-    const name = param.slice(0, eq).trim().toLowerCase();
-    const value = stripQuotes(param.slice(eq + 1).trim());
-    if (name && value) {
-      info[name] = value;
+  params.shift();
+
+  const paramMap = new Map<string, string>();
+  for (const param of params) {
+    const parsed = parseParam(param);
+    if (parsed) {
+      paramMap.set(parsed[0], parsed[1]);
     }
   }
-  info.url = url;
-  return info as Link;
+  return {
+    ...parseQuery(getUrlQuery(url)),
+    ...Object.fromEntries(paramMap),
+    url,
+  } as Link;
 }
 
 /**
  * Parses an HTTP `Link` header into an object keyed by `rel` value.
+ *
+ * Behaves like the `parse-link-header` package, but in linear time.
  */
 export function parseLinkHeader(
   linkHeader: string | null | undefined,
@@ -424,12 +518,12 @@ export function parseLinkHeader(
     return null;
   }
   const links = new Map<string, Link>();
-  for (const entry of linkHeader.split(regEx(/,\s*</))) {
-    const info = parseLinkEntry(trimTrailingSeparators(entry));
-    if (!info?.rel) {
+  for (const entry of splitEntries(linkHeader)) {
+    const info = parseLinkEntry(entry);
+    if (!isNonEmptyString(info?.rel)) {
       continue;
     }
-    for (const rel of info.rel.split(regEx(/\s+/))) {
+    for (const rel of splitOnWhitespace(info.rel)) {
       links.set(rel, { ...info, rel });
     }
   }
