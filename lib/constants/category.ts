@@ -11,6 +11,7 @@ export const Categories = [
   'dotnet',
   'elixir',
   'elm',
+  'erlang',
   'golang',
   'haskell',
   'helm',
