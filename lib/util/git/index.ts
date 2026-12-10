@@ -4,6 +4,7 @@ import {
   isBoolean,
   isNonEmptyObject,
   isNonEmptyStringAndNotWhitespace,
+  isNullOrUndefined,
   isString,
   isTruthy,
 } from '@sindresorhus/is';
@@ -45,7 +46,7 @@ import { getChildEnv } from '../exec/utils.ts';
 import { coerceObject } from '../object.ts';
 import { newlineRegex, regEx } from '../regex.ts';
 import type { LongCommitSha } from '../schema-utils/git.ts';
-import { toLongCommitSha } from '../schema-utils/git.ts';
+import { longShaPattern, toLongCommitSha } from '../schema-utils/git.ts';
 import { matchRegexOrGlobList } from '../string-match.ts';
 import { logWarningIfUnicodeHiddenCharactersInPackageFile } from '../unicode.ts';
 import { getGitEnvironmentVariables } from './auth.ts';
@@ -487,7 +488,7 @@ export async function cloneSubmodules(
         submoduleGit.submoduleUpdate(['--init', '--recursive', submodule]),
       );
     } catch (err) {
-      logger.warn({ err, submodule }, `Unable to initialise git submodule`);
+      logger.warn({ err, submodule }, `Unable to initialize git submodule`);
     }
   }
 }
@@ -539,8 +540,9 @@ export const syncGit = withInstrumenting(
           await git.raw(['remote', 'set-url', 'origin', config.url]);
           const fetchStart = Date.now();
           await gitRetry(() => git.fetch(['--prune', 'origin']));
-          config.currentBranch =
-            config.currentBranch || (await getDefaultBranch(git));
+          if (!config.currentBranch) {
+            config.currentBranch = await getDefaultBranch(git);
+          }
           await resetToBranch(config.currentBranch);
           await cleanLocalBranches();
           const durationMs = Math.round(Date.now() - fetchStart);
@@ -624,10 +626,11 @@ export const syncGit = withInstrumenting(
       }
       logger.warn({ err }, 'Cannot retrieve latest commit');
     }
-    config.currentBranch =
-      config.currentBranch ??
-      config.defaultBranch ??
-      (await getDefaultBranch(git));
+    let currentBranch = config.currentBranch ?? config.defaultBranch;
+    if (isNullOrUndefined(currentBranch)) {
+      currentBranch = await getDefaultBranch(git);
+    }
+    config.currentBranch = currentBranch;
     /* v8 ignore next -- TODO: add test #40625 */
     delete getCache()?.semanticCommits;
 
@@ -1513,12 +1516,15 @@ export async function prepareCommit({
       { deletedFiles, ignoredFiles, result: commitRes },
       `git commit`,
     );
-    if (!force && !(await hasDiff('HEAD', `origin/${branchName}`))) {
-      logger.debug(
-        { branchName, deletedFiles, addedModifiedFiles, ignoredFiles },
-        'No file changes detected. Skipping commit',
-      );
-      return null;
+    if (!force) {
+      const hasChanges = await hasDiff('HEAD', `origin/${branchName}`);
+      if (!hasChanges) {
+        logger.debug(
+          { branchName, deletedFiles, addedModifiedFiles, ignoredFiles },
+          'No file changes detected. Skipping commit',
+        );
+        return null;
+      }
     }
 
     const commitSha = toLongCommitSha(
@@ -1739,10 +1745,13 @@ export async function clearRenovateRefs(): Promise<void> {
 }
 
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  String.raw`^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>${longShaPattern})\s+(?<newSha>${longShaPattern})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$`,
 );
 
-const treeShaRegex = regEx(/tree\s+(?<treeSha>[0-9a-f]{40})\s*/);
+const treeShaRegex = regEx(
+  String.raw`^tree\s+(?<treeSha>${longShaPattern})$`,
+  'm',
+);
 
 /**
  * Get the tree SHA for a commit.

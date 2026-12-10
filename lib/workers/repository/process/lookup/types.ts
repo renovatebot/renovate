@@ -46,6 +46,12 @@ export interface LookupUpdateConfig
    * As this is due to the package ecossytem/manager in use, this shouldn't be overridable by `packageRules`
    */
   digestManagedExternally?: boolean;
+  /**
+   * The manager can't write a digest into this dependency, so Renovate must not pin one.
+   *
+   * As this is due to the manager in use, this shouldn't be overridable by `packageRules`
+   */
+  digestPinningUnsupported?: boolean;
   rollbackPrs?: boolean;
   currentDigest?: string;
   lockedVersion?: string;
@@ -81,6 +87,8 @@ export interface UpdateResult {
   fixedVersion?: string;
   updates: LookupUpdate[];
   warnings: ValidationMessage[];
+  /** True when the lookup failed with an error that only fails this dependency. */
+  lookupFailed?: boolean;
   versioning?: string;
   currentVersionAgeInDays?: number;
   currentVersionTimestamp?: Timestamp;

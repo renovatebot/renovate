@@ -70,7 +70,25 @@ include = [
 - `oci::` entries with a digest but no tag do not support comment hints.
 
 Renovate does not fetch the included files, so the tools they define are not updated.
-`include` entries are not locked by `mise.lock`.
+Remote `include` references are not locked by `mise.lock`.
+
+### Local `include` files
+
+Renovate does not extract the tools of local `include` files, such as `include = ["../toolsets/node.toml"]`, so it only updates them if the file matches the `managerFilePatterns` of the `mise` manager:
+
+```json
+{
+  "mise": {
+    "managerFilePatterns": ["/^toolsets/[^/]+\\.toml$/"]
+  }
+}
+```
+
+mise locks the tools of an included file in the lock file of the config file which includes it.
+When Renovate updates a tool in an included file, it also runs `mise lock` for each mise config file that includes it with a relative path and has a lock file.
+Templated `include` entries, like `{{config_root}}/toolsets/node.toml`, are not resolved.
+This requires `mise` in `allowedUnsafeExecutions`, as safe mode skips `include` entries.
+Lock file maintenance updates those lock files through their own config files.
 
 ### Lock file support
 
@@ -107,28 +125,48 @@ Renovate recognizes environment-specific lock files:
 - `mise.{env}.lock` - environment-specific lock files (e.g., `mise.production.lock`)
 - `mise.{env}.local.lock` - environment-specific local lock files, typically ignored alongside `mise.{env}.local.toml`
 
+In a [monorepo](https://mise.jdx.dev/tasks/monorepo.html) whose root config sets `monorepo_root = true` and `[monorepo] lockfile = true`, mise keeps the tools of every project in the root's lock files, so Renovate reads and updates those instead of a lock file beside each project's config.
+
 For more information about mise lock files, see the [mise lock file documentation](https://mise.jdx.dev/dev-tools/mise-lock.html).
 
 ### Trust model for lock file updates
 
 Running `mise lock` can execute repository-defined behavior, so Renovate treats mise lockfile refreshes as an unsafe execution.
 
-Self-hosted administrators must explicitly allow this path by including `mise` in the global [`allowedUnsafeExecutions`](../../../self-hosted-configuration.md#allowedunsafeexecutions) setting.
+By default, Renovate runs `mise lock` in [safe mode](https://mise.jdx.dev/configuration/settings.html#safe) (`MISE_SAFE=1`), which needs mise `2026.7.12` or newer.
+This path does not need `mise` in [`allowedUnsafeExecutions`](../../../self-hosted-configuration.md#allowedunsafeexecutions).
 
-Because mise lock can execute repository-defined scripts, Renovate treats lockfile refreshes as an unsafe execution and attempts to run mise in [safe mode](https://mise.jdx.dev/configuration/settings.html#safe).
-
-If mise does not support safe mode or version detection fails, Renovate blocks all mise operations.
+If the mise version does not support safe mode or cannot be detected, Renovate skips the `mise.lock` update, unless `mise` is in `allowedUnsafeExecutions`.
+Extracting and updating the mise config files still works.
 
 #### Allowing Unsafe Executions
 
 Self-hosted administrators can permit these operations by adding "mise" to the global [`allowedUnsafeExecutions`](../../../self-hosted-configuration.md#allowedunsafeexecutions) configuration.
+Renovate then runs `mise lock` without safe mode.
 
 Once allowed, Renovate runs mise trust before mise lock when a mise.lock file is present. This exposes the trust step in execution logs and defers trust rules to mise.
+When it updates a monorepo root lock file, Renovate also runs `mise trust` on the monorepo root config, because `mise lock` loads it.
 
 In particular:
 
 - an existing `mise.lock` is required
 - self-hosted administrators decide whether this unsafe execution is acceptable for their environment
+
+### Tool versions as constraints
+
+Renovate uses the versions of tools which it can install, like `node`, `pnpm`, `python` or `rust`, as [`constraints`](../../../configuration-options.md#constraints) for artifact updates of other managers in the directory tree of the mise config file.
+They apply to the directory of the mise config file and its subdirectories, so a `mise.toml` with `rust = "1.90.0"` makes Renovate use Rust `1.90.0` when it updates the `Cargo.lock` of the `Cargo.toml` next to it.
+The lookup of new versions does not use them.
+For `.config/mise.toml`, `mise/config.toml` and the like, this is the directory which holds the `.config` or `mise` directory.
+
+- The locked version from `mise.lock` is used, otherwise the version in the config file, which is also used if the locked version does not start with it, like mise does
+- Versions like `latest`, `lts`, `ref:` or `path:` without a locked version set no constraint, as do partial versions like `3.12` for tools whose versioning reads them as a single version, and versions with a suffix like `1.17.3-otp-27`; they still hide the version of the tool in a mise config file of a parent directory, like mise does
+- A branch which updates the version of a tool uses the new version for the other updates in the same branch
+- Only the top level `tools` are used, not `tasks.*.tools`
+- Only mise TOML config files are used, not `.tool-versions` files, which belong to the [`asdf`](../asdf/index.md) manager
+- Environment-specific config files like `mise.production.toml` are ignored, while all files in `.config/mise/conf.d` are used, like mise does
+- A mise config file in a deeper directory takes precedence over one in a parent directory, and within a directory the [order of mise](https://github.com/jdx/mise/blob/02d59ef93faf219319cccac23249501e8763e2da/src/config/mod.rs#L2530-L2608) applies, like `mise.local.toml` over `mise.toml`
+- `constraints` from the Renovate config take precedence, as do constraints which the manager detects itself, like `packageManager` in a `package.json`, unless the mise version is within them, like `20.11.0` within an `engines` range of `>=18`, or `9.12.0` within the `>=9` which Renovate reads from the `lockfileVersion` of a `pnpm-lock.yaml`
 
 ### Renovate only updates primary versions
 
@@ -220,7 +258,7 @@ Renovate's `mise` manager does not support the following tool syntax:
   e.g. [`aqua:helm/helm`](https://github.com/aquaproj/aqua-registry/blob/main/pkgs/helm/helm/registry.yaml) is not supported, but `helm` or `aqua:helm` is supported.
 
 - `aqua` packages with [`version_filter`](https://aquaproj.github.io/docs/reference/registry-config/version-prefix).
-  We don't read the aqua registry itself, so we can't support this feature.
+  We do not read the aqua registry itself, so we cannot support this feature.
   If some packages using `version_filter` like [`aqua:biomejs/biome`](https://github.com/aquaproj/aqua-registry/blob/main/pkgs/biomejs/biome/registry.yaml) are not updated or updated incorrectly, set `extractVersion` in the Renovate config manually like below.
 
   ```json
