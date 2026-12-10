@@ -15,10 +15,11 @@ export function parsePackage(packageName: string): PackageConfig {
   const pathname = trimLeadingSlash(u.pathname);
   const vendor = getVendor(pathname);
   const useSystem = u.searchParams.get('system') === 'true';
-  const useGraalvmDefaults = vendor === 'oracle-graalvm' && !useSystem;
+  // vendors other than adoptium are looked up in mise's per-platform catalog
+  const useCatalogDefaults = vendor !== 'adoptium' && !useSystem;
   let architecture: Nullish<string> = u.searchParams.get('architecture');
   let os: Nullish<string> = u.searchParams.get('os');
-  if (useGraalvmDefaults) {
+  if (useCatalogDefaults) {
     architecture ??= 'x86_64';
     os ??= 'linux';
   } else {
@@ -34,9 +35,12 @@ export function parsePackage(packageName: string): PackageConfig {
   };
 }
 
-function getVendor(name: string): JavaVendor {
+export function getVendor(name: string): JavaVendor {
   if (name.includes('oracle-graalvm')) {
     return 'oracle-graalvm';
+  }
+  if (name.startsWith('temurin-')) {
+    return 'temurin';
   }
   return 'adoptium'; // Default for backwards compatibility
 }
@@ -60,9 +64,9 @@ function getSystemArchitecture(
     return null;
   }
 
-  return vendor === 'oracle-graalvm'
-    ? getGraalvmArchitecture()
-    : getAdoptiumArchitecture();
+  return vendor === 'adoptium'
+    ? getAdoptiumArchitecture()
+    : getGraalvmArchitecture();
 }
 
 function getGraalvmArchitecture(): Nullish<string> {
@@ -110,7 +114,7 @@ function getSystemOs(useSystem: boolean, vendor: JavaVendor): Nullish<string> {
     return null;
   }
 
-  return vendor === 'oracle-graalvm' ? getGraalvmOs() : getAdoptiumOs();
+  return vendor === 'adoptium' ? getAdoptiumOs() : getGraalvmOs();
 }
 
 function getGraalvmOs(): Nullish<string> {

@@ -23,3 +23,6 @@ For example, to get only Linux x64 jre releases, you can pass `java-jre?os=linux
 See <https://api.adoptium.net/q/swagger-ui/#/Release%20Info/getReleaseVersions> for allowed values.
 
 Use `java?system=true` to let renovate detect the current `os` and `architecture`.
+
+The `temurin-jdk` and `oracle-graalvm-jdk` (and `-jre`) package names are looked up in [mise's Java catalog](https://mise-java.jdx.dev/) instead, so the versions match what `mise ls-remote java` lists.
+They default to `os=linux&architecture=x86_64`.
