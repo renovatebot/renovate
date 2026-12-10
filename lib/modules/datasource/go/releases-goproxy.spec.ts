@@ -118,7 +118,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .mockImplementation(async () => {
           const tags = await githubQueryTags();
           const releases = await githubQueryReleases();
-          return { tags, releases };
+          return { tags, releases, failedNames: [] };
         });
     });
 

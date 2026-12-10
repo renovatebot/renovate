@@ -20,6 +20,7 @@ describe('modules/manager/gomod/integration', () => {
     vi.spyOn(githubGraphql, 'queryTagsAndReleasesByName').mockResolvedValue({
       tags: [],
       releases: [],
+      failedNames: [],
     });
   });
 
