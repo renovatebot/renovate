@@ -42,7 +42,6 @@
       {
         "paths": [
           "nock",
-          "parse-link-header",
           "path",
           {
             "name": "simple-git",
@@ -493,7 +492,7 @@
         "no-restricted-imports": [
           "error",
           {
-            "paths": ["nock", "parse-link-header", "path"],
+            "paths": ["nock", "path"],
             "patterns": [
               {
                 "group": [

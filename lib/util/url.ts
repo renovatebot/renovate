@@ -5,8 +5,6 @@ import {
   isString,
   isUrlInstance,
 } from '@sindresorhus/is';
-// oxlint-disable-next-line no-restricted-imports
-import _parseLinkHeader from 'parse-link-header';
 import urlJoin from 'url-join';
 import { logger } from '../logger/index.ts';
 import { regEx } from './regex.ts';
@@ -342,11 +340,67 @@ export function withoutUrlCredentials(text: string): string {
   });
 }
 
-export type LinkHeaderLinks = _parseLinkHeader.Links;
+export interface Link {
+  url: string;
+  rel: string;
+  [key: string]: string;
+}
 
+export type Links = Record<string, Link>;
+
+export type LinkHeaderLinks = Links;
+
+function stripQuotes(value: string): string {
+  let result = value;
+  if (result.startsWith('"')) {
+    result = result.slice(1);
+  }
+  if (result.endsWith('"')) {
+    result = result.slice(0, -1);
+  }
+  return result;
+}
+
+function parseLinkEntry(entry: string): Link | null {
+  const urlEnd = entry.indexOf('>');
+  if (urlEnd === -1) {
+    return null;
+  }
+  const url = entry.slice(entry.startsWith('<') ? 1 : 0, urlEnd);
+  const info: Record<string, string> = {};
+  try {
+    for (const [key, value] of new URL(url, 'http://localhost').searchParams) {
+      if (!(key in info)) {
+        info[key] = value;
+      }
+    }
+  } catch {
+    // keep the entry, but without query parameters
+  }
+
+  const params = entry.slice(urlEnd + 1).split(';');
+  // the text before the first `;` is not a parameter
+  for (const param of params.slice(1)) {
+    const eq = param.indexOf('=');
+    if (eq === -1) {
+      continue;
+    }
+    const name = param.slice(0, eq).trim().toLowerCase();
+    const value = stripQuotes(param.slice(eq + 1).trim());
+    if (name && value) {
+      info[name] = value;
+    }
+  }
+  info.url = url;
+  return info as Link;
+}
+
+/**
+ * Parses an HTTP `Link` header into an object keyed by `rel` value.
+ */
 export function parseLinkHeader(
   linkHeader: string | null | undefined,
-): LinkHeaderLinks | null {
+): Links | null {
   if (!isNonEmptyString(linkHeader)) {
     return null;
   }
@@ -354,7 +408,17 @@ export function parseLinkHeader(
     logger.warn({ linkHeader }, 'Link header too long.');
     return null;
   }
-  return _parseLinkHeader(linkHeader);
+  const links = new Map<string, Link>();
+  for (const entry of linkHeader.split(regEx(/,\s*</))) {
+    const info = parseLinkEntry(entry);
+    if (!info?.rel) {
+      continue;
+    }
+    for (const rel of info.rel.split(regEx(/\s+/))) {
+      links.set(rel, { ...info, rel });
+    }
+  }
+  return Object.fromEntries(links);
 }
 
 /**
