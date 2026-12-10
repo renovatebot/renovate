@@ -1,7 +1,115 @@
 import upath from 'upath';
+import { localPathExists, readLocalFile } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
-import type { MiseLockFile } from './schema.ts';
-import type { MiseConfigType } from './types.ts';
+import type { MiseLockFile, MiseLockTool } from './schema.ts';
+import { MiseMonorepoFile } from './schema.ts';
+import type { MiseConfigType, MiseLockFileLocation } from './types.ts';
+
+/**
+ * The config files in a directory that can make it a monorepo root, highest
+ * precedence first, as mise reads them.
+ * Matches MISE_CONFIG_FILENAMES in mise's src/config/mod.rs, without conf.d.
+ */
+const rootConfigFiles = [
+  '.mise.toml',
+  'mise.toml',
+  'mise/config.toml',
+  '.mise/config.toml',
+  '.config/mise.toml',
+  '.config/mise/mise.toml',
+  '.config/mise/config.toml',
+];
+
+/**
+ * Matches the part of a config path below the directory it configures, such
+ * as `.config/mise.toml` or `.mise/conf.d/node.toml`.
+ */
+const configLayoutRegex = regEx(
+  /(?:^|\/)(?:\.config\/mise\/(?:conf\.d\/.+|[^/]+)|\.config\/[^/]+|(?:\.mise|mise)\/(?:conf\.d\/.+|config[^/]*))$/,
+);
+
+/** The directory that a mise config file configures. */
+function getConfigRoot(configPath: string): string {
+  const match = configLayoutRegex.exec(configPath);
+  const dir = match
+    ? configPath.slice(0, match.index)
+    : upath.dirname(configPath);
+  return dir || '.';
+}
+
+interface MonorepoRoot {
+  lockfile: boolean;
+  lockDir: string;
+  configPath: string;
+}
+
+/**
+ * Reads the monorepo settings of the configs in `dir`. As in mise, the
+ * highest-precedence config that sets each setting wins, and the root's lock
+ * files go in `.config/` when `.config/mise.toml` declares the root.
+ * Returns `null` when `dir` is not a monorepo root.
+ */
+async function readMonorepoRoot(dir: string): Promise<MonorepoRoot | null> {
+  let monorepoRoot: boolean | undefined;
+  let lockfile: boolean | undefined;
+  let declaredIn = '';
+  for (const name of rootConfigFiles) {
+    const path = upath.join(dir, name);
+    if (!(await localPathExists(path))) {
+      continue;
+    }
+    const config = MiseMonorepoFile.parse(await readLocalFile(path, 'utf8'));
+    monorepoRoot ??= config.monorepo_root;
+    lockfile ??= config.monorepo.lockfile;
+    if (config.monorepo_root) {
+      declaredIn ||= name;
+    }
+  }
+  if (!monorepoRoot) {
+    return null;
+  }
+  const lockDir =
+    declaredIn === '.config/mise.toml' ? upath.join(dir, '.config') : dir;
+  return {
+    lockfile: lockfile === true,
+    lockDir,
+    configPath: upath.join(dir, declaredIn),
+  };
+}
+
+/**
+ * Finds the lock file that `mise lock` updates for a mise config file.
+ *
+ * That's the lock file beside the config, unless the nearest monorepo root
+ * at or above the config's directory sets `[monorepo] lockfile = true`: then
+ * every project's tools are locked in the root's lock files. The root lock
+ * file keeps the config's name, such as `mise.test.lock` for `mise.test.toml`.
+ * Matches mise's lockfile_path_for_config() and monorepo_lockfile_dir() logic.
+ *
+ * TODO: from mise 2027.6.0 an unset `[monorepo] lockfile` means `true` too.
+ *
+ * @see https://mise.jdx.dev/dev-tools/mise-lock.html#monorepos
+ */
+export async function findLockFile(
+  configPath: string,
+): Promise<MiseLockFileLocation> {
+  const lockFileName = getLockFileName(configPath);
+  for (let dir = getConfigRoot(configPath); ; dir = upath.dirname(dir)) {
+    const root = await readMonorepoRoot(dir);
+    if (root?.lockfile) {
+      const rootLockFileName = upath.join(
+        root.lockDir,
+        upath.basename(lockFileName),
+      );
+      return rootLockFileName === lockFileName
+        ? { lockFileName }
+        : { lockFileName: rootLockFileName, rootConfigPath: root.configPath };
+    }
+    if (root || dir === '.') {
+      return { lockFileName };
+    }
+  }
+}
 
 /**
  * Parses the config file name to determine its type (local, env-specific, or default).
@@ -47,6 +155,39 @@ export function getLockFileName(configPath: string): string {
 }
 
 /**
+ * Derives the directory where `mise lock` writes the native dependency
+ * sidecars (such as `uv.lock` or `aube-lock.yaml`) for a lock file.
+ * Matches mise's sidecar_root() logic from src/lockfile/graph.rs
+ *
+ * @see https://mise.jdx.dev/dev-tools/mise-lock.html#native-dependency-sidecars
+ */
+export function getSidecarDir(lockFileName: string): string {
+  const dirname = upath.dirname(lockFileName);
+  const basename = upath.basename(dirname);
+
+  let sidecarDir: string;
+  if (basename === '.mise') {
+    sidecarDir = upath.join(dirname, 'locks');
+  } else if (
+    basename === 'mise' &&
+    upath.basename(upath.dirname(dirname)) === '.config'
+  ) {
+    sidecarDir = upath.join(dirname, 'locks');
+  } else if (basename === '.config') {
+    sidecarDir = upath.join(dirname, 'mise', 'locks');
+  } else {
+    sidecarDir = upath.join(dirname, '.mise', 'locks');
+  }
+
+  // non-default lock files keep their sidecars in a subdirectory named after them
+  if (upath.basename(lockFileName) !== 'mise.lock') {
+    sidecarDir = upath.join(sidecarDir, upath.basename(lockFileName, '.lock'));
+  }
+
+  return sidecarDir;
+}
+
+/**
  * Get the locked version for a dependency from the parsed lock file.
  *
  * Mise lock files use different key formats depending on whether a tool is in
@@ -79,6 +220,17 @@ export function getLockedVersion(
   lockFileData: MiseLockFile,
   depName: string,
 ): string | undefined {
+  return getLockedTool(lockFileData, depName)?.[0]?.version;
+}
+
+/**
+ * Returns the lockfile entries for a dependency, using the same backend-name
+ * fallback as getLockedVersion().
+ */
+export function getLockedTool(
+  lockFileData: MiseLockFile,
+  depName: string,
+): MiseLockTool[] | undefined {
   // Try full name first (for non-registry tools like ubi:, aqua:)
   let lockedTools = lockFileData.tools[depName];
 
@@ -91,5 +243,5 @@ export function getLockedVersion(
     }
   }
 
-  return lockedTools?.[0]?.version;
+  return lockedTools;
 }

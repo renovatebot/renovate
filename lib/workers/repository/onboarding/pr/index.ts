@@ -1,4 +1,4 @@
-import { isNumber, isString } from '@sindresorhus/is';
+import { isNumber } from '@sindresorhus/is';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { RenovateConfig } from '../../../../config/types.ts';
 import { REPOSITORY_CLOSED_ONBOARDING } from '../../../../constants/error-messages.ts';
@@ -7,14 +7,15 @@ import type { PackageFile } from '../../../../modules/manager/types.ts';
 import { ensureComment } from '../../../../modules/platform/comment.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
-import { hashBody } from '../../../../modules/platform/pr-body.ts';
-import { scm } from '../../../../modules/platform/scm.ts';
+import {
+  fitSections,
+  getBodyLength,
+} from '../../../../modules/platform/utils/pr-body.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { getElapsedDays } from '../../../../util/date.ts';
 import { emojify } from '../../../../util/emoji.ts';
 import { getFile } from '../../../../util/git/index.ts';
 import { toSha256 } from '../../../../util/hash.ts';
-import * as template from '../../../../util/template/index.ts';
 import type { BranchConfig } from '../../../types.ts';
 import {
   getDepWarningsOnboardingPR,
@@ -22,14 +23,15 @@ import {
   getWarnings,
 } from '../../errors-warnings.ts';
 import type { RepositoryResult } from '../../result.ts';
-import { getPlatformPrOptions } from '../../update/pr/index.ts';
-import { prepareLabels } from '../../update/pr/labels.ts';
-import { addParticipants } from '../../update/pr/participants.ts';
+import { getRebaseCheckbox } from '../../update/pr/body/controls.ts';
+import { getPrFooter } from '../../update/pr/body/footer.ts';
+import { getPrHeader } from '../../update/pr/body/header.ts';
+import { ensureConfigPr } from '../../update/pr/ensure-config-pr.ts';
 import { isOnboardingBranchConflicted } from '../branch/onboarding-branch-cache.ts';
 import {
   OnboardingState,
   getDefaultConfigFileName,
-  getSemanticCommitPrTitle,
+  getOnboardingPrTitle,
 } from '../common.ts';
 import { getBaseBranchDesc } from './base-branch.ts';
 import { getConfigDesc } from './config-description.ts';
@@ -100,7 +102,7 @@ const FULL_SECTION_ORDER = [
 ] as const;
 
 /**
- * "Summarised" onboarding PRs list PRs before other sections.
+ * "Summarized" onboarding PRs list PRs before other sections.
  */
 const SUMMARY_SECTION_ORDER = [
   'PRLIST',
@@ -186,14 +188,7 @@ function finalizeOnboardingPrBody(
   config: RenovateConfig,
   onboardingConfigHashComment: string,
 ): string {
-  let finalPrBody = prBody;
-  if (isString(config.prHeader)) {
-    finalPrBody = `${template.compile(config.prHeader, config)}\n\n${finalPrBody}`;
-  }
-  if (isString(config.prFooter)) {
-    finalPrBody = `${finalPrBody}\n---\n\n${template.compile(config.prFooter, config)}\n`;
-  }
-  return finalPrBody + onboardingConfigHashComment;
+  return `${getPrHeader(config)}${prBody}${getPrFooter(config)}${onboardingConfigHashComment}`;
 }
 
 export async function ensureOnboardingPr(
@@ -265,141 +260,83 @@ export async function ensureOnboardingPr(
   const baseBranchDesc = getBaseBranchDesc(config);
   const prList = getExpectedPrList(config, branches);
 
-  let prBody = finalizeOnboardingPrBody(
-    fillOnboardingPrBody(
-      buildOnboardingPrTemplate(
-        config,
-        configFile,
-        rebaseCheckBox,
-        FULL_SECTION_ORDER,
+  let sectionOrder: readonly string[] = FULL_SECTION_ORDER;
+  let sections: OnboardingPrSections = {
+    packageFiles: packageFilesDesc,
+    config: configDesc,
+    baseBranch: baseBranchDesc,
+    prList,
+    warnings,
+    errors,
+  };
+  function render(prSections: OnboardingPrSections): string {
+    return finalizeOnboardingPrBody(
+      fillOnboardingPrBody(
+        buildOnboardingPrTemplate(
+          config,
+          configFile,
+          rebaseCheckBox,
+          sectionOrder,
+        ),
+        prSections,
       ),
-      {
-        packageFiles: packageFilesDesc,
-        config: configDesc,
-        baseBranch: baseBranchDesc,
-        prList,
-        warnings,
-        errors,
-      },
-    ),
-    config,
-    onboardingConfigHashComment,
-  );
+      config,
+      onboardingConfigHashComment,
+    );
+  }
 
-  if (prBody.length > platform.maxBodyLength()) {
+  const maxLength = platform.maxBodyLength();
+  function measure(prSections: OnboardingPrSections): number {
+    return getBodyLength(
+      render(prSections),
+      (body) => platform.massageMarkdown(body, config.rebaseLabel),
+      maxLength,
+    );
+  }
+
+  if (measure(sections) >= maxLength) {
     logger.debug(
       'Onboarding PR body exceeds platform limit, switching to summary PR list and package files',
     );
-    const prListSummary = getExpectedPrListSummary(config, branches);
+    sections = {
+      ...sections,
+      prList: getExpectedPrListSummary(config, branches),
+    };
     if (packageFilesDesc) {
-      const packageFilesSummary = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
       // "What to Expect" should render before "Detected Package Files" in the summary view,
       // so rebuild from a template with that section order rather than reordering the rendered body.
-      prBody = finalizeOnboardingPrBody(
-        fillOnboardingPrBody(
-          buildOnboardingPrTemplate(
-            config,
-            configFile,
-            rebaseCheckBox,
-            SUMMARY_SECTION_ORDER,
-          ),
-          {
-            packageFiles: packageFilesSummary,
-            config: configDesc,
-            baseBranch: baseBranchDesc,
-            prList: prListSummary,
-            warnings,
-            errors,
-          },
-        ),
-        config,
-        onboardingConfigHashComment,
-      );
-    } else {
-      prBody = prBody.replace(prList, prListSummary);
+      sectionOrder = SUMMARY_SECTION_ORDER;
+      sections.packageFiles = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
     }
   }
 
-  logger.trace(`prBody:\n${prBody}`);
-
-  prBody = platform.massageMarkdown(prBody, config.rebaseLabel);
-
-  if (existingPr) {
-    logger.debug('Found open onboarding PR');
-    // Check if existing PR needs updating
-    const prBodyHash = hashBody(prBody);
-    if (existingPr.bodyStruct?.hash === prBodyHash) {
-      logger.debug(`Pull Request #${existingPr.number} does not need updating`);
-      return 'onboarding';
-    }
-    // PR must need updating
-    if (GlobalConfig.get('dryRun')) {
-      logger.info('DRY-RUN: Would update onboarding PR');
-    } else {
-      await platform.updatePr({
-        number: existingPr.number,
-        prTitle: existingPr.title,
-        prBody,
-      });
-      logger.info({ pr: existingPr.number }, 'Onboarding PR updated');
-    }
-    return 'onboarding';
+  const fittedSections = fitSections(
+    sections,
+    ['warnings', 'prList'],
+    measure,
+    maxLength,
+  );
+  if (fittedSections !== sections) {
+    logger.debug(
+      'Onboarding PR body still exceeds platform limit, truncating "What to Expect" and warnings',
+    );
   }
-  logger.debug('Creating onboarding PR');
-  const labels: string[] = prepareLabels(config);
-  try {
-    if (GlobalConfig.get('dryRun')) {
-      logger.info('DRY-RUN: Would create onboarding PR');
-    } else {
-      // TODO #22198
-      const prTitle =
-        config.semanticCommits === 'enabled'
-          ? getSemanticCommitPrTitle(config)
-          : getInheritedOrGlobal('onboardingPrTitle')!;
-      const pr = await platform.createPr({
-        sourceBranch: onboardingBranch,
-        targetBranch: config.defaultBranch!,
-        prTitle,
-        prBody,
-        labels,
-        platformPrOptions: getPlatformPrOptions({
-          ...config,
-          automerge: false,
-        }),
-      });
-      logger.info(
-        { pr: `Pull Request #${pr!.number}` },
-        'Onboarding PR created',
-      );
-      await addParticipants(config, pr!);
-    }
-  } catch (err) {
-    if (
-      err.response?.statusCode === 422 &&
-      err.response?.body?.errors?.[0]?.message?.startsWith(
-        'A pull request already exists',
-      )
-    ) {
-      logger.warn(
-        'Onboarding PR already exists but cannot find it. It was probably created by a different user.',
-      );
-      await scm.deleteBranch(onboardingBranch);
-      return 'onboarding';
-    }
-    throw err;
-  }
+  const prBody = render(fittedSections);
+
+  await ensureConfigPr({
+    branchName: onboardingBranch,
+    // TODO #22198
+    targetBranch: config.defaultBranch!,
+    // Keep the title of an existing onboarding PR, because renaming it is the
+    // documented way to request a fresh onboarding PR.
+    prTitle: existingPr?.title ?? getOnboardingPrTitle(config),
+    prBody,
+    config,
+    existingPr,
+    type: 'onboarding',
+  });
 
   return 'onboarding';
-}
-
-function getRebaseCheckbox(onboardingRebaseCheckbox?: boolean): string {
-  let rebaseCheckBox = '';
-  if (onboardingRebaseCheckbox) {
-    // Create markdown checkbox
-    rebaseCheckBox = `\n\n---\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this PR, click this checkbox.\n`;
-  }
-
-  return rebaseCheckBox;
 }
 
 async function getOnboardingConfigHashComment(): Promise<string> {

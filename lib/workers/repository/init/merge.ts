@@ -3,6 +3,7 @@ import {
   isNonEmptyObject,
   isNonEmptyString,
   isString,
+  isUndefined,
 } from '@sindresorhus/is';
 import { dequal } from 'dequal';
 import { getConfigFileNames } from '../../../config/app-strings.ts';
@@ -310,7 +311,34 @@ function headersByIdentity(
  */
 function isWithinHost(matchHost: string, adminMatchHost: string): boolean {
   const url = parseUrl(matchHost) ? matchHost : `https://${matchHost}`;
-  return hostRules.matchesHost(url, adminMatchHost);
+  // by prefix only: a `matchHost` such as `https://host/path` reaches `https://host/path-other/` as well, which the admin's `https://host/path/` does not
+  return hostRules.matchesHost(url, adminMatchHost, { prefixOnly: true });
+}
+
+function isWithinAdminHost(
+  matchHost: string,
+  adminHost: string | null,
+): boolean {
+  return adminHost !== null && isWithinHost(matchHost, adminHost);
+}
+
+/**
+ * Whether the admin granted `allowInternal` for every host `matchHost` can reach. A `null` entry is a grant without host restriction.
+ */
+function isCoveredByAdminHosts(
+  adminHosts: Set<string | null> | undefined,
+  matchHost: string | undefined,
+): boolean {
+  if (!adminHosts) {
+    return false;
+  }
+  if (adminHosts.has(null)) {
+    return true;
+  }
+  return (
+    !!matchHost &&
+    [...adminHosts].some((adminHost) => isWithinAdminHost(matchHost, adminHost))
+  );
 }
 
 /**
@@ -335,6 +363,8 @@ function migrateConfigOrWarn(config: RenovateConfig): MigratedConfig {
 interface AdminSuppliedValues {
   env: Set<string>;
   headers: Map<string, Set<string | null>>;
+  /** the `allowInternal` values ('true'/'false') the admin set, recording the `matchHost` values each is set for (`null` for a host-less rule) */
+  internalGrants: Map<string, Set<string | null>>;
 }
 
 /**
@@ -359,25 +389,33 @@ function adminSuppliedValues(
 ): AdminSuppliedValues {
   const env = new Set<string>();
   const headers = new Map<string, Set<string | null>>();
+  const internalGrants = new Map<string, Set<string | null>>();
 
   for (const adminConfig of adminConfigs) {
     for (const source of [adminConfig, adminConfig.force]) {
       for (const [name, value] of Object.entries(coerceObject(source?.env))) {
         env.add(nameValueIdentity(name, value));
       }
-      for (const [identity, matchHosts] of headersByIdentity(
-        migratedHostRules(source?.hostRules),
-      )) {
+      const rules = migratedHostRules(source?.hostRules);
+      for (const [identity, matchHosts] of headersByIdentity(rules)) {
         const hosts = headers.get(identity) ?? new Set<string | null>();
         for (const matchHost of matchHosts) {
           hosts.add(matchHost);
         }
         headers.set(identity, hosts);
       }
+      for (const rule of rules) {
+        if (!isUndefined(rule.allowInternal)) {
+          const key = rule.allowInternal.toString();
+          const hosts = internalGrants.get(key) ?? new Set<string | null>();
+          hosts.add(rule.matchHost ?? null);
+          internalGrants.set(key, hosts);
+        }
+      }
     }
   }
 
-  return { env, headers };
+  return { env, headers, internalGrants };
 }
 
 /**
@@ -403,30 +441,45 @@ function withoutAdminSuppliedValues(
 
   // A header is the admin's own when its name and value match one the admin set for hosts that already cover this rule's hosts - the exact `matchHost` spelling must not matter, as migration and presets can re-spell (e.g. add a scheme) or narrow (e.g. a subpath) it
   if (result.hostRules) {
-    result.hostRules = result.hostRules.map((rule) => ({
-      ...rule,
-      headers: Object.fromEntries(
-        Object.entries(coerceObject(rule.headers)).filter(([name, value]) => {
-          const adminHosts = admin.headers.get(nameValueIdentity(name, value));
-          if (!adminHosts) {
-            // not a header the admin set - report it
-            return true;
-          }
-          if (adminHosts.has(null)) {
-            // the admin already sends it to every host
-            return false;
-          }
-          // a host-less rule reaches every host, so only a host-less admin header (above) can exempt it
-          return !(
-            rule.matchHost &&
-            [...adminHosts].some(
-              (adminHost) =>
-                adminHost !== null && isWithinHost(rule.matchHost!, adminHost),
-            )
-          );
-        }),
-      ),
-    }));
+    result.hostRules = result.hostRules.map((rule) => {
+      const filtered: HostRule = {
+        ...rule,
+        headers: Object.fromEntries(
+          Object.entries(coerceObject(rule.headers)).filter(([name, value]) => {
+            const adminHosts = admin.headers.get(
+              nameValueIdentity(name, value),
+            );
+            if (!adminHosts) {
+              // not a header the admin set - report it
+              return true;
+            }
+            if (adminHosts.has(null)) {
+              // the admin already sends it to every host
+              return false;
+            }
+            // a host-less rule reaches every host, so only a host-less admin header (above) can exempt it
+            return !(
+              rule.matchHost &&
+              [...adminHosts].some((adminHost) =>
+                isWithinAdminHost(rule.matchHost!, adminHost),
+              )
+            );
+          }),
+        ),
+      };
+
+      // same principle for `allowInternal`: the admin's own value, for hosts their own rules already cover, is not a violation
+      if (!isUndefined(filtered.allowInternal)) {
+        const adminHosts = admin.internalGrants.get(
+          filtered.allowInternal.toString(),
+        );
+        if (isCoveredByAdminHosts(adminHosts, filtered.matchHost)) {
+          delete filtered.allowInternal;
+        }
+      }
+
+      return filtered;
+    });
   }
 
   // `mergeChildConfig` promotes `force` values into the config it returns, so the admin's own `force.env`/`force.hostRules[].headers` are applied - and exempted - the same way their top-level equivalents are
@@ -596,6 +649,7 @@ export async function mergeRenovateConfig(
       migratedConfig.errors,
     );
   }
+  // v8 ignore else -- migration always leaves a warnings array behind
   if (migratedConfig.warnings) {
     returnConfig.warnings = [
       ...coerceArray(returnConfig.warnings),
@@ -611,7 +665,7 @@ export async function mergeRenovateConfig(
   applyNpmrc(decryptedConfig, 'decrypted');
 
   // NOTE that this should not be used with any other configuration (`resolvedConfig`, etc) below, as they will include addditionally merged configuration
-  // Decrypted secrets are sanitised, so should be safe to log
+  // Decrypted secrets are sanitized, so should be safe to log
   await logShallowConfig(decryptedConfig, config);
 
   // Decrypt after resolving in case the preset contains npm authentication instead
@@ -629,7 +683,7 @@ export async function mergeRenovateConfig(
     resolvedConfig = migrationResult.migratedConfig;
   }
 
-  // Validate the fully-resolved repository config, enforcing validation is applied against all stages of the preset, and providing defence-in-depth for any sensitive config options
+  // Validate the fully-resolved repository config, enforcing validation is applied against all stages of the preset, and providing defense-in-depth for any sensitive config options
   // note that we do not need to re-run `migrateAndValidate` if we're already at the same configuration that we've previously resolved, decrypted and migrated, so we can avoid a costly re-validation
   if (!dequal(resolvedConfig, migratedConfig)) {
     await validateResolvedConfig(
@@ -705,7 +759,7 @@ export function applyHostRules(
   }
 
   logger.debug('Setting hostRules from config');
-  // `hostRules.add` enforces `allowedHeaders` on every rule it registers
+  // `hostRules.add` enforces `allowedHeaders` on every untrusted rule it registers - a `trusted` rule (see `options`) is exempt
   for (const rule of config.hostRules) {
     try {
       hostRules.add(rule, options);
@@ -796,7 +850,8 @@ export async function tryReadStaticRepoFileConfig(
   // validate and log issues here to preserve context, caller handles migration and full validation.
   const { errors, warnings } = await configValidation.validateConfig(
     'repo',
-    staticRepoConfig,
+    // `validateConfig` expects massaged input
+    massageConfig(staticRepoConfig),
   );
 
   if (isNonEmptyArray(errors) || isNonEmptyArray(warnings)) {
@@ -852,7 +907,7 @@ async function logShallowConfig(
     await presets.resolveConfigPresets(
       clone(decryptedConfig),
       clone(config),
-      [],
+      config.ignorePresets,
       [],
       false,
     );

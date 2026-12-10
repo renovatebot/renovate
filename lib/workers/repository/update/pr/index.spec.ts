@@ -1,3 +1,4 @@
+import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
 import { git, logger, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -19,7 +20,7 @@ import { embedChangelogs } from '../../changelog/index.ts';
 import * as _statusChecks from '../branch/status-checks.ts';
 import * as _prBody from './body/index.ts';
 import type { ChangeLogChange, ChangeLogRelease } from './changelog/types.ts';
-import { ensurePr } from './index.ts';
+import { ensurePr, updatePrDebugData } from './index.ts';
 import * as _participants from './participants.ts';
 import * as _prCache from './pr-cache.ts';
 import { generatePrBodyFingerprintConfig } from './pr-fingerprint.ts';
@@ -45,6 +46,25 @@ vi.mock('./pr-cache.ts');
 const prCache = vi.mocked(_prCache);
 
 describe('workers/repository/update/pr/index', () => {
+  describe('updatePrDebugData', () => {
+    it('records labels for a new pr', () => {
+      const res = updatePrDebugData('base', ['dep'], undefined);
+
+      expect(res).toMatchObject({ targetBranch: 'base', labels: ['dep'] });
+    });
+
+    it('leaves labels out when the existing debug data has none', () => {
+      const res = updatePrDebugData('base', ['dep'], {
+        createdInVer: '1.0.0',
+        updatedInVer: '1.0.0',
+        targetBranch: 'base',
+      });
+
+      expect(res.labels).toBeUndefined();
+      expect(res).toMatchObject({ createdInVer: '1.0.0' });
+    });
+  });
+
   describe('ensurePr', () => {
     const number = 123;
     const sourceBranch = 'renovate-branch';
@@ -80,7 +100,7 @@ describe('workers/repository/update/pr/index', () => {
 
         const res = await ensurePr(config);
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(limits.incCountValue).toHaveBeenCalledTimes(2);
         expect(limits.incCountValue).toHaveBeenNthCalledWith(
           1,
@@ -136,7 +156,7 @@ describe('workers/repository/update/pr/index', () => {
 
         const res = await ensurePr({ ...config, isVulnerabilityAlert: true });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(limits.incCountValue).toHaveBeenNthCalledWith(
           1,
           'VulnerabilityConcurrentPRs',
@@ -149,7 +169,7 @@ describe('workers/repository/update/pr/index', () => {
 
         const res = await ensurePr({ ...config, updateType: 'rollback' });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
 
         expect(logger.logger.info).toHaveBeenCalledWith('Creating Rollback PR');
         expect(prCache.setPrCache).toHaveBeenCalled();
@@ -173,7 +193,7 @@ describe('workers/repository/update/pr/index', () => {
 
         const res = await ensurePr({ ...config, prCreation: 'status-success' });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(platform.createPr).toHaveBeenCalled();
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
@@ -202,7 +222,7 @@ describe('workers/repository/update/pr/index', () => {
           },
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -224,6 +244,37 @@ describe('workers/repository/update/pr/index', () => {
           prBlockedBy: 'AwaitingTests',
         });
         expect(prCache.setPrCache).not.toHaveBeenCalled();
+      });
+
+      it('skips assignees and reviewers when the platform returns no PR', async () => {
+        platform.createPr.mockResolvedValueOnce(null);
+
+        const res = await ensurePr(config);
+
+        expect(res).toMatchObject({ type: 'without-pr' });
+        expect(participants.addParticipants).not.toHaveBeenCalled();
+      });
+
+      it('creates a PR when a not-pending branch is no longer yellow', async () => {
+        checks.resolveBranchStatus.mockResolvedValueOnce('green');
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({ ...config, prCreation: 'not-pending' });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+      });
+
+      it('creates a PR despite a pending branch when forcePr is set', async () => {
+        checks.resolveBranchStatus.mockResolvedValueOnce('yellow');
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({
+          ...config,
+          prCreation: 'not-pending',
+          forcePr: true,
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
       });
 
       it('skips PR creation due to stabilityStatus', async () => {
@@ -260,7 +311,7 @@ describe('workers/repository/update/pr/index', () => {
           prNotPendingHours: 1,
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -276,10 +327,13 @@ describe('workers/repository/update/pr/index', () => {
         });
 
         it('handles error for PR that already exists', async () => {
-          const err: Error & { body?: unknown } = new Error('unknown');
-          err.body = {
-            message: 'Validation failed',
-            errors: [{ message: 'A pull request already exists' }],
+          const err: Error & { response?: unknown } = new Error('unknown');
+          err.response = {
+            statusCode: 422,
+            body: {
+              message: 'Validation Failed',
+              errors: [{ message: 'A pull request already exists' }],
+            },
           };
           platform.createPr.mockRejectedValueOnce(err);
 
@@ -310,6 +364,19 @@ describe('workers/repository/update/pr/index', () => {
     });
 
     describe('Update', () => {
+      it('updates a PR whose rebase was requested', async () => {
+        const existingPr: Pr = {
+          ...pr,
+          bodyStruct: getPrBodyStruct('Some other body'),
+        };
+        platform.getBranchPr.mockResolvedValueOnce(existingPr);
+
+        const res = await ensurePr({ ...config, rebaseRequested: true });
+
+        expect(res).toMatchObject({ type: 'with-pr', pr: { number } });
+        expect(platform.updatePr).toHaveBeenCalled();
+      });
+
       it('updates PR if labels have changed in config', async () => {
         const prDebugData = {
           createdInVer: '1.0.0',
@@ -545,6 +612,7 @@ describe('workers/repository/update/pr/index', () => {
         expect(res).toEqual({
           type: 'with-pr',
           pr: { number: 0 },
+          isNewPr: true,
         });
         expect(platform.updatePr).not.toHaveBeenCalled();
         expect(platform.createPr).not.toHaveBeenCalled();
@@ -617,7 +685,7 @@ describe('workers/repository/update/pr/index', () => {
           },
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -634,7 +702,7 @@ describe('workers/repository/update/pr/index', () => {
           },
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -679,6 +747,44 @@ describe('workers/repository/update/pr/index', () => {
         expect(participants.addParticipants).toHaveBeenCalled();
       });
 
+      it('does not add assignees for PR automerge with non-red status', async () => {
+        const changedPr: Pr = {
+          ...pr,
+          hasAssignees: false,
+        };
+        platform.getBranchPr.mockResolvedValueOnce(changedPr);
+        checks.resolveBranchStatus.mockResolvedValueOnce('green');
+
+        const res = await ensurePr({
+          ...config,
+          automerge: true,
+          automergeType: 'pr',
+          assignAutomerge: false,
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr: changedPr });
+        expect(participants.addParticipants).not.toHaveBeenCalled();
+      });
+
+      it('automerges branch without pending check when stabilityStatus is yellow', async () => {
+        checks.resolveBranchStatus.mockResolvedValueOnce('green');
+
+        const res = await ensurePr({
+          ...config,
+          automerge: true,
+          automergeType: 'branch',
+          stabilityStatus: 'yellow',
+          prNotPendingHours: 1,
+        });
+
+        expect(res).toEqual({
+          type: 'without-pr',
+          prBlockedBy: 'BranchAutomerge',
+        });
+        expect(git.getBranchLastCommitTime).not.toHaveBeenCalled();
+        expect(platform.createPr).not.toHaveBeenCalled();
+      });
+
       it('skips branch automerge and forces PR creation due to artifact errors', async () => {
         platform.createPr.mockResolvedValueOnce(pr);
 
@@ -689,7 +795,7 @@ describe('workers/repository/update/pr/index', () => {
           artifactErrors: [{ fileName: 'foo', stderr: 'bar' }],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(platform.createPr).toHaveBeenCalled();
         expect(participants.addParticipants).not.toHaveBeenCalled();
         expect(prCache.setPrCache).toHaveBeenCalled();
@@ -711,7 +817,7 @@ describe('workers/repository/update/pr/index', () => {
           prNotPendingHours: 1,
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         expect(platform.createPr).toHaveBeenCalled();
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
@@ -930,7 +1036,7 @@ describe('workers/repository/update/pr/index', () => {
           upgrades: [dummyUpgrade],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         const [[bodyConfig]] = prBody.getPrBody.mock.calls;
         expect(bodyConfig).toMatchObject({
           hasReleaseNotes: true,
@@ -948,6 +1054,171 @@ describe('workers/repository/update/pr/index', () => {
         });
       });
 
+      it('ignores a changelog error other than a missing token', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({
+          ...config,
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              branchName: sourceBranch,
+              depName: 'bar',
+              manager: 'npm',
+              logJSON: { error: 'MissingGitlabToken' },
+            }),
+          ],
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+        const [[bodyConfig]] = prBody.getPrBody.mock.calls;
+        expect(bodyConfig.upgrades[0].prBodyNotes).toBeUndefined();
+      });
+
+      it('processes a changelog with no project and no versions', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({
+          ...config,
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              branchName: sourceBranch,
+              depType: 'foo',
+              depName: 'bar',
+              manager: 'npm',
+              currentValue: '1.2.3',
+              newVersion: '4.5.6',
+              logJSON: { hasReleaseNotes: true },
+            }),
+          ],
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+        const [[bodyConfig]] = prBody.getPrBody.mock.calls;
+        expect(bodyConfig).toMatchObject({
+          upgrades: [{ hasReleaseNotes: false, releases: [] }],
+        });
+      });
+
+      it('processes a changelog with a project but no versions', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({
+          ...config,
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              branchName: sourceBranch,
+              depType: 'foo',
+              depName: 'bar',
+              manager: 'npm',
+              currentValue: '1.2.3',
+              newVersion: '4.5.6',
+              logJSON: {
+                hasReleaseNotes: true,
+                project: {
+                  type: 'github',
+                  repository: 'other/repo',
+                  baseUrl: 'https://github.com',
+                  apiBaseUrl: 'https://api.github.com/',
+                  sourceUrl: 'https://github.com/other/repo',
+                },
+              },
+            }),
+          ],
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+        const [[bodyConfig]] = prBody.getPrBody.mock.calls;
+        expect(bodyConfig).toMatchObject({
+          upgrades: [{ hasReleaseNotes: true, releases: [] }],
+        });
+      });
+
+      it('skips a repo whose release notes were already committed', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const res = await ensurePr({
+          ...config,
+          upgrades: [dummyUpgrade, { ...dummyUpgrade, depName: 'baz' }],
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+        const [[bodyConfig]] = prBody.getPrBody.mock.calls;
+        expect(bodyConfig).toMatchObject({
+          upgrades: [{ hasReleaseNotes: true }, { hasReleaseNotes: false }],
+        });
+      });
+
+      it('keeps dependency-specific notes without suppressing shared repository notes', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        const embeddedUpgrade = {
+          ...dummyUpgrade,
+          sourceUrl: 'https://github.com/some/repo',
+          logJSON: {
+            ...dummyUpgrade.logJSON!,
+            perDependencyNotes: true,
+            versions: [
+              {
+                ...dummyRelease,
+                version: '4.5.6',
+                releaseNotes: {
+                  body: 'bar notes',
+                  notesSourceUrl: 'https://github.com/some/repo',
+                  url: 'https://github.com/some/repo/releases/4.5.6',
+                },
+              },
+            ],
+          },
+        };
+        const repositoryUpgrade = {
+          ...dummyUpgrade,
+          sourceUrl: 'https://github.com/some/repo',
+          currentValue: '2.3.4',
+        };
+
+        const res = await ensurePr({
+          ...config,
+          upgrades: [
+            embeddedUpgrade,
+            repositoryUpgrade,
+            {
+              ...embeddedUpgrade,
+              depName: 'baz',
+              logJSON: {
+                ...embeddedUpgrade.logJSON,
+                versions: [
+                  {
+                    ...embeddedUpgrade.logJSON.versions[0],
+                    releaseNotes: {
+                      ...embeddedUpgrade.logJSON.versions[0].releaseNotes,
+                      body: 'baz notes',
+                    },
+                  },
+                ],
+              },
+            },
+            { ...repositoryUpgrade, depName: 'qux' },
+          ],
+        });
+
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
+        const [[bodyConfig]] = prBody.getPrBody.mock.calls;
+        expect(bodyConfig.upgrades).toMatchObject([
+          { depName: 'bar', hasReleaseNotes: true },
+          { depName: 'bar', hasReleaseNotes: true },
+          { depName: 'baz', hasReleaseNotes: true },
+          { depName: 'qux', hasReleaseNotes: false },
+        ]);
+        expect(
+          bodyConfig.upgrades.map((upgrade) => upgrade.releases?.length),
+        ).toEqual([1, 4, 1, 0]);
+        expect(
+          bodyConfig.upgrades.map(
+            (upgrade) => upgrade.releases?.[0]?.releaseNotes?.body,
+          ),
+        ).toEqual(['bar notes', undefined, 'baz notes', undefined]);
+      });
+
       it('handles missing GitHub token', async () => {
         platform.createPr.mockResolvedValueOnce(pr);
 
@@ -962,12 +1233,19 @@ describe('workers/repository/update/pr/index', () => {
           ],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
 
         const {
           upgrades: [{ prBodyNotes }],
         } = prBody.getPrBody.mock.calls[0][0];
-        expect(prBodyNotes).toBeNonEmptyArray();
+        expect(prBodyNotes).toEqual([
+          codeBlock`
+            > ❗ **Important**
+            >
+            > Release Notes retrieval for this PR were skipped because no github.com credentials were available.
+            > If you are self-hosted, please see [this instruction](https://github.com/renovatebot/renovate/blob/main/docs/usage/getting-started/running.md#githubcom-token-for-changelogs-and-tools).
+          `,
+        ]);
       });
 
       it('removes duplicate changelogs', async () => {
@@ -983,7 +1261,7 @@ describe('workers/repository/update/pr/index', () => {
           upgrades: [upgrade, upgrade, { ...upgrade, depType: 'test' }],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         const [[bodyConfig]] = prBody.getPrBody.mock.calls;
         expect(bodyConfig).toMatchObject({
           branchName: 'renovate-branch',
@@ -1011,7 +1289,7 @@ describe('workers/repository/update/pr/index', () => {
           upgrades: [upgrade, { ...upgrade, depType: 'test' }],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         const [[bodyConfig]] = prBody.getPrBody.mock.calls;
         expect(bodyConfig).toMatchObject({
           branchName: 'renovate-branch',
@@ -1067,7 +1345,7 @@ describe('workers/repository/update/pr/index', () => {
           ],
         });
 
-        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
         const [[bodyConfig]] = prBody.getPrBody.mock.calls;
         expect(bodyConfig.upgrades).toHaveLength(3);
       });
@@ -1103,7 +1381,7 @@ describe('workers/repository/update/pr/index', () => {
                   upgrades: [dummyUpgrade],
                 });
 
-                expect(res).toEqual({ type: 'with-pr', pr });
+                expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
                 const [[bodyConfig]] = prBody.getPrBody.mock.calls;
                 expect(bodyConfig.upgrades[0].prBodyNotes).toBeUndefined();
               });
@@ -1115,6 +1393,7 @@ describe('workers/repository/update/pr/index', () => {
             branchName: sourceBranch,
             depType: 'foo',
             depName: 'bar',
+            packageName: 'bar',
             manager: 'npm',
             currentVersion: '1.2.3',
             newVersion: '2.3.4',
@@ -1134,18 +1413,18 @@ describe('workers/repository/update/pr/index', () => {
               upgrades: [dummyUpgrade],
             });
 
-            expect(res).toEqual({ type: 'with-pr', pr });
+            expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
             const [[bodyConfig]] = prBody.getPrBody.mock.calls;
             expect(bodyConfig).toMatchObject({
               upgrades: [
                 {
                   prBodyNotes: [
-                    `> :stop_sign: **Caution**
->
-> bar 1.2.3 was released with an attestation, but 2.3.4 has no attestation.
-> Verify that release 2.3.4 was published by the expected author.
-
-`,
+                    codeBlock`
+                      > 🛑 **Caution**
+                      >
+                      > bar 1.2.3 was released with an attestation, but 2.3.4 has no attestation.
+                      > Verify that release 2.3.4 was published by the expected author.
+                    `,
                   ],
                 },
               ],
@@ -1182,7 +1461,7 @@ describe('workers/repository/update/pr/index', () => {
               upgrades: [dummyUpgrade],
             });
 
-            expect(res).toEqual({ type: 'with-pr', pr });
+            expect(res).toEqual({ type: 'with-pr', pr, isNewPr: true });
             const [[bodyConfig]] = prBody.getPrBody.mock.calls;
             expect(bodyConfig.upgrades[0].prBodyNotes).toBeUndefined();
           });

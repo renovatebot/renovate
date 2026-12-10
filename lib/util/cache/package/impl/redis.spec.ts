@@ -24,6 +24,7 @@ describe('util/cache/package/impl/redis', () => {
 
   describe('PackageCacheRedis', () => {
     const clientMock = {
+      on: vi.fn(),
       connect: vi.fn(),
       set: vi.fn(),
       del: vi.fn(),
@@ -49,6 +50,7 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('redis://host', undefined);
 
         expect(createClient).toHaveBeenCalledWith({
+          RESP: 2,
           pingInterval: 30000,
           socket: { reconnectStrategy: expect.any(Function) },
           url: 'redis://host',
@@ -64,6 +66,27 @@ describe('util/cache/package/impl/redis', () => {
         expect(reconnectStrategy(100)).toBe(3000);
       });
 
+      it('logs connection errors instead of throwing them', async () => {
+        await PackageCacheRedis.create('redis://host', undefined);
+
+        expect(clientMock.on).toHaveBeenCalledWith(
+          'error',
+          expect.any(Function),
+        );
+        const onError = clientMock.on.mock.calls[0][1] as (err: Error) => void;
+        const err = new Error('Socket closed unexpectedly');
+
+        expect(() => onError(err)).not.toThrow();
+        expect(logger.once.warn).toHaveBeenCalledWith(
+          { err },
+          'Redis cache connection error',
+        );
+        expect(logger.debug).toHaveBeenCalledWith(
+          { err },
+          'Redis cache connection error',
+        );
+      });
+
       it('initializes single-node client with secure url', async () => {
         await PackageCacheRedis.create('rediss://host', '');
 
@@ -76,6 +99,7 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('redis+cluster://host', '');
 
         expect(createCluster).toHaveBeenCalledWith({
+          RESP: 2,
           rootNodes: [
             {
               pingInterval: 30000,
@@ -93,6 +117,7 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('redis+cluster://user:pass@host', '');
 
         expect(createCluster).toHaveBeenCalledWith({
+          RESP: 2,
           defaults: { username: 'user', password: 'pass' },
           rootNodes: [
             expect.objectContaining({
@@ -106,6 +131,7 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('redis+cluster://user@host', '');
 
         expect(createCluster).toHaveBeenCalledWith({
+          RESP: 2,
           defaults: { username: 'user' },
           rootNodes: [
             expect.objectContaining({
@@ -119,6 +145,7 @@ describe('util/cache/package/impl/redis', () => {
         await PackageCacheRedis.create('redis+cluster://:pass@host', '');
 
         expect(createCluster).toHaveBeenCalledWith({
+          RESP: 2,
           defaults: { password: 'pass' },
           rootNodes: [
             expect.objectContaining({

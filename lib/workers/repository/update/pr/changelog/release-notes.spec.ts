@@ -1,23 +1,28 @@
+import { GitObjectType } from 'azure-devops-node-api/interfaces/GitInterfaces.js';
+import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
 import { Fixtures } from '~test/fixtures.ts';
-import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
-import { partial, platform } from '~test/util.ts';
+import { hostRules, partial, platform } from '~test/util.ts';
+import * as azureHelper from '../../../../../modules/platform/azure/azure-helper.ts';
 import * as memCache from '../../../../../util/cache/memory/index.ts';
 import * as packageCache from '../../../../../util/cache/package/index.ts';
 import { clone } from '../../../../../util/clone.ts';
 import * as githubGraphql from '../../../../../util/github/graphql/index.ts';
 import type { GithubReleaseItem } from '../../../../../util/github/graphql/types.ts';
+import * as markdown from '../../../../../util/markdown.ts';
 import { toBase64 } from '../../../../../util/string.ts';
 import type { Timestamp } from '../../../../../util/timestamp.ts';
 import type { BranchUpgradeConfig } from '../../../../types.ts';
 import { getChangeLogSourceFor } from './index.ts';
 import {
   addReleaseNotes as addReleaseNotesRaw,
-  getReleaseList,
-  getReleaseNotes,
+  getCachedReleaseList,
+  getReleaseList as getReleaseListRaw,
   getReleaseNotesMd as getReleaseNotesMdRaw,
+  getReleaseNotes as getReleaseNotesRaw,
   massageBody,
+  massageName,
   releaseNotesCacheMinutes,
   shouldSkipChangelogMd,
 } from './release-notes.ts';
@@ -39,6 +44,30 @@ function getReleaseNotesMd(
   return getReleaseNotesMdRaw(
     project,
     release,
+    getChangeLogSourceFor(project.type)!,
+  );
+}
+
+function getReleaseList(
+  project: ChangeLogProject,
+  release: ChangeLogRelease,
+): Promise<ChangeLogNotes[]> {
+  return getReleaseListRaw(
+    project,
+    release,
+    getChangeLogSourceFor(project.type)!,
+  );
+}
+
+function getReleaseNotes(
+  project: ChangeLogProject,
+  release: ChangeLogRelease,
+  config: BranchUpgradeConfig,
+): Promise<ChangeLogNotes | null> {
+  return getReleaseNotesRaw(
+    project,
+    release,
+    config,
     getChangeLogSourceFor(project.type)!,
   );
 }
@@ -108,6 +137,33 @@ release-plan 0.14.0 (minor)
   * [#152](https://github.com/embroider-build/release-plan/pull/152) remove conditional coverage run
 `;
 
+const azureItemsResponse = { objectId: '123abc', path: '/' };
+
+const azureItemsResponseWithSourceDirectory = {
+  objectId: '123abc',
+  path: '/packages/foo',
+};
+
+const azureTreeResponse = {
+  objectId: 'tree-id',
+  treeEntries: [
+    {
+      relativePath: 'lib',
+      gitObjectType: GitObjectType.Tree,
+      objectId: 'lib-object-id',
+    },
+    {
+      relativePath: 'CHANGELOG.md',
+      gitObjectType: GitObjectType.Blob,
+      objectId: 'changelog-object-id',
+    },
+    {
+      relativePath: 'README.md',
+      gitObjectType: GitObjectType.Blob,
+      objectId: 'readme-object-id',
+    },
+  ],
+};
 const keepAChangelogMd = `# Changelog
 
 ## [Unreleased]
@@ -198,6 +254,8 @@ const bitbucketServerProject = partial<ChangeLogProject>({
   baseUrl: 'https://bitbucket\\.domain.org/',
 });
 
+vi.mock('../../../../../util/markdown.ts', { spy: true });
+
 const githubProject = partial<ChangeLogProject>({
   type: 'github',
   apiBaseUrl: 'https://api.github.com/',
@@ -208,6 +266,12 @@ const gitlabProject = partial<ChangeLogProject>({
   type: 'gitlab',
   apiBaseUrl: 'https://gitlab.com/api/v4/',
   baseUrl: 'https://gitlab.com/',
+});
+
+const azureProject = partial<ChangeLogProject>({
+  type: 'azure',
+  apiBaseUrl: 'https://dev.azure.com/some-org/some-project/_apis/',
+  baseUrl: 'https://dev.azure.com/some-org/some-project/',
 });
 
 describe('workers/repository/update/pr/changelog/release-notes', () => {
@@ -230,6 +294,25 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
     it.each([null, undefined, 'fake', 123])('handles invalid: %s', (date) => {
       expect(releaseNotesCacheMinutes(date as never)).toBe(55);
+    });
+  });
+
+  describe('massageName()', () => {
+    it('strips a leading version', () => {
+      expect(massageName('Release v1.2.3 some title', '1.2.3')).toBe(
+        'some title',
+      );
+    });
+
+    it('leaves the name alone when there is no version', () => {
+      expect(massageName('v1.2.3 some title', undefined)).toBe(
+        'v1.2.3 some title',
+      );
+    });
+
+    it('returns undefined for a name that is left empty', () => {
+      expect(massageName('1.2.3', '1.2.3')).toBeUndefined();
+      expect(massageName(null, undefined)).toBeUndefined();
     });
   });
 
@@ -355,7 +438,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       );
     });
 
-    it('uses legacy cache key when gitRef is not set', async () => {
+    it('keeps empty cache key parts when sourceDirectory and gitRef are not set', async () => {
       const packageCacheGetSpy = vi.spyOn(packageCache, 'get');
       githubReleasesMock.mockResolvedValueOnce([
         {
@@ -388,7 +471,97 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       expect(packageCacheGetSpy).toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native:1.0.0',
+        'react/react-native::1.0.0:',
+      );
+    });
+
+    it('does not write back cached release notes', async () => {
+      const cached = { url: 'https://example.com/compare', notesSourceUrl: '' };
+      vi.spyOn(packageCache, 'get').mockResolvedValueOnce(cached);
+      const packageCacheSetSpy = vi.spyOn(packageCache, 'set');
+
+      const input = {
+        project: partial<ChangeLogProject>({
+          type: 'github',
+          repository: 'react/react-native',
+          apiBaseUrl: 'https://api.github.com/',
+          baseUrl: 'https://github.com/',
+        }),
+        versions: [
+          partial<ChangeLogRelease>({
+            version: '1.0.0',
+            compare: { url: 'https://example.com/compare' },
+          }),
+        ],
+      } satisfies ChangeLogResult;
+
+      const res = await addReleaseNotes(input, partial<BranchUpgradeConfig>());
+
+      expect(res?.versions?.[0]?.releaseNotes).toEqual(cached);
+      expect(githubReleasesMock).not.toHaveBeenCalled();
+      expect(packageCacheSetSpy).not.toHaveBeenCalled();
+    });
+
+    it('uses changelog file notes without fetching releases', async () => {
+      httpMock
+        .scope('https://api.github.com')
+        .get('/repos/angular/angular.js')
+        .reply(200)
+        .get('/repos/angular/angular.js/git/trees/HEAD')
+        .reply(200, githubTreeResponse)
+        .get('/repos/angular/angular.js/git/blobs/abcd')
+        .reply(200, {
+          content: toBase64(angularJsChangelogMd),
+        });
+
+      const input = {
+        project: partial<ChangeLogProject>({
+          ...githubProject,
+          repository: 'angular/angular.js',
+        }),
+        versions: [
+          partial<ChangeLogRelease>({
+            version: '1.6.9',
+            gitRef: '1.6.9',
+            compare: { url: '' },
+          }),
+        ],
+      } satisfies ChangeLogResult;
+
+      const res = await addReleaseNotes(input, partial<BranchUpgradeConfig>());
+
+      expect(res?.versions?.[0]?.releaseNotes?.url).toBe(
+        'https://github.com/angular/angular.js/blob/HEAD/CHANGELOG.md#169-fiery-basilisk-2018-02-02',
+      );
+      expect(githubReleasesMock).not.toHaveBeenCalled();
+    });
+
+    it('caches the compare url when no release notes are found', async () => {
+      const packageCacheSetSpy = vi.spyOn(packageCache, 'set');
+      githubReleasesMock.mockResolvedValueOnce([]);
+
+      const input = {
+        project: partial<ChangeLogProject>({
+          type: 'github',
+          repository: 'react/react-native',
+          apiBaseUrl: 'https://api.github.com/',
+          baseUrl: 'https://github.com/',
+        }),
+        versions: [
+          partial<ChangeLogRelease>({
+            version: '1.0.0',
+            compare: { url: 'https://example.com/compare' },
+          }),
+        ],
+      } satisfies ChangeLogResult;
+
+      await addReleaseNotes(input, partial<BranchUpgradeConfig>());
+
+      expect(packageCacheSetSpy).toHaveBeenCalledExactlyOnceWith(
+        'changelog-github-notes@v2',
+        'react/react-native::1.0.0:',
+        { url: 'https://example.com/compare', notesSourceUrl: '' },
+        55,
       );
     });
 
@@ -429,6 +602,78 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         'changelog-github-notes@v2',
         'react/react-native:packages/core:1.0.0:custom-a/1.0.0',
       );
+    });
+
+    it('isolates Azure notes across projects and organizations and reuses same-source notes', async () => {
+      const cache = new Map<string, unknown>();
+      vi.spyOn(packageCache, 'get').mockImplementation((_namespace, key) =>
+        Promise.resolve(cache.get(key)),
+      );
+      vi.spyOn(packageCache, 'set').mockImplementation(
+        (_namespace, key, value) => {
+          cache.set(key, value);
+          return Promise.resolve();
+        },
+      );
+      const source = getChangeLogSourceFor('azure')!;
+      const fetch = vi
+        .spyOn(source, 'getReleaseNotesMd')
+        .mockResolvedValueOnce({
+          changelogFile: '/CHANGELOG.md',
+          changelogMd: '# 1.2.3\nProject A\n# 1.0.0\nOld',
+        })
+        .mockResolvedValueOnce({
+          changelogFile: '/CHANGELOG.md',
+          changelogMd: '# 1.2.3\nProject B\n# 1.0.0\nOld',
+        })
+        .mockResolvedValueOnce({
+          changelogFile: '/CHANGELOG.md',
+          changelogMd: '# 1.2.3\nOther org\n# 1.0.0\nOld',
+        });
+      const inputs = [
+        'https://dev.azure.com/org/project-A/',
+        'https://dev.azure.com/org/project-B/',
+        'https://dev.azure.com/other/project-A/',
+      ].map((baseUrl) => ({
+        project: partial<ChangeLogProject>({
+          type: 'azure',
+          repository: 'common',
+          sourceDirectory: '/docs',
+          baseUrl,
+          apiBaseUrl: `${baseUrl}_apis/`,
+          sourceUrl: `${baseUrl}_git/common`,
+        }),
+        versions: [
+          partial<ChangeLogRelease>({
+            version: '1.2.3',
+            gitRef: 'refs/tags/1.2.3',
+            compare: { url: '' },
+          }),
+        ],
+      }));
+
+      const first = await addReleaseNotes(
+        inputs[0],
+        partial<BranchUpgradeConfig>(),
+      );
+      const second = await addReleaseNotes(
+        inputs[1],
+        partial<BranchUpgradeConfig>(),
+      );
+      const third = await addReleaseNotes(
+        inputs[2],
+        partial<BranchUpgradeConfig>(),
+      );
+      const repeated = await addReleaseNotes(
+        inputs[0],
+        partial<BranchUpgradeConfig>(),
+      );
+
+      expect(first?.versions?.[0].releaseNotes?.body).toContain('Project A');
+      expect(second?.versions?.[0].releaseNotes?.body).toContain('Project B');
+      expect(third?.versions?.[0].releaseNotes?.body).toContain('Other org');
+      expect(repeated).toEqual(first);
+      expect(fetch).toHaveBeenCalledTimes(3);
     });
 
     it('matches release notes using gitRef when the tag differs from the version', async () => {
@@ -575,11 +820,11 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       });
       expect(packageCacheGetSpy).toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native:2.0.0',
+        'react/react-native::2.0.0:',
       );
       expect(packageCacheGetSpy).not.toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native:1.0.0',
+        'react/react-native::1.0.0:',
       );
     });
 
@@ -697,14 +942,6 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
   });
 
   describe('getReleaseList()', () => {
-    it('should return empty array if no apiBaseUrl', async () => {
-      const res = await getReleaseList(
-        partial<ChangeLogProject>(),
-        partial<ChangeLogRelease>(),
-      );
-      expect(res).toBeEmptyArray();
-    });
-
     it('should return release list for github repo', async () => {
       githubReleasesMock.mockResolvedValueOnce([
         {
@@ -832,6 +1069,15 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       );
       expect(res).toBeEmptyArray();
     });
+    it('should return empty array for dev.azure.com project', async () => {
+      const res = await getReleaseList(
+        partial<ChangeLogProject>({
+          ...azureProject,
+        }),
+        partial<ChangeLogRelease>({}),
+      );
+      expect(res).toBeEmptyArray();
+    });
   });
 
   describe('getReleaseNotes()', () => {
@@ -910,6 +1156,60 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         tag: '1.0.1',
         url: 'https://github.com/some/other-repository/releases/1.0.1',
       });
+    });
+
+    it('does not mutate the cached release list across lookups', async () => {
+      memCache.init();
+      try {
+        const description = codeBlock`
+        ## Features
+
+        - some feature
+      `;
+        githubReleasesMock.mockResolvedValueOnce([
+          {
+            version: '1.0.1',
+            releaseTimestamp: '2020-01-01' as Timestamp,
+            id: 2,
+            url: 'https://github.com/some/other-repository/releases/1.0.1',
+            name: 'some release name',
+            description,
+          },
+        ]);
+        const project = {
+          ...githubProject,
+          repository: 'some/other-repository',
+          packageName: 'other',
+        };
+        const release = partial<ChangeLogRelease>({
+          version: '1.0.1',
+          gitRef: '1.0.1',
+        });
+
+        const first = await getReleaseNotes(
+          project,
+          release,
+          partial<BranchUpgradeConfig>(),
+        );
+        const second = await getReleaseNotes(
+          project,
+          release,
+          partial<BranchUpgradeConfig>(),
+        );
+
+        expect(first?.body).toBe('#### Features\n\n- some feature\n');
+        expect(second).toEqual(first);
+        expect(githubReleasesMock).toHaveBeenCalledOnce();
+
+        const [cachedRelease] = await getCachedReleaseList(
+          project,
+          release,
+          getChangeLogSourceFor(project.type)!,
+        );
+        expect(cachedRelease.body).toBe(description);
+      } finally {
+        memCache.reset();
+      }
     });
 
     it('gets release notes with name ""', async () => {
@@ -1898,6 +2198,29 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res).toBeNull();
     });
 
+    it('handles files mismatch for Azure', async () => {
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValue(azureItemsResponse);
+
+      vi.spyOn(azureHelper, 'getTrees').mockResolvedValue({
+        treeEntries: [
+          { relativePath: 'lib', gitObjectType: GitObjectType.Tree },
+          { relativePath: 'README.md', gitObjectType: GitObjectType.Blob },
+        ],
+      });
+
+      const res = await getReleaseNotesMd(
+        {
+          ...azureProject,
+          repository: 'some-repo',
+        },
+        partial<ChangeLogRelease>({
+          version: '2.0.0',
+          gitRef: '2.0.0',
+        }),
+      );
+      expect(res).toBeNull();
+    });
+
     it('handles wrong format', async () => {
       httpMock
         .scope('https://api.github.com')
@@ -2031,7 +2354,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '[#15105](https://github.com/angular/angular.js/issues/15105))\n',
       );
-      // the neighbouring 1.6.8 section must not leak in
+      // the neighboring 1.6.8 section must not leak in
       expect(res?.body).not.toContain('beneficial-tincture');
       expect(res?.body).not.toContain('always decode special chars');
     });
@@ -2070,7 +2393,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '- Thanks to [@biesiad](https://gitlab.com/biesiad) for the contribution\n',
       );
-      // the neighbouring 20.26.1 and 20.25.0 sections must not leak in
+      // the neighboring 20.26.1 and 20.25.0 sections must not leak in
       expect(res?.body).not.toContain(
         'Optimizing MongoDB query for chat archive',
       );
@@ -2115,7 +2438,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '- Thanks to [@biesiad](https://gitlab.com/biesiad) for the contribution\n',
       );
-      // the neighbouring 20.26.1 and 20.25.0 sections must not leak in
+      // the neighboring 20.26.1 and 20.25.0 sections must not leak in
       expect(res?.body).not.toContain(
         'Optimizing MongoDB query for chat archive',
       );
@@ -2158,7 +2481,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '([#5007](https://github.com/facebook/jest/pull/5007))\n',
       );
-      // the neighbouring jest 22.0.1 and jest 21.2.1 sections must not leak in
+      // the neighboring jest 22.0.1 and jest 21.2.1 sections must not leak in
       expect(res?.body).not.toContain(
         'fix error for test files providing coverage',
       );
@@ -2205,11 +2528,75 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '- Dump astrals as codepoints instead of surrogate pair, [#368](https://github.com/nodeca/js-yaml/issues/368).\n',
       );
-      // the neighbouring 3.11.0 and 3.9.1 sections must not leak in
+      // the neighboring 3.11.0 and 3.9.1 sections must not leak in
       expect(res?.body).not.toContain('Fix dump in bin/octal/hex formats');
       expect(res?.body).not.toContain(
         'Ensure stack is present for custom errors',
       );
+    });
+
+    it('handles azure sourceDirectory', async () => {
+      const sourceDirectory = '/packages/foo';
+
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValueOnce(
+        azureItemsResponseWithSourceDirectory,
+      );
+
+      vi.spyOn(azureHelper, 'getTrees').mockResolvedValue(azureTreeResponse);
+
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValue({
+        content: adapterutilsChangelogMd,
+      });
+
+      // t/_apis/git/repositories/some-repo/items?path=CHANGELOG.md&includeContent=true&api-version=7.0
+      const res = await getReleaseNotesMd(
+        {
+          ...azureProject,
+          repository: 'some-repo',
+          sourceDirectory,
+        },
+        partial<ChangeLogRelease>({
+          version: '4.33.0',
+          gitRef: '4.33.0',
+        }),
+      );
+
+      expect(res).toMatchObject({
+        notesSourceUrl: `https://dev.azure.com/some-org/some-project/_git/some-repo?path=${sourceDirectory}/CHANGELOG.md`,
+        url: `https://dev.azure.com/some-org/some-project/_git/some-repo?path=${sourceDirectory}/CHANGELOG.md&anchor=4.33.0-%5B05-15-2020%5D`,
+      });
+    });
+
+    it('handles azure sourceDirectory without leading slash', async () => {
+      const sourceDirectory = 'packages/foo';
+
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValueOnce(
+        azureItemsResponseWithSourceDirectory,
+      );
+
+      vi.spyOn(azureHelper, 'getTrees').mockResolvedValue(azureTreeResponse);
+
+      vi.spyOn(azureHelper, 'getItem').mockResolvedValue({
+        content: adapterutilsChangelogMd,
+      });
+
+      // t/_apis/git/repositories/some-repo/items?path=CHANGELOG.md&includeContent=true&api-version=7.0
+      const res = await getReleaseNotesMd(
+        {
+          ...azureProject,
+          repository: 'some-repo',
+          sourceDirectory,
+        },
+        partial<ChangeLogRelease>({
+          version: '4.33.0',
+          gitRef: '4.33.0',
+        }),
+      );
+
+      expect(res).toMatchObject({
+        notesSourceUrl: `https://dev.azure.com/some-org/some-project/_git/some-repo?path=/${sourceDirectory}/CHANGELOG.md`,
+        url: `https://dev.azure.com/some-org/some-project/_git/some-repo?path=/${sourceDirectory}/CHANGELOG.md&anchor=4.33.0-%5B05-15-2020%5D`,
+      });
     });
 
     it('parses js-yaml', async () => {
@@ -2246,7 +2633,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       expect(res?.body).toEndWith(
         '- Dump astrals as codepoints instead of surrogate pair, [#368](https://github.com/nodeca/js-yaml/issues/368).\n',
       );
-      // the neighbouring 3.11.0 and 3.9.1 sections must not leak in
+      // the neighboring 3.11.0 and 3.9.1 sections must not leak in
       expect(res?.body).not.toContain('Fix dump in bin/octal/hex formats');
       expect(res?.body).not.toContain(
         'Ensure stack is present for custom errors',
@@ -2306,7 +2693,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         expect(res?.body).toEndWith(
           '([a5edc32](https://www.github.com/yargs/yargs/commit/a5edc328ecb3f90d1ba09cfe70a0040f68adf50a))\n',
         );
-        // the neighbouring 15.3.1 and 15.2.0 sections must not leak in
+        // the neighboring 15.3.1 and 15.2.0 sections must not leak in
         expect(res?.body).not.toContain('prototype pollution vulnerability');
         expect(res?.body).not.toContain('BREAKING CHANGES');
       });
@@ -2346,7 +2733,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         expect(res?.body).toEndWith(
           '([a0b61ac](https://www.github.com/yargs/yargs/commit/a0b61ac21e2b554aa73dbf1a66d4a7af94047c2f))\n',
         );
-        // the neighbouring 15.3.0 and 15.1.0 sections must not leak in
+        // the neighboring 15.3.0 and 15.1.0 sections must not leak in
         expect(res?.body).not.toContain('address ambiguity between nargs of 1');
         expect(res?.body).not.toContain('add Finnish localization');
       });
@@ -2388,7 +2775,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
           'See merge request itentialopensource/adapter-utils!177',
         );
         expect(res?.body).toEndWith('***\n');
-        // the neighbouring 4.32.3 section must not leak in
+        // the neighboring 4.32.3 section must not leak in
         expect(res?.body).not.toContain('ADAPT-198');
         expect(res?.body).not.toContain(
           'set username and password in token entitypath',
@@ -2453,6 +2840,51 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         expect(res).toBeNull();
       });
 
+      it('does not match a predecessor version named only in a stub release compare link', async () => {
+        httpMock
+          .scope('https://api.github.com')
+          .get('/repos/laravel/horizon')
+          .reply(200, { default_branch: 'main' })
+          .get('/repos/laravel/horizon/git/trees/main')
+          .reply(200, githubTreeResponse)
+          .get('/repos/laravel/horizon/git/blobs/abcd')
+          .reply(200, {
+            content: toBase64(codeBlock`
+              # Release Notes
+
+              ## [v5.48.1](https://github.com/laravel/horizon/compare/v5.48.0...v5.48.1) - 2026-07-20
+
+              **Full Changelog**: https://github.com/laravel/horizon/compare/v5.48.0...v5.48.1
+
+              ## [v5.48.0](https://github.com/laravel/horizon/compare/v5.47.2...v5.48.0) - 2026-07-17
+
+              - Add option to set a CSP nonce for use with style and script tags
+
+              ## [v5.47.2](https://github.com/laravel/horizon/compare/v5.47.1...v5.47.2) - 2026-06-03
+
+              - Fix metric clearing with PhpRedis scan prefix
+            `),
+          });
+        const res = await getReleaseNotesMd(
+          {
+            ...githubProject,
+            repository: 'laravel/horizon',
+            packageName: 'laravel/horizon',
+          },
+          partial<ChangeLogRelease>({
+            version: '5.48.0',
+            gitRef: '5.48.0',
+          }),
+        );
+
+        // Must resolve to the real v5.48.0 section, not the v5.48.1 stub whose
+        // "Full Changelog" compare link embeds "v5.48.0".
+        expect(res?.url).toBe(
+          'https://github.com/laravel/horizon/blob/HEAD/CHANGELOG.md#v5480---2026-07-17',
+        );
+        expect(res?.body).toContain('CSP nonce');
+      });
+
       it('handles gitlab sourceDirectory', async () => {
         const sourceDirectory = 'packages/foo';
         const response = clone(gitlabTreeResponse).map((file) => ({
@@ -2496,7 +2928,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
           'See merge request itentialopensource/adapter-utils!177',
         );
         expect(res?.body).toEndWith('***\n');
-        // the neighbouring 4.32.3 section must not leak in
+        // the neighboring 4.32.3 section must not leak in
         expect(res?.body).not.toContain('ADAPT-198');
         expect(res?.body).not.toContain(
           'set username and password in token entitypath',
@@ -2560,6 +2992,116 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       it('should continue for other repository', () => {
         expect(shouldSkipChangelogMd('some/repo')).toBeFalse();
+      });
+    });
+  });
+
+  describe('error handling', () => {
+    const release = partial<ChangeLogRelease>({
+      version: '1.6.9',
+      gitRef: '1.6.9',
+    });
+
+    function mockAngularChangelog(): void {
+      httpMock
+        .scope('https://api.github.com')
+        .get('/repos/angular/angular.js')
+        .reply(200)
+        .get('/repos/angular/angular.js/git/trees/HEAD')
+        .reply(200, githubTreeResponse)
+        .get('/repos/angular/angular.js/git/blobs/abcd')
+        .reply(200, { content: toBase64(angularJsChangelogMd) });
+    }
+
+    describe('getReleaseList()', () => {
+      it.each([
+        ['not found', { statusCode: 404 }],
+        ['other errors', new Error('boom')],
+      ])('returns an empty list on %s', async (_, err) => {
+        githubReleasesMock.mockRejectedValueOnce(err);
+
+        const res = await getReleaseList(
+          { ...githubProject, repository: 'some/repository' },
+          partial(),
+        );
+
+        expect(res).toEqual([]);
+      });
+    });
+
+    describe('getReleaseNotesMd()', () => {
+      it.each([404, 500])(
+        'returns null when fetching the changelog fails with %s',
+        async (statusCode) => {
+          httpMock
+            .scope('https://api.github.com')
+            .get('/repos/chalk')
+            .reply(statusCode);
+
+          const res = await getReleaseNotesMd(
+            { ...githubProject, repository: 'chalk' },
+            release,
+          );
+
+          expect(res).toBeNull();
+        },
+      );
+
+      it('returns null when parsing the changelog fails', async () => {
+        mockAngularChangelog();
+        const project = { ...githubProject, repository: 'angular/angular.js' };
+        const source = getChangeLogSourceFor(project.type)!;
+
+        const anchorUrl = vi
+          .spyOn(source, 'getReleaseNotesMdAnchorUrl')
+          .mockImplementation(() => {
+            throw new Error('boom');
+          });
+
+        const res = await getReleaseNotesMdRaw(project, release, source);
+
+        anchorUrl.mockRestore();
+        expect(res).toBeNull();
+      });
+
+      it('keeps the body when linkifying fails', async () => {
+        mockAngularChangelog();
+        vi.mocked(markdown.linkify).mockRejectedValueOnce(new Error('boom'));
+
+        const res = await getReleaseNotesMd(
+          { ...githubProject, repository: 'angular/angular.js' },
+          release,
+        );
+
+        expect(res?.body).toStartWith('#### Bug Fixes\n');
+      });
+    });
+
+    describe('getReleaseNotes()', () => {
+      it('keeps the body when linkifying fails', async () => {
+        githubReleasesMock.mockResolvedValueOnce([
+          {
+            version: '1.0.0',
+            releaseTimestamp: '2020-01-01' as Timestamp,
+            id: 1,
+            url: 'https://github.com/some/other-repository/releases/1.0.0',
+            name: 'some/dep',
+            description: 'some body',
+          },
+        ]);
+        vi.mocked(markdown.linkify).mockRejectedValueOnce(new Error('boom'));
+
+        const res = await getReleaseNotes(
+          {
+            ...githubProject,
+            repository: 'some/repository',
+            packageName: 'some',
+          },
+          partial<ChangeLogRelease>({ version: '1.0.0', gitRef: '1.0.0' }),
+          partial<BranchUpgradeConfig>(),
+        );
+
+        expect(res?.body).toBe('some body');
       });
     });
   });

@@ -12,6 +12,7 @@ import {
   REPOSITORY_DISABLED,
   REPOSITORY_EMPTY,
   REPOSITORY_MIRRORED,
+  REPOSITORY_PENDING_DELETION,
 } from '../../../constants/error-messages.ts';
 import type { BranchStatus } from '../../../types/index.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
@@ -30,6 +31,41 @@ const timers = vi.mocked(_timers);
 const gitlabApiHost = 'https://gitlab.com';
 
 const branchSha = fakeSha('branchSha');
+const mrListPath =
+  '/api/v4/projects/some%2Frepo/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me';
+const mergeRefSha = fakeSha('mergeRefSha');
+
+function mockBranchMr(
+  scope: httpMock.Scope,
+  mr: Record<string, unknown>,
+): void {
+  scope
+    .get(mrListPath)
+    .reply(200, [
+      {
+        iid: 91,
+        title: 'some change',
+        source_branch: 'some-branch',
+        target_branch: 'master',
+        state: 'opened',
+        description: 'a merge request',
+        detailed_merge_status: 'mergeable',
+        created_at: '2025-05-19T12:00:00.000Z',
+        updated_at: '2025-05-19T12:00:00.000Z',
+      },
+    ])
+    .get(
+      '/api/v4/projects/some%2Frepo/merge_requests/91?include_diverged_commits_count=1',
+    )
+    .reply(200, {
+      iid: 91,
+      title: 'some change',
+      source_branch: 'some-branch',
+      target_branch: 'master',
+      state: 'opened',
+      ...mr,
+    });
+}
 
 describe('modules/platform/gitlab/index', () => {
   beforeEach(() => {
@@ -43,6 +79,7 @@ describe('modules/platform/gitlab/index', () => {
     vi.stubEnv('GITLAB_IGNORE_REPO_URL', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_DELAY', undefined);
+    vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_APPROVE_TOKEN', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', undefined);
@@ -211,6 +248,25 @@ describe('modules/platform/gitlab/index', () => {
       expect(repos).toEqual(['a/b', 'c/d', 'c/f']);
     });
 
+    it('should exclude repos that are marked for deletion', async () => {
+      httpMock
+        .scope(gitlabApiHost)
+        .get(
+          '/api/v4/projects?membership=true&per_page=100&with_merge_requests_enabled=true&min_access_level=30&archived=false',
+        )
+        .reply(200, [
+          {
+            path_with_namespace: 'a/b',
+          },
+          {
+            path_with_namespace: 'c/d',
+            marked_for_deletion_at: '2026-09-10',
+          },
+        ]);
+      const repos = await gitlab.getRepos();
+      expect(repos).toEqual(['a/b']);
+    });
+
     it('should encode the requested topics into the URL', async () => {
       httpMock
         .scope(gitlabApiHost)
@@ -359,6 +415,18 @@ describe('modules/platform/gitlab/index', () => {
           repository: 'some/repo',
         }),
       ).rejects.toThrow(REPOSITORY_ARCHIVED);
+    });
+
+    it('should throw an error if repository is marked for deletion', async () => {
+      httpMock
+        .scope(gitlabApiHost)
+        .get('/api/v4/projects/some%2Frepo')
+        .reply(200, { marked_for_deletion_at: '2026-09-10' });
+      await expect(
+        gitlab.initRepo({
+          repository: 'some/repo',
+        }),
+      ).rejects.toThrow(REPOSITORY_PENDING_DELETION);
     });
 
     it('should throw an error if repository is a mirror', async () => {
@@ -1115,6 +1183,7 @@ describe('modules/platform/gitlab/index', () => {
   describe('getBranchStatusCheck', () => {
     it('returns null if no results', async () => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .get(
           `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
@@ -1129,6 +1198,7 @@ describe('modules/platform/gitlab/index', () => {
 
     it('returns null if no matching results', async () => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .get(
           `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
@@ -1176,6 +1246,62 @@ describe('modules/platform/gitlab/index', () => {
       );
       expect(res).toBe('yellow');
     });
+
+    it('returns status from the merged results pipeline commit', async () => {
+      const scope = await initRepo();
+      scope
+        .get(
+          `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
+        )
+        .reply(200, [])
+        .get(
+          `/api/v4/projects/some%2Frepo/repository/commits/${mergeRefSha}/statuses`,
+        )
+        .reply(200, [{ name: 'some-context', status: 'failed' }]);
+      mockBranchMr(scope, {
+        sha: branchSha,
+        head_pipeline: {
+          id: 456,
+          status: 'running',
+          sha: mergeRefSha,
+          source: 'merge_request_event',
+        },
+      });
+
+      const res = await gitlab.getBranchStatusCheck(
+        'some-branch',
+        'some-context',
+      );
+
+      expect(res).toBe('red');
+    });
+
+    it.each`
+      case                         | sha                    | headPipeline
+      ${'MR is outdated'}          | ${fakeSha('outdated')} | ${{ id: 456, status: 'running', sha: mergeRefSha, source: 'merge_request_event' }}
+      ${'pipeline is not for MR'}  | ${branchSha}           | ${{ id: 456, status: 'running', sha: mergeRefSha, source: 'push' }}
+      ${'pipeline has no id'}      | ${branchSha}           | ${{ status: 'running', sha: mergeRefSha, source: 'merge_request_event' }}
+      ${'pipeline has no sha'}     | ${branchSha}           | ${{ id: 456, status: 'running', source: 'merge_request_event' }}
+      ${'pipeline is on the head'} | ${branchSha}           | ${{ id: 456, status: 'running', sha: branchSha, source: 'merge_request_event' }}
+    `(
+      'ignores the MR head pipeline when $case',
+      async ({ sha, headPipeline }) => {
+        const scope = await initRepo();
+        scope
+          .get(
+            `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
+          )
+          .reply(200, []);
+        mockBranchMr(scope, { sha, head_pipeline: headPipeline });
+
+        const res = await gitlab.getBranchStatusCheck(
+          'some-branch',
+          'some-context',
+        );
+
+        expect(res).toBeNull();
+      },
+    );
   });
 
   describe('setBranchStatus', () => {
@@ -1226,6 +1352,7 @@ describe('modules/platform/gitlab/index', () => {
 
     it.each(states)('sets branch status %s', async (state) => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .post(`/api/v4/projects/some%2Frepo/statuses/${branchSha}`)
         .reply(200, {})
@@ -1253,6 +1380,7 @@ describe('modules/platform/gitlab/index', () => {
       async (state) => {
         vi.stubEnv('RENOVATE_X_GITLAB_SKIP_STATUS_WITHOUT_PIPELINE', 'true');
         const scope = await initRepo();
+        scope.get(mrListPath).reply(200, []);
         scope
           .get(`/api/v4/projects/some%2Frepo/repository/commits/${branchSha}`)
           .times(3)
@@ -1277,6 +1405,7 @@ describe('modules/platform/gitlab/index', () => {
     it('does not skip setting branch status when RENOVATE_X_GITLAB_SKIP_STATUS_WITHOUT_PIPELINE is not true', async () => {
       vi.stubEnv('RENOVATE_X_GITLAB_SKIP_STATUS_WITHOUT_PIPELINE', 'false');
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .post(`/api/v4/projects/some%2Frepo/statuses/${branchSha}`)
         .reply(200, {})
@@ -1309,10 +1438,7 @@ describe('modules/platform/gitlab/index', () => {
       scope
         .post(
           `/api/v4/projects/some%2Frepo/statuses/${branchSha}`,
-          (body: any): boolean => {
-            expect(body.pipeline_id).toBe(123);
-            return true;
-          },
+          (body: any): boolean => body.pipeline_id === 123,
         )
         .reply(200, {})
         .get(
@@ -1339,6 +1465,7 @@ describe('modules/platform/gitlab/index', () => {
 
     it('waits for 1000ms by default', async () => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .post(`/api/v4/projects/some%2Frepo/statuses/${branchSha}`)
         .reply(200, {})
@@ -1367,10 +1494,7 @@ describe('modules/platform/gitlab/index', () => {
       scope
         .post(
           `/api/v4/projects/some%2Frepo/statuses/${branchSha}`,
-          (body: any): boolean => {
-            expect(body.pipeline_id).toBe(123);
-            return true;
-          },
+          (body: any): boolean => body.pipeline_id === 123,
         )
         .reply(200, {})
         .get(
@@ -1399,6 +1523,7 @@ describe('modules/platform/gitlab/index', () => {
       vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_DELAY', String(delay));
 
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .post(`/api/v4/projects/some%2Frepo/statuses/${branchSha}`)
         .reply(200, {})
@@ -1440,6 +1565,7 @@ describe('modules/platform/gitlab/index', () => {
       vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_CHECK_ATTEMPTS', `${retry}`);
 
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .post(`/api/v4/projects/some%2Frepo/statuses/${branchSha}`)
         .reply(200, {})
@@ -1465,6 +1591,7 @@ describe('modules/platform/gitlab/index', () => {
 
     it('ignores status transition error', async () => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .get(`/api/v4/projects/some%2Frepo/repository/commits/${branchSha}`)
         .times(3)
@@ -1491,6 +1618,7 @@ describe('modules/platform/gitlab/index', () => {
 
     it('handles non-string error message', async () => {
       const scope = await initRepo();
+      scope.get(mrListPath).reply(200, []);
       scope
         .get(`/api/v4/projects/some%2Frepo/repository/commits/${branchSha}`)
         .times(3)
@@ -1510,6 +1638,46 @@ describe('modules/platform/gitlab/index', () => {
 
       expect(logger.logger.warn).toHaveBeenCalledWith(
         'Failed to set branch status',
+      );
+    });
+
+    it('sets branch status on the merged results pipeline', async () => {
+      const scope = await initRepo();
+      scope
+        .get(`/api/v4/projects/some%2Frepo/repository/commits/${branchSha}`)
+        .times(3)
+        .reply(200, {})
+        .post(
+          `/api/v4/projects/some%2Frepo/statuses/${mergeRefSha}`,
+          (body: any): boolean => body.pipeline_id === 456,
+        )
+        .reply(200, {})
+        .get(
+          `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
+        )
+        .reply(200, []);
+      mockBranchMr(scope, {
+        sha: branchSha,
+        head_pipeline: {
+          id: 456,
+          status: 'running',
+          sha: mergeRefSha,
+          source: 'merge_request_event',
+        },
+      });
+
+      await expect(
+        gitlab.setBranchStatus({
+          branchName: 'some-branch',
+          context: 'some-context',
+          description: 'some-description',
+          state: 'red',
+          url: 'some-url',
+        }),
+      ).toResolve();
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Setting branch status on merged results pipeline 456',
       );
     });
   });
@@ -2012,6 +2180,24 @@ describe('modules/platform/gitlab/index', () => {
       ).toResolve();
     });
 
+    it('replaces PR only as a whole word', async () => {
+      const scope = await initRepo();
+      scope
+        .get('/api/v4/projects/some%2Frepo/merge_requests/42/notes')
+        .reply(200, [])
+        .post('/api/v4/projects/some%2Frepo/merge_requests/42/notes', {
+          body: '### Edited/Blocked MR\n\nPROMED.Core is in this MR, see other MRs',
+        })
+        .reply(200);
+      await expect(
+        gitlab.ensureComment({
+          number: 42,
+          topic: 'Edited/Blocked PR',
+          content: 'PROMED.Core is in this PR, see other PRs',
+        }),
+      ).toResolve();
+    });
+
     it('add updates comment if necessary', async () => {
       const scope = await initRepo();
       scope
@@ -2092,6 +2278,31 @@ describe('modules/platform/gitlab/index', () => {
   });
 
   describe('findPr(branchName, prTitle, state)', () => {
+    it('returns null if the source branch differs', async () => {
+      httpMock
+        .scope(gitlabApiHost)
+        .get(
+          '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+        )
+        .reply(200, [
+          {
+            iid: 1,
+            source_branch: 'branch-b',
+            target_branch: 'master',
+            title: 'branch b pr',
+            state: 'opened',
+            description: 'a merge request',
+            detailed_merge_status: 'mergeable',
+            created_at: '2025-05-19T12:00:00.000Z',
+            updated_at: '2025-05-19T12:00:00.000Z',
+          },
+        ]);
+      const res = await gitlab.findPr({
+        branchName: 'branch-a',
+      });
+      expect(res).toBeNull();
+    });
+
     it('returns true if no title and all state', async () => {
       httpMock
         .scope(gitlabApiHost)
@@ -2316,7 +2527,7 @@ describe('modules/platform/gitlab/index', () => {
 
   describe('createPr(branchName, title, body)', () => {
     beforeEach(() => {
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
       vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', '100');
     });
 
@@ -2677,7 +2888,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2740,7 +2951,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(200, reply_body)
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2769,6 +2980,79 @@ describe('modules/platform/gitlab/index', () => {
       );
       expect(timers.setTimeout.mock.calls).toMatchObject([[100], [400], [900]]);
     });
+
+    it.each`
+      attempts     | legacyAttempts | warnsDeprecation
+      ${'3'}       | ${undefined}   | ${false}
+      ${undefined} | ${'3'}         | ${true}
+      ${'3'}       | ${'1'}         | ${false}
+    `(
+      'uses $attempts/$legacyAttempts auto mergeable check attempts (warns deprecation: $warnsDeprecation)',
+      async ({
+        attempts,
+        legacyAttempts,
+        warnsDeprecation,
+      }: {
+        attempts: string | undefined;
+        legacyAttempts: string | undefined;
+        warnsDeprecation: boolean;
+      }) => {
+        await initPlatform('15.6.0-ee');
+        const reply_body = {
+          detailed_merge_status: 'pending',
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get(
+            '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+          )
+          .reply(200, [])
+          .post('/api/v4/projects/undefined/merge_requests')
+          .reply(200, {
+            id: 1,
+            iid: 12345,
+            title: 'some title',
+            source_branch: 'some-branch',
+            target_branch: 'master',
+            description: 'the-body',
+          })
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(3)
+          .reply(200, reply_body)
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200, {});
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', attempts);
+        vi.stubEnv(
+          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS',
+          legacyAttempts,
+        );
+
+        await gitlab.createPr({
+          sourceBranch: 'some-branch',
+          targetBranch: 'master',
+          prTitle: 'some-title',
+          prBody: 'the-body',
+          platformPrOptions: {
+            usePlatformAutomerge: true,
+          },
+        });
+
+        expect(timers.setTimeout.mock.calls).toMatchObject([
+          [100],
+          [400],
+          [900],
+        ]);
+        expect(logger.logger.once.warn.mock.calls).toEqual(
+          warnsDeprecation
+            ? [
+                [
+                  'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
+                ],
+              ]
+            : [],
+        );
+      },
+    );
 
     it('should retry auto merge creation on 405 method not allowed', async () => {
       await initPlatform('15.6.0-ee');
@@ -2802,7 +3086,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -4035,6 +4319,158 @@ describe('modules/platform/gitlab/index', () => {
       expect(logger.logger.debug).toHaveBeenCalledWith(
         'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
       );
+    });
+
+    describe('with pushed sha', () => {
+      const pushedSha = fakeSha('pushed');
+      const oldSha = fakeSha('old');
+      const shaPr = { ...pr, sha: pushedSha };
+
+      it('re-enables automerge for the pushed commit when already enabled', async () => {
+        await initPlatform('18.0.0');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            sha: pushedSha,
+            detailed_merge_status: 'ci_still_running',
+            merge_when_pipeline_succeeds: true,
+            pipeline: {
+              status: 'running',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge', {
+            should_remove_source_branch: true,
+            merge_when_pipeline_succeeds: true,
+            sha: pushedSha,
+          })
+          .reply(200);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+
+        expect(logger.logger.debug).not.toHaveBeenCalledWith(
+          'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
+        );
+      });
+
+      it('adds the pushed commit to the merge train', async () => {
+        await initPlatform('18.0.0');
+        const scope = await initRepo(
+          { repository: 'some/repo' },
+          {
+            default_branch: 'master',
+            http_url_to_repo: `https://gitlab.com/some/repo.git`,
+            merge_trains_enabled: true,
+          },
+        );
+        scope
+          .get('/api/v4/projects/some%2Frepo/merge_requests/12345')
+          .reply(200, {
+            sha: pushedSha,
+            detailed_merge_status: 'ci_still_running',
+            merge_when_pipeline_succeeds: true,
+            pipeline: {
+              status: 'running',
+            },
+          })
+          .post(
+            '/api/v4/projects/some%2Frepo/merge_trains/merge_requests/12345',
+            { auto_merge: true, sha: pushedSha },
+          )
+          .reply(201);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+      });
+
+      it('waits until the merge request is at the pushed commit', async () => {
+        await initPlatform('18.0.0');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            sha: oldSha,
+            detailed_merge_status: 'mergeable',
+            merge_when_pipeline_succeeds: true,
+            pipeline: {
+              status: 'failed',
+            },
+          })
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            sha: pushedSha,
+            detailed_merge_status: 'ci_still_running',
+            merge_when_pipeline_succeeds: false,
+            pipeline: {
+              status: 'running',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge', {
+            should_remove_source_branch: true,
+            merge_when_pipeline_succeeds: true,
+            sha: pushedSha,
+          })
+          .reply(200);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          `MR !12345 not yet at pushed commit ${pushedSha}. Retrying 1`,
+        );
+        expect(timers.setTimeout.mock.calls).toMatchObject([[250]]);
+      });
+
+      it('skips when the merge request never reaches the pushed commit and automerge is enabled', async () => {
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
+        await initPlatform('18.0.0');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(2)
+          .reply(200, {
+            sha: oldSha,
+            detailed_merge_status: 'mergeable',
+            merge_when_pipeline_succeeds: true,
+            pipeline: {
+              status: 'failed',
+            },
+          });
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          `MR !12345 did not reach pushed commit ${pushedSha}`,
+        );
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
+        );
+      });
+
+      it('enables automerge without sha when the merge request never reaches the pushed commit', async () => {
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
+        await initPlatform('18.0.0');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            sha: oldSha,
+            detailed_merge_status: 'mergeable',
+            merge_when_pipeline_succeeds: false,
+            pipeline: {
+              status: 'running',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge', {
+            should_remove_source_branch: true,
+            merge_when_pipeline_succeeds: true,
+          })
+          .reply(200);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          `MR !12345 did not reach pushed commit ${pushedSha}`,
+        );
+      });
     });
   });
 
