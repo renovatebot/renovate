@@ -1,3 +1,4 @@
+import { isString } from '@sindresorhus/is';
 import type { AST } from 'toml-eslint-parser';
 import { logger } from '../../../logger/index.ts';
 import { findLocalSiblingOrParent } from '../../../util/fs/index.ts';
@@ -31,15 +32,15 @@ function entries(content: string): Entry[] {
     let offset: number;
     if (root === 'deps' || root === 'test-deps' || root === 'build-deps') {
       offset = 1;
-    } else if (
-      root === 'workspace' &&
-      (path.length === 1 || second === 'deps')
-    ) {
+    } else if (root === 'workspace') {
+      if (path.length > 1 && second !== 'deps') {
+        return;
+      }
       offset = 2;
-    } else if (
-      (root === 'crates' || root === 'domains') &&
-      (path.length < 3 || third === 'deps')
-    ) {
+    } else if (root === 'crates' || root === 'domains') {
+      if (path.length > 2 && third !== 'deps') {
+        return;
+      }
       offset = 3;
     } else {
       return;
@@ -63,7 +64,7 @@ function entries(content: string): Entry[] {
       return;
     }
     let entry: Entry | undefined;
-    if (typeof depName === 'string') {
+    if (isString(depName)) {
       const depType = path.slice(0, offset).join('.');
       const id = JSON.stringify([depType, depName, index]);
       entry = found.get(id);

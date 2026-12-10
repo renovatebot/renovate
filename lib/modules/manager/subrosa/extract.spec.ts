@@ -15,7 +15,7 @@ version = '1'
 alias = '1'
 `;
 
-describe('modules/manager/subrosa', () => {
+describe('modules/manager/subrosa/extract', () => {
   it('changes only the selected requirement in its native scope', async () => {
     fs.findLocalSiblingOrParent.mockResolvedValue('subrosa.lock');
     fs.readLocalDirectory.mockResolvedValue(['subrosa.lock', 'Cargo.lock']);

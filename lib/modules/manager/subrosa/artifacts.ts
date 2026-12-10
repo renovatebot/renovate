@@ -6,6 +6,7 @@ import {
   findLocalSiblingOrParent,
   writeLocalFile,
 } from '../../../util/fs/index.ts';
+import { regEx } from '../../../util/regex.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import {
   artifactErrorResult,
@@ -20,8 +21,11 @@ export async function updateArtifacts({
   updatedDeps,
   config,
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
+  if (!config.isLockFileMaintenance && !updatedDeps.length) {
+    return null;
+  }
   const root = await findLocalSiblingOrParent(packageFileName, 'subrosa.lock');
-  if (!root || (!config.isLockFileMaintenance && !updatedDeps.length)) {
+  if (!root) {
     return null;
   }
   try {
@@ -34,7 +38,7 @@ export async function updateArtifacts({
       return null;
     }
     const args = names.map((name) => {
-      if (!name || !/^[A-Za-z0-9_-]+$/.test(name)) {
+      if (!name || !regEx(/^[A-Za-z0-9_-]+$/).test(name)) {
         throw new Error('Invalid native package name');
       }
       return quote(name);

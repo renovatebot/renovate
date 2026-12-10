@@ -30,7 +30,7 @@ describe('modules/manager/subrosa/artifacts', () => {
       .mockResolvedValueOnce(old)
       .mockResolvedValueOnce(fixed)
       .mockResolvedValueOnce(fixed);
-    expect(await updateArtifacts(input)).toEqual([
+    await expect(updateArtifacts(input)).resolves.toEqual([
       { file: { type: 'addition', path: 'subrosa.lock', contents: fixed } },
       { file: { type: 'addition', path: 'subrosa.old.lock', contents: fixed } },
     ]);
@@ -42,7 +42,7 @@ describe('modules/manager/subrosa/artifacts', () => {
 
   it('reports a proposed version refused by native policy', async () => {
     fs.readLocalFile.mockResolvedValue(old);
-    expect(await updateArtifacts(input)).toMatchObject([
+    await expect(updateArtifacts(input)).resolves.toMatchObject([
       {
         artifactError: {
           fileName: 'subrosa.lock',

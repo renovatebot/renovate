@@ -1,6 +1,8 @@
 import upath from 'upath';
 import { z } from 'zod/v4';
 import { readLocalDirectory, readLocalFile } from '../../../util/fs/index.ts';
+import { coerceObject } from '../../../util/object.ts';
+import { regEx } from '../../../util/regex.ts';
 import { Toml } from '../../../util/schema-utils/index.ts';
 import type { UpdateLockedConfig, UpdateLockedResult } from '../types.ts';
 
@@ -18,8 +20,8 @@ function readVersions(
 ): void {
   const data = lock.parse(content);
   for (const solution of [
-    data.package ?? {},
-    ...Object.values(data.solution ?? {}),
+    coerceObject(data.package),
+    ...Object.values(coerceObject(data.solution)),
   ]) {
     for (const [id, record] of Object.entries(solution)) {
       // Alternate registries, paths, and Git sources carry a parenthesized source suffix.
@@ -62,7 +64,10 @@ export async function lockedPackages(root: string): Promise<{
   const files = new Map<string, string>();
   const versions = new Map<string, Set<string>>();
   for (const file of await readLocalDirectory(dir)) {
-    if (file !== 'subrosa.lock' && !/^subrosa\.[\w-]+\.lock$/.test(file)) {
+    if (
+      file !== 'subrosa.lock' &&
+      !regEx(/^subrosa\.[\w-]+\.lock$/).test(file)
+    ) {
       continue;
     }
     const path = upath.join(dir, file);
