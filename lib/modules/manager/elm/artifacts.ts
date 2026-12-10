@@ -3,6 +3,7 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { Http } from '../../../util/http/index.ts';
 import * as p from '../../../util/promises.ts';
+import { joinUrlParts } from '../../../util/url.ts';
 import { ElmPackageDatasource } from '../../datasource/elm-package/index.ts';
 import { api as elmVersioning } from '../../versioning/elm/index.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
@@ -26,7 +27,13 @@ function getPublishedElmJson(
       public: true,
     },
     async () => {
-      const url = `${ElmPackageDatasource.defaultRegistryUrl}/packages/${name}/${version}/elm.json`;
+      const url = joinUrlParts(
+        ElmPackageDatasource.defaultRegistryUrl,
+        'packages',
+        ...name.split('/').map(encodeURIComponent),
+        encodeURIComponent(version),
+        'elm.json',
+      );
       const { body } = await http.getJson(url, ElmPackageJson);
       return body;
     },

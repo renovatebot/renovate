@@ -172,6 +172,22 @@ describe('modules/manager/elm/artifacts', () => {
       );
     });
 
+    it('encodes the package version in the published elm.json URL', async () => {
+      mockUnchangedPackages();
+      httpMock
+        .scope('https://package.elm-lang.org')
+        .get('/packages/elm/http/1.0.0%2F..%2F..%2Fevil/elm.json')
+        .reply(404);
+
+      const result = await updateArtifacts(
+        updateArtifact(applicationElmJson('1.0.0/../../evil')),
+      );
+
+      expect(result?.[0].artifactError?.stderr).toContain(
+        '- could not fetch the published elm.json of elm/http 1.0.0/../../evil',
+      );
+    });
+
     it('returns null for packages', async () => {
       const content = JSON.stringify({
         type: 'package',
