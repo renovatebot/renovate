@@ -17,11 +17,15 @@ import {
   patchCodeAtFragments,
   updateCode,
 } from './common.ts';
+import { httpRules } from './rules/http.ts';
 import type {
   BazelManagerData,
   RecordFragment,
   StringFragment,
 } from './types.ts';
+
+// Includes the private `_http_archive` and `_http_file` rules used in `maybe()`
+const httpDepTypes: readonly string[] = httpRules;
 
 const http = new Http('bazel');
 
@@ -152,7 +156,7 @@ export async function updateArtifacts(
     const idx = upgrade.managerData.idx;
 
     // v8 ignore else -- only http rules reach updateArtifacts
-    if (upgrade.depType === 'http_file' || upgrade.depType === 'http_archive') {
+    if (upgrade.depType && httpDepTypes.includes(upgrade.depType)) {
       const rule = findCodeFragment(newContents, [idx]);
       /* v8 ignore next -- used only for type narrowing */
       if (rule?.type !== 'record') {
