@@ -10,13 +10,16 @@ import type {
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { ExecError } from '../../../util/exec/exec-error.ts';
 import type { StatusResult } from '../../../util/git/types.ts';
+import * as hostRules from '../../../util/host-rules.ts';
 import type { UpdateArtifact } from '../types.ts';
 import {
   findReactorRoot,
   getLockFileProfiles,
   getPluginVersion,
   getPomPluginVersion,
+  getRepositories,
   parseMavenLockfile,
+  writeServerSettings,
 } from './artifacts.ts';
 import { updateArtifacts } from './index.ts';
 
@@ -59,9 +62,16 @@ function reader(poms: Record<string, string>) {
   return (file: string) => Promise.resolve(poms[file] ?? null);
 }
 
-function generateCmd(version: string, profiles = ''): string {
+function generateCmd(
+  version: string,
+  profiles = '',
+  globalSettings = '',
+): string {
+  const settingsArg = globalSettings
+    ? `--global-settings ${globalSettings} `
+    : '';
   const profileArg = profiles ? `-P${profiles} ` : '';
-  return `mvn --batch-mode --no-transfer-progress -Dmaven.repo.local=/tmp/cache/private/maven-repository ${profileArg}io.github.chains-project:maven-lockfile:${version}:generate`;
+  return `mvn --batch-mode --no-transfer-progress ${settingsArg}-Dmaven.repo.local=/tmp/cache/private/maven-repository ${profileArg}io.github.chains-project:maven-lockfile:${version}:generate`;
 }
 
 function input(overrides: Partial<UpdateArtifact> = {}): UpdateArtifact {
@@ -80,6 +90,7 @@ describe('modules/manager/maven/artifacts', () => {
   beforeEach(() => {
     env.getChildProcessEnv.mockReturnValue(envMock.basic);
     GlobalConfig.set(adminConfig);
+    hostRules.clear();
     fs.privateCacheDir.mockReturnValue('/tmp/cache/private');
 
     lockFiles = { 'lockfile.json': lockfile() };
@@ -427,7 +438,188 @@ describe('modules/manager/maven/artifacts', () => {
     });
   });
 
+  describe('getRepositories', () => {
+    it('collects repositories, plugin repositories and mirrors from POMs and settings files', async () => {
+      const files = {
+        'pom.xml': codeBlock`
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <repositories>
+              <repository><id>private</id><url>https://repo.example.com/private</url></repository>
+            </repositories>
+            <profiles>
+              <profile>
+                <id>extra</id>
+                <pluginRepositories>
+                  <pluginRepository><id>plugins</id><url>https://repo.example.com/plugins</url></pluginRepository>
+                </pluginRepositories>
+              </profile>
+            </profiles>
+          </project>
+        `,
+        'broken/pom.xml': 'not xml',
+        '.mvn/settings.xml': codeBlock`
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <mirrors>
+              <mirror><id>corp</id><url>https://nexus.example.com/maven</url></mirror>
+            </mirrors>
+          </settings>
+        `,
+        // Not a path the maven manager reads settings from.
+        'docs/settings.xml': codeBlock`
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <mirrors>
+              <mirror><id>docs</id><url>https://docs.example.com</url></mirror>
+            </mirrors>
+          </settings>
+        `,
+      };
+
+      await expect(
+        getRepositories(
+          [
+            'pom.xml',
+            'broken/pom.xml',
+            'missing/pom.xml',
+            '.mvn/settings.xml',
+            'docs/settings.xml',
+            'README.md',
+          ],
+          reader(files),
+        ),
+      ).resolves.toEqual([
+        { id: 'private', url: 'https://repo.example.com/private' },
+        { id: 'plugins', url: 'https://repo.example.com/plugins' },
+        { id: 'corp', url: 'https://nexus.example.com/maven' },
+      ]);
+    });
+  });
+
+  describe('writeServerSettings', () => {
+    it('writes a server per repository with credentials, keeping secrets in env', async () => {
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'basic.example.com',
+        username: 'user',
+        password: 'secret',
+      });
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'nouser.example.com',
+        password: 'pass-only',
+      });
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'bearer.example.com',
+        token: 'bearer-token',
+      });
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'raw.example.com',
+        token: 'raw-token',
+        authType: 'Token-Only',
+      });
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'scheme.example.com',
+        token: 'scheme-token',
+        authType: 'token',
+      });
+      hostRules.add({
+        hostType: 'npm',
+        matchHost: 'npm.example.com',
+        token: 'npm-token',
+      });
+
+      const settings = await writeServerSettings([
+        { id: 'basic', url: 'https://basic.example.com/maven' },
+        // Maven matches servers by id, so the first one with credentials wins.
+        { id: 'basic', url: 'https://bearer.example.com/maven' },
+        { id: 'nouser', url: 'https://nouser.example.com/maven' },
+        { id: 'bearer', url: 'https://bearer.example.com/maven' },
+        { id: 'raw', url: 'https://raw.example.com/maven' },
+        { id: 'scheme', url: 'https://scheme.example.com/maven' },
+        { id: 'npm', url: 'https://npm.example.com/maven' },
+        { id: 'bad id', url: 'https://basic.example.com/maven' },
+        { id: 'placeholder', url: `\${repo.url}` },
+      ]);
+
+      expect(settings).toEqual({
+        file: '/tmp/cache/private/maven-settings.xml',
+        env: {
+          RENOVATE_MAVEN_USERNAME_0: 'user',
+          RENOVATE_MAVEN_PASSWORD_0: 'secret',
+          RENOVATE_MAVEN_USERNAME_1: '',
+          RENOVATE_MAVEN_PASSWORD_1: 'pass-only',
+          RENOVATE_MAVEN_AUTH_2: 'Bearer bearer-token',
+          RENOVATE_MAVEN_AUTH_3: 'raw-token',
+          RENOVATE_MAVEN_AUTH_4: 'token scheme-token',
+        },
+      });
+      expect(fs.outputCacheFile).toHaveBeenCalledWith(
+        '/tmp/cache/private/maven-settings.xml',
+        `${codeBlock`
+          <settings>
+            <servers>
+              <server><id>basic</id><username>\${env.RENOVATE_MAVEN_USERNAME_0}</username><password>\${env.RENOVATE_MAVEN_PASSWORD_0}</password></server>
+              <server><id>nouser</id><username>\${env.RENOVATE_MAVEN_USERNAME_1}</username><password>\${env.RENOVATE_MAVEN_PASSWORD_1}</password></server>
+              <server><id>bearer</id><configuration><httpHeaders><property><name>Authorization</name><value>\${env.RENOVATE_MAVEN_AUTH_2}</value></property></httpHeaders></configuration></server>
+              <server><id>raw</id><configuration><httpHeaders><property><name>Authorization</name><value>\${env.RENOVATE_MAVEN_AUTH_3}</value></property></httpHeaders></configuration></server>
+              <server><id>scheme</id><configuration><httpHeaders><property><name>Authorization</name><value>\${env.RENOVATE_MAVEN_AUTH_4}</value></property></httpHeaders></configuration></server>
+            </servers>
+            <mirrors>
+              <mirror><id>maven-default-http-blocker</id><mirrorOf>external:http:*</mirrorOf><url>http://0.0.0.0/</url><blocked>true</blocked></mirror>
+            </mirrors>
+          </settings>
+        `}\n`,
+      );
+    });
+
+    it('writes nothing when no repository has credentials', async () => {
+      await expect(
+        writeServerSettings([
+          { id: 'central', url: 'https://repo.maven.apache.org/maven2' },
+        ]),
+      ).resolves.toBeNull();
+      expect(fs.outputCacheFile).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateArtifacts', () => {
+    it('passes host rule credentials to mvn through a global settings file', async () => {
+      hostRules.add({
+        hostType: 'maven',
+        matchHost: 'maven.pkg.github.com',
+        username: 'user',
+        password: 'secret',
+      });
+      const execSnapshots = mockExecAll();
+
+      await updateArtifacts(
+        input({
+          newPackageFileContent: pom(
+            '',
+            '<repositories><repository><id>github</id><url>https://maven.pkg.github.com/owner/repo</url></repository></repositories>',
+          ),
+        }),
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: generateCmd(
+            '5.18.8',
+            '',
+            '/tmp/cache/private/maven-settings.xml',
+          ),
+          options: {
+            env: {
+              RENOVATE_MAVEN_USERNAME_0: 'user',
+              RENOVATE_MAVEN_PASSWORD_0: 'secret',
+            },
+          },
+        },
+      ]);
+    });
+
     it('returns null when the repository has no lock file', async () => {
       scm.getFileList.mockResolvedValue(['pom.xml']);
       const execSnapshots = mockExecAll();

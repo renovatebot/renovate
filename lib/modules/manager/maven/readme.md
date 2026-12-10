@@ -17,6 +17,47 @@ mvn --batch-mode --no-transfer-progress -Dmaven.repo.local=<cacheDir>/__renovate
 
 Running this command needs `mavenLockfile` in the self-hosted `allowedUnsafeExecutions` setting.
 
+#### Private repositories and mirrors
+
+##### Credentials from Renovate host rules
+
+To generate maven-lockfile lock files from private repositories, `mvn` needs credentials.
+`mvn` cannot read Renovate's `hostRules`, so Renovate passes their credentials to it:
+
+1. Renovate finds the repositories and mirrors in your `pom.xml` files and in `settings.xml`, `.mvn/settings.xml` or `.m2/settings.xml`
+1. Renovate looks up a `maven` host rule for each repository URL
+1. For each match, Renovate writes a `<server>` with the repository's `id` to a temporary settings file
+1. Renovate adds `--global-settings <file>` to the `mvn` command that generates the lock files, so Maven reads that file
+
+The settings file reads the credentials from environment variables, so no secret is written to disk.
+
+##### Credentials from a committed settings file
+
+You can instead commit a settings file that reads credentials from environment variables:
+
+```xml title=".mvn/settings.xml"
+<settings>
+  <servers>
+    <server>
+      <id>my-repository</id>
+      <!-- Secrets, such as GitHub Actions secrets in CI. Renovate reads them from the variables passed using `customEnvVariables`. -->
+      <username>${env.MY_REPOSITORY_USERNAME}</username>
+      <password>${env.MY_REPOSITORY_PASSWORD}</password>
+    </server>
+  </servers>
+</settings>
+```
+
+Select it with two lines in `.mvn/maven.config`:
+
+```text title=".mvn/maven.config"
+--settings
+.mvn/settings.xml
+```
+
+Then pass the variables to `mvn` with the self-hosted [`customEnvVariables`](../../../self-hosted-configuration.md#customenvvariables) setting, or with the repository `env` setting for variables listed in [`allowedEnv`](../../../self-hosted-configuration.md#allowedenv).
+For a server with the same `id`, this file takes precedence over the one Renovate writes.
+
 ### Limitations
 
 Currently maven properties are not supported for buildpack related dependencies.

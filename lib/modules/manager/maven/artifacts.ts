@@ -1,6 +1,7 @@
 import { isNonEmptyString, isPlainObject } from '@sindresorhus/is';
 import { quote } from 'shlex';
 import upath from 'upath';
+import type { XmlElement } from 'xmldoc';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
@@ -8,12 +9,15 @@ import { coerceArray } from '../../../util/array.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
+  outputCacheFile,
   privateCacheDir,
   readLocalFile,
   writeLocalFile,
 } from '../../../util/fs/index.ts';
 import { getFiles, getRepoStatus } from '../../../util/git/index.ts';
+import * as hostRules from '../../../util/host-rules.ts';
 import { regEx } from '../../../util/regex.ts';
+import { MavenDatasource } from '../../datasource/maven/index.ts';
 import { scm } from '../../platform/scm.ts';
 import type {
   UpdateArtifact,
@@ -21,11 +25,12 @@ import type {
   Upgrade,
 } from '../types.ts';
 import { resolveToolConstraint } from '../util.ts';
-import { extractPackage, parsePom } from './extract.ts';
+import { extractPackage, parsePom, parseSettings } from './extract.ts';
 import type {
   MavenInterimPackageFile,
   MavenLockfileMetadata,
   MavenProp,
+  MavenRepository,
 } from './types.ts';
 
 /**
@@ -39,6 +44,17 @@ const LOCK_FILE_NAME = 'lockfile.json';
 // The version ends up in `groupId:artifactId:version:goal`, so a `:` or any
 // shell metacharacter from a hostile lock file must be rejected, not just quoted.
 const safeVersionRegex = regEx(/^[0-9A-Za-z][0-9A-Za-z.+_-]*$/);
+
+// Repository ids are written into a generated settings file, so only plain
+// ids are accepted instead of escaping them.
+const safeIdRegex = regEx(/^[0-9A-Za-z._-]+$/);
+const pomFileRegex = regEx(/(?:^|\/|\.)pom\.xml$/);
+const settingsFileRegex = regEx(/^(?:(?:\.mvn|\.m2)\/)?settings\.xml$/);
+
+// The generated settings file replaces Maven's global one, so it keeps the
+// mirror Maven 3.8.1+ ships there to block repositories using plain HTTP.
+const httpBlockerMirror =
+  '<mirror><id>maven-default-http-blocker</id><mirrorOf>external:http:*</mirrorOf><url>http://0.0.0.0/</url><blocked>true</blocked></mirror>';
 
 type PomReader = (file: string) => Promise<string | null>;
 
@@ -331,6 +347,110 @@ export function getPluginVersion(
   return bump?.newVersion ?? bump?.newValue ?? pomVersion ?? recordedVersion;
 }
 
+function findRepositories(node: XmlElement): MavenRepository[] {
+  const containers = [
+    node,
+    ...coerceArray(node.childNamed('profiles')?.childrenNamed('profile')),
+  ];
+  return containers.flatMap((container) =>
+    (
+      [
+        ['repositories', 'repository'],
+        ['pluginRepositories', 'pluginRepository'],
+        ['mirrors', 'mirror'],
+      ] as const
+    ).flatMap(([list, item]) =>
+      coerceArray(container.childNamed(list)?.childrenNamed(item)).map(
+        // Maven rejects a repository without an id or a URL.
+        (repo) => ({
+          id: repo.valueWithPath('id')!.trim(),
+          url: repo.valueWithPath('url')!.trim(),
+        }),
+      ),
+    ),
+  );
+}
+
+/**
+ * The repositories `mvn` may download from, as declared in the repository's
+ * POMs and settings files: `<repositories>`, `<pluginRepositories>` and
+ * `<mirrors>`, including those inside profiles.
+ */
+export async function getRepositories(
+  fileList: string[],
+  readFile: PomReader,
+): Promise<MavenRepository[]> {
+  const repositories: MavenRepository[] = [];
+  for (const file of fileList) {
+    const isPom = pomFileRegex.test(file);
+    if (!isPom && !settingsFileRegex.test(file)) {
+      continue;
+    }
+    const content = await readFile(file);
+    if (!content) {
+      continue;
+    }
+    const root = isPom ? parsePom(content, file) : parseSettings(content);
+    if (root) {
+      repositories.push(...findRepositories(root));
+    }
+  }
+  return repositories;
+}
+
+/**
+ * `mvn` cannot read Renovate's host rules, so this writes a settings file with
+ * a `<server>` for each repository that a `maven` host rule has credentials
+ * for. Maven matches a server to a repository by id. The file only refers to
+ * environment variables, so no secret is written to disk: `env` holds them.
+ *
+ * Returns null when no repository has credentials.
+ */
+export async function writeServerSettings(
+  repositories: MavenRepository[],
+): Promise<{ file: string; env: Record<string, string> } | null> {
+  const servers: string[] = [];
+  const env: Record<string, string> = {};
+  const ids = new Set<string>();
+  for (const { id, url } of repositories) {
+    if (ids.has(id) || !safeIdRegex.test(id) || url.includes('${')) {
+      continue;
+    }
+    const { username, password, token, authType } = hostRules.find({
+      hostType: MavenDatasource.id,
+      url,
+    });
+    const n = servers.length;
+    if (password !== undefined) {
+      env[`RENOVATE_MAVEN_USERNAME_${n}`] = username ?? '';
+      env[`RENOVATE_MAVEN_PASSWORD_${n}`] = password;
+      servers.push(
+        `<server><id>${id}</id><username>\${env.RENOVATE_MAVEN_USERNAME_${n}}</username><password>\${env.RENOVATE_MAVEN_PASSWORD_${n}}</password></server>`,
+      );
+    } else if (token) {
+      // The same header Renovate sends when looking up versions.
+      env[`RENOVATE_MAVEN_AUTH_${n}`] =
+        authType === 'Token-Only' ? token : `${authType ?? 'Bearer'} ${token}`;
+      servers.push(
+        `<server><id>${id}</id><configuration><httpHeaders><property><name>Authorization</name><value>\${env.RENOVATE_MAVEN_AUTH_${n}}</value></property></httpHeaders></configuration></server>`,
+      );
+    } else {
+      continue;
+    }
+    ids.add(id);
+  }
+  if (!servers.length) {
+    return null;
+  }
+  const file = upath.join(privateCacheDir(), 'maven-settings.xml');
+  const lines = servers.map((server) => `    ${server}`).join('\n');
+  await outputCacheFile(
+    file,
+    `<settings>\n  <servers>\n${lines}\n  </servers>\n  <mirrors>\n    ${httpBlockerMirror}\n  </mirrors>\n</settings>\n`,
+  );
+  return { file, env };
+}
+
 export async function updateArtifacts({
   packageFileName,
   updatedDeps,
@@ -423,10 +543,17 @@ export async function updateArtifacts({
     // with one repository's credentials never leak into another's build.
     const localRepo = upath.join(privateCacheDir(), 'maven-repository');
     const profiles = await getLockFileProfiles(root, fileList, readPom);
+    const settings = await writeServerSettings(
+      await getRepositories(fileList, readPom),
+    );
     const cmd = [
       'mvn',
       '--batch-mode',
       '--no-transfer-progress',
+      // Global, not user, settings: Maven merges the two, so a user settings
+      // file (~/.m2/settings.xml, or one picked in .mvn/maven.config) still
+      // applies, and wins for a server with the same id.
+      ...(settings ? ['--global-settings', settings.file] : []),
       `-Dmaven.repo.local=${localRepo}`,
       ...(profiles.length ? [`-P${profiles.join(',')}`] : []),
       `${MAVEN_LOCKFILE_PLUGIN}:${version}:generate`,
@@ -437,6 +564,7 @@ export async function updateArtifacts({
     const execOptions: ExecOptions = {
       cwdFile: rootPom,
       docker: {},
+      extraEnv: settings?.env,
       // No defaults from the lock file's `environment`: it records the machine
       // that last ran `generate` (often a CI runner), not what the project
       // needs. Users pin versions via the `constraints` config option.

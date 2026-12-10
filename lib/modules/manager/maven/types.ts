@@ -17,3 +17,9 @@ export interface MavenLockfileMetadata {
   mavenLockfileVersion?: string;
   hermetic: boolean;
 }
+
+/** A repository or mirror whose `id` Maven uses to find its credentials. */
+export interface MavenRepository {
+  id: string;
+  url: string;
+}
