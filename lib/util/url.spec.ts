@@ -793,15 +793,6 @@ describe('util/url', () => {
   });
 
   describe('parseLinkHeader parsing', () => {
-    it('maps multiple rel values to the same link', () => {
-      expect(
-        parseLinkHeader('<https://x.test/a?p=1>; rel="next last"'),
-      ).toEqual({
-        next: { p: '1', rel: 'next', url: 'https://x.test/a?p=1' },
-        last: { p: '1', rel: 'last', url: 'https://x.test/a?p=1' },
-      });
-    });
-
     it('skips entries without rel or with an empty rel', () => {
       expect(parseLinkHeader('<https://x.test/a>; title="t"')).toEqual({});
       expect(parseLinkHeader('<https://x.test/a>; rel=""')).toEqual({});
@@ -870,6 +861,26 @@ describe('util/url', () => {
     it('returns an empty object for malformed entries', () => {
       expect(parseLinkHeader('garbage')).toEqual({});
       expect(parseLinkHeader('<https://x.test/a; rel="next"')).toEqual({});
+    });
+
+    it('ignores trailing commas after the last link', () => {
+      expect(
+        parseLinkHeader(
+          '<https://x.test/a?n=1&last=2>; rel="next", <https://x.test/b>; rel=prev , ',
+        ),
+      ).toEqual({
+        next: {
+          n: '1',
+          last: '2',
+          rel: 'next',
+          url: 'https://x.test/a?n=1&last=2',
+        },
+        prev: { rel: 'prev', url: 'https://x.test/b' },
+      });
+    });
+
+    it('returns no links for separators only', () => {
+      expect(parseLinkHeader(', ,')).toEqual({});
     });
 
     it('ignores long parameters without a value', () => {

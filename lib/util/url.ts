@@ -350,6 +350,21 @@ export type Links = Record<string, Link>;
 
 export type LinkHeaderLinks = Links;
 
+function isEntrySeparator(char: string): boolean {
+  return char === ',' || char.trim() === '';
+}
+
+/**
+ * Registries such as Docker Hub end the header with `, `, which must not end up in the last parameter value.
+ */
+function trimTrailingSeparators(entry: string): string {
+  let end = entry.length;
+  while (end > 0 && isEntrySeparator(entry[end - 1])) {
+    end--;
+  }
+  return entry.slice(0, end);
+}
+
 function stripQuotes(value: string): string {
   let result = value;
   if (result.startsWith('"')) {
@@ -410,7 +425,7 @@ export function parseLinkHeader(
   }
   const links = new Map<string, Link>();
   for (const entry of linkHeader.split(regEx(/,\s*</))) {
-    const info = parseLinkEntry(entry);
+    const info = parseLinkEntry(trimTrailingSeparators(entry));
     if (!info?.rel) {
       continue;
     }
