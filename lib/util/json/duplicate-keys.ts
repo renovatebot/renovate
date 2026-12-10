@@ -1,5 +1,5 @@
 import { type Node, type RootNode, parseStrict } from 'jsonc-morph';
-import { regEx } from './regex.ts';
+import { regEx } from '../regex.ts';
 
 export type KeyProblem = { type: 'empty' } | { type: 'duplicate'; key: string };
 

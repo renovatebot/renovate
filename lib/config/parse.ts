@@ -3,7 +3,7 @@ import stripJsonComments from 'strip-json-comments';
 import upath from 'upath';
 import { logger } from '../logger/index.ts';
 import { parseJson } from '../util/common.ts';
-import { findKeyProblem } from '../util/json-duplicate-keys.ts';
+import { findKeyProblem } from '../util/json/duplicate-keys.ts';
 import { regEx } from '../util/regex.ts';
 
 export function parseFileConfig(
