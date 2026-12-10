@@ -1,8 +1,14 @@
 import { isPlainObject } from '@sindresorhus/is';
 import { z } from 'zod/v4';
-import { LooseArray } from '../../../util/schema-utils/index.ts';
+import { Json, LooseArray } from '../../../util/schema-utils/index.ts';
 import { MaybeTimestamp } from '../../../util/timestamp.ts';
 import type { Release, ReleaseResult } from '../types.ts';
+
+export const RegistryReleases = Json.pipe(
+  z.array(
+    z.object({ version: z.string(), isDeprecated: z.boolean().optional() }),
+  ),
+);
 
 export const HexRelease = z
   .object({

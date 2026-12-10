@@ -1,34 +1,20 @@
-import { verify as verifySignature } from 'node:crypto';
-import { promisify } from 'node:util';
-import { gunzip } from 'node:zlib';
+import upath from 'upath';
+import dataFiles from '../../../data-files.generated.ts';
 import { logger } from '../../../logger/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
+import { rawExec } from '../../../util/exec/common.ts';
+import { getChildProcessEnv } from '../../../util/exec/env.ts';
 import { memCacheProvider } from '../../../util/http/cache/memory-http-cache-provider.ts';
 import { joinUrlParts, parseUrl } from '../../../util/url.ts';
 import * as hexVersioning from '../../versioning/hex/index.ts';
 import { Datasource } from '../datasource.ts';
-import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
-import { HexRelease } from './schema.ts';
-import { Package } from './v2/package.ts';
-import { Signed } from './v2/signed.ts';
+import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { HexRelease, RegistryReleases } from './schema.ts';
 
 const defaultRegistryUrl = 'https://hex.pm';
 const defaultHexRepositoryUrl = 'https://repo.hex.pm';
-const defaultHexRepositoryName = 'hexpm';
-const defaultHexRepositoryHostname = parseUrl(
-  defaultHexRepositoryUrl,
-)?.hostname;
-const defaultHexPublicKey = `-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApqREcFDt5vV21JVe2QNB
-Edvzk6w36aNFhVGWN5toNJRjRJ6m4hIuG4KaXtDWVLjnvct6MYMfqhC79HAGwyF+
-IqR6Q6a5bbFSsImgBJwz1oadoVKD6ZNetAuCIK84cjMrEFRkELtEIPNHblCzUkkM
-3rS9+DPlnfG8hBvGi6tvQIuZmXGCxF/73hU0/MyGhbmEjIKRtG6b0sJYKelRLTPW
-XgK7s5pESgiwf2YC/2MGDXjAJfpfCd0RpLdvd4eRiXtVlE9qO9bND94E7PgQ/xqZ
-J1i2xWFndWa6nfFnRxZmCStCOZWYYPlaxr+FZceFbpMwzTNs4g3d4tLNUcbKAIH4
-0wIDAQAB
------END PUBLIC KEY-----`;
-const gunzipAsync = promisify(gunzip);
+const registryScript = dataFiles.get('data/hex-registry.exs')!;
 
 interface ParsedPackageName {
   hexPackageName: string;
@@ -46,60 +32,6 @@ function parsePackageName(packageName: string): ParsedPackageName {
     organizationName: organizationName ?? null,
     organizationUrlPrefix,
   };
-}
-
-function getExpectedRepositoryName(
-  registryUrl: string,
-  organizationName: string | null,
-): string | null {
-  if (organizationName) {
-    return organizationName;
-  }
-
-  const hostname = parseUrl(registryUrl)?.hostname;
-  return hostname === defaultHexRepositoryHostname
-    ? defaultHexRepositoryName
-    : null;
-}
-
-function isSignedPayloadValid(
-  signed: Signed,
-  publicKey: string,
-  packageName: string,
-): boolean {
-  if (!signed.signature?.length) {
-    logger.warn({ packageName }, 'hex: missing signature in V2 response');
-    return false;
-  }
-
-  try {
-    return verifySignature(
-      'RSA-SHA512',
-      signed.payload,
-      publicKey,
-      signed.signature,
-    );
-  } catch (err) {
-    logger.warn({ err, packageName }, 'hex: invalid public key or signature');
-    return false;
-  }
-}
-
-function mapV2Releases(pkg: Package): Release[] {
-  const releases: Release[] = [];
-
-  for (const release of pkg.releases) {
-    if (!release.version) {
-      continue;
-    }
-
-    releases.push({
-      version: release.version,
-      ...(release.retired && { isDeprecated: true }),
-    });
-  }
-
-  return releases;
 }
 
 export class HexDatasource extends Datasource {
@@ -159,61 +91,63 @@ export class HexDatasource extends Datasource {
       `/${organizationUrlPrefix}packages/${hexPackageName}`,
     );
 
-    const { body } = await this.http.getBuffer(url);
-    const decompressed = await gunzipAsync(body);
-    const signed = Signed.decode(decompressed);
-
-    const publicKey = await this.getPublicKey(registryUrl);
-    if (publicKey && !isSignedPayloadValid(signed, publicKey, packageName)) {
-      return null;
-    }
-
-    const pkg = Package.decode(signed.payload);
-
-    if (pkg.name !== hexPackageName) {
-      logger.warn(
-        {
-          packageName,
-          registryUrl,
-          expectedPackageName: hexPackageName,
-          actualPackageName: pkg.name,
-        },
-        'hex: V2 package name mismatch',
-      );
-      return null;
-    }
-
-    const expectedRepositoryName = getExpectedRepositoryName(
-      registryUrl,
-      organizationName,
+    const hexpm = parseUrl(registryUrl)?.origin === defaultHexRepositoryUrl;
+    const { body, headers } = await this.http.getBuffer(
+      url,
+      hexpm ? { memCache: false } : {},
     );
-    if (expectedRepositoryName && pkg.repository !== expectedRepositoryName) {
-      logger.warn(
-        {
-          packageName,
-          registryUrl,
-          expectedRepositoryName,
-          actualRepositoryName: pkg.repository,
-        },
-        'hex: V2 repository mismatch',
-      );
-      return null;
+    const freshness = headers['x-hex-freshness'];
+    const trust = await this.getRegistryTrust(registryUrl, hexpm);
+    const defaultRepository = hexpm ? 'hexpm' : null;
+    const { stdout } = await rawExec(
+      { command: ['elixir', '-e', registryScript] },
+      {
+        input: JSON.stringify({
+          name: hexPackageName,
+          repository: organizationName ?? defaultRepository,
+          record: Buffer.from(body).toString('base64'),
+          headers: {
+            'x-hex-freshness': Array.isArray(freshness)
+              ? freshness.join(',')
+              : freshness,
+          },
+          ...trust,
+        }),
+        // Erlang's code path includes the current directory.
+        cwd: upath.dirname(process.execPath),
+        env: getChildProcessEnv(['MIX_HOME', 'MIX_ARCHIVES']),
+        timeout: 30000,
+        redactOutput: true,
+      },
+    );
+    const errorPrefix = 'runtime-error: ';
+    if (stdout.startsWith(errorPrefix)) {
+      throw new Error(stdout.slice(errorPrefix.length));
     }
+    const releases = RegistryReleases.parse(stdout);
+    return releases.length ? { releases } : null;
+  }
 
-    const releases = mapV2Releases(pkg);
-
-    if (releases.length === 0) {
-      return null;
+  private async getRegistryTrust(
+    registryUrl: string,
+    hexpm: boolean,
+  ): Promise<{ keys: Record<string, string> } | { publicKey: string | null }> {
+    if (!hexpm) {
+      return { publicKey: await this.getPublicKey(registryUrl) };
     }
-
-    return { releases };
+    const entries = await Promise.all(
+      ['intermediate', 'signing'].map(async (name) => {
+        const { body } = await this.http.getBuffer(
+          `${defaultHexRepositoryUrl}/keys/${name}`,
+          { noAuth: true, memCache: false },
+        );
+        return [name, Buffer.from(body).toString('base64')] as const;
+      }),
+    );
+    return { keys: Object.fromEntries(entries) };
   }
 
   private async getPublicKey(registryUrl: string): Promise<string | null> {
-    if (registryUrl === defaultHexRepositoryUrl) {
-      return defaultHexPublicKey;
-    }
-
     const url = joinUrlParts(registryUrl, '/public_key');
 
     try {
@@ -264,6 +198,9 @@ export class HexDatasource extends Datasource {
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+    if (parseUrl(config.registryUrl)?.origin === defaultHexRepositoryUrl) {
+      return this._getReleases(config);
+    }
     const isDefault = HexDatasource.isDefaultRegistry(config.registryUrl);
     const registryUrl = isDefault ? defaultRegistryUrl : config.registryUrl;
 
