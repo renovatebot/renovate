@@ -507,18 +507,11 @@ describe('modules/manager/maven/artifacts', () => {
       expect(execSnapshots).toMatchObject([{ cmd: generateCmd('5.20.0') }]);
     });
 
-    it('reports an artifact error when no version is known', async () => {
+    it('skips the update when no version is known', async () => {
       lockFiles['lockfile.json'] = lockfile({});
       const execSnapshots = mockExecAll();
 
-      await expect(updateArtifacts(input())).resolves.toEqual([
-        {
-          artifactError: {
-            fileName: 'lockfile.json',
-            stderr: expect.stringContaining('mavenLockfileVersion'),
-          },
-        },
-      ]);
+      await expect(updateArtifacts(input())).resolves.toBeNull();
       expect(execSnapshots).toEqual([]);
     });
 

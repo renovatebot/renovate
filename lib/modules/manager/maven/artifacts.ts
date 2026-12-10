@@ -326,16 +326,14 @@ export async function updateArtifacts({
     lockFile.mavenLockfileVersion,
   );
   if (!version) {
-    // Guessing a version would rewrite the lock file with a plugin the
-    // project never chose, so report it on the PR instead.
-    return [
-      {
-        artifactError: {
-          fileName: rootLockFile,
-          stderr: `Cannot tell which maven-lockfile version to run: ${rootPom} does not declare ${MAVEN_LOCKFILE_PLUGIN} with a version, and ${rootLockFile} does not record mavenLockfileVersion`,
-        },
-      },
-    ];
+    // We do not guess the version to run since that version is not chosen by the user.
+    // We simply skip the update and log a warning to the user.
+    // The CI will fail eventually since the lockfile is not updated.
+    logger.warn(
+      { pomFile: rootPom, lockFile: rootLockFile },
+      'Cannot tell which maven-lockfile version to run - skipping update',
+    );
+    return null;
   }
   if (!safeVersionRegex.test(version)) {
     logger.warn(
