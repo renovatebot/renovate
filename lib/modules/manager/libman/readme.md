@@ -6,5 +6,5 @@ LibMan supports several "providers" for resolving libraries.
 | --------------- | ------------------------------------------------------------- |
 | `cdnjs`         | supported via `cdnjs` datasource                              |
 | `jsdelivr`      | Currently unsupported; skipped as an `unsupported-datasource` |
-| `unpkg`         | Currently unsupported; skipped as an `unsupported-datasource` |
+| `unpkg`         | supported via `unpkg` datasource                              |
 | `filesystem`    | Local files; skipped as a `local-dependency`                  |

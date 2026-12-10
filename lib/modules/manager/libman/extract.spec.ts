@@ -64,29 +64,75 @@ describe('modules/manager/libman/extract', () => {
       ]);
     });
 
-    it.each(['jsdelivr', 'unpkg'])(
-      'skips a %s library as an unsupported datasource',
-      (provider) => {
-        const content = JSON.stringify({
-          version: '1.0',
-          libraries: [
-            {
-              provider,
-              library: 'bootstrap@5.2.3',
-              destination: 'wwwroot/lib/bootstrap/',
-            },
-          ],
-        });
-        const res = extractPackageFile(content, packageFile);
-        expect(res?.deps).toEqual([
+    it('skips a jsdelivr library as an unsupported datasource', () => {
+      const content = JSON.stringify({
+        version: '1.0',
+        libraries: [
           {
-            depName: 'bootstrap',
-            currentValue: '5.2.3',
-            skipReason: 'unsupported-datasource',
+            provider: 'jsdelivr',
+            library: 'bootstrap@5.2.3',
+            destination: 'wwwroot/lib/bootstrap/',
           },
-        ]);
-      },
-    );
+        ],
+      });
+
+      const res = extractPackageFile(content, packageFile);
+
+      expect(res?.deps).toEqual([
+        {
+          depName: 'bootstrap',
+          currentValue: '5.2.3',
+          skipReason: 'unsupported-datasource',
+        },
+      ]);
+    });
+
+    it('extracts unpkg libraries, including scoped packages', () => {
+      const content = JSON.stringify({
+        version: '1.0',
+        libraries: [
+          {
+            provider: 'unpkg',
+            library: 'react@19.2.6',
+            files: ['umd/react.production.min.js'],
+            destination: 'wwwroot/react/',
+          },
+          {
+            provider: 'unpkg',
+            library: '@popperjs/core@2.11.8',
+            destination: 'wwwroot/popper/',
+          },
+          {
+            provider: 'unpkg',
+            library: 'lodash',
+            destination: 'wwwroot/lodash/',
+          },
+        ],
+      });
+
+      const res = extractPackageFile(content, packageFile);
+
+      expect(res?.deps).toEqual([
+        {
+          depName: 'react',
+          currentValue: '19.2.6',
+          datasource: 'unpkg',
+          packageName: 'react',
+        },
+        {
+          depName: '@popperjs/core',
+          currentValue: '2.11.8',
+          datasource: 'unpkg',
+          packageName: '@popperjs/core',
+        },
+        {
+          depName: 'lodash',
+          datasource: 'unpkg',
+          packageName: 'lodash',
+          skipReason: 'unspecified-version',
+        },
+      ]);
+    });
 
     it('uses the cdnjs defaultProvider when provider is not set', () => {
       const content = JSON.stringify({

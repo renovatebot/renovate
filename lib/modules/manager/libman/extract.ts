@@ -1,6 +1,7 @@
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { CdnjsDatasource } from '../../datasource/cdnjs/index.ts';
+import { UnpkgDatasource } from '../../datasource/unpkg/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import { LibmanFile, type LibmanLibrary } from './schema.ts';
 
@@ -50,6 +51,10 @@ function getDep(
       dep.packageName = asset ? `${name}/${asset}` : name;
       break;
     }
+    case 'unpkg':
+      dep.datasource = UnpkgDatasource.id;
+      dep.packageName = name;
+      break;
     default:
       dep.skipReason = 'unsupported-datasource';
       return dep;
