@@ -248,4 +248,11 @@ export interface DatasourceApi extends ModuleApi {
     config: PostprocessReleaseConfig,
     release: Release,
   ): Promise<PostprocessReleaseResult>;
+
+  /**
+   * Whether `postprocessRelease` can replace a `releaseTimestamp` which the release already has with a more precise one.
+   *
+   * When `true`, lookup also calls `postprocessRelease` for the current version, and for the newest version matching the current value of a digest update, if they already have a timestamp. Otherwise lookup only calls it for them when they have no timestamp.
+   */
+  postprocessRefinesTimestamp?: boolean | undefined;
 }

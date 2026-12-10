@@ -246,6 +246,7 @@ describe('modules/datasource/index', () => {
         'sourceUrlSupport',
         'sourceUrlNote',
         'caching',
+        'postprocessRefinesTimestamp',
       ];
 
       for (const [name, ds] of getDatasources()) {
@@ -270,6 +271,9 @@ describe('modules/datasource/index', () => {
           true,
         );
         expect(!ds.sourceUrlNote || ds.sourceUrlSupport !== 'none').toBe(true);
+        expect(
+          !ds.postprocessRefinesTimestamp || isFunction(ds.postprocessRelease),
+        ).toBe(true);
       }
     });
 

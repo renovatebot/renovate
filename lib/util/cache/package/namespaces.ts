@@ -72,6 +72,7 @@ export const packageCacheNamespaces = [
   'datasource-gitlab-tags',
   'datasource-glasskube-packages',
   'datasource-go-direct',
+  'datasource-go-github-timestamps',
   'datasource-go-proxy-timestamps',
   'datasource-go-proxy',
   'datasource-go',

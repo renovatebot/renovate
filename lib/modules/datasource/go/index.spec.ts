@@ -39,11 +39,14 @@ vi.mock('./releases-direct.ts', () => {
 });
 
 const getReleasesProxyMock = vi.fn();
+const postprocessReleaseProxyMock = vi.fn();
 vi.mock('./releases-goproxy.ts', () => {
   return {
     GoProxyDatasource: vi.fn(
       class {
         getReleases = () => getReleasesProxyMock();
+        postprocessRelease = (...args: any[]) =>
+          postprocessReleaseProxyMock(...args);
       },
     ),
   };
@@ -65,6 +68,24 @@ describe('modules/datasource/go/index', () => {
       expect(res).toBe(expected);
       expect(getReleasesProxyMock).toHaveBeenCalled();
       expect(getReleasesDirectMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('postprocessRelease', () => {
+    it('refines timestamps through the Go proxy datasource', async () => {
+      const config = { packageName: 'github.com/foo/bar', registryUrl: null };
+      const release = { version: 'v1.0.0' };
+      const refined = {
+        version: 'v1.0.0',
+        releaseTimestamp: '2026-11-01T00:00:00.000Z',
+      };
+      postprocessReleaseProxyMock.mockResolvedValueOnce(refined);
+
+      const res = await datasource.postprocessRelease(config, release);
+
+      expect(res).toBe(refined);
+      expect(postprocessReleaseProxyMock).toHaveBeenCalledWith(config, release);
+      expect(datasource.postprocessRefinesTimestamp).toBeTrue();
     });
   });
 

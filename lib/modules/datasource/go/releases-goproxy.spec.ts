@@ -686,24 +686,211 @@ describe('modules/datasource/go/releases-goproxy', () => {
         ]);
       });
 
-      it('skips the GitHub lookup when no version is recent', async () => {
+      it('looks up the highest version of each major version when @latest fails', async () => {
         httpMock
           .scope(`${baseUrl}/github.com/kr/pretty`)
           .get('/@v/list')
-          .reply(200, 'v0.2.0 2026-01-01T00:00:00Z\n')
+          .reply(
+            200,
+            codeBlock`
+              v1.0.0 2026-01-01T00:00:00Z
+              v1.2.0-rc.1 2026-01-03T00:00:00Z
+              v1.1.0 2026-01-02T00:00:00Z
+              v1.3 2026-01-04T00:00:00Z
+              v0.0.0-20200101000000-abcdefabcdef 2020-01-01T00:00:00Z
+            `,
+          )
           .get('/@latest')
           .reply(404)
           .get('/v2/@v/list')
+          .reply(
+            200,
+            codeBlock`
+              v2.1.0 2026-02-02T00:00:00Z
+              v2.0.0 2026-02-01T00:00:00Z
+            `,
+          )
+          .get('/v2/@latest')
+          .reply(404)
+          .get('/v3/@v/list')
           .reply(404);
+        githubQueryTags.mockResolvedValueOnce([
+          {
+            version: 'v1.2.0-rc.1',
+            releaseTimestamp: '2026-11-20T00:00:00.000Z' as Timestamp,
+            gitRef: 'v1.2.0-rc.1',
+            hash: 'abc123',
+          },
+        ]);
 
         const res = await datasource.getReleases({
           packageName: 'github.com/kr/pretty',
         });
 
-        expect(githubQueryByName).not.toHaveBeenCalled();
-        expect(res?.releases).toEqual([
-          { version: 'v0.2.0', releaseTimestamp: '2026-01-01T00:00:00.000Z' },
-        ]);
+        expect(githubQueryByName).toHaveBeenCalledExactlyOnceWith(
+          { packageName: 'kr/pretty', registryUrl: 'https://github.com' },
+          expect.anything(),
+          [
+            'kr/pretty/v1.2.0-rc.1',
+            'kr/pretty/v2.1.0',
+            'pretty/v1.2.0-rc.1',
+            'pretty/v2.1.0',
+            'v1.2.0-rc.1',
+            'v2.1.0',
+          ],
+        );
+        expect(res?.releases).toContainEqual({
+          version: 'v1.2.0-rc.1',
+          releaseTimestamp: '2026-11-20T00:00:00.000Z',
+        });
+      });
+
+      describe('postprocessRelease', () => {
+        const packageName = 'github.com/kr/pretty';
+        const config = { packageName, registryUrl: null };
+
+        beforeEach(() => {
+          memCache.init();
+        });
+
+        afterEach(() => {
+          memCache.reset();
+        });
+
+        function mockProxy(): void {
+          httpMock
+            .scope(`${baseUrl}/github.com/kr/pretty`)
+            .get('/@v/list')
+            .reply(
+              200,
+              codeBlock`
+                v0.2.0 2026-01-01T00:00:00Z
+                v0.3.0 2026-01-02T00:00:00Z
+              `,
+            )
+            .get('/@latest')
+            .reply(200, { Version: 'v0.3.0' })
+            .get('/v2/@v/list')
+            .reply(404);
+        }
+
+        it('refines a version which was not refined up front', async () => {
+          mockProxy();
+          githubQueryTags
+            .mockResolvedValueOnce([
+              {
+                version: 'v0.3.0',
+                releaseTimestamp: '2026-01-02T00:00:00.000Z' as Timestamp,
+                gitRef: 'v0.3.0',
+                hash: 'abc123',
+              },
+            ])
+            .mockResolvedValueOnce([
+              {
+                version: 'v0.2.0',
+                releaseTimestamp: '2026-11-30T00:00:00.000Z' as Timestamp,
+                gitRef: 'v0.2.0',
+                hash: 'def456',
+              },
+            ]);
+          const { releases } = (await datasource.getReleases({ packageName }))!;
+
+          const res = await datasource.postprocessRelease(config, releases[0]);
+
+          expect(githubQueryByName).toHaveBeenLastCalledWith(
+            { packageName: 'kr/pretty', registryUrl: 'https://github.com' },
+            expect.anything(),
+            ['v0.2.0'],
+          );
+          expect(res).toEqual({
+            version: 'v0.2.0',
+            releaseTimestamp: '2026-11-30T00:00:00.000Z',
+          });
+        });
+
+        it('does not look up a version again which was refined up front', async () => {
+          mockProxy();
+          const { releases } = (await datasource.getReleases({ packageName }))!;
+
+          const res = await datasource.postprocessRelease(config, releases[1]);
+
+          expect(githubQueryByName).toHaveBeenCalledOnce();
+          expect(res).toBe(releases[1]);
+        });
+
+        it('looks up all tag prefixes when the prefix is not known', async () => {
+          mockProxy();
+          githubQueryTags.mockResolvedValueOnce([]).mockResolvedValueOnce([
+            {
+              version: 'pretty/v0.2.0',
+              releaseTimestamp: '2026-11-30T00:00:00.000Z' as Timestamp,
+              gitRef: 'pretty/v0.2.0',
+              hash: 'def456',
+            },
+          ]);
+          const { releases } = (await datasource.getReleases({ packageName }))!;
+
+          const res = await datasource.postprocessRelease(config, releases[0]);
+
+          expect(githubQueryByName).toHaveBeenLastCalledWith(
+            { packageName: 'kr/pretty', registryUrl: 'https://github.com' },
+            expect.anything(),
+            ['kr/pretty/v0.2.0', 'pretty/v0.2.0', 'v0.2.0'],
+          );
+          expect(res).toEqual({
+            version: 'v0.2.0',
+            releaseTimestamp: '2026-11-30T00:00:00.000Z',
+          });
+        });
+
+        it('keeps the Go proxy timestamp when the GitHub timestamp is earlier', async () => {
+          mockProxy();
+          githubQueryTags.mockResolvedValueOnce([]).mockResolvedValueOnce([
+            {
+              version: 'v0.2.0',
+              releaseTimestamp: '2025-01-01T00:00:00.000Z' as Timestamp,
+              gitRef: 'v0.2.0',
+              hash: 'def456',
+            },
+          ]);
+          const { releases } = (await datasource.getReleases({ packageName }))!;
+
+          const res = await datasource.postprocessRelease(config, releases[0]);
+
+          expect(res).toBe(releases[0]);
+        });
+
+        it('does nothing for modules which no Go proxy served from GitHub', async () => {
+          const release = { version: 'v0.2.0' };
+
+          const res = await datasource.postprocessRelease(config, release);
+
+          expect(res).toBe(release);
+          expect(githubQueryByName).not.toHaveBeenCalled();
+        });
+
+        it('does nothing for pseudo-versions', async () => {
+          mockProxy();
+          await datasource.getReleases({ packageName });
+          const release = { version: 'v0.0.0-20200101000000-abcdefabcdef' };
+
+          const res = await datasource.postprocessRelease(config, release);
+
+          expect(res).toBe(release);
+          expect(githubQueryByName).toHaveBeenCalledOnce();
+        });
+
+        it('returns the release unchanged when the lookup fails', async () => {
+          memCache.reset();
+          vi.spyOn(packageCache, 'get').mockRejectedValueOnce(
+            new Error('unknown'),
+          );
+          const release = { version: 'v0.2.0' };
+
+          const res = await datasource.postprocessRelease(config, release);
+
+          expect(res).toBe(release);
+        });
       });
     });
 

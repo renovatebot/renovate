@@ -32,6 +32,7 @@ import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
+import * as githubGraphql from '../../../../util/github/graphql/index.ts';
 import * as McApi from '../../../../util/merge-confidence/index.ts';
 import {
   initConfig,
@@ -4930,6 +4931,147 @@ describe('workers/repository/process/lookup/index', () => {
       expect(res.updates).toBeEmpty();
     });
 
+    it('does not postprocess a current version which has a timestamp if the datasource does not refine timestamps', async () => {
+      config.currentValue = '1.0.0';
+      config.packageName = 'com.example:artifact';
+      config.versioning = mavenVersioningId;
+      config.datasource = MavenDatasource.id;
+      getMavenReleases.mockResolvedValueOnce({
+        releases: [
+          {
+            version: '1.0.0',
+            releaseTimestamp: '2020-01-01T00:00:00.000Z' as Timestamp,
+          },
+          { version: '1.1.0' },
+        ],
+      });
+      postprocessMavenRelease.mockImplementation((_, x) => Promise.resolve(x));
+
+      const res = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(postprocessMavenRelease).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ version: '1.1.0' }),
+      );
+      expect(res.currentVersionTimestamp).toBe('2020-01-01T00:00:00.000Z');
+    });
+
+    describe('datasources which refine timestamps', () => {
+      const oldTimestamp = '2025-01-01T00:00:00.000Z' as Timestamp;
+      const refinedTimestamp = '2026-11-30T00:00:00.000Z' as Timestamp;
+
+      beforeEach(() => {
+        vi.useFakeTimers({
+          now: new Date('2026-12-01T00:00:00Z'),
+          shouldAdvanceTime: true,
+        });
+        config.currentValue = 'v1.0.0';
+        config.packageName = 'github.com/foo/bar';
+        config.versioning = semverVersioningId;
+        config.datasource = GoDatasource.id;
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+        memCache.reset();
+      });
+
+      it('postprocesses a current version which has a timestamp', async () => {
+        vi.spyOn(GoDatasource.prototype, 'getReleases').mockResolvedValueOnce({
+          releases: [{ version: 'v1.0.0', releaseTimestamp: oldTimestamp }],
+        });
+        const postprocessGoRelease = vi
+          .spyOn(GoDatasource.prototype, 'postprocessRelease')
+          .mockImplementation((_, release) =>
+            Promise.resolve({ ...release, releaseTimestamp: refinedTimestamp }),
+          );
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(postprocessGoRelease).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          { version: 'v1.0.0', releaseTimestamp: oldTimestamp },
+        );
+        expect(res.currentVersionTimestamp).toBe(refinedTimestamp);
+        expect(res.currentVersionAgeInDays).toBe(1);
+      });
+
+      it('keeps the timestamp of a current version which postprocessing rejects', async () => {
+        vi.spyOn(GoDatasource.prototype, 'getReleases').mockResolvedValueOnce({
+          releases: [{ version: 'v1.0.0', releaseTimestamp: oldTimestamp }],
+        });
+        vi.spyOn(
+          GoDatasource.prototype,
+          'postprocessRelease',
+        ).mockResolvedValue('reject');
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.currentVersionTimestamp).toBe(oldTimestamp);
+      });
+
+      it('applies minimumReleaseAge to a Go version on an old commit from the time of its GitHub tag', async () => {
+        memCache.init();
+        config.manager = 'gomod';
+        config.internalChecksFilter = 'strict';
+        config.minimumReleaseAge = '3 days';
+        httpMock
+          .scope('https://proxy.golang.org/github.com/foo/bar')
+          .get('/@v/list')
+          .reply(
+            200,
+            codeBlock`
+              v1.0.0 2025-01-01T00:00:00Z
+              v1.1.0 2025-02-01T00:00:00Z
+              v1.2.0 2026-11-30T00:00:00Z
+            `,
+          )
+          .get('/@latest')
+          .reply(200, { Version: 'v1.2.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+        // only v1.1.0 has a tag, which was pushed long after its commit
+        const queryByName = vi
+          .spyOn(githubGraphql, 'queryTagsAndReleasesByName')
+          .mockImplementation((_config, _http, names) =>
+            Promise.resolve({
+              tags: names.includes('v1.1.0')
+                ? [
+                    {
+                      version: 'v1.1.0',
+                      gitRef: 'v1.1.0',
+                      hash: 'abc123',
+                      releaseTimestamp: refinedTimestamp,
+                    },
+                  ]
+                : [],
+              releases: [],
+              failedNames: [],
+            }),
+          );
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(queryByName).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          ['foo/bar/v1.1.0', 'bar/v1.1.0', 'v1.1.0'],
+        );
+        // without the GitHub tag time, v1.1.0 would pass minimumReleaseAge
+        expect(res.updates).toMatchObject([
+          { newVersion: 'v1.2.0', pendingChecks: true },
+        ]);
+      });
+    });
+
     it('applies versionCompatibility for maven', async () => {
       config.currentValue = '12.4.2.jre8';
       config.packageName = 'com.microsoft.sqlserver:mssql-jdbc';
@@ -7273,7 +7415,6 @@ describe('workers/repository/process/lookup/index', () => {
         .reply(200, '')
         .get('/@latest')
         .reply(200, { Version: 'v2.0.0-20240509183442-62759503f434' });
-      httpMock.scope(githubApiHost).post('/graphql').reply(404);
 
       const { updates } = await Result.wrap(
         lookup.lookupUpdates(config),
