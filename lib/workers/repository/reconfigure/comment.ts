@@ -53,7 +53,7 @@ function buildReconfigurePrCommentTemplate(
 ): string {
   let prCommentTemplate = `This is a reconfigure PR comment to help you understand and re-configure your Renovate settings. If this Reconfigure PR were to be merged, we'd expect to see the following outcome:\n\n`;
   if (usesGlobalConfigOnly) {
-    prCommentTemplate += `This branch has no Renovate config file, so this repository will use the global config only.\n\n`;
+    prCommentTemplate += `This branch has no Renovate config file, so this repository will use only the global and inherited config.\n\n`;
   }
 
   // TODO #22198

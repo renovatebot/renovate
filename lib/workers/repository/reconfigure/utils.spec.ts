@@ -38,14 +38,14 @@ describe('workers/repository/reconfigure/utils', () => {
     });
 
     it.each(['optional', 'ignored'] as const)(
-      'uses the global config only if no config file found and requireConfig=%s',
+      'uses only the global and inherited config if no config file found and requireConfig=%s',
       async (requireConfig) => {
         GlobalConfig.set({ requireConfig });
         merge.detectConfigFile.mockResolvedValue(null);
         const res = await getReconfigureConfig(reconfigureBranch);
         expect(res).toEqual({ ok: true, config: {}, configFileName: null });
         expect(logger.logger.debug).toHaveBeenCalledWith(
-          `Config file is not required (requireConfig=${requireConfig}), the repository will use the global config only`,
+          `Config file is not required (requireConfig=${requireConfig}), the repository will use only the global and inherited config`,
         );
       },
     );

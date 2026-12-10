@@ -46,7 +46,7 @@ export async function getReconfigureConfig(
     const requireConfig = getInheritedOrGlobal('requireConfig');
     if (requireConfig === 'optional' || requireConfig === 'ignored') {
       logger.debug(
-        `Config file is not required (requireConfig=${requireConfig}), the repository will use the global config only`,
+        `Config file is not required (requireConfig=${requireConfig}), the repository will use only the global and inherited config`,
       );
       return { ok: true, config: {}, configFileName: null };
     }
