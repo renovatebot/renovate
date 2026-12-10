@@ -9,6 +9,8 @@ import { ElmPackageReleases } from './schema.ts';
 export class ElmPackageDatasource extends Datasource {
   static readonly id = 'elm-package';
 
+  static readonly defaultRegistryUrl = 'https://package.elm-lang.org';
+
   constructor() {
     super(ElmPackageDatasource.id);
   }
@@ -18,7 +20,7 @@ export class ElmPackageDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://package.elm-lang.org'];
+    return [ElmPackageDatasource.defaultRegistryUrl];
   }
 
   override readonly defaultVersioning = elmVersioning.id;
