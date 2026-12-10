@@ -255,7 +255,7 @@ describe('workers/repository/process/index', () => {
         validationSource: 'renovate.json',
         validationError:
           'The renovate configuration file of branch master could not be parsed: Invalid JSON (parsing failed)',
-        validationMessage: expect.any(String),
+        validationMessage: 'Unexpected end of JSON input',
       });
     });
 

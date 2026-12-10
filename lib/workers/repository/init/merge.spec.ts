@@ -200,7 +200,7 @@ describe('workers/repository/init/merge', () => {
         configFileName: 'renovate.json',
         configFileParseError: {
           validationError: 'Invalid JSON (parsing failed)',
-          validationMessage: expect.any(String),
+          validationMessage: `Unexpected token 'c', "cannot parse" is not valid JSON`,
         },
       });
     });
@@ -214,7 +214,7 @@ describe('workers/repository/init/merge', () => {
         configFileName: '.renovaterc',
         configFileParseError: {
           validationError: 'Duplicate keys in JSON',
-          validationMessage: expect.stringContaining('enabled'),
+          validationMessage: 'Duplicate key: enabled',
         },
       });
     });
