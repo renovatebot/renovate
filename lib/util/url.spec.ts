@@ -1,3 +1,4 @@
+import { logger } from '../logger/index.ts';
 import {
   containsUrlCredentials,
   createURLFromHostOrURL,
@@ -21,6 +22,211 @@ import {
 } from './url.ts';
 
 describe('util/url', () => {
+  describe('parseLinkHeader', () => {
+    it('returns null for empty input', () => {
+      expect(parseLinkHeader(null)).toBeNull();
+      expect(parseLinkHeader(undefined)).toBeNull();
+      expect(parseLinkHeader('')).toBeNull();
+    });
+
+    it('returns null and warns for headers over 2000 characters', () => {
+      const header = `<https://example.com/?page=2>; rel="next"; x="${'a'.repeat(2000)}"`;
+      expect(parseLinkHeader(header)).toBeNull();
+      expect(logger.warn).toHaveBeenCalledWith(
+        { linkHeader: header },
+        'Link header too long.',
+      );
+    });
+
+    it('parses GitHub headers', () => {
+      expect(
+        parseLinkHeader(
+          '<https://api.github.com/repositories/1/tags?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/tags?per_page=100&page=5>; rel="last"',
+        ),
+      ).toStrictEqual({
+        next: {
+          page: '2',
+          per_page: '100',
+          rel: 'next',
+          url: 'https://api.github.com/repositories/1/tags?per_page=100&page=2',
+        },
+        last: {
+          page: '5',
+          per_page: '100',
+          rel: 'last',
+          url: 'https://api.github.com/repositories/1/tags?per_page=100&page=5',
+        },
+      });
+      expect(
+        parseLinkHeader(
+          '<https://api.github.com/repositories/1/tags?per_page=100&page=1>; rel="prev", <https://api.github.com/repositories/1/tags?per_page=100&page=1>; rel="first"',
+        ),
+      ).toStrictEqual({
+        prev: {
+          page: '1',
+          per_page: '100',
+          rel: 'prev',
+          url: 'https://api.github.com/repositories/1/tags?per_page=100&page=1',
+        },
+        first: {
+          page: '1',
+          per_page: '100',
+          rel: 'first',
+          url: 'https://api.github.com/repositories/1/tags?per_page=100&page=1',
+        },
+      });
+    });
+
+    it('parses GitLab headers', () => {
+      expect(
+        parseLinkHeader(
+          '<https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=2&per_page=100&sort=desc>; rel="next", <https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=1&per_page=100&sort=desc>; rel="first", <https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=3&per_page=100&sort=desc>; rel="last"',
+        ),
+      ).toStrictEqual({
+        next: {
+          id: '1',
+          order_by: 'released_at',
+          page: '2',
+          per_page: '100',
+          sort: 'desc',
+          rel: 'next',
+          url: 'https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=2&per_page=100&sort=desc',
+        },
+        first: {
+          id: '1',
+          order_by: 'released_at',
+          page: '1',
+          per_page: '100',
+          sort: 'desc',
+          rel: 'first',
+          url: 'https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=1&per_page=100&sort=desc',
+        },
+        last: {
+          id: '1',
+          order_by: 'released_at',
+          page: '3',
+          per_page: '100',
+          sort: 'desc',
+          rel: 'last',
+          url: 'https://gitlab.com/api/v4/projects/1/releases?id=1&order_by=released_at&page=3&per_page=100&sort=desc',
+        },
+      });
+    });
+
+    it('parses Gitea and Forgejo headers', () => {
+      expect(
+        parseLinkHeader(
+          '<https://gitea.example.com/api/v1/repos/o/r/tags?limit=50&page=2>; rel="next",<https://gitea.example.com/api/v1/repos/o/r/tags?limit=50&page=4>; rel="last"',
+        ),
+      ).toStrictEqual({
+        next: {
+          limit: '50',
+          page: '2',
+          rel: 'next',
+          url: 'https://gitea.example.com/api/v1/repos/o/r/tags?limit=50&page=2',
+        },
+        last: {
+          limit: '50',
+          page: '4',
+          rel: 'last',
+          url: 'https://gitea.example.com/api/v1/repos/o/r/tags?limit=50&page=4',
+        },
+      });
+    });
+
+    it('parses Docker registry headers with relative URLs', () => {
+      expect(
+        parseLinkHeader('</v2/x/tags/list?n=100&last=1.0>; rel="next"'),
+      ).toStrictEqual({
+        next: {
+          n: '100',
+          last: '1.0',
+          rel: 'next',
+          url: '/v2/x/tags/list?n=100&last=1.0',
+        },
+      });
+    });
+
+    it('ignores the trailing separator sent by Docker registries', () => {
+      expect(
+        parseLinkHeader('</v2/x/tags/list?n=100&last=1.0>; rel="next", '),
+      ).toStrictEqual({
+        next: {
+          n: '100',
+          last: '1.0',
+          rel: 'next',
+          url: '/v2/x/tags/list?n=100&last=1.0',
+        },
+      });
+    });
+
+    it('creates one entry per rel in a multi-rel entry', () => {
+      expect(
+        parseLinkHeader('<https://example.com/?page=2>; rel="next last"'),
+      ).toStrictEqual({
+        next: {
+          page: '2',
+          rel: 'next',
+          url: 'https://example.com/?page=2',
+        },
+        last: {
+          page: '2',
+          rel: 'last',
+          url: 'https://example.com/?page=2',
+        },
+      });
+    });
+
+    it('supports quoted and unquoted values', () => {
+      expect(
+        parseLinkHeader(
+          '<https://example.com/a>; rel=next; title="A title", <https://example.com/b>; rel="prev"; type=text/html',
+        ),
+      ).toStrictEqual({
+        next: {
+          rel: 'next',
+          title: 'A title',
+          url: 'https://example.com/a',
+        },
+        prev: {
+          rel: 'prev',
+          type: 'text/html',
+          url: 'https://example.com/b',
+        },
+      });
+    });
+
+    it('tolerates whitespace around separators', () => {
+      expect(
+        parseLinkHeader(
+          '<https://example.com/?page=2> ; rel="next" ;  title="x" ,  <https://example.com/?page=1>;rel="prev"',
+        ),
+      ).toStrictEqual({
+        next: {
+          page: '2',
+          rel: 'next',
+          title: 'x',
+          url: 'https://example.com/?page=2',
+        },
+        prev: {
+          page: '1',
+          rel: 'prev',
+          url: 'https://example.com/?page=1',
+        },
+      });
+    });
+
+    it('skips entries without a rel', () => {
+      expect(
+        parseLinkHeader(
+          '<https://example.com/a>; title="x", <https://example.com/b>; rel="next"',
+        ),
+      ).toStrictEqual({
+        next: { rel: 'next', url: 'https://example.com/b' },
+      });
+    });
+  });
+
   it.each`
     baseUrl                 | x                       | result
     ${'http://foo.io'}      | ${''}                   | ${'http://foo.io'}
