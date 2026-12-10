@@ -1,36 +1,10 @@
-import jsonValidator from 'json-dup-key-validator';
 import JSON5 from 'json5';
 import stripJsonComments from 'strip-json-comments';
 import upath from 'upath';
 import { logger } from '../logger/index.ts';
 import { parseJson } from '../util/common.ts';
+import { findKeyProblem } from '../util/json-duplicate-keys.ts';
 import { regEx } from '../util/regex.ts';
-
-type KeyProblem = { type: 'empty' } | { type: 'duplicate'; key: string };
-
-const emptyKeyPrefix = 'Syntax error: empty string near ';
-const duplicateKeyPrefix = 'Syntax error: duplicated keys "';
-const duplicateKeySuffix = '" near ';
-// `json-dup-key-validator` ends its message with a context of exactly 10 characters
-const contextLength = 10;
-
-/**
- * Returns the first empty or duplicated object key (decoded, in document order) of a syntactically valid JSON string.
- */
-function findKeyProblem(jsonString: string): KeyProblem | undefined {
-  const message = jsonValidator.validate(jsonString, false);
-  if (message?.startsWith(emptyKeyPrefix)) {
-    return { type: 'empty' };
-  }
-  if (message?.startsWith(duplicateKeyPrefix)) {
-    const key = message.slice(
-      duplicateKeyPrefix.length,
-      message.length - duplicateKeySuffix.length - contextLength,
-    );
-    return { type: 'duplicate', key };
-  }
-  return undefined;
-}
 
 export function parseFileConfig(
   fileName: string,
@@ -57,7 +31,7 @@ export function parseFileConfig(
       };
     }
   } else {
-    // `json-dup-key-validator` is strict and rejects trailing commas, so we
+    // The strict parser rejects trailing commas and comments, so we
     // strip them before validation. The actual parsing is handled by a lenient
     // JSONC parser which tolerates trailing commas.
     const jsonString = stripJsonComments(fileContents).replace(
