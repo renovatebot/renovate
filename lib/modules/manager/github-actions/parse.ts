@@ -1,6 +1,5 @@
 import is from '@sindresorhus/is';
 import { regEx } from '../../../util/regex.ts';
-import { isLongCommitSha } from '../../../util/schema-utils/git.ts';
 import type {
   ActionReference,
   CommentData,
@@ -41,16 +40,6 @@ export function parseQuote(input: string): QuotedValue {
   }
 
   return { value: trimmed, quote: '' };
-}
-
-const shaShortRe = regEx(/^[a-f0-9]{6,7}$/);
-
-export function isSha(str: string): boolean {
-  return isLongCommitSha(str);
-}
-
-export function isShortSha(str: string): boolean {
-  return shaShortRe.test(str);
 }
 
 export const DOCKER_PREFIX = 'docker://';

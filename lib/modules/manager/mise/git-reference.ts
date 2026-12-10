@@ -1,5 +1,9 @@
 import { parseGitUrl } from '../../../util/git/url.ts';
 import { regEx } from '../../../util/regex.ts';
+import {
+  isLongCommitSha,
+  isShortCommitSha,
+} from '../../../util/schema-utils/git.ts';
 import { trimSlashes } from '../../../util/url.ts';
 import { BitbucketTagsDatasource } from '../../datasource/bitbucket-tags/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
@@ -8,7 +12,7 @@ import { GithubDigestDatasource } from '../../datasource/github-digest/index.ts'
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import * as exactVersioning from '../../versioning/exact/index.ts';
-import { isSha, isShortSha, versionLikeRe } from '../github-actions/parse.ts';
+import { versionLikeRe } from '../github-actions/parse.ts';
 import type { PackageDependency } from '../types.ts';
 
 const gitPrefix = 'git::';
@@ -70,7 +74,7 @@ function applyPinnedRef(
   ref: string,
   content: string,
 ): void {
-  if (isSha(ref)) {
+  if (isLongCommitSha(ref)) {
     dep.currentDigest = ref;
   } else {
     dep.currentDigestShort = ref;
@@ -183,7 +187,7 @@ export function extractGitReference(
     dep.skipReason = 'unspecified-version';
     return dep;
   }
-  if (isSha(ref) || isShortSha(ref)) {
+  if (isLongCommitSha(ref) || isShortCommitSha(ref)) {
     applyPinnedRef(dep, reference, url, ref, content);
     return dep;
   }
