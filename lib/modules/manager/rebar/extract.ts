@@ -4,14 +4,9 @@ import {
   readLocalFile,
 } from '../../../util/fs/index.ts';
 import { regEx } from '../../../util/regex.ts';
-import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
-import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HexDatasource } from '../../datasource/hex/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
-
-const githubUrlRegExp = regEx(
-  /^(?:https?:\/\/github\.com\/|git@github\.com:|git:\/\/github\.com\/)(?<owner>[^/]+)\/(?<repo>[^/.]+?)(?:\.git)?$/,
-);
+import { applyGitSource } from '../util.ts';
 
 // Matches the atom at the head of a tuple: the `deps` in `{deps, [`. Profile
 // names needing quotes, such as `{'int-test', [...]}`, are matched unquoted.
@@ -55,48 +50,28 @@ const exactVersionPrefixRegExp = regEx(/^==\s*/);
 // Erlang literals that are never dependency names
 const erlangKeywords = new Set(['end', 'true', 'false', 'undefined']);
 
-function gitSource(
-  url: string,
-): Pick<PackageDependency, 'datasource' | 'packageName'> {
-  const github = githubUrlRegExp.exec(url)?.groups;
-  if (github) {
-    return {
-      datasource: GithubTagsDatasource.id,
-      packageName: `${github.owner}/${github.repo}`,
-    };
-  }
-  return { datasource: GitTagsDatasource.id, packageName: url };
-}
-
 function parseDep(line: string): PackageDependency | null {
   // Try git dep with ref/tag/branch
   let groups = gitDepRegExp.exec(line)?.groups;
   if (groups) {
     const { name, url, refType, refValue } = groups;
-    const dep: PackageDependency = {
-      depName: name,
-      ...gitSource(url),
-    };
-
-    if (refType === 'tag' || refType === 'branch') {
-      dep.currentValue = refValue;
-    } else {
-      // ref (commit hash)
-      dep.currentDigest = refValue;
-    }
-
+    const dep: PackageDependency = { depName: name };
+    applyGitSource(
+      dep,
+      url,
+      refType === 'ref' ? refValue : undefined,
+      refType === 'tag' ? refValue : undefined,
+      refType === 'branch' ? refValue : undefined,
+    );
     return dep;
   }
 
   // Try git dep without ref
   groups = gitDepNoRefRegExp.exec(line)?.groups;
   if (groups) {
-    const { name, url } = groups;
-    return {
-      depName: name,
-      skipReason: 'unspecified-version',
-      ...gitSource(url),
-    };
+    const dep: PackageDependency = { depName: groups.name };
+    applyGitSource(dep, groups.url, undefined, undefined, undefined);
+    return dep;
   }
 
   // Try hex dep with version and pkg override

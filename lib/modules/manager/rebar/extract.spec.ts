@@ -144,26 +144,29 @@ describe('modules/manager/rebar/extract', () => {
           depName: 'nova',
           depType: 'default',
           packageName: 'novaframework/nova',
+          registryUrls: ['https://github.com'],
         },
         {
           currentValue: 'master',
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'cowboy_swagger',
           depType: 'default',
-          packageName: 'inaka/cowboy_swagger',
+          packageName: 'https://github.com/inaka/cowboy_swagger.git',
+          skipReason: 'git-dependency',
         },
         {
           currentDigest: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'jiffy',
           depType: 'default',
-          packageName: 'davisp/jiffy',
+          packageName: 'https://github.com/davisp/jiffy.git',
+          replaceString: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
         },
         {
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'sumo_db',
           depType: 'default',
-          packageName: 'inaka/sumo_db',
+          packageName: 'git://github.com/inaka/sumo_db.git',
           skipReason: 'unspecified-version',
         },
         {
@@ -172,6 +175,7 @@ describe('modules/manager/rebar/extract', () => {
           depName: 'sub_app',
           depType: 'default',
           packageName: 'org/monorepo',
+          registryUrls: ['https://github.com'],
         },
         {
           currentValue: '0.9.2',
@@ -258,26 +262,29 @@ describe('modules/manager/rebar/extract', () => {
           depName: 'nova',
           depType: 'default',
           packageName: 'novaframework/nova',
+          registryUrls: ['https://github.com'],
         },
         {
           currentValue: 'master',
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'cowboy_swagger',
           depType: 'default',
-          packageName: 'inaka/cowboy_swagger',
+          packageName: 'https://github.com/inaka/cowboy_swagger.git',
+          skipReason: 'git-dependency',
         },
         {
           currentDigest: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'jiffy',
           depType: 'default',
-          packageName: 'davisp/jiffy',
+          packageName: 'https://github.com/davisp/jiffy.git',
+          replaceString: 'a7db72493d2288533afbb8a95db43eadc9e7de12',
         },
         {
-          datasource: 'github-tags',
+          datasource: 'git-refs',
           depName: 'sumo_db',
           depType: 'default',
-          packageName: 'inaka/sumo_db',
+          packageName: 'git://github.com/inaka/sumo_db.git',
           skipReason: 'unspecified-version',
         },
         {
@@ -286,6 +293,7 @@ describe('modules/manager/rebar/extract', () => {
           depName: 'sub_app',
           depType: 'default',
           packageName: 'org/monorepo',
+          registryUrls: ['https://github.com'],
         },
         {
           currentValue: '0.9.2',
@@ -477,8 +485,23 @@ describe('modules/manager/rebar/extract', () => {
       ]);
     });
 
-    it('handles non-github git url', async () => {
+    it('handles gitlab git url', async () => {
       const config = `{deps, [{myapp, {git, "https://gitlab.com/org/myapp.git", {tag, "1.0.0"}}}]}.`;
+      const res = await extractPackageFile(config, 'rebar.config');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '1.0.0',
+          datasource: 'gitlab-tags',
+          depName: 'myapp',
+          depType: 'default',
+          packageName: 'org/myapp',
+          registryUrls: ['https://gitlab.com'],
+        },
+      ]);
+    });
+
+    it('handles other git hosts', async () => {
+      const config = `{deps, [{myapp, {git, "https://git.example.com/org/myapp.git", {tag, "1.0.0"}}}]}.`;
       const res = await extractPackageFile(config, 'rebar.config');
       expect(res?.deps).toEqual([
         {
@@ -486,7 +509,7 @@ describe('modules/manager/rebar/extract', () => {
           datasource: 'git-tags',
           depName: 'myapp',
           depType: 'default',
-          packageName: 'https://gitlab.com/org/myapp.git',
+          packageName: 'https://git.example.com/org/myapp.git',
         },
       ]);
     });
@@ -496,7 +519,7 @@ describe('modules/manager/rebar/extract', () => {
       const res = await extractPackageFile(config, 'rebar.config');
       expect(res?.deps).toEqual([
         {
-          datasource: 'git-tags',
+          datasource: 'git-refs',
           depName: 'myapp',
           depType: 'default',
           packageName: 'https://gitlab.com/org/myapp.git',
