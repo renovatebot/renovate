@@ -79,6 +79,7 @@ describe('modules/platform/gitlab/index', () => {
     vi.stubEnv('GITLAB_IGNORE_REPO_URL', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_DELAY', undefined);
+    vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_APPROVE_TOKEN', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', undefined);
@@ -2526,7 +2527,7 @@ describe('modules/platform/gitlab/index', () => {
 
   describe('createPr(branchName, title, body)', () => {
     beforeEach(() => {
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
       vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', '100');
     });
 
@@ -2887,7 +2888,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2950,7 +2951,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(200, reply_body)
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2979,6 +2980,79 @@ describe('modules/platform/gitlab/index', () => {
       );
       expect(timers.setTimeout.mock.calls).toMatchObject([[100], [400], [900]]);
     });
+
+    it.each`
+      attempts     | legacyAttempts | warnsDeprecation
+      ${'3'}       | ${undefined}   | ${false}
+      ${undefined} | ${'3'}         | ${true}
+      ${'3'}       | ${'1'}         | ${false}
+    `(
+      'uses $attempts/$legacyAttempts auto mergeable check attempts (warns deprecation: $warnsDeprecation)',
+      async ({
+        attempts,
+        legacyAttempts,
+        warnsDeprecation,
+      }: {
+        attempts: string | undefined;
+        legacyAttempts: string | undefined;
+        warnsDeprecation: boolean;
+      }) => {
+        await initPlatform('15.6.0-ee');
+        const reply_body = {
+          detailed_merge_status: 'pending',
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get(
+            '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+          )
+          .reply(200, [])
+          .post('/api/v4/projects/undefined/merge_requests')
+          .reply(200, {
+            id: 1,
+            iid: 12345,
+            title: 'some title',
+            source_branch: 'some-branch',
+            target_branch: 'master',
+            description: 'the-body',
+          })
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(3)
+          .reply(200, reply_body)
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200, {});
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', attempts);
+        vi.stubEnv(
+          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS',
+          legacyAttempts,
+        );
+
+        await gitlab.createPr({
+          sourceBranch: 'some-branch',
+          targetBranch: 'master',
+          prTitle: 'some-title',
+          prBody: 'the-body',
+          platformPrOptions: {
+            usePlatformAutomerge: true,
+          },
+        });
+
+        expect(timers.setTimeout.mock.calls).toMatchObject([
+          [100],
+          [400],
+          [900],
+        ]);
+        expect(logger.logger.once.warn.mock.calls).toEqual(
+          warnsDeprecation
+            ? [
+                [
+                  'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
+                ],
+              ]
+            : [],
+        );
+      },
+    );
 
     it('should retry auto merge creation on 405 method not allowed', async () => {
       await initPlatform('15.6.0-ee');
@@ -3012,7 +3086,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -4346,7 +4420,7 @@ describe('modules/platform/gitlab/index', () => {
       });
 
       it('skips when the merge request never reaches the pushed commit and automerge is enabled', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
         await initPlatform('18.0.0');
         httpMock
           .scope(gitlabApiHost)
@@ -4372,7 +4446,7 @@ describe('modules/platform/gitlab/index', () => {
       });
 
       it('enables automerge without sha when the merge request never reaches the pushed commit', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '1');
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
         await initPlatform('18.0.0');
         httpMock
           .scope(gitlabApiHost)
