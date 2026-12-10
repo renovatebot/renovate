@@ -1,8 +1,5 @@
 import { codeBlock } from 'common-tags';
-import jsonValidator from 'json-dup-key-validator';
 import { parseFileConfig } from './parse.ts';
-
-vi.mock('json-dup-key-validator', { spy: true });
 
 describe('config/parse', () => {
   describe('json', () => {
@@ -39,29 +36,72 @@ describe('config/parse', () => {
       });
     });
 
-    it('returns error', () => {
-      // syntax validation
-      expect(parseFileConfig('config.json', '{')).toEqual({
+    it('parses json with comments and trailing commas', () => {
+      const content = codeBlock`
+        /* block */
+        {
+          // line
+          "a": [1, 2,],
+          "b": { "c": true, },
+        }
+      `;
+      expect(parseFileConfig('config.json', content)).toEqual({
+        success: true,
+        parsedContents: { a: [1, 2], b: { c: true } },
+      });
+    });
+
+    it.each`
+      content
+      ${'{'}
+      ${'{"a":'}
+      ${'{"a":1'}
+      ${'{"a" 1}'}
+      ${'[1, 2'}
+      ${'cannot parse'}
+      ${''}
+    `('returns error for malformed json $content', ({ content }) => {
+      expect(parseFileConfig('config.json', content)).toEqual({
         success: false,
         validationError: 'Invalid JSON (parsing failed)',
-        validationMessage: 'Syntax error: unclosed statement near {',
+        validationMessage: expect.any(String),
       });
+    });
 
-      // duplicate keys
-      vi.mocked(jsonValidator).validate.mockReturnValueOnce(undefined);
-      expect(parseFileConfig('config.json', '{')).toEqual({
+    it.each`
+      content
+      ${'{a:1}'}
+      ${"{'a':1}"}
+      ${'{"a": 0x10}'}
+    `('rejects json5-only syntax $content', ({ content }) => {
+      expect(parseFileConfig('config.json', content)).toEqual({
+        success: false,
+        validationError: 'Invalid JSON (parsing failed)',
+        validationMessage: expect.any(String),
+      });
+    });
+
+    it.each`
+      name                | content                               | key
+      ${'top level'}      | ${'{"foo": 1, "foo": 2}'}             | ${'foo'}
+      ${'nested'}         | ${'{"a": {"bar": 1, "bar": 2}}'}      | ${'bar'}
+      ${'inside arrays'}  | ${'{"a": [{"baz": 1, "baz": 2}]}'}    | ${'baz'}
+      ${'unicode escape'} | ${`{"qux": 1, "${'\\u'}0071ux": 2}`}  | ${'qux'}
+      ${'with comments'}  | ${'{\n// c\n"foo": 1,\n"foo": 2,\n}'} | ${'foo'}
+    `('returns error for duplicate keys $name', ({ content, key }) => {
+      expect(parseFileConfig('config.json', content)).toEqual({
         success: false,
         validationError: 'Duplicate keys in JSON',
-        validationMessage: '"Syntax error: unclosed statement near {"',
+        validationMessage: expect.stringContaining(key),
       });
+    });
 
-      // JSON.parse
-      vi.mocked(jsonValidator).validate.mockReturnValue(undefined);
-      expect(parseFileConfig('config.json', '{')).toEqual({
-        success: false,
-        validationError: 'Invalid JSON (parsing failed)',
-        validationMessage:
-          'JSON.parse error:  `JSON5: invalid end of input at 1:2`',
+    it('allows the same key in sibling objects', () => {
+      expect(
+        parseFileConfig('config.json', '{"a": {"x": 1}, "b": {"x": 2}}'),
+      ).toEqual({
+        success: true,
+        parsedContents: { a: { x: 1 }, b: { x: 2 } },
       });
     });
   });

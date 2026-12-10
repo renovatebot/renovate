@@ -255,7 +255,7 @@ describe('workers/repository/process/index', () => {
         validationSource: 'renovate.json',
         validationError:
           'The renovate configuration file of branch master could not be parsed: Invalid JSON (parsing failed)',
-        validationMessage: 'Syntax error: unclosed statement near xtends": [',
+        validationMessage: expect.any(String),
       });
     });
 

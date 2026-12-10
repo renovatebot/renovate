@@ -200,7 +200,7 @@ describe('workers/repository/init/merge', () => {
         configFileName: 'renovate.json',
         configFileParseError: {
           validationError: 'Invalid JSON (parsing failed)',
-          validationMessage: 'Syntax error near cannot par',
+          validationMessage: expect.any(String),
         },
       });
     });
@@ -214,8 +214,7 @@ describe('workers/repository/init/merge', () => {
         configFileName: '.renovaterc',
         configFileParseError: {
           validationError: 'Duplicate keys in JSON',
-          validationMessage:
-            '"Syntax error: duplicated keys \\"enabled\\" near \\": false }"',
+          validationMessage: expect.stringContaining('enabled'),
         },
       });
     });
