@@ -84,13 +84,14 @@ export function isMavenLockfileAllowed(): boolean {
 
 /**
  * The module POMs a POM lists under `<modules>`, including those in profiles,
- * since which profiles are active cannot be known here.
+ * since which profiles are active cannot be known here. `profile` is the id
+ * of the profile listing the module, if any.
  */
 function getModulePoms(
   pomFile: string,
   content: string | null,
   files: Set<string>,
-): string[] {
+): { file: string; profile?: string }[] {
   const project = content ? parsePom(content, pomFile) : null;
   if (!project) {
     return [];
@@ -98,16 +99,79 @@ function getModulePoms(
   const profiles = coerceArray(
     project.childNamed('profiles')?.childrenNamed('profile'),
   );
-  return [project, ...profiles]
-    .flatMap((node) =>
-      coerceArray(node.childNamed('modules')?.childrenNamed('module')),
-    )
-    .map((module) => {
-      // Like Maven, treat the path as a POM file only if that file exists;
-      // otherwise it is a directory, even if its name ends in `.xml`.
-      const path = upath.join(upath.dirname(pomFile), module.val.trim());
-      return files.has(path) ? path : upath.join(path, 'pom.xml');
-    });
+  return [project, ...profiles].flatMap((node) =>
+    coerceArray(node.childNamed('modules')?.childrenNamed('module')).map(
+      (module) => {
+        // Like Maven, treat the path as a POM file only if that file exists;
+        // otherwise it is a directory, even if its name ends in `.xml`.
+        const path = upath.join(upath.dirname(pomFile), module.val.trim());
+        return {
+          file: files.has(path) ? path : upath.join(path, 'pom.xml'),
+          profile:
+            node === project ? undefined : node.valueWithPath('id')?.trim(),
+        };
+      },
+    ),
+  );
+}
+
+/**
+ * Returns the profiles to pass with `-P` when running `generate` in `rootDir`.
+ *
+ * A normal Maven run skips modules that are only listed inside an inactive
+ * profile, so their lock files would not be regenerated. This collects the
+ * profiles that lead to a module with a lock file.
+ *
+ * Returns an empty list when a normal run already reaches every lock file.
+ */
+export async function getLockFileProfiles(
+  rootDir: string,
+  fileList: string[],
+  readPom: PomReader,
+): Promise<string[]> {
+  const files = new Set(fileList);
+  const needed = new Set<string>();
+  const defaults = new Set<string>();
+  const queue = [
+    { file: upath.join(rootDir, 'pom.xml'), profiles: [] as string[] },
+  ];
+  const seen = new Set<string>();
+  for (const { file, profiles } of queue) {
+    if (seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    if (files.has(upath.join(upath.dirname(file), LOCK_FILE_NAME))) {
+      for (const id of profiles) {
+        needed.add(id);
+      }
+    }
+    const content = await readPom(file);
+    const project = content ? parsePom(content, file) : null;
+    for (const profile of coerceArray(
+      project?.childNamed('profiles')?.childrenNamed('profile'),
+    )) {
+      const id = profile.valueWithPath('id')?.trim();
+      if (
+        id &&
+        // The profile is active by default, so a normal Maven run would reach it.
+        // But we record it as using -P would deactivate it, skipping its lock files.
+        profile.valueWithPath('activation.activeByDefault')?.trim() === 'true'
+      ) {
+        defaults.add(id);
+      }
+    }
+    for (const module of getModulePoms(file, content, files)) {
+      if (files.has(module.file)) {
+        queue.push({
+          file: module.file,
+          profiles: module.profile ? [...profiles, module.profile] : profiles,
+        });
+      }
+    }
+  }
+  const optIn = [...needed].filter((id) => !defaults.has(id));
+  return optIn.length ? [...optIn, ...defaults] : [];
 }
 
 /**
@@ -128,7 +192,7 @@ async function aggregates(
     }
     seen.add(pomFile);
     const content = await readPom(pomFile);
-    for (const modulePom of getModulePoms(pomFile, content, files)) {
+    for (const { file: modulePom } of getModulePoms(pomFile, content, files)) {
       if (upath.dirname(modulePom) === moduleDir) {
         return true;
       }
@@ -358,11 +422,13 @@ export async function updateArtifacts({
     // Private cache: it is wiped between repositories, so artifacts fetched
     // with one repository's credentials never leak into another's build.
     const localRepo = upath.join(privateCacheDir(), 'maven-repository');
+    const profiles = await getLockFileProfiles(root, fileList, readPom);
     const cmd = [
       'mvn',
       '--batch-mode',
       '--no-transfer-progress',
       `-Dmaven.repo.local=${localRepo}`,
+      ...(profiles.length ? [`-P${profiles.join(',')}`] : []),
       `${MAVEN_LOCKFILE_PLUGIN}:${version}:generate`,
     ]
       .map(quote)

@@ -1,3 +1,4 @@
+import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { envMock, mockExecAll } from '~test/exec-util.ts';
 import { env, fs, git, partial, scm } from '~test/util.ts';
@@ -12,6 +13,7 @@ import type { StatusResult } from '../../../util/git/types.ts';
 import type { UpdateArtifact } from '../types.ts';
 import {
   findReactorRoot,
+  getLockFileProfiles,
   getPluginVersion,
   getPomPluginVersion,
   parseMavenLockfile,
@@ -57,8 +59,9 @@ function reader(poms: Record<string, string>) {
   return (file: string) => Promise.resolve(poms[file] ?? null);
 }
 
-function generateCmd(version: string): string {
-  return `mvn --batch-mode --no-transfer-progress -Dmaven.repo.local=/tmp/cache/private/maven-repository io.github.chains-project:maven-lockfile:${version}:generate`;
+function generateCmd(version: string, profiles = ''): string {
+  const profileArg = profiles ? `-P${profiles} ` : '';
+  return `mvn --batch-mode --no-transfer-progress -Dmaven.repo.local=/tmp/cache/private/maven-repository ${profileArg}io.github.chains-project:maven-lockfile:${version}:generate`;
 }
 
 function input(overrides: Partial<UpdateArtifact> = {}): UpdateArtifact {
@@ -186,6 +189,112 @@ describe('modules/manager/maven/artifacts', () => {
       await expect(
         findReactorRoot('pom.xml', ['pom.xml'], poms),
       ).resolves.toBeNull();
+    });
+  });
+
+  describe('getLockFileProfiles', () => {
+    const files = [
+      'pom.xml',
+      'lockfile.json',
+      'a/pom.xml',
+      'a/lockfile.json',
+      'c/pom.xml',
+      'c/lockfile.json',
+      'd/pom.xml',
+      'd/lockfile.json',
+      'x/pom.xml',
+      'x/y/pom.xml',
+      'x/y/lockfile.json',
+      'unlocked/pom.xml',
+    ];
+    it('names opt-in profiles that reach a lock file, plus the default ones', async () => {
+      const poms = reader({
+        'pom.xml': codeBlock`
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modules>
+              <module>a</module> <!-- has a lock file -->
+            </modules>
+            <profiles>
+              <profile>
+                <id>extra</id>
+                <modules>
+                  <module>c</module> <!-- has a lock file -->
+                </modules>
+              </profile>
+              <profile>
+                <id>nested</id>
+                <modules>
+                  <module>x</module> <!-- no lock file, but x/y/ has one -->
+                </modules>
+              </profile>
+              <profile>
+                <id>default-d</id>
+                <activation>
+                  <activeByDefault>true</activeByDefault>
+                </activation>
+                <modules>
+                  <module>d</module> <!-- has a lock file -->
+                </modules>
+              </profile>
+              <profile>
+                <id>unlocked</id>
+                <modules>
+                  <module>unlocked</module> <!-- no lock file -->
+                </modules>
+              </profile>
+              <profile>
+                <id>missing</id>
+                <modules>
+                  <module>missing</module> <!-- no pom.xml -->
+                </modules>
+              </profile>
+            </profiles>
+          </project>
+        `,
+        'x/pom.xml': codeBlock`
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modules>
+              <module>y</module> <!-- has a lock file -->
+              <module>../a</module> <!-- already built without a profile -->
+            </modules>
+          </project>
+        `,
+      });
+      const profiles = await getLockFileProfiles('.', files, poms);
+
+      expect(profiles).toEqual(['extra', 'nested', 'default-d']);
+      expect(profiles).not.toContain('unlocked');
+      expect(profiles).not.toContain('missing');
+    });
+
+    it('names no profile when default activation reaches every lock file', async () => {
+      const poms = reader({
+        'pom.xml': codeBlock`
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modules>
+              <module>a</module> <!-- has a lock file -->
+            </modules>
+            <profiles>
+              <profile>
+                <id>default-d</id>
+                <activation>
+                  <activeByDefault>true</activeByDefault>
+                </activation>
+                <modules>
+                  <module>d</module> <!-- has a lock file -->
+                </modules>
+              </profile>
+              <profile>
+                <id>unlocked</id>
+                <modules>
+                  <module>unlocked</module> <!-- no lock file -->
+                </modules>
+              </profile>
+            </profiles>
+          </project>
+        `,
+      });
+      await expect(getLockFileProfiles('.', files, poms)).resolves.toEqual([]);
     });
   });
 
@@ -437,6 +546,48 @@ describe('modules/manager/maven/artifacts', () => {
       expect(git.getFiles).toHaveBeenCalledWith(['tools/lockfile.json']);
       expect(execSnapshots).toMatchObject([
         { options: { cwd: '/tmp/github/some/repo/tools' } },
+      ]);
+    });
+
+    it('activates profiles that list modules with lock files', async () => {
+      scm.getFileList.mockResolvedValue([
+        'pom.xml',
+        'lockfile.json',
+        'c/pom.xml',
+        'c/lockfile.json',
+        'd/pom.xml',
+        'd/lockfile.json',
+      ]);
+      lockFiles['pom.xml'] = codeBlock`
+        <project xmlns="http://maven.apache.org/POM/4.0.0">
+          <profiles>
+            <profile>
+              <id>extra</id>
+              <modules>
+                <module>c</module> <!-- has a lock file -->
+              </modules>
+            </profile>
+            <profile>
+              <id>default-d</id>
+              <activation>
+                <activeByDefault>true</activeByDefault>
+              </activation>
+              <modules>
+                <module>d</module> <!-- has a lock file -->
+              </modules>
+            </profile>
+          </profiles>
+        </project>
+      `;
+      const execSnapshots = mockExecAll();
+
+      await updateArtifacts(input({ packageFileName: 'c/pom.xml' }));
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: generateCmd('5.18.8', 'extra,default-d'),
+          options: { cwd: '/tmp/github/some/repo' },
+        },
       ]);
     });
 
