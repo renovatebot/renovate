@@ -150,40 +150,62 @@ export async function getMergeMethod(
     matchKind: 'Prefix' | 'Exact' | 'DefaultBranch';
   }
   /**
-   * Returns how specific a policy scope is for this repository and branch,
-   * or -1 when the scope does not apply. Higher values are more specific:
-   * repository-level scopes win over project-wide ones (`repositoryId: null`),
-   * then `Exact` wins over `Prefix` (longer prefixes first) over `DefaultBranch`.
+   * How specific a policy scope is for this repository and branch, compared
+   * element by element: a repository-level scope wins over a project-wide one
+   * (`repositoryId: null`), then `Exact` wins over `Prefix` over
+   * `DefaultBranch`, then a longer prefix wins over a shorter one.
    */
-  function getScopeSpecificity(scope: Scope): number {
-    const repoBonus = scope.repositoryId === repoId ? 1_000_000 : 0;
+  type Specificity = [
+    repositoryMatch: number,
+    matchKindRank: number,
+    prefixLength: number,
+  ];
+  const matchKindRank = { DefaultBranch: 0, Prefix: 1, Exact: 2 } as const;
+
+  function compareSpecificity(a: Specificity, b: Specificity): number {
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  }
+
+  /** Returns `null` when the scope does not apply to this repository and branch. */
+  function getScopeSpecificity(scope: Scope): Specificity | null {
+    const repositoryMatch = scope.repositoryId === repoId ? 1 : 0;
     // TODO: types (#22198)
     const isDefaultBranchRef =
       !branchRef || branchRef === `refs/heads/${defaultBranch!}`;
     if (scope.matchKind === 'DefaultBranch' && isDefaultBranchRef) {
-      return repoBonus;
+      return [repositoryMatch, matchKindRank.DefaultBranch, 0];
     }
     if (scope.repositoryId !== repoId && scope.repositoryId !== null) {
-      return -1;
+      return null;
     }
     if (!branchRef) {
-      return repoBonus;
+      return [repositoryMatch, matchKindRank.DefaultBranch, 0];
     }
     if (scope.matchKind === 'Exact') {
-      return scope.refName === branchRef ? repoBonus + 500_000 : -1;
+      return scope.refName === branchRef
+        ? [repositoryMatch, matchKindRank.Exact, 0]
+        : null;
     }
     if (!scope.refName || !branchRef.startsWith(scope.refName)) {
-      return -1;
+      return null;
     }
-    return repoBonus + 1 + scope.refName.length;
+    return [repositoryMatch, matchKindRank.Prefix, scope.refName.length];
   }
 
-  function getPolicySpecificity(policy: PolicyConfiguration): number {
-    return Math.max(
-      ...policy.settings.scope.map((scope: Scope) =>
-        getScopeSpecificity(scope),
-      ),
-    );
+  function getPolicySpecificity(
+    policy: PolicyConfiguration,
+  ): Specificity | null {
+    let best: Specificity | null = null;
+    for (const scope of policy.settings.scope as Scope[]) {
+      const specificity = getScopeSpecificity(scope);
+      if (!specificity) {
+        continue;
+      }
+      if (!best || compareSpecificity(specificity, best) > 0) {
+        best = specificity;
+      }
+    }
+    return best;
   }
 
   // The API does not return the most specific policy first, so rank them
@@ -196,8 +218,13 @@ export async function getMergeMethod(
       policy,
       specificity: getPolicySpecificity(policy),
     }))
-    .filter(({ specificity }) => specificity >= 0)
-    .sort((a, b) => b.specificity - a.specificity)
+    .filter(
+      (
+        entry,
+      ): entry is { policy: PolicyConfiguration; specificity: Specificity } =>
+        entry.specificity !== null,
+    )
+    .sort((a, b) => compareSpecificity(b.specificity, a.specificity))
     .map(({ policy }) => policy.settings)[0];
 
   logger.debug(

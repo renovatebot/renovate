@@ -545,6 +545,24 @@ describe('modules/platform/azure/azure-helper', () => {
       ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
     });
 
+    it('ranks a policy with several scopes by its most specific scope', async () => {
+      mockPolicies([
+        policy('allowRebase', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: repoId,
+        }),
+        policy(
+          'allowSquash',
+          { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+          { matchKind: 'DefaultBranch', repositoryId: null },
+        ),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
+    });
+
     it('prefers an exact policy over a prefix policy at the same level', async () => {
       mockPolicies([
         policy('allowSquash', {
