@@ -4314,14 +4314,19 @@ To learn how to use GitHub's Merge Queue feature with Renovate, read our [GitHub
 
 ## `platformCommit`
 
-Only use this option if you run Renovate as a [GitHub App](https://docs.github.com/en/developers/apps/getting-started-with-apps/about-apps).
+When `platformCommit` is enabled, Renovate creates commits with the platform's API instead of using `git` directly.
+
+On GitHub, only use this option if you run Renovate as a [GitHub App](https://docs.github.com/en/developers/apps/getting-started-with-apps/about-apps).
 It does not apply when you use a Personal Access Token as credential.
 
-When `platformCommit` is enabled, Renovate will create commits with GitHub's API instead of using `git` directly.
+With `auto`, Renovate uses platform commits when it runs as a GitHub App.
 This way Renovate can use GitHub's [Commit signing support for bots and other GitHub Apps](https://github.blog/2019-08-15-commit-signing-support-for-bots-and-other-github-apps/) feature.
 
 !!! note
   When using platform commits, GitHub determines the git author string to use and Renovate's own gitAuthor is ignored.
+
+On Forgejo, platform commits need Forgejo v16.0.0 or newer, and you must set `platformCommit` to `enabled` because `auto` behaves like `disabled`.
+Read the [Forgejo platform docs](./modules/platform/forgejo/index.md#platform-commits) for the limitations.
 
 ## `postUpdateOptions`
 
