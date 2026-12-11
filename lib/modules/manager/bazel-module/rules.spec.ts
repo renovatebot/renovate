@@ -63,7 +63,8 @@ const localPathOverridePkgDep: OverridePackageDep = {
 const singleVersionOverridePkgDep: OverridePackageDep & MergePackageDep = {
   depType: 'single_version_override',
   depName: 'rules_foo',
-  skipReason: 'ignored',
+  datasource: BazelDatasource.id,
+  enabled: false,
   bazelDepSkipReason: 'is-pinned',
   currentValue: '1.2.3',
   bazelDepMergeFields: ['registryUrls'],
@@ -243,6 +244,7 @@ describe('modules/manager/bazel-module/rules', () => {
       ${'bazel_dep & git_override'}                                                      | ${[bazelDepPkgDep, gitOverrideForGithubPkgDep]}                                    | ${expectedBazelDepAndGitOverride}
       ${'bazel_dep, no version & git_override'}                                          | ${[bazelDepPkgDepNoVersion, gitOverrideForGithubPkgDep]}                           | ${expectedBazelDepNoVersionAndGitOverride}
       ${'git_override, no bazel_dep'}                                                    | ${[gitOverrideForGithubPkgDep]}                                                    | ${[]}
+      ${'duplicate single_version_overrides, no bazel_dep'}                              | ${[singleVersionOverridePkgDep, singleVersionOverridePkgDep]}                      | ${[]}
       ${'bazel_dep & archive_override'}                                                  | ${[bazelDepPkgDep, archiveOverridePkgDep]}                                         | ${expectedBazelDepAndArchiveOverride}
       ${'bazel_dep, no version & archive_override'}                                      | ${[bazelDepPkgDepNoVersion, archiveOverridePkgDep]}                                | ${expectedBazelDepNoVersionAndArchiveOverride}
       ${'bazel_dep & local_path_override'}                                               | ${[bazelDepPkgDep, localPathOverridePkgDep]}                                       | ${expectedBazelDepAndLocalPathOverride}
