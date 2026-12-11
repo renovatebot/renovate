@@ -35,6 +35,7 @@ describe('modules/datasource/hex/v2/index', () => {
       const input = {
         payload: Buffer.from('foo'),
         signature: Buffer.from('bar'),
+        signatures: [],
       };
       const encodedBuf = await encodeSigned(input);
 

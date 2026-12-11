@@ -1,10 +1,84 @@
-// https://github.com/hexpm/specifications/blob/9c411dbe96c87ccee438d40838d02b5fa6abb60b/registry/signed.proto
+// https://github.com/hexpm/specifications/blob/950fda96fa328974ed38ccaa4d9a470137bec8ea/registry/signed.proto
 
 syntax = "proto2";
 
 message Signed {
   // Signed contents
   required bytes payload = 1;
-  // The signature
+  // RSA-SHA512 signature of the payload, for clients configured with a
+  // single repository public key
   optional bytes signature = 2;
+  // Signatures of the payload by signing keys listed in the signing
+  // key list
+  repeated Signature signatures = 3;
+}
+
+message Signature {
+  // SHA-256 of the key's DER-encoded SubjectPublicKeyInfo
+  required bytes key_id = 1;
+  // For the ECDSA algorithms, the DER-encoded Ecdsa-Sig-Value
+  required bytes signature = 2;
+}
+
+// Content of the files keys/intermediate and keys/signing
+message SignedKeys {
+  // Encoded SigningKeys or IntermediateKeys message
+  required bytes payload = 1;
+  repeated Signature signatures = 2;
+}
+
+message SigningKeys {
+  // Increases with every new list
+  required uint64 version = 1;
+  // Unix time in seconds after which clients reject the list
+  required int64 expires_at = 2;
+  repeated Key signing_keys = 3;
+  // Keys that sign the freshness header. Clients skip the freshness
+  // check for a repository without any.
+  repeated Key freshness_keys = 4;
+}
+
+message IntermediateKeys {
+  // Increases with every new list
+  required uint64 version = 1;
+  // Unix time in seconds after which clients reject the list
+  required int64 expires_at = 2;
+  repeated Key intermediate_keys = 3;
+  // The repository's root keys and their status
+  repeated Key root_keys = 4;
+  // Clients reject a signing key list with a lower version. A repository
+  // sets it to the version of its signing key list when it revokes an
+  // intermediate key.
+  optional uint64 min_signing_keys_version = 5;
+}
+
+message Key {
+  // Clients skip a key whose algorithm is absent or unknown
+  optional KeyAlgorithm algorithm = 1;
+  // DER-encoded SubjectPublicKeyInfo
+  required bytes public_key = 2;
+  // Clients treat an absent or unknown status as KEY_REVOKED
+  optional KeyStatus status = 3;
+  // Unix time in seconds when a KEY_RETIRING root key stops signing
+  // lists. Shown in the client's warning, not enforced by clients.
+  optional int64 retires_at = 4;
+}
+
+enum KeyAlgorithm {
+  // Clients skip the key
+  KEY_ALGORITHM_UNSPECIFIED = 0;
+  KEY_ALGORITHM_ECDSA_P256_SHA256 = 1;
+  KEY_ALGORITHM_ECDSA_P384_SHA384 = 2;
+}
+
+enum KeyStatus {
+  // Clients treat the key as KEY_REVOKED
+  KEY_STATUS_UNSPECIFIED = 0;
+  // Signatures by the key are accepted
+  KEY_ACTIVE = 1;
+  // Root keys only. Signatures by the key are accepted. A client with
+  // no KEY_ACTIVE root key tells the user to update.
+  KEY_RETIRING = 2;
+  // Signatures by the key are rejected
+  KEY_REVOKED = 3;
 }

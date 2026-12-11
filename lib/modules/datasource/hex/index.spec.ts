@@ -744,66 +744,30 @@ describe('modules/datasource/hex/index', () => {
       });
     });
 
-    it('uses pinned Hex public key for repo.hex.pm', async () => {
-      const defaultV2RegistryUrl = 'https://repo.hex.pm';
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'hexpm',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      httpMock
-        .scope(defaultV2RegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [defaultV2RegistryUrl],
-      });
-
-      expect(result).toBeNull();
-    });
-
-    it('maps repo.hex.pm host aliases to hexpm repository checks', async () => {
-      const hostAliasRegistryUrl = 'https://repo.hex.pm:443';
-      const v2Body = await makeV2Response({
-        name: 'my_package',
-        repository: 'hexpm',
-        releases: [
-          {
-            version: '1.0.0',
-            innerChecksum: new Uint8Array(),
-            dependencies: [],
-          },
-        ],
-      });
-
-      mockPublicKeyUnavailable(hostAliasRegistryUrl);
-
-      httpMock
-        .scope(hostAliasRegistryUrl)
-        .get('/packages/my_package')
-        .reply(200, v2Body);
-
-      const result = await getPkgReleases({
-        datasource,
-        packageName: 'my_package',
-        registryUrls: [hostAliasRegistryUrl],
-      });
-
-      expect(result).toEqual({
-        registryUrl: hostAliasRegistryUrl,
-        releases: [{ version: '1.0.0' }],
-      });
-    });
+    it.each(['https://repo.hex.pm', 'https://repo.hex.pm:443'])(
+      'rejects a legacy-only registry response from %s',
+      async (registryUrl) => {
+        const body = await makeV2Response({
+          name: 'jason',
+          repository: 'hexpm',
+          releases: [],
+        });
+        const registry = httpMock.scope(registryUrl);
+        registry
+          .get('/keys/intermediate')
+          .reply(200, Fixtures.getBinary('root-keys/intermediate.gz'));
+        registry
+          .get('/keys/signing')
+          .reply(200, Fixtures.getBinary('root-keys/signing.gz'));
+        registry.get('/packages/jason').reply(200, body);
+        const result = await getPkgReleases({
+          datasource,
+          packageName: 'jason',
+          registryUrls: [registryUrl],
+        });
+        expect(result).toBeNull();
+      },
+    );
 
     it('caches public key responses for subsequent package lookups', async () => {
       const v2BodyOne = await makeV2Response(
