@@ -41,7 +41,7 @@ import type {
   SortMethod,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { getRepoFile } from './files.ts';
 import * as helper from './gitea-helper.ts';
@@ -108,17 +108,6 @@ function haveLabelsChanged(
     labels.length !== existingLabelIds.length ||
     labels.some((labelId) => !existingLabelIds.includes(labelId))
   );
-}
-
-function matchesState(actual: string, expected: string): boolean {
-  if (expected === 'all') {
-    return true;
-  }
-  if (expected.startsWith('!')) {
-    return actual !== expected.substring(1);
-  }
-
-  return actual === expected;
 }
 
 function findCommentByTopic(
@@ -582,16 +571,11 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         return toRenovatePR(pr, null);
       }
       const prList = await platform.getPrList();
-      const pr = prList.find((p) => {
-        if (
-          p.sourceRepo !== config.repository ||
-          p.sourceBranch !== branchName ||
-          !matchesState(p.state, state)
-        ) {
-          return false;
-        }
-        return !title || p.title === title;
-      });
+      const pr = findPrInList(
+        prList,
+        { branchName, prTitle: title, state },
+        (p) => p.sourceRepo === config.repository,
+      );
 
       if (pr) {
         logger.debug(`Found PR #${pr.number}`);
