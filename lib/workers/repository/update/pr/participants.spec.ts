@@ -163,6 +163,89 @@ describe('workers/repository/update/pr/participants', () => {
         'baz',
       ]);
     });
+
+    it('supports excludeAssignees', async () => {
+      await addParticipants({ ...config, excludeAssignees: ['@a', 'c'] }, pr);
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, ['b']);
+    });
+
+    it('excludes assignees from code owners', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce(['foo', '@bot', 'baz']);
+      await addParticipants(
+        {
+          ...config,
+          assigneesFromCodeOwners: true,
+          excludeAssignees: ['bot'],
+        },
+        pr,
+      );
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, [
+        'a',
+        'b',
+        'c',
+        'foo',
+        'baz',
+      ]);
+    });
+
+    it('excludes assignees case-insensitively', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce([
+        'foo',
+        '@Renovate-Bot',
+      ]);
+
+      await addParticipants(
+        {
+          ...config,
+          assignees: ['A', 'b'],
+          assigneesFromCodeOwners: true,
+          excludeAssignees: ['a', '@RENOVATE-bot'],
+        },
+        pr,
+      );
+
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, [
+        'b',
+        'foo',
+      ]);
+    });
+
+    it('samples assignees after exclusion', async () => {
+      util.sampleSize.mockReturnValueOnce(['b']);
+      await addParticipants(
+        { ...config, excludeAssignees: ['a'], assigneesSampleSize: 1 },
+        pr,
+      );
+      expect(util.sampleSize).toHaveBeenCalledExactlyOnceWith(['b', 'c'], 1);
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, ['b']);
+    });
+
+    it('does not check availability of excluded assignees', async () => {
+      platform.filterUnavailableUsers = vi
+        .fn()
+        .mockResolvedValueOnce(['b', 'c']);
+      await addParticipants(
+        {
+          ...config,
+          reviewers: undefined,
+          excludeAssignees: ['a'],
+          filterUnavailableUsers: true,
+        },
+        pr,
+      );
+      expect(platform.filterUnavailableUsers).toHaveBeenCalledExactlyOnceWith([
+        'b',
+        'c',
+      ]);
+    });
+
+    it('adds no assignees when all are excluded', async () => {
+      await addParticipants(
+        { ...config, excludeAssignees: ['a', 'b', 'c'] },
+        pr,
+      );
+      expect(platform.addAssignees).not.toHaveBeenCalled();
+    });
   });
 
   describe('reviewers', () => {
@@ -242,6 +325,106 @@ describe('workers/repository/update/pr/participants', () => {
         'bar',
         'baz',
       ]);
+    });
+
+    it('supports excludeReviewers', async () => {
+      await addParticipants({ ...config, excludeReviewers: ['@x', 'z'] }, pr);
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, ['y']);
+    });
+
+    it('excludes reviewers from code owners', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce(['foo', '@bot', 'baz']);
+      await addParticipants(
+        {
+          ...config,
+          reviewersFromCodeOwners: true,
+          excludeReviewers: ['bot'],
+        },
+        pr,
+      );
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, [
+        'x',
+        'y',
+        'z',
+        'foo',
+        'baz',
+      ]);
+    });
+
+    it('excludes additionalReviewers', async () => {
+      await addParticipants(
+        {
+          ...config,
+          additionalReviewers: ['foo', 'bar'],
+          excludeReviewers: ['bar'],
+        },
+        pr,
+      );
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, [
+        'x',
+        'y',
+        'z',
+        'foo',
+      ]);
+    });
+
+    it('excludes reviewers case-insensitively', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce([
+        'Foo',
+        '@Renovate-Bot',
+      ]);
+
+      await addParticipants(
+        {
+          ...config,
+          reviewers: ['X', 'y'],
+          reviewersFromCodeOwners: true,
+          excludeReviewers: ['x', 'renovate-bot'],
+        },
+        pr,
+      );
+
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, [
+        'y',
+        'Foo',
+      ]);
+    });
+
+    it('samples reviewers after exclusion', async () => {
+      util.sampleSize.mockReturnValueOnce(['y']);
+      await addParticipants(
+        { ...config, excludeReviewers: ['x'], reviewersSampleSize: 1 },
+        pr,
+      );
+      expect(util.sampleSize).toHaveBeenCalledExactlyOnceWith(['y', 'z'], 1);
+      expect(platform.addReviewers).toHaveBeenCalledExactlyOnceWith(123, ['y']);
+    });
+
+    it('does not check availability of excluded reviewers', async () => {
+      platform.filterUnavailableUsers = vi
+        .fn()
+        .mockResolvedValueOnce(['y', 'z']);
+      await addParticipants(
+        {
+          ...config,
+          assignees: undefined,
+          excludeReviewers: ['x'],
+          filterUnavailableUsers: true,
+        },
+        pr,
+      );
+      expect(platform.filterUnavailableUsers).toHaveBeenCalledExactlyOnceWith([
+        'y',
+        'z',
+      ]);
+    });
+
+    it('adds no reviewers when all are excluded', async () => {
+      await addParticipants(
+        { ...config, excludeReviewers: ['x', 'y', 'z'] },
+        pr,
+      );
+      expect(platform.addReviewers).not.toHaveBeenCalled();
     });
   });
 });
