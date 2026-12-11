@@ -16,13 +16,13 @@ import { updateArtifacts } from './index.ts';
 vi.mock('../../../util/exec/env.ts');
 vi.mock('../../../util/fs/index.ts');
 
-const adminConfig: RepoGlobalConfig & InternalGlobalConfigOptions = {
+const adminConfig = {
   // `join` fixes Windows CI
   localDir: upath.join('/tmp/github/some/repo'),
   cacheDir: upath.join('/tmp/renovate/cache'),
   containerbaseDir: upath.join('/tmp/renovate/cache/containerbase'),
   binarySource: 'global',
-};
+} satisfies RepoGlobalConfig & InternalGlobalConfigOptions;
 const dockerAdminConfig = {
   ...adminConfig,
   binarySource: 'docker',
@@ -49,6 +49,9 @@ flake update nixpkgs`;
 
 describe('modules/manager/nix/artifacts', () => {
   beforeEach(() => {
+    fs.getSiblingFileName.mockImplementation(
+      (fileName, siblingName) => siblingName,
+    );
     env.getChildProcessEnv.mockReturnValue({
       ...envMock.basic,
       LANG: 'en_US.UTF-8',
@@ -68,6 +71,22 @@ describe('modules/manager/nix/artifacts', () => {
     });
 
     expect(res).toBeNull();
+    expect(execSnapshots).toEqual([]);
+  });
+
+  it('returns if there are no named inputs to update', async () => {
+    fs.readLocalFile.mockResolvedValueOnce('content');
+    const execSnapshots = mockExecAll();
+
+    const res = await updateArtifacts({
+      packageFileName: 'flake.nix',
+      updatedDeps: [{ depName: undefined }, { depName: ' ' }],
+      newPackageFileContent: 'some new content',
+      config,
+    });
+
+    expect(res).toBeNull();
+    expect(fs.writeLocalFile).not.toHaveBeenCalled();
     expect(execSnapshots).toEqual([]);
   });
 
@@ -322,8 +341,10 @@ describe('modules/manager/nix/artifacts', () => {
     );
   });
 
-  it('forwards the token to the docker sidecar by name, not in argv', async () => {
+  it('forwards NIX_CONFIG and the Nix cache to the Docker sidecar', async () => {
     GlobalConfig.set(dockerAdminConfig);
+    const nixCacheHome = upath.join(dockerAdminConfig.cacheDir, 'nix');
+    fs.ensureCacheDir.mockResolvedValueOnce(nixCacheHome);
     fs.readLocalFile.mockResolvedValueOnce('current flake.lock');
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValue(
@@ -339,14 +360,21 @@ describe('modules/manager/nix/artifacts', () => {
       config: { ...config, constraints: { nix: '2.10.0' } },
     });
 
-    const cmds = execSnapshots.map(({ cmd }) => cmd);
-    expect(cmds.some((cmd) => cmd.includes('-e NIX_CONFIG'))).toBe(true);
-    // the docker run line is argv on the host, the worst of the old exposure
-    expect(cmds.every((cmd) => !cmd.includes('tok-secret'))).toBe(true);
+    const flakeExec = execSnapshots.at(-1)!;
+    expect(flakeExec.cmd).toContain('-e NIX_CONFIG');
+    expect(flakeExec.cmd).toContain('-e NIX_CACHE_HOME');
+    expect(flakeExec.options?.env).toMatchObject({
+      NIX_CONFIG: 'extra-access-tokens = github.com=tok-secret',
+      NIX_CACHE_HOME: nixCacheHome,
+    });
+    for (const { cmd } of execSnapshots) {
+      expect(cmd).not.toContain('tok-secret');
+    }
   });
 
   it('supports docker mode', async () => {
     GlobalConfig.set(dockerAdminConfig);
+    fs.readLocalFile.mockResolvedValueOnce('current flake.lock');
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValue(
       partial<StatusResult>({
@@ -365,6 +393,7 @@ describe('modules/manager/nix/artifacts', () => {
     expect(res).toEqual([
       {
         file: {
+          contents: 'new flake.lock',
           path: 'flake.lock',
           type: 'addition',
         },
@@ -379,8 +408,90 @@ describe('modules/manager/nix/artifacts', () => {
     ]);
   });
 
+  it('writes newPackageFileContent', async () => {
+    fs.readLocalFile.mockResolvedValueOnce('old flake.lock');
+    const execSnapshots = mockExecAll();
+    git.getRepoStatus.mockResolvedValue(
+      partial<StatusResult>({
+        modified: ['flake.lock'],
+      }),
+    );
+    fs.readLocalFile.mockResolvedValueOnce('new flake.lock');
+
+    const newContent = 'updated flake.nix content';
+    const res = await updateArtifacts({
+      packageFileName: 'flake.nix',
+      updatedDeps: [{ depName: 'nixpkgs' }],
+      newPackageFileContent: newContent,
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: {
+          contents: 'new flake.lock',
+          path: 'flake.lock',
+          type: 'addition',
+        },
+      },
+    ]);
+
+    expect(fs.writeLocalFile).toHaveBeenCalledExactlyOnceWith(
+      'flake.nix',
+      newContent,
+    );
+    expect(execSnapshots).toMatchObject([{ cmd: updateInputCmd }]);
+  });
+
+  it.each`
+    binarySource
+    ${'global'}
+    ${'docker'}
+  `(
+    'forwards runtime Git configuration in $binarySource mode',
+    async ({ binarySource }) => {
+      GlobalConfig.set(
+        binarySource === 'docker' ? dockerAdminConfig : adminConfig,
+      );
+      const gitConfig = {
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'url.https://git.example.com/.insteadOf',
+        GIT_CONFIG_VALUE_0: 'ssh://git@git.example.com/',
+      };
+      env.getChildProcessEnv.mockReturnValue({
+        ...envMock.basic,
+        ...gitConfig,
+      });
+      fs.readLocalFile.mockResolvedValueOnce('old flake.lock');
+      const execSnapshots = mockExecAll();
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({ modified: [] }),
+      );
+
+      await updateArtifacts({
+        packageFileName: 'flake.nix',
+        updatedDeps: [{ depName: 'nixpkgs' }],
+        newPackageFileContent: '{}',
+        config: { constraints: { nix: '2.10.0' } },
+      });
+
+      const flakeExec = execSnapshots.at(-1)!;
+      expect(flakeExec.options?.env).toMatchObject(gitConfig);
+      expect(flakeExec.cmd.includes('-e GIT_CONFIG_COUNT')).toBe(
+        binarySource === 'docker',
+      );
+      expect(flakeExec.cmd.includes('-e GIT_CONFIG_KEY_0')).toBe(
+        binarySource === 'docker',
+      );
+      expect(flakeExec.cmd.includes('-e GIT_CONFIG_VALUE_0')).toBe(
+        binarySource === 'docker',
+      );
+    },
+  );
+
   it('supports install mode', async () => {
     GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
+    fs.readLocalFile.mockResolvedValueOnce('current flake.lock');
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValue(
       partial<StatusResult>({
@@ -399,6 +510,7 @@ describe('modules/manager/nix/artifacts', () => {
     expect(res).toEqual([
       {
         file: {
+          contents: 'new flake.lock',
           path: 'flake.lock',
           type: 'addition',
         },
@@ -486,6 +598,7 @@ describe('modules/manager/nix/artifacts', () => {
 
   it('uses nix from config', async () => {
     GlobalConfig.set(dockerAdminConfig);
+    fs.readLocalFile.mockResolvedValueOnce('current flake.lock');
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValue(
       partial<StatusResult>({
@@ -507,6 +620,7 @@ describe('modules/manager/nix/artifacts', () => {
     expect(res).toEqual([
       {
         file: {
+          contents: 'new lock',
           path: 'flake.lock',
           type: 'addition',
         },
