@@ -114,6 +114,7 @@ const ignoredNodes = [
 const tzRe = regEx(/^:timezone\((?<timezone>.+)\)$/);
 const rulesRe = regEx(/p.*Rules\[\d+\]$/);
 const repoEntryRe = regEx(/^repositories\[\d+\]$/);
+const platformRe = regEx(/^[^/]+\/[^/]+(?:\/[^/]+)?$/);
 
 function isRepoRootPath(parentPath: string | undefined): boolean {
   if (!parentPath) {
@@ -553,6 +554,17 @@ export async function validateConfig(
                         message: `Invalid commit trailer: \`${JSON.stringify(
                           subval,
                         )}\`. Must be a single-line string in the form \`Key: value\`, where the key contains only letters, digits and \`-\`.`,
+                      });
+                    }
+                  }
+                }
+
+                if (key === 'requiredPlatforms') {
+                  for (const platform of val.filter(isString)) {
+                    if (!platformRe.test(platform)) {
+                      errors.push({
+                        topic: ConfigValidationTopic.Error,
+                        message: `Invalid platform for ${currentPath}: \`${platform}\`. Must be in the form \`os/architecture\` or \`os/architecture/variant\`.`,
                       });
                     }
                   }
