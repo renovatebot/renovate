@@ -10,4 +10,4 @@ if [[ ! -d "/tmp/containerbase" ]]; then
   containerbase-cli init tool all
 fi
 
-/usr/local/renovate/node --use-openssl-ca "${RENOVATE_NODE_ARGS[@]}" /usr/local/renovate/dist/renovate.js "$@"
+/usr/local/renovate/node --use-openssl-ca --disable-sigusr1 "${RENOVATE_NODE_ARGS[@]}" /usr/local/renovate/dist/renovate.js "$@"
