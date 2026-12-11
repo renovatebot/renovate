@@ -15,6 +15,105 @@ describe('modules/manager/terraform/extractors/terraform-block/required-provider
     expect(res).toBeArrayOfSize(0);
   });
 
+  it('extracts top-level required_providers used by Terraform Stacks', () => {
+    const res = extractor.extract(
+      {
+        required_providers: [
+          {
+            google: {
+              source: 'hashicorp/google',
+              version: '>= 7.14.0, < 8.0.0',
+            },
+            null: {
+              source: 'hashicorp/null',
+              version: '>= 3.3.0',
+            },
+            docker: '2.7.2',
+          },
+        ],
+      },
+      [],
+      {},
+    );
+    expect(res).toEqual([
+      {
+        currentValue: '>= 7.14.0, < 8.0.0',
+        datasource: 'terraform-provider',
+        depName: 'google',
+        packageName: 'hashicorp/google',
+        depType: 'required_provider',
+        managerData: {
+          moduleName: 'google',
+          source: 'hashicorp/google',
+        },
+      },
+      {
+        currentValue: '>= 3.3.0',
+        datasource: 'terraform-provider',
+        depName: 'null',
+        packageName: 'hashicorp/null',
+        depType: 'required_provider',
+        managerData: {
+          moduleName: 'null',
+          source: 'hashicorp/null',
+        },
+      },
+      {
+        currentValue: '2.7.2',
+        datasource: 'terraform-provider',
+        depName: 'docker',
+        packageName: 'hashicorp/docker',
+        depType: 'required_provider',
+        managerData: {
+          moduleName: 'docker',
+        },
+      },
+    ]);
+  });
+
+  it('extracts both terraform-block and top-level required_providers', () => {
+    const res = extractor.extract(
+      {
+        terraform: [
+          {
+            required_providers: [
+              {
+                aws: {
+                  source: 'hashicorp/aws',
+                  version: '5.0.0',
+                },
+              },
+            ],
+          },
+        ],
+        required_providers: [
+          {
+            google: {
+              source: 'hashicorp/google',
+              version: '6.0.0',
+            },
+          },
+        ],
+      },
+      [],
+      {},
+    );
+    expect(res).toIncludeAllPartialMembers([
+      {
+        depName: 'aws',
+        packageName: 'hashicorp/aws',
+        currentValue: '5.0.0',
+        depType: 'required_provider',
+      },
+      {
+        depName: 'google',
+        packageName: 'hashicorp/google',
+        currentValue: '6.0.0',
+        depType: 'required_provider',
+      },
+    ]);
+  });
+
   it('extract provider with version and registry url', () => {
     const res = extractor.extract(
       {

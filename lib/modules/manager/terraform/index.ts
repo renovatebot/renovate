@@ -23,7 +23,7 @@ export const categories: Category[] = ['iac', 'terraform'];
 
 export const defaultConfig = {
   commitMessageTopic: 'Terraform {{depName}}',
-  managerFilePatterns: ['**/*.tf', '**/*.tofu'],
+  managerFilePatterns: ['**/*.tf', '**/*.tofu', '**/*.tfcomponent.hcl'],
   pinDigests: false,
 };
 
