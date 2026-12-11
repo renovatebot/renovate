@@ -47,6 +47,8 @@ export const CategoryNames: Record<Category, string> = {
   docker: 'Docker',
   dotnet: '.NET',
   elixir: 'Elixir',
+  elm: 'Elm',
+  erlang: 'Erlang',
   golang: 'Go',
   haskell: 'Haskell',
   helm: 'Helm',

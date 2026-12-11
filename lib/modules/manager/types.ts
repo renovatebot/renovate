@@ -93,6 +93,7 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   newVersion?: string;
   newMajor?: number;
   registryAliases?: Record<string, string>;
+  registryUrls?: string[] | null;
   skipArtifactsUpdate?: boolean;
   lockFiles?: string[];
   toolSettings?: RepoToolSettingsOptions;
@@ -323,6 +324,9 @@ export interface PackageDependency<
    * override data source's default strategy.
    */
   registryStrategy?: RegistryStrategy;
+
+  /** Whether `packageName` is a Go package path rather than a module path, so the `go` datasource looks it up in the module that provides it. */
+  isGoPackagePath?: boolean;
 
   mostRecentTimestamp?: Timestamp;
   isAbandoned?: boolean;

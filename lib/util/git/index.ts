@@ -46,7 +46,7 @@ import { getChildEnv } from '../exec/utils.ts';
 import { coerceObject } from '../object.ts';
 import { newlineRegex, regEx } from '../regex.ts';
 import type { LongCommitSha } from '../schema-utils/git.ts';
-import { toLongCommitSha } from '../schema-utils/git.ts';
+import { longShaPattern, toLongCommitSha } from '../schema-utils/git.ts';
 import { matchRegexOrGlobList } from '../string-match.ts';
 import { logWarningIfUnicodeHiddenCharactersInPackageFile } from '../unicode.ts';
 import { getGitEnvironmentVariables } from './auth.ts';
@@ -1745,10 +1745,13 @@ export async function clearRenovateRefs(): Promise<void> {
 }
 
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  String.raw`^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>${longShaPattern})\s+(?<newSha>${longShaPattern})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$`,
 );
 
-const treeShaRegex = regEx(/tree\s+(?<treeSha>[0-9a-f]{40})\s*/);
+const treeShaRegex = regEx(
+  String.raw`^tree\s+(?<treeSha>${longShaPattern})$`,
+  'm',
+);
 
 /**
  * Get the tree SHA for a commit.

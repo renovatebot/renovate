@@ -826,7 +826,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:14.6.2',
+    default: 'ghcr.io/renovatebot/base-image:14.9.5',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -1324,7 +1324,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Set this to `false` if `allowScripts=true` and you wish to run scripts when updating lock files.',
     type: 'boolean',
     default: true,
-    supportedManagers: ['npm', 'bun', 'composer', 'copier'],
+    supportedManagers: ['npm', 'bun', 'composer', 'copier', 'julia'],
   },
   {
     name: 'platform',
@@ -4094,6 +4094,17 @@ const options: Readonly<RenovateOptions>[] = [
       'Whether security updates add their versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. Repo configuration can change this value, unless the global configuration sets it to `false`.',
     type: 'boolean',
     default: false,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
     parents: ['toolSettings'],
     supportedManagers: ['npm'],
     cli: false,

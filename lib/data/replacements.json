@@ -742,6 +742,20 @@
       }
     ]
   },
+  "frsource-cypress-plugin-visual-regression-diff-to-pixsame": {
+    "description": "`@frsource/cypress-plugin-visual-regression-diff` moved to `@pixsame/cypress-plugin-visual-regression-diff`. Version 1.0.0 under the new name is identical in API and behavior to version 4.3.0, the last feature release under the old name.",
+    "packageRules": [
+      {
+        "matchCurrentVersion": ">=4.0.0",
+        "matchDatasources": ["npm"],
+        "matchPackageNames": [
+          "@frsource/cypress-plugin-visual-regression-diff"
+        ],
+        "replacementName": "@pixsame/cypress-plugin-visual-regression-diff",
+        "replacementVersion": "1.0.0"
+      }
+    ]
+  },
   "fseehawer-react-circular-slider-to-fiojs": {
     "description": "`@fseehawer/react-circular-slider` moved to `@fiojs/react-circular-slider`. Version 3.3.8 under the new name is identical in API and behavior to version 3.3.7, the last one published under the old name.",
     "packageRules": [

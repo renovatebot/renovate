@@ -291,7 +291,7 @@ describe('modules/manager/gitlabci-include/extract', () => {
           datasource: 'gitlab-tags',
           depName: 'my-org/flow-tag',
           depType: 'repository',
-          pinDigests: false,
+          digestPinningUnsupported: true,
         },
         {
           currentDigest: sha1,
@@ -305,7 +305,55 @@ describe('modules/manager/gitlabci-include/extract', () => {
           datasource: 'gitlab-tags',
           depName: 'my-org/block-scalar',
           depType: 'repository',
-          pinDigests: false,
+          digestPinningUnsupported: true,
+        },
+      ]);
+    });
+
+    it('resolves aliased project and ref values', () => {
+      const content = codeBlock`
+        .anchors:
+          project: &templates_project my-org/aliased-project-value
+          ref: &templates_ref v2.0.0
+          sha: &templates_sha "${sha1}" # v2.0.0
+
+        include:
+          - project: *templates_project
+            ref: "v1.0.0"
+            file: a.yml
+          - project: *templates_project
+            ref: *templates_ref
+            file: b.yml
+          - project: my-org/aliased-sha
+            ref: *templates_sha
+            file: c.yml
+      `;
+
+      const res = extractPackageFile(content);
+
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            'ref: "{{#if newDigest}}{{newDigest}}"{{#if newValue}} # {{newValue}}{{/if}}{{else}}{{newValue}}"{{/if}}',
+          currentValue: 'v1.0.0',
+          datasource: 'gitlab-tags',
+          depName: 'my-org/aliased-project-value',
+          depType: 'repository',
+          replaceString: 'ref: "v1.0.0"',
+        },
+        {
+          currentValue: 'v2.0.0',
+          datasource: 'gitlab-tags',
+          depName: 'my-org/aliased-project-value',
+          depType: 'repository',
+          digestPinningUnsupported: true,
+        },
+        {
+          currentDigest: sha1,
+          datasource: 'gitlab-tags',
+          depName: 'my-org/aliased-sha',
+          depType: 'repository',
+          skipReason: 'unversioned-reference',
         },
       ]);
     });

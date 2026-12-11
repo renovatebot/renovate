@@ -226,4 +226,30 @@ describe('modules/manager/gitlabci/integration', () => {
         - component: $CI_SERVER_FQDN/my-org/my-project/my-component@${sha123} # 1.2.3
     `);
   });
+
+  it('does not pin digests for flow mappings or aliased components when pinDigests is enabled', async () => {
+    const content = codeBlock`
+      .anchors:
+        component: &my_component "$CI_SERVER_FQDN/my-org/my-project/my-component@1.0.0"
+
+      include:
+        - { component: "$CI_SERVER_FQDN/my-org/my-project/flow-comp@1.0.0" }
+        - component: *my_component
+    `;
+    const extracted = extractPackageFile(content, '.gitlab-ci.yml', {
+      registryAliases,
+    });
+
+    for (const dep of extracted!.deps) {
+      getGitlabTags.mockResolvedValueOnce({
+        releases: [{ version: '1.0.0', newDigest: sha100 }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(makeConfig(dep, { pinDigests: true })),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([]);
+    }
+  });
 });

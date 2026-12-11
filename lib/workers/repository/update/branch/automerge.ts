@@ -4,6 +4,7 @@ import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
+import { regEx } from '../../../../util/regex.ts';
 import { isScheduledNow } from './schedule.ts';
 import { resolveBranchStatus } from './status-checks.ts';
 
@@ -17,6 +18,27 @@ export type AutomergeResult =
   | 'stale'
   | 'off schedule'
   | 'not ready';
+
+/**
+ * Git errors meaning the base branch moved while Renovate was merging into it.
+ */
+const staleBranchMessages = [
+  'refusing to merge unrelated histories',
+  'Not possible to fast-forward',
+  'Updates were rejected because the tip of your current branch is behind',
+  // `git push` refused because the remote base branch got new commits after Renovate fetched it
+  '(fetch first)',
+  // the server refused the ref update because the base branch changed while the push was in flight
+  '(incorrect old value provided)',
+];
+
+/**
+ * Detail line the server prints when the base branch moved while the push was in flight.
+ * Git before 2.51 reports this race as `(failed to update ref)`, which is too generic to match alone.
+ */
+const baseBranchMovedDuringPush = regEx(
+  /cannot lock ref '[^']+': is at [0-9a-f]+ but expected [0-9a-f]+/,
+);
 
 export async function tryBranchAutomerge(
   config: RenovateConfig,
@@ -55,13 +77,9 @@ export async function tryBranchAutomerge(
         logger.debug('Branch is not ready for automerge');
         return 'not ready';
       }
-      /* v8 ignore if -- TODO: needs test */
       if (
-        err.message.includes('refusing to merge unrelated histories') ||
-        err.message.includes('Not possible to fast-forward') ||
-        err.message.includes(
-          'Updates were rejected because the tip of your current branch is behind',
-        )
+        staleBranchMessages.some((message) => err.message.includes(message)) ||
+        baseBranchMovedDuringPush.test(err.message)
       ) {
         logger.debug({ err }, 'Branch automerge error');
         logger.info('Branch is not up to date - cannot automerge');

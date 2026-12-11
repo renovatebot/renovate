@@ -46,6 +46,7 @@ interface ComponentEntry {
   valueNode: Scalar;
   valueRange: [number, number, number];
   isFlow: boolean;
+  isAliased: boolean;
 }
 
 function resolveNode(node: unknown, doc: Document): unknown {
@@ -65,18 +66,20 @@ function extractComponentEntry(
   }
 
   for (const item of node.items) {
+    const resolvedValue = resolveNode(item.value, doc);
     if (
       isScalar(item.key) &&
       item.key.value === 'component' &&
-      isScalar(item.value) &&
-      is.string(item.value.value)
+      isScalar(resolvedValue) &&
+      is.string(resolvedValue.value)
     ) {
       return {
-        component: item.value.value,
+        component: resolvedValue.value,
         keyStart: item.key.range![0],
-        valueNode: item.value,
-        valueRange: item.value.range!,
+        valueNode: resolvedValue,
+        valueRange: resolvedValue.range!,
         isFlow: node.flow === true,
+        isAliased: isAlias(item.value),
       };
     }
   }
@@ -176,6 +179,7 @@ function extractDepFromIncludeComponent(
       ref: componentReference.specificVersion,
       valuePrefix,
       isFlow: entry.isFlow,
+      isAliased: entry.isAliased,
     }),
   };
 }

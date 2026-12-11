@@ -2060,6 +2060,28 @@ describe('util/exec/index', () => {
           'Enabling pnpmMinimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
         );
       });
+
+      it.each`
+        global       | repo         | expected
+        ${undefined} | ${undefined} | ${true}
+        ${undefined} | ${false}     | ${false}
+        ${false}     | ${undefined} | ${false}
+        ${false}     | ${true}      | ${true}
+        ${true}      | ${false}     | ${false}
+      `(
+        'resolves pnpmMinimumReleaseAgeExcludePrune to $expected with global $global and repo $repo',
+        ({ global, repo, expected }) => {
+          GlobalConfig.set({
+            toolSettings: { pnpmMinimumReleaseAgeExcludePrune: global },
+          });
+
+          const res = getToolSettingsOptions({
+            pnpmMinimumReleaseAgeExcludePrune: repo,
+          });
+
+          expect(res.pnpmMinimumReleaseAgeExcludePrune).toBe(expected);
+        },
+      );
     });
   });
 
