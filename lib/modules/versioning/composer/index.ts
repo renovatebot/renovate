@@ -216,7 +216,33 @@ export function isVersion(input: string): boolean {
 }
 
 function matches(version: string, range: string): boolean {
-  return npm.matches(composer2npm(version), composer2npm(range));
+  if (isStable(version)) {
+    return npm.matches(composer2npm(version), composer2npm(range));
+  }
+
+  // Unlike npm, Composer matches a prerelease against the range bounds like
+  // any other version. A stable `>=X` or `<X` bound (also produced by `^`,
+  // `~`, wildcard and hyphen ranges) starts at `X-dev`, so it includes or
+  // excludes the prereleases of `X` too: `-0` is npm's lowest prerelease.
+  // https://github.com/composer/semver/blob/3.6.0/src/VersionParser.php
+  const options = { includePrerelease: true };
+  const npmRange = semver.validRange(composer2npm(range), options);
+  if (!npmRange) {
+    return false;
+  }
+  const composerRange = new semver.Range(npmRange, options).set
+    .map((comparators) =>
+      comparators
+        .map(({ operator, semver: bound, value }) => {
+          const startsAtDev = operator === '>=' || operator === '<';
+          return startsAtDev && !bound.prerelease.length
+            ? `${operator}${bound.version}-0`
+            : value;
+        })
+        .join(' '),
+    )
+    .join(' || ');
+  return semver.satisfies(composer2npm(version), composerRange, options);
 }
 
 function getSatisfyingVersion(
