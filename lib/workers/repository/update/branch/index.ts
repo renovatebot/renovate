@@ -780,17 +780,23 @@ export async function processBranch(
         }
       } else {
         if (config.artifactNotices?.length) {
-          const contentLines: string[] = [];
-          for (const notice of config.artifactNotices) {
-            contentLines.push(`##### File name: ${notice.file}`);
-            contentLines.push(notice.message);
+          if (GlobalConfig.get('dryRun')) {
+            logger.info(
+              `DRY-RUN: Would ensure artifact notice comment in PR #${pr.number}`,
+            );
+          } else {
+            const contentLines: string[] = [];
+            for (const notice of config.artifactNotices) {
+              contentLines.push(`##### File name: ${notice.file}`);
+              contentLines.push(notice.message);
+            }
+            const content = contentLines.join('\n\n');
+            await ensureComment({
+              number: pr.number,
+              topic: artifactNoticeTopic,
+              content,
+            });
           }
-          const content = contentLines.join('\n\n');
-          await ensureComment({
-            number: pr.number,
-            topic: artifactNoticeTopic,
-            content,
-          });
         }
 
         if (config.automerge) {
