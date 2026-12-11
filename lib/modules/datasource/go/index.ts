@@ -17,6 +17,9 @@ import { GitlabTagsDatasource } from '../gitlab-tags/index.ts';
 import type {
   DigestConfig,
   GetReleasesConfig,
+  PostprocessReleaseConfig,
+  PostprocessReleaseResult,
+  Release,
   ReleaseResult,
 } from '../types.ts';
 import { BaseGoDatasource } from './base.ts';
@@ -44,7 +47,8 @@ export class GoDatasource extends Datasource {
 
   override readonly releaseTimestampSupport = true;
   override readonly releaseTimestampNote =
-    'If the release timestamp is not returned from the respective datasoure used to fetch the releases, then Renovate uses the `Time` field in the results instead. For modules hosted on GitHub, a later GitHub Release publication time or git tag creation time takes precedence over both.';
+    'If the release timestamp is not returned from the respective datasoure used to fetch the releases, then Renovate uses the `Time` field in the results instead. For modules hosted on GitHub, a later GitHub Release publication time or git tag creation time takes precedence over both, for the versions Renovate updates from or to, the highest version of each major version, and versions whose timestamp is less than 90 days old.';
+  override readonly postprocessRefinesTimestamp = true;
   override readonly sourceUrlSupport = 'package';
   override readonly sourceUrlNote =
     'The source URL is determined from the `packageName` and `registryUrl`.';
@@ -74,6 +78,16 @@ export class GoDatasource extends Datasource {
       },
       () => this._getReleases(config),
     );
+  }
+
+  /**
+   * Refines the timestamp of a release which a Go proxy served, with the time of its GitHub tag or Release.
+   */
+  override postprocessRelease(
+    config: PostprocessReleaseConfig,
+    release: Release,
+  ): Promise<PostprocessReleaseResult> {
+    return this.goproxy.postprocessRelease(config, release);
   }
 
   /**

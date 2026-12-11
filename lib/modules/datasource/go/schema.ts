@@ -22,3 +22,23 @@ export type VersionInfo = z.infer<typeof VersionInfo>;
 export const VersionTimestamps = z.record(z.string(), Timestamp).catch({});
 
 export type VersionTimestamps = z.infer<typeof VersionTimestamps>;
+
+/**
+ * The GitHub repository of a module which a Go proxy served, and the prefix of the module's tags if it is known.
+ */
+export const GithubTimestampSource = z.object({
+  packageName: z.string(),
+  registryUrl: z.string(),
+  tagPrefix: z.string().optional(),
+});
+
+export type GithubTimestampSource = z.infer<typeof GithubTimestampSource>;
+
+/**
+ * The GitHub timestamp of a tag name: the publication time of its Release, else the time of the tag, or `null` if the repository has no tag of that name.
+ */
+export const GithubTagTimestamp = z.object({
+  timestamp: Timestamp.nullable(),
+});
+
+export type GithubTagTimestamp = z.infer<typeof GithubTagTimestamp>;

@@ -50,7 +50,10 @@ function isUnknownGraphqlError(err: Error): boolean {
   return message.startsWith('Something went wrong while executing your query.');
 }
 
-function canBeSolvedByShrinking(err: Error): boolean {
+/**
+ * Whether a failed query may succeed when it asks for fewer items.
+ */
+export function canBeSolvedByShrinking(err: Error): boolean {
   const errors: Error[] = err instanceof AggregateError ? err.errors : [err];
   return errors.some(
     (e) => err instanceof ExternalHostError || isUnknownGraphqlError(e),

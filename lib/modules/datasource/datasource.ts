@@ -97,6 +97,8 @@ export abstract class Datasource<
     release: Release,
   ): Promise<PostprocessReleaseResult>;
 
+  postprocessRefinesTimestamp?: boolean | undefined;
+
   handleHttpErrors(_err: HttpError): void {
     // intentionally empty
   }

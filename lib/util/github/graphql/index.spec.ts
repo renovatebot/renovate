@@ -1,6 +1,11 @@
 import * as httpMock from '~test/http-mock.ts';
 import { GithubHttp } from '../../http/github.ts';
-import { queryBranches, queryReleases, queryTags } from './index.ts';
+import {
+  queryBranches,
+  queryReleases,
+  queryTags,
+  queryTagsAndReleasesByName,
+} from './index.ts';
 
 const http = new GithubHttp();
 
@@ -115,5 +120,20 @@ describe('util/github/graphql/index', () => {
         releaseTimestamp: '2022-09-24',
       },
     ]);
+  });
+
+  it('queryTagsAndReleasesByName', async () => {
+    httpMock
+      .scope('https://api.github.com/')
+      .post('/graphql')
+      .reply(200, { data: { repository: { tag0: null, release0: null } } });
+
+    const res = await queryTagsAndReleasesByName(
+      { packageName: 'foo/bar' },
+      http,
+      ['v1.0.0'],
+    );
+
+    expect(res).toEqual({ tags: [], releases: [] });
   });
 });

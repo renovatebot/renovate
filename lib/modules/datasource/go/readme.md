@@ -30,6 +30,10 @@ This inconsistency can lead to `minimumReleaseAge` being applied incorrectly to 
   For modules hosted on GitHub, Renovate will look up the repository's GitHub Releases and git tags, and use whichever of the Release's publication time or the tag's own creation time is later than the timestamp reported by the Go proxy. A Release's publication time takes precedence over a tag's creation time if both exist for the same version.
   <br><br>
   This lookup needs a GitHub token to be configured, and is skipped if the lookup fails, leaving the timestamp reported by the Go proxy in place.
+  <br><br>
+  Renovate looks up the tags and Releases by name, not by listing all of them. When it fetches the module's versions, it looks up the module's latest version, the highest version of each major version, versions whose Go proxy timestamp is less than 90 days old, and versions without a timestamp. When Renovate later uses a version, it looks up that version as well: each version it considers as an update, which `minimumReleaseAge` checks, and the current version, which `matchCurrentAge` checks. Renovate keeps the results in its package cache for 30 minutes. Once a timestamp is more than 90 days old, it keeps a Release's publication time for 7 days and the time of a tag without a Release for 1 day.
+  <br><br>
+  Renovate decides whether a module is abandoned from the timestamp of its highest version, unless a lower version has a later timestamp. A lower version which is not the highest version of its major version, and whose Go proxy timestamp is more than 90 days old, keeps the timestamp reported by the Go proxy in that check, even if it was published after the highest version.
 
 For example, this happens when:
 

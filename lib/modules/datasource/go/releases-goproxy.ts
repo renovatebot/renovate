@@ -1,19 +1,16 @@
 import {
   isNonEmptyString,
   isNonEmptyStringAndNotWhitespace,
+  isString,
   isTruthy,
 } from '@sindresorhus/is';
+import { DateTime } from 'luxon';
 import type { ConstraintsFilter } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
-import { detectPlatform } from '../../../util/common.ts';
 import { filterMap } from '../../../util/filter-map.ts';
-import {
-  queryReleases,
-  queryTags,
-} from '../../../util/github/graphql/index.ts';
 import { GithubHttp } from '../../../util/http/github.ts';
 import { HttpError } from '../../../util/http/index.ts';
 import { isForbidden, isGone, isNotFound } from '../../../util/http/status.ts';
@@ -21,22 +18,35 @@ import * as p from '../../../util/promises.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
-import {
-  joinUrlParts,
-  parseUrl,
-  trimLeadingSlash,
-  trimTrailingSlash,
-} from '../../../util/url.ts';
+import { joinUrlParts } from '../../../util/url.ts';
 import goVersioning from '../../versioning/go-mod-directive/index.ts';
-import { parseVersionCommit } from '../../versioning/gomod/index.ts';
+import {
+  api as gomodVersioning,
+  parseVersionCommit,
+} from '../../versioning/gomod/index.ts';
 import { Datasource } from '../datasource.ts';
 import { GithubReleasesDatasource } from '../github-releases/index.ts';
-import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import type {
+  GetReleasesConfig,
+  PostprocessReleaseConfig,
+  PostprocessReleaseResult,
+  Release,
+  ReleaseResult,
+} from '../types.ts';
 import { BaseGoDatasource } from './base.ts';
 import { getSourceUrl, isPublicGoPackage } from './common.ts';
 import { getGoEnv, publicGoproxyUrl } from './env.ts';
+import {
+  getGithubRepository,
+  getGithubSource,
+  getGithubTimestamps,
+  githubRefinementDays,
+  isLaterTimestamp,
+  storeGithubSource,
+} from './github-timestamps.ts';
 import { parseGoproxy, parseNoproxy } from './goproxy-parser.ts';
 import { GoDirectDatasource } from './releases-direct.ts';
+import type { GithubTimestampSource } from './schema.ts';
 import { VersionInfo } from './schema.ts';
 import { GoVersionTimestampCache } from './timestamp-cache.ts';
 
@@ -75,15 +85,9 @@ export function pseudoVersionToRelease(pseudoVersion: string): Release | null {
  * Because we can't tell from the module path alone where the repository ends and the subdirectory begins, we try each candidate prefix - longest first - against the tags we actually found, in the same way as `filterByPrefix` does for direct lookups.
  */
 export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
-  const nameParts = goModule
-    .replace(regEx(/\/v\d+$/), '')
-    .split('/')
-    .slice(1);
   const tagNames = [...tags];
 
-  while (nameParts.length) {
-    const prefix = `${nameParts.join('/')}/`;
-
+  for (const prefix of getTagPrefixCandidates(goModule)) {
     const isUsed = tagNames.some(
       (tag) =>
         tag.startsWith(prefix) &&
@@ -92,11 +96,82 @@ export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
     if (isUsed) {
       return prefix;
     }
-
-    nameParts.shift();
   }
 
   return '';
+}
+
+/**
+ * The tag prefixes a module may use, longest first and ending with no prefix.
+ */
+function getTagPrefixCandidates(goModule: string): string[] {
+  const nameParts = goModule
+    .replace(regEx(/\/v\d+$/), '')
+    .split('/')
+    .slice(1);
+
+  const candidates: string[] = [];
+  while (nameParts.length) {
+    candidates.push(`${nameParts.join('/')}/`);
+    nameParts.shift();
+  }
+  candidates.push('');
+  return candidates;
+}
+
+function getFoundNames(timestamps: Map<string, Timestamp | null>): string[] {
+  return [...timestamps]
+    .filter(([, timestamp]) => timestamp)
+    .map(([name]) => name);
+}
+
+function isRecentRelease(release: Release, cutoff: DateTime): boolean {
+  if (!release.releaseTimestamp) {
+    return true;
+  }
+
+  return DateTime.fromISO(release.releaseTimestamp, { zone: 'utc' }) >= cutoff;
+}
+
+/**
+ * The releases whose timestamp is refined with GitHub timestamps up front: the module's latest version, the highest version of each major version (which includes the highest version overall, as used to detect abandoned modules), any version committed within `githubRefinementDays`, and any version without a timestamp.
+ *
+ * Pseudo-versions are left out, as no tag can exist for them.
+ */
+function selectReleasesToRefine(
+  releases: Release[],
+  latestVersion: string | undefined,
+): Release[] {
+  const cutoff = DateTime.now().toUTC().minus({ days: githubRefinementDays });
+  const tagged = releases.filter(({ version }) => !parseVersionCommit(version));
+
+  const selected = new Set(
+    tagged.filter(
+      (release) =>
+        release.version === latestVersion || isRecentRelease(release, cutoff),
+    ),
+  );
+
+  const highestByMajor = new Map<number | null, Release>();
+  for (const release of tagged) {
+    if (!gomodVersioning.isVersion(release.version)) {
+      continue;
+    }
+
+    const major = gomodVersioning.getMajor(release.version);
+    const highest = highestByMajor.get(major);
+    if (
+      !highest ||
+      gomodVersioning.isGreaterThan(release.version, highest.version)
+    ) {
+      highestByMajor.set(major, release);
+    }
+  }
+  for (const release of highestByMajor.values()) {
+    selected.add(release);
+  }
+
+  return tagged.filter((release) => selected.has(release));
 }
 
 export class GoProxyDatasource extends Datasource {
@@ -188,6 +263,7 @@ export class GoProxyDatasource extends Datasource {
         packageName,
         result.sourceUrl,
         result.releases,
+        result.tags?.latest,
       );
     }
 
@@ -225,70 +301,107 @@ export class GoProxyDatasource extends Datasource {
    * A Go proxy reports the commit time of the tagged commit as a version's `Time`, which can be much earlier than the point at which that version was released.
    *
    * When the module is hosted on GitHub, a GitHub Release's publication time, or - if there's no Release - the git tag's own creation time (distinct from the commit time for an annotated tag), is a better indicator of when the version became available. A Release is preferred over a tag when both exist for the same version.
+   *
+   * Only the tags and Releases of the versions which `selectReleasesToRefine` picks are looked up by name, as listing all tags and Releases of a large repository takes up to 100 GraphQL queries each. `postprocessRelease` refines the timestamps of other versions when lookup uses them.
    */
   async addGithubTimestamps(
     packageName: string,
     sourceUrl: string,
     releases: Release[],
+    latestVersion?: string,
   ): Promise<void> {
-    if (detectPlatform(sourceUrl) !== 'github') {
+    const repository = getGithubRepository(sourceUrl);
+    if (!repository) {
       return;
     }
 
-    const parsedUrl = parseUrl(sourceUrl);
-    /* v8 ignore next -- detectPlatform only returns a platform for parseable URLs */
-    if (!parsedUrl) {
-      return;
-    }
+    const isPublic = isPublicGoPackage(packageName);
+    const selected = selectReleasesToRefine(releases, latestVersion);
+    const requests = getTagPrefixCandidates(packageName).flatMap((prefix) =>
+      selected.map((release) => ({
+        name: `${prefix}${release.version.replace(incompatibleSuffixRegex, '')}`,
+        proxyTimestamp: release.releaseTimestamp,
+      })),
+    );
+    const timestamps = await getGithubTimestamps(
+      this.githubHttp,
+      repository,
+      requests,
+      isPublic,
+    );
 
-    const repository = trimTrailingSlash(
-      trimLeadingSlash(parsedUrl.pathname),
-    ).replace(regEx(/\.git$/), '');
-    const githubConfig = {
-      packageName: repository,
-      registryUrl: parsedUrl.origin,
-    };
+    const foundNames = getFoundNames(timestamps);
+    const tagPrefix = getTagPrefix(packageName, foundNames);
+    const source: GithubTimestampSource = foundNames.length
+      ? { ...repository, tagPrefix }
+      : repository;
+    await storeGithubSource(packageName, source, isPublic);
 
-    const [githubTags, githubReleases] = await Promise.all([
-      queryTags(githubConfig, this.githubHttp).catch((err) => {
-        logger.debug(
-          { err, packageName },
-          'Error fetching GitHub Tags for Go module',
-        );
-        return [];
-      }),
-      queryReleases(githubConfig, this.githubHttp).catch((err) => {
-        logger.debug(
-          { err, packageName },
-          'Error fetching GitHub Releases for Go module',
-        );
-        return [];
-      }),
-    ]);
-
-    const timestamps = new Map<string, Timestamp>();
-    for (const { version, releaseTimestamp } of githubTags) {
-      timestamps.set(version, releaseTimestamp);
-    }
-    for (const { version, releaseTimestamp } of githubReleases) {
-      timestamps.set(version, releaseTimestamp);
-    }
-
-    const tagPrefix = getTagPrefix(packageName, timestamps.keys());
-    for (const release of releases) {
+    for (const release of selected) {
       const version = release.version.replace(incompatibleSuffixRegex, '');
-      const releaseTimestamp = timestamps.get(`${tagPrefix}${version}`);
-      if (!releaseTimestamp) {
-        continue;
-      }
-
-      if (
-        !release.releaseTimestamp ||
-        releaseTimestamp > release.releaseTimestamp
-      ) {
-        release.releaseTimestamp = releaseTimestamp;
+      const timestamp = timestamps.get(`${tagPrefix}${version}`);
+      if (timestamp && isLaterTimestamp(timestamp, release.releaseTimestamp)) {
+        release.releaseTimestamp = timestamp;
       }
     }
+  }
+
+  /**
+   * Refines the timestamp of a release which lookup is about to use, in the same way as `addGithubTimestamps`, for modules which a Go proxy served from GitHub.
+   *
+   * Never rejects a release: on any failure, the release is returned unchanged.
+   */
+  override async postprocessRelease(
+    { packageName }: PostprocessReleaseConfig,
+    release: Release,
+  ): Promise<PostprocessReleaseResult> {
+    try {
+      return await this.refineReleaseTimestamp(packageName, release);
+    } catch (err) {
+      logger.debug(
+        { err },
+        `Go: failed to refine the timestamp of ${packageName}@${release.version}`,
+      );
+      return release;
+    }
+  }
+
+  private async refineReleaseTimestamp(
+    goModule: string,
+    release: Release,
+  ): Promise<Release> {
+    if (parseVersionCommit(release.version)) {
+      return release;
+    }
+
+    const source = await getGithubSource(goModule);
+    if (!source) {
+      return release;
+    }
+
+    const { tagPrefix: knownTagPrefix, ...repository } = source;
+    const version = release.version.replace(incompatibleSuffixRegex, '');
+    const prefixes = isString(knownTagPrefix)
+      ? [knownTagPrefix]
+      : getTagPrefixCandidates(goModule);
+    const timestamps = await getGithubTimestamps(
+      this.githubHttp,
+      repository,
+      prefixes.map((prefix) => ({
+        name: `${prefix}${version}`,
+        proxyTimestamp: release.releaseTimestamp,
+      })),
+      isPublicGoPackage(goModule),
+    );
+
+    const tagPrefix =
+      knownTagPrefix ?? getTagPrefix(goModule, getFoundNames(timestamps));
+    const timestamp = timestamps.get(`${tagPrefix}${version}`);
+    if (!timestamp || !isLaterTimestamp(timestamp, release.releaseTimestamp)) {
+      return release;
+    }
+
+    return { ...release, releaseTimestamp: timestamp };
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {

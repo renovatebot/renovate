@@ -73,12 +73,15 @@ async function getTimestamp(
     return null;
   }
 
-  if (currentRelease.releaseTimestamp) {
+  if (
+    currentRelease.releaseTimestamp &&
+    !getDatasourceFor(config.datasource)?.postprocessRefinesTimestamp
+  ) {
     return currentRelease.releaseTimestamp;
   }
 
   const remoteRelease = await postprocessRelease(config, currentRelease);
-  return remoteRelease?.releaseTimestamp;
+  return remoteRelease?.releaseTimestamp ?? currentRelease.releaseTimestamp;
 }
 
 export async function lookupUpdates(
