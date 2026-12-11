@@ -119,11 +119,46 @@ spec:
             pinDigests: false,
           },
           {
+            autoReplaceStringTemplate:
+              '{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}',
             currentValue: '2.0.0',
             datasource: 'docker',
             depName: 'registry.example.com/charts/other',
             packageName: 'registry-1.docker.io/charts/other',
-            pinDigests: false,
+            replaceString: '2.0.0',
+          },
+        ],
+      });
+    });
+
+    it('extracts digest from native OCI source targetRevision', () => {
+      const result = extractPackageFile(
+        codeBlock`
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata:
+            name: test
+          spec:
+            source:
+              repoURL: oci://registry.example.com/charts/chart
+              path: .
+              targetRevision: 1.0.0@sha256:8be5de38826b494a8ad1565b8d1eb49183d736d0277a89191bd1100d78479a42
+        `,
+        'applications.yml',
+      );
+      expect(result).toEqual({
+        deps: [
+          {
+            autoReplaceStringTemplate:
+              '{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest:
+              'sha256:8be5de38826b494a8ad1565b8d1eb49183d736d0277a89191bd1100d78479a42',
+            currentValue: '1.0.0',
+            datasource: 'docker',
+            depName: 'registry.example.com/charts/chart',
+            packageName: 'registry.example.com/charts/chart',
+            replaceString:
+              '1.0.0@sha256:8be5de38826b494a8ad1565b8d1eb49183d736d0277a89191bd1100d78479a42',
           },
         ],
       });
@@ -248,11 +283,13 @@ spec:
             registryUrls: ['https://git.example.com/foo/bar.git'],
           },
           {
+            autoReplaceStringTemplate:
+              '{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}',
             currentValue: '0.4.0',
             datasource: 'docker',
             depName: 'somecontainer.registry.io/org/chart',
             packageName: 'somecontainer.registry.io/org/chart',
-            pinDigests: false,
+            replaceString: '0.4.0',
           },
         ],
       });
