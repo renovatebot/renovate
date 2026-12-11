@@ -57,6 +57,7 @@ describe('modules/manager/index', () => {
             support.passesMinimumReleaseAge,
             support.readsConfiguredAge,
             support.enforcedInLockFile,
+            support.excludesSecurityUpdates,
           ].filter(isString);
           // a versioning like rust-release-channel accepts a range only as the super range of `subset()`, which returns `undefined` for one it cannot read
           function isValidRange(range: string): boolean {

@@ -11,6 +11,8 @@ import {
   minimumReleaseAgeEnforcedPnpmRange,
   minimumReleaseAgePnpmRange,
   minimumReleaseAgeYarnRange,
+  npmMinReleaseAgeExcludeRange,
+  pnpmExactVersionExcludeRange,
 } from './minimum-release-age.ts';
 
 export { updateArtifacts } from './artifacts.ts';
@@ -40,12 +42,14 @@ export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
     passesMinimumReleaseAge: true,
     readsConfiguredAge: minReleaseAgeNpmRange,
     enforcedInLockFile: true,
-    note: 'Passes `--before`, unless `.npmrc` sets `min-release-age`. If `minimumReleaseAgePackageManagerSync` is enabled, reads `.npmrc`, see [npm](#npm). With `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`, passes `--min-release-age-exclude` for security updates.',
+    excludesSecurityUpdates: npmMinReleaseAgeExcludeRange,
+    note: 'Passes `--before`, unless `.npmrc` sets `min-release-age`. If `minimumReleaseAgePackageManagerSync` is enabled, reads `.npmrc`, see [npm](#npm).',
   },
   pnpm: {
     passesMinimumReleaseAge: minimumReleaseAgePnpmRange,
     readsConfiguredAge: minimumReleaseAgePnpmRange,
     enforcedInLockFile: minimumReleaseAgeEnforcedPnpmRange,
+    excludesSecurityUpdates: pnpmExactVersionExcludeRange,
     note: 'If `minimumReleaseAgePackageManagerSync` is enabled, passes `--config.minimum-release-age` and reads `pnpm-workspace.yaml`, see [pnpm](#pnpm).',
   },
   yarn: {
