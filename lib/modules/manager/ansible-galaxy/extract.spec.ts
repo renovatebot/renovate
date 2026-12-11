@@ -123,6 +123,70 @@ describe('modules/manager/ansible-galaxy/extract', () => {
       expect(res?.deps[0].currentValue).toBe('1.1.3');
     });
 
+    it('ignores trailing comments in a collection block', () => {
+      const yamlFile = codeBlock`
+        ---
+        collections:
+          - name: community.hashi_vault # spellchecker:disable-line
+            source: https://github.com/ansible-collections/community.hashi_vault
+            type: git
+            version: 6.2.0
+      `;
+      const res = extractPackageFile(yamlFile, 'requirements.yml');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '6.2.0',
+          datasource: 'git-tags',
+          depName: 'community.hashi_vault',
+          depType: 'galaxy-collection',
+          registryUrls: [
+            'https://github.com/ansible-collections/community.hashi_vault',
+          ],
+        },
+      ]);
+    });
+
+    it('ignores trailing comments on every line of a role block', () => {
+      const yamlFile = codeBlock`
+        roles:
+          - name: geerlingguy.java # pinned for JDK 17
+            version: 1.9.6 # do not bump without testing
+          - src: git@gitlab.company.com:mygroup/ansible-base.git   # internal
+            version: '0.1' # quoted
+      `;
+      const res = extractPackageFile(yamlFile, 'requirements.yml');
+      expect(res?.deps).toMatchObject([
+        {
+          currentValue: '1.9.6',
+          depName: 'geerlingguy.java',
+          depType: 'role',
+        },
+        {
+          currentValue: '0.1',
+          depName: 'mygroup/ansible-base',
+          depType: 'role',
+          packageName: 'git@gitlab.company.com:mygroup/ansible-base.git',
+        },
+      ]);
+    });
+
+    it('ignores a trailing comment after a quoted name', () => {
+      const yamlFile = codeBlock`
+        collections:
+          - name: "community.general" # a comment
+            version: 7.3.0 # another comment
+      `;
+      const res = extractPackageFile(yamlFile, 'requirements.yml');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '7.3.0',
+          datasource: 'galaxy-collection',
+          depName: 'community.general',
+          depType: 'galaxy-collection',
+        },
+      ]);
+    });
+
     it('extracts git@ dependencies', () => {
       const yamlFile = codeBlock`collections:
       - name: community.docker
