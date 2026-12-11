@@ -97,6 +97,7 @@ This is particularly true during, for example:
 
 - `postUpgradeTasks`, where scripts specified by the repository are run
 - when a wrapper within the repository is called, like `gradlew` (if setting [`allowedUnsafeExecutions=["gradleWrapper"]`](./self-hosted-configuration.md#allowedunsafeexecutions).
+- when a wrapper within the repository is called, like `mvnw` (if setting [`allowedUnsafeExecutions=["mavenWrapper"]`](./self-hosted-configuration.md#allowedunsafeexecutions).
 - when `mise trust` / `mise lock` are run from the repository checkout (if setting [`allowedUnsafeExecutions=["mise"]`](./self-hosted-configuration.md#allowedunsafeexecutions).
 - when `pixi lock` is run to update `pixi.lock` (if setting [`allowedUnsafeExecutions=["pixi"]`](./self-hosted-configuration.md#allowedunsafeexecutions).
 
