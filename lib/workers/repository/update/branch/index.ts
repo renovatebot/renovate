@@ -41,7 +41,11 @@ import { commitFilesToBranch } from './commit.ts';
 import { handleBranchError } from './errors.ts';
 import executePostUpgradeCommands from './execute-post-upgrade-commands.ts';
 import { getUpdatedPackageFiles } from './get-updated.ts';
-import { handleClosedPr, handleModifiedPr } from './handle-existing.ts';
+import {
+  canDiscardEdits,
+  handleClosedPr,
+  handleModifiedPr,
+} from './handle-existing.ts';
 import { prBlockedByToResult } from './pr-blocked-by.ts';
 import {
   decideBranchReuse,
@@ -297,7 +301,7 @@ export async function processBranch(
         if (branchIsModified || userChangedTargetBranch(branchPr)) {
           logger.debug(`PR has been edited, PrNo:${branchPr.number}`);
           await handleModifiedPr(config, branchPr);
-          if (!(!!dependencyDashboardCheck || config.rebaseRequested)) {
+          if (!canDiscardEdits(config)) {
             return {
               branchExists,
               prNo: branchPr.number,
@@ -305,7 +309,7 @@ export async function processBranch(
             };
           }
         }
-      } else if (branchIsModified && !dependencyDashboardCheck) {
+      } else if (branchIsModified && !canDiscardEdits(config)) {
         const closedPr = await findClosedPrForModifiedBranch(config);
         if (!closedPr) {
           return {
@@ -554,6 +558,9 @@ export async function processBranch(
       // only update artifact status if branch was updated
       // also do before platform automerge reattempt
       if (commitSha) {
+        if (config.groupFingerprint) {
+          config.groupFingerprint.sha = commitSha;
+        }
         await setArtifactErrorStatus(config);
       }
 

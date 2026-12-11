@@ -1,6 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
-import { git, logger, partial, platform, scm } from '~test/util.ts';
+import { fakeSha, git, logger, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import {
   PLATFORM_INTEGRATION_UNAUTHORIZED,
@@ -1474,6 +1474,28 @@ describe('workers/repository/update/pr/index', () => {
         ...pr,
       };
       let cachedPr: PrCache | null = null;
+
+      it('refreshes the group fingerprint even when the PR body is cached', async () => {
+        const groupFingerprint = { sha: fakeSha('head'), upgrades: 'a,b' };
+        platform.getBranchPr.mockResolvedValue({
+          ...pr,
+          bodyStruct: {
+            ...bodyStruct,
+            debugData: updatePrDebugData('base', [], undefined),
+          },
+        });
+        prCache.getPrCache.mockReturnValue({
+          bodyFingerprint: fingerprint(generatePrBodyFingerprintConfig(config)),
+          lastEdited: '2020-01-20T00:00:00Z',
+        });
+
+        await ensurePr({ ...config, groupFingerprint });
+
+        expect(
+          prBody.getPrBody.mock.calls[0][1].debugData.groupFingerprint,
+        ).toEqual(groupFingerprint);
+        expect(platform.updatePr).toHaveBeenCalledOnce();
+      });
 
       it('adds pr-cache when not present', async () => {
         platform.getBranchPr.mockResolvedValue(existingPr);

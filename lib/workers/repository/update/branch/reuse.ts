@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -101,9 +102,16 @@ export function decideBranchReuse({
     return { action: 'no-reuse', userRebaseRequested };
   }
 
-  if (config.cacheFingerprintMatch === 'no-match') {
+  // Checking only the remaining upgrades cannot detect an update removed from a group.
+  const groupChanged =
+    config.cacheFingerprintMatch === 'no-fingerprint' &&
+    !dequal(
+      config.groupFingerprint,
+      branchPr?.bodyStruct?.debugData?.groupFingerprint,
+    );
+  if (config.cacheFingerprintMatch === 'no-match' || groupChanged) {
     logger.debug(
-      'Cache fingerprint does not match, cannot reuse existing branch',
+      'Cannot verify existing branch fingerprint, rebuilding from base',
     );
     return { action: 'no-reuse', userRebaseRequested };
   }
