@@ -115,6 +115,58 @@ describe('workers/repository/update/pr/index', () => {
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
+      it.each([false, true])(
+        'posts a creation comment with automerge=%s',
+        async (automerge) => {
+          platform.createPr.mockResolvedValueOnce(pr);
+
+          const res = await ensurePr({
+            ...config,
+            prCreationComment: '/example-review',
+            automerge,
+            automergeType: 'pr',
+            platformAutomerge: true,
+          });
+
+          expect(res).toEqual({ type: 'with-pr', pr });
+          expect(comment.ensureComment).toHaveBeenCalledExactlyOnceWith({
+            number,
+            topic: null,
+            content: '/example-review',
+          });
+          expect(platform.createPr).toHaveBeenCalledWith(
+            expect.objectContaining({
+              platformPrOptions: expect.objectContaining({
+                usePlatformAutomerge: automerge,
+              }),
+            }),
+          );
+        },
+      );
+
+      it('does not post a creation comment by default', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+
+        await ensurePr(config);
+
+        expect(comment.ensureComment).not.toHaveBeenCalled();
+      });
+
+      it('does not repeat the creation comment for an existing PR', async () => {
+        platform.createPr.mockResolvedValueOnce(pr);
+        const commentConfig = {
+          ...config,
+          prCreationComment: '/example-review',
+        };
+
+        await ensurePr(commentConfig);
+        platform.getBranchPr.mockResolvedValueOnce(pr);
+        await ensurePr({ ...commentConfig, rebaseRequested: true });
+
+        expect(platform.createPr).toHaveBeenCalledTimes(1);
+        expect(comment.ensureComment).toHaveBeenCalledTimes(1);
+      });
+
       it('fetches changelogs for the "pr" stage', async () => {
         platform.createPr.mockResolvedValueOnce(pr);
 
@@ -620,6 +672,15 @@ describe('workers/repository/update/pr/index', () => {
         expect(logger.logger.info).toHaveBeenCalledWith(
           { labels: ['new_label'] },
           `DRY-RUN: Would create PR: ${prTitle}`,
+        );
+      });
+
+      it('dry-runs the creation comment', async () => {
+        await ensurePr({ ...config, prCreationComment: '/example-review' });
+
+        expect(comment.ensureComment).not.toHaveBeenCalled();
+        expect(logger.logger.info).toHaveBeenCalledWith(
+          'DRY-RUN: Would add creation comment to PR #0',
         );
       });
 
