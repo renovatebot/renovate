@@ -50,9 +50,6 @@ describe('modules/manager/index', () => {
         coerceObject(mgr.minimumReleaseAgeSupport),
       )) {
         it(`has valid version ranges for ${tool} of ${name}`, () => {
-          const versioning = getVersioning(
-            getToolConfig(tool as ToolName)!.versioning,
-          );
           const ranges = [
             support.passesMinimumReleaseAge,
             support.readsConfiguredAge,
@@ -60,6 +57,9 @@ describe('modules/manager/index', () => {
           ].filter(isString);
           // a versioning like rust-release-channel accepts a range only as the super range of `subset()`, which returns `undefined` for one it cannot read
           function isValidRange(range: string): boolean {
+            const versioning = getVersioning(
+              getToolConfig(tool as ToolName)!.versioning,
+            );
             return (
               versioning.isValid(range) ||
               versioning.subset?.(range, range) !== undefined

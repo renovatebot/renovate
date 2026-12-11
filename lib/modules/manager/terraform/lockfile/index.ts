@@ -41,9 +41,7 @@ function getLatestAllowedVersion(
   const versionsWithoutTimestamp: string[] = [];
 
   const candidates = releases.filter(
-    (release) =>
-      !versioning.isGreaterThan(lock.version, release.version) &&
-      versioning.matches(release.version, lock.constraints),
+    (release) => !versioning.isGreaterThan(lock.version, release.version),
   );
 
   const allowedVersions = candidates
@@ -202,10 +200,7 @@ export function getNewConstraint(
   return newValue;
 }
 
-/**
- * Renovate resolves provider versions itself during lock file maintenance and
- * applies `minimumReleaseAge` to them, see `getLatestAllowedVersion`.
- */
+/** Whether Renovate enforces `minimumReleaseAge` during lock file maintenance. */
 export function enforcesMinimumReleaseAge(): boolean {
   return true;
 }

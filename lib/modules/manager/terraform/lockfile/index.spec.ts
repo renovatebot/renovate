@@ -977,6 +977,58 @@ describe('modules/manager/terraform/lockfile/index', () => {
       ]);
     });
 
+    it('do full lock file maintenance for an entry without constraints', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        provider "registry.terraform.io/hashicorp/azurerm" {
+          version     = "2.50.0"
+          hashes = [
+            "bar",
+          ]
+        }
+      `);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('.terraform.lock.hcl');
+
+      mockGetPkgReleases.mockResolvedValueOnce({
+        releases: [
+          { version: '2.50.0', releaseTimestamp: oneMonthOld },
+          { version: '3.0.0', releaseTimestamp: twelveDaysOld },
+          { version: '3.1.0', releaseTimestamp: twelveHoursOld },
+        ],
+      });
+      mockHash.mockResolvedValue(['h1:foo']);
+
+      const result = await updateArtifacts({
+        packageFileName: '',
+        updatedDeps: [],
+        newPackageFileContent: '',
+        config: {
+          ...config,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+        },
+      });
+
+      expect(result).toEqual([
+        {
+          file: {
+            contents: codeBlock`
+              provider "registry.terraform.io/hashicorp/azurerm" {
+                version     = "3.0.0"
+                hashes = [
+                  "h1:foo",
+                ]
+              }
+            `,
+            path: '.terraform.lock.hcl',
+            type: 'addition',
+          },
+        },
+      ]);
+      expect(mockHash.mock.calls).toEqual([
+        ['https://registry.terraform.io', 'hashicorp/azurerm', '3.0.0'],
+      ]);
+    });
+
     it('do full lock file maintenance with missing releaseTimestamp and minimumReleaseAgeBehaviour=timestamp-optional', async () => {
       fs.readLocalFile.mockResolvedValueOnce(codeBlock`
         provider "registry.terraform.io/hashicorp/azurerm" {
