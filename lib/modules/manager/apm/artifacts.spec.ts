@@ -91,7 +91,7 @@ describe('modules/manager/apm/artifacts', () => {
           config,
         }),
       ).resolves.toBeNull();
-      expect(execSnapshots).toMatchObject([{ cmd: 'apm install' }]);
+      expect(execSnapshots).toMatchObject([{ cmd: 'apm install --no-frozen' }]);
     });
 
     it('returns the updated lockfile', async () => {
@@ -118,7 +118,7 @@ describe('modules/manager/apm/artifacts', () => {
           },
         },
       ]);
-      expect(execSnapshots).toMatchObject([{ cmd: 'apm install' }]);
+      expect(execSnapshots).toMatchObject([{ cmd: 'apm install --no-frozen' }]);
     });
 
     it('returns regenerated harness files alongside the lockfile', async () => {
@@ -174,7 +174,7 @@ describe('modules/manager/apm/artifacts', () => {
           file: { type: 'deletion', path: '.claude/commands/old.md' },
         },
       ]);
-      expect(execSnapshots).toMatchObject([{ cmd: 'apm install' }]);
+      expect(execSnapshots).toMatchObject([{ cmd: 'apm install --no-frozen' }]);
     });
 
     it('runs apm install --update on lockFileMaintenance, keeping the lock file', async () => {
@@ -282,6 +282,45 @@ describe('modules/manager/apm/artifacts', () => {
         { cmd: 'apm install' },
       ]);
     });
+
+    it.each`
+      constraint    | cmd
+      ${'0.39.2'}   | ${'apm install --no-frozen'}
+      ${'>=0.30.0'} | ${'apm install --no-frozen'}
+      ${'0.36.0'}   | ${'apm install'}
+      ${'<0.37.0'}  | ${'apm install'}
+    `(
+      'runs `$cmd` for apm constraint $constraint',
+      async ({ constraint, cmd }: { constraint: string; cmd: string }) => {
+        GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
+        const execSnapshots = mockExecAll();
+        fs.getSiblingFileName.mockReturnValueOnce('apm.lock.yaml');
+        fs.readLocalFile.mockResolvedValueOnce('Old apm.lock.yaml');
+        git.getRepoStatus.mockResolvedValueOnce(
+          repoStatus({ modified: ['apm.lock.yaml'] }),
+        );
+        fs.readLocalFile.mockResolvedValueOnce('New apm.lock.yaml');
+        datasource.getPkgReleases.mockResolvedValueOnce({
+          releases: [
+            { version: '0.36.0' },
+            { version: '0.37.0' },
+            { version: '0.39.2' },
+          ],
+        });
+
+        await updateArtifacts({
+          packageFileName: 'apm.yml',
+          updatedDeps: [{ depName: 'owner/repo' }],
+          newPackageFileContent: 'new',
+          config: { ...config, constraints: { apm: constraint } },
+        });
+
+        expect(execSnapshots).toMatchObject([
+          { cmd: expect.stringMatching(/^install-tool apm /) },
+          { cmd },
+        ]);
+      },
+    );
 
     it('rethrows TEMPORARY_ERROR', async () => {
       fs.getSiblingFileName.mockReturnValueOnce('apm.lock.yaml');
