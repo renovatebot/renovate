@@ -654,19 +654,9 @@ async function tryPrAutomerge(
       ];
       const desiredStatus = 'can_be_merged';
       const env = getEnv();
-      // TODO: remove the misspelled RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS fallback in a future major release
-      if (
-        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS !== undefined &&
-        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS === undefined
-      ) {
-        logger.once.warn(
-          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
-        );
-      }
       // The default value of 5 attempts results in max. 13.75 seconds timeout if no pipeline created.
       const retryTimes = parseInteger(
-        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS ??
-          env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS,
+        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS,
         5,
       );
 

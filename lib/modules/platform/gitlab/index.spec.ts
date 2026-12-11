@@ -2981,78 +2981,54 @@ describe('modules/platform/gitlab/index', () => {
       expect(timers.setTimeout.mock.calls).toMatchObject([[100], [400], [900]]);
     });
 
-    it.each`
-      attempts     | legacyAttempts | warnsDeprecation
-      ${'3'}       | ${undefined}   | ${false}
-      ${undefined} | ${'3'}         | ${true}
-      ${'3'}       | ${'1'}         | ${false}
-    `(
-      'uses $attempts/$legacyAttempts auto mergeable check attempts (warns deprecation: $warnsDeprecation)',
-      async ({
-        attempts,
-        legacyAttempts,
-        warnsDeprecation,
-      }: {
-        attempts: string | undefined;
-        legacyAttempts: string | undefined;
-        warnsDeprecation: boolean;
-      }) => {
-        await initPlatform('15.6.0-ee');
-        const reply_body = {
-          detailed_merge_status: 'pending',
-        };
-        httpMock
-          .scope(gitlabApiHost)
-          .get(
-            '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
-          )
-          .reply(200, [])
-          .post('/api/v4/projects/undefined/merge_requests')
-          .reply(200, {
-            id: 1,
-            iid: 12345,
-            title: 'some title',
-            source_branch: 'some-branch',
-            target_branch: 'master',
-            description: 'the-body',
-          })
-          .get('/api/v4/projects/undefined/merge_requests/12345')
-          .times(3)
-          .reply(200, reply_body)
-          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
-          .reply(200, {});
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', attempts);
-        vi.stubEnv(
-          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS',
-          legacyAttempts,
-        );
+    it('ignores the misspelled RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', async () => {
+      await initPlatform('15.6.0-ee');
+      const reply_body = {
+        detailed_merge_status: 'pending',
+      };
+      httpMock
+        .scope(gitlabApiHost)
+        .get(
+          '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+        )
+        .reply(200, [])
+        .post('/api/v4/projects/undefined/merge_requests')
+        .reply(200, {
+          id: 1,
+          iid: 12345,
+          title: 'some title',
+          source_branch: 'some-branch',
+          target_branch: 'master',
+          description: 'the-body',
+        })
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .times(5)
+        .reply(200, reply_body)
+        .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+        .reply(200, {});
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', undefined);
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '1');
 
-        await gitlab.createPr({
-          sourceBranch: 'some-branch',
-          targetBranch: 'master',
-          prTitle: 'some-title',
-          prBody: 'the-body',
-          platformPrOptions: {
-            usePlatformAutomerge: true,
-          },
-        });
+      await gitlab.createPr({
+        sourceBranch: 'some-branch',
+        targetBranch: 'master',
+        prTitle: 'some-title',
+        prBody: 'the-body',
+        platformPrOptions: {
+          usePlatformAutomerge: true,
+        },
+      });
 
-        expect(timers.setTimeout.mock.calls).toMatchObject([
-          [100],
-          [400],
-          [900],
-        ]);
-        expect(logger.logger.once.warn.mock.calls).toEqual(
-          warnsDeprecation
-            ? [
-                [
-                  'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
-                ],
-              ]
-            : [],
-        );
-      },
-    );
+      // the default of 5 attempts is used
+      expect(timers.setTimeout.mock.calls).toMatchObject([
+        [100],
+        [400],
+        [900],
+        [1600],
+        [2500],
+      ]);
+      expect(logger.logger.once.warn).not.toHaveBeenCalled();
+    });
 
     it('should retry auto merge creation on 405 method not allowed', async () => {
       await initPlatform('15.6.0-ee');
