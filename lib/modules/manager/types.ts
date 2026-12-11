@@ -109,6 +109,13 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   /** The lower bound for the minimum release age which Renovate passes to the package manager. */
   minimumReleaseAgePackageManager?: Nullish<string>;
   minimumReleaseAgePackageManagerSync?: boolean;
+  /** Extracted package files of the repository, grouped by manager. */
+  packageFiles?: Record<string, PackageFile[]>;
+  packageFileContents?: Record<string, string>;
+  baseBranch?: string;
+  branchName?: string;
+  /** True when the update starts from the existing branch rather than the base branch. */
+  reuseExistingBranch?: boolean;
   /** All upgrades of the branch, including those of other managers and package files. */
   upgrades?: Upgrade[];
 }
@@ -347,6 +354,7 @@ export interface Upgrade<
   T = unknown,
   DepType extends string = string,
 > extends PackageDependency<T, DepType> {
+  automerge?: boolean;
   workspace?: string;
   isLockfileUpdate?: boolean;
   currentRawValue?: any;
