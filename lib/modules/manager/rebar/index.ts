@@ -4,7 +4,9 @@ import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import { HexDatasource } from '../../datasource/hex/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
+export { updateArtifacts } from './artifacts.ts';
 export { knownDepTypes, supportsDynamicDepTypesNote } from './dep-types.ts';
 export { extractPackageFile } from './extract.ts';
 
@@ -15,6 +17,11 @@ export const defaultConfig = {
   managerFilePatterns: ['/(^|/)rebar\\.config$/'],
 };
 
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['rebar.lock'],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 export const supportedDatasources = [
   GithubTagsDatasource.id,
   GitlabTagsDatasource.id,
