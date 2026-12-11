@@ -80,6 +80,8 @@ describe('modules/manager/leiningen/extract', () => {
           depName: 'org.clojure:clojure',
           depType: 'dependencies',
           registryUrls: [
+            'https://clojars.org/repo',
+            'https://repo.maven.apache.org/maven2',
             'https://download.java.net/maven/2',
             'https://oss.sonatype.org/content/repositories/releases',
             'https://blueant.com/archiva/snapshots',
@@ -277,6 +279,57 @@ describe('modules/manager/leiningen/extract', () => {
           currentValue: '4.3.0',
         },
       ],
+    });
+  });
+
+  describe('registryUrls', () => {
+    it('keeps the default repositories when :repositories is set', () => {
+      const content = codeBlock`
+        (defproject my-project "0.1.0"
+          :dependencies [[org.clojure/clojure "1.11.1"]]
+          :repositories [["private" "https://repo.example.com/releases"]])
+      `;
+      expect(extractPackageFile(content).deps).toMatchObject([
+        {
+          depName: 'org.clojure:clojure',
+          registryUrls: [
+            'https://clojars.org/repo',
+            'https://repo.maven.apache.org/maven2',
+            'https://repo.example.com/releases',
+          ],
+        },
+      ]);
+    });
+
+    it.each`
+      metadata
+      ${'^:replace'}
+      ${'^{:replace true}'}
+    `(
+      'uses only the listed repositories with $metadata',
+      ({ metadata }: { metadata: string }) => {
+        const content = codeBlock`
+          (defproject my-project "0.1.0"
+            :dependencies [[org.clojure/clojure "1.11.1"]]
+            :repositories ${metadata} [["private" "https://repo.example.com/releases"]])
+        `;
+        expect(extractPackageFile(content).deps).toMatchObject([
+          {
+            depName: 'org.clojure:clojure',
+            registryUrls: ['https://repo.example.com/releases'],
+          },
+        ]);
+      },
+    );
+
+    it('uses the datasource defaults when :repositories is not set', () => {
+      const content = codeBlock`
+        (defproject my-project "0.1.0"
+          :dependencies [[org.clojure/clojure "1.11.1"]])
+      `;
+      expect(extractPackageFile(content).deps).toMatchObject([
+        { depName: 'org.clojure:clojure', registryUrls: [] },
+      ]);
     });
   });
 

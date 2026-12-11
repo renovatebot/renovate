@@ -1,6 +1,8 @@
 import { coerceArray } from '../../../util/array.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
+import { CLOJARS_REPO } from '../../datasource/clojure/common.ts';
 import { ClojureDatasource } from '../../datasource/clojure/index.ts';
+import { MAVEN_REPO } from '../../datasource/maven/common.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import type { ExtractContext, ExtractedVariables } from './types.ts';
 
@@ -133,6 +135,14 @@ function extractLeinRepos(content: string): string[] {
   );
 
   if (repoContent) {
+    // Leiningen adds `:repositories` to its default ones (Clojars and Maven
+    // Central) unless the vector is marked with `^:replace`
+    if (
+      !regEx(/^\^(?::replace\b|\{[^}]*:replace\s+true\b)/).test(repoContent)
+    ) {
+      result.push(CLOJARS_REPO, MAVEN_REPO);
+    }
+
     let balance = 0;
     let endIdx = 0;
     for (let idx = 0; idx < repoContent.length; idx += 1) {
