@@ -93,6 +93,7 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   newVersion?: string;
   newMajor?: number;
   registryAliases?: Record<string, string>;
+  registryUrls?: string[] | null;
   skipArtifactsUpdate?: boolean;
   lockFiles?: string[];
   toolSettings?: RepoToolSettingsOptions;
