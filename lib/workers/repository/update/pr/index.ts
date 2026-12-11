@@ -6,6 +6,7 @@ import {
   isUndefined,
 } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
+import { dequal } from 'dequal';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { RenovateConfig } from '../../../../config/types.ts';
 import {
@@ -97,7 +98,6 @@ export function updatePrDebugData(
   targetBranch: string,
   labels: string[],
   debugData: PrDebugData | undefined,
-  upgradesFingerprint?: string,
 ): PrDebugData {
   const createdByRenovateVersion = debugData?.createdInVer ?? pkg.version;
   const updatedByRenovateVersion = pkg.version;
@@ -114,10 +114,6 @@ export function updatePrDebugData(
   // 2. Add it if an existing PR already has labels in the debug data, confirming that we can update its labels.
   if (!debugData || isArray(debugData.labels)) {
     updatedPrDebugData.labels = labels;
-  }
-
-  if (upgradesFingerprint) {
-    updatedPrDebugData.upgradesFingerprint = upgradesFingerprint;
   }
 
   return updatedPrDebugData;
@@ -197,6 +193,10 @@ export async function ensurePr(
     existingPr = await tryReuseAutoclosedPr(branchName, prTitle);
   }
   const prCache = getPrCache(branchName);
+  // The body hash excludes debug data, and some platforms strip it entirely.
+  const debugData = existingPr?.bodyStruct?.debugData;
+  const groupChanged =
+    debugData && !dequal(config.groupFingerprint, debugData.groupFingerprint);
   if (existingPr) {
     logger.debug('Found existing PR');
     if (existingPr.bodyStruct?.rebaseRequested) {
@@ -206,7 +206,11 @@ export async function ensurePr(
       // return if pr cache is valid and pr was not changed in the past 24hrs
       // skip cache when autoApprove is set, since new commits may have
       // reset platform approvals (e.g. GitLab's "Remove all approvals" setting)
-      if (validatePrCache(prCache, prBodyFingerprint) && !config.autoApprove) {
+      if (
+        !groupChanged &&
+        validatePrCache(prCache, prBodyFingerprint) &&
+        !config.autoApprove
+      ) {
         return { type: 'with-pr', pr: existingPr };
       }
     } else if (config.repositoryCache === 'enabled') {
@@ -411,12 +415,10 @@ export async function ensurePr(
   const prBody = getPrBody(
     config,
     {
-      debugData: updatePrDebugData(
-        config.baseBranch,
-        configuredLabels, // include labels in debug data
-        existingPr?.bodyStruct?.debugData,
-        config.upgradesFingerprint,
-      ),
+      debugData: {
+        ...updatePrDebugData(config.baseBranch, configuredLabels, debugData),
+        groupFingerprint: config.groupFingerprint,
+      },
     },
     config,
   );
@@ -454,17 +456,11 @@ export async function ensurePr(
         configuredLabels,
       );
 
-      // the body hash ignores the debug data, so check the upgrades fingerprint separately, unless the platform strips the debug data
-      const existingDebugData = existingPr.bodyStruct?.debugData;
-      const upgradesFingerprintNeedsUpdate =
-        !!existingDebugData &&
-        existingDebugData.upgradesFingerprint !== config.upgradesFingerprint;
-
       if (
         existingPr?.targetBranch === config.baseBranch &&
         existingPrTitle === newPrTitle &&
         existingPrBodyHash === newPrBodyHash &&
-        !upgradesFingerprintNeedsUpdate &&
+        !groupChanged &&
         !labelsNeedUpdate &&
         !config.autoApprove
       ) {

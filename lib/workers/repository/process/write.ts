@@ -214,12 +214,19 @@ export async function writeUpdates(
           ),
         ].sort();
         const commitFingerprintConfig = generateCommitFingerprintConfig(branch);
+        // groupSlug survives when lazy grouping removes groupName from the last upgrade.
+        if (branch.groupSlug || branch.upgrades.length > 1) {
+          branch.groupFingerprint = {
+            sha: branchState.sha,
+            upgrades: fingerprint(commitFingerprintConfig),
+          };
+        }
+        // Invalidate old group cache entries which may describe a smaller group than the branch.
         const commitFingerprint = fingerprint({
-          commitFingerprintConfig,
+          commitFingerprintConfig:
+            branch.groupFingerprint?.upgrades ?? commitFingerprintConfig,
           managers,
         });
-        // excludes the manager code hashes, so a Renovate upgrade alone does not change it
-        branch.upgradesFingerprint = fingerprint(commitFingerprintConfig);
         branch.cacheFingerprintMatch = compareCacheFingerprint(
           branchState,
           commitFingerprint,

@@ -1,3 +1,4 @@
+import { dequal } from 'dequal';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -25,7 +26,6 @@ export interface BranchReuseDecisionInput {
   config: BranchConfig;
   branchPr: Pr | null;
   branchExists: boolean;
-  branchIsModified: boolean;
   dependencyDashboardCheck: string | undefined;
   forceRebase: boolean;
 }
@@ -39,7 +39,6 @@ export function decideBranchReuse({
   config,
   branchPr,
   branchExists,
-  branchIsModified,
   dependencyDashboardCheck,
   forceRebase,
 }: BranchReuseDecisionInput): BranchReuseDecision {
@@ -95,7 +94,7 @@ export function decideBranchReuse({
   }
 
   // if the base branch has been changed by user in renovate config, rebase onto the new baseBranch
-  // an edited branch only gets here when the user ticked it on the dashboard or requested a rebase
+  // we have already confirmed earlier that branch isn't modified, so its safe to use targetBranch here
   if (branchPr?.targetBranch && branchPr.targetBranch !== config.baseBranch) {
     logger.debug(
       'Base branch changed by user, rebasing the branch onto new base',
@@ -103,25 +102,16 @@ export function decideBranchReuse({
     return { action: 'no-reuse', userRebaseRequested };
   }
 
-  if (config.cacheFingerprintMatch === 'no-match') {
-    logger.debug(
-      'Cache fingerprint does not match, cannot reuse existing branch',
-    );
-    return { action: 'no-reuse', userRebaseRequested };
-  }
-
-  // without a cached fingerprint, fall back to the one kept in the PR, so a branch whose upgrades shrank is rebuilt
-  // debug data proves the platform keeps it, so a PR without a fingerprint predates it and is rebuilt once
-  // an edited branch is left to the existing checks, so its user commits are kept
-  const debugData = branchPr?.bodyStruct?.debugData;
-  if (
-    !branchIsModified &&
+  // Checking only the remaining upgrades cannot detect an update removed from a group.
+  const groupChanged =
     config.cacheFingerprintMatch === 'no-fingerprint' &&
-    debugData &&
-    debugData.upgradesFingerprint !== config.upgradesFingerprint
-  ) {
+    !dequal(
+      config.groupFingerprint,
+      branchPr?.bodyStruct?.debugData?.groupFingerprint,
+    );
+  if (config.cacheFingerprintMatch === 'no-match' || groupChanged) {
     logger.debug(
-      'PR upgrades fingerprint is missing or changed, cannot reuse existing branch',
+      'Cannot verify existing branch fingerprint, rebuilding from base',
     );
     return { action: 'no-reuse', userRebaseRequested };
   }

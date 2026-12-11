@@ -1,6 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
-import { git, logger, partial, platform, scm } from '~test/util.ts';
+import { fakeSha, git, logger, partial, platform, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import {
   PLATFORM_INTEGRATION_UNAUTHORIZED,
@@ -62,18 +62,6 @@ describe('workers/repository/update/pr/index', () => {
 
       expect(res.labels).toBeUndefined();
       expect(res).toMatchObject({ createdInVer: '1.0.0' });
-    });
-
-    it('records the upgrades fingerprint', () => {
-      const res = updatePrDebugData('base', ['dep'], undefined, 'fingerprint');
-
-      expect(res.upgradesFingerprint).toBe('fingerprint');
-    });
-
-    it('leaves the upgrades fingerprint out when there is none', () => {
-      const res = updatePrDebugData('base', ['dep'], undefined);
-
-      expect(res).not.toHaveProperty('upgradesFingerprint');
     });
   });
 
@@ -605,47 +593,6 @@ describe('workers/repository/update/pr/index', () => {
         expect(platform.createPr).not.toHaveBeenCalled();
         expect(prCache.setPrCache).toHaveBeenCalled();
 
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          'Pull Request #123 does not need updating',
-        );
-      });
-
-      it('updates the PR when only the upgrades fingerprint changed', async () => {
-        const legacyPr: Pr = {
-          ...pr,
-          bodyStruct: {
-            ...bodyStruct,
-            debugData: {
-              createdInVer: '1.0.0',
-              updatedInVer: '1.0.0',
-              targetBranch: 'base',
-            },
-          },
-        };
-        platform.getBranchPr.mockResolvedValueOnce(legacyPr);
-
-        const res = await ensurePr({ ...config, upgradesFingerprint: 'new' });
-
-        expect(res).toEqual({ type: 'with-pr', pr });
-        expect(prBody.getPrBody).toHaveBeenCalledWith(
-          expect.anything(),
-          {
-            debugData: expect.objectContaining({ upgradesFingerprint: 'new' }),
-          },
-          expect.anything(),
-        );
-        expect(platform.updatePr).toHaveBeenCalledWith(
-          expect.objectContaining({ number }),
-        );
-      });
-
-      it('does not update the PR for the upgrades fingerprint when the platform strips the debug data', async () => {
-        platform.getBranchPr.mockResolvedValueOnce(pr);
-
-        const res = await ensurePr({ ...config, upgradesFingerprint: 'new' });
-
-        expect(res).toEqual({ type: 'with-pr', pr });
-        expect(platform.updatePr).not.toHaveBeenCalled();
         expect(logger.logger.debug).toHaveBeenCalledWith(
           'Pull Request #123 does not need updating',
         );
@@ -1527,6 +1474,28 @@ describe('workers/repository/update/pr/index', () => {
         ...pr,
       };
       let cachedPr: PrCache | null = null;
+
+      it('refreshes the group fingerprint even when the PR body is cached', async () => {
+        const groupFingerprint = { sha: fakeSha('head'), upgrades: 'a,b' };
+        platform.getBranchPr.mockResolvedValue({
+          ...pr,
+          bodyStruct: {
+            ...bodyStruct,
+            debugData: updatePrDebugData('base', [], undefined),
+          },
+        });
+        prCache.getPrCache.mockReturnValue({
+          bodyFingerprint: fingerprint(generatePrBodyFingerprintConfig(config)),
+          lastEdited: '2020-01-20T00:00:00Z',
+        });
+
+        await ensurePr({ ...config, groupFingerprint });
+
+        expect(
+          prBody.getPrBody.mock.calls[0][1].debugData.groupFingerprint,
+        ).toEqual(groupFingerprint);
+        expect(platform.updatePr).toHaveBeenCalledOnce();
+      });
 
       it('adds pr-cache when not present', async () => {
         platform.getBranchPr.mockResolvedValue(existingPr);

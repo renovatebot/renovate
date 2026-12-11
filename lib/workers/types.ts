@@ -19,7 +19,10 @@ import type {
   PackageDependency,
   PackageFile,
 } from '../modules/manager/types.ts';
-import type { PlatformPrOptions } from '../modules/platform/types.ts';
+import type {
+  PlatformPrOptions,
+  PrDebugData,
+} from '../modules/platform/types.ts';
 import type { BranchStatus } from '../types/index.ts';
 import type { ConstraintName, ToolName } from '../util/exec/types.ts';
 import type { FileChange } from '../util/git/types.ts';
@@ -212,8 +215,7 @@ export interface BranchConfig
   isConflicted?: boolean;
   commitFingerprint?: string;
   cacheFingerprintMatch?: CacheFingerprintMatchResult;
-  /** fingerprint of the upgrades alone, which is kept in the PR so it survives a lost repository cache */
-  upgradesFingerprint?: string;
+  groupFingerprint?: PrDebugData['groupFingerprint'];
   prNotPendingHours?: number;
 }
 
