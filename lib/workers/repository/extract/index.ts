@@ -23,9 +23,14 @@ export async function extractAllDependencies(
   const extractList: WorkerExtractConfig[] = [];
   const fileList = await scm.getFileList();
   const hasAlertRules = hasVulnerabilityAlertsRules(config);
+  const filteredFileLists: Record<string, string[]> = {};
 
   function tryConfig(managerConfig: ManagerConfig): void {
-    const matchingFileList = getMatchingFiles(managerConfig, fileList);
+    const matchingFileList = getMatchingFiles(
+      managerConfig,
+      fileList,
+      filteredFileLists,
+    );
     if (matchingFileList.length) {
       extractList.push({
         ...managerConfig,
