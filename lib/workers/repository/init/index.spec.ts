@@ -22,6 +22,7 @@ vi.mock('../../../modules/platform/index.ts', () => ({
   platform: { initRepo: vi.fn(), applyRepoConfig: vi.fn() },
   getPlatformList: vi.fn(),
   platformSupports: vi.fn(),
+  getJsonFile: vi.fn(),
 }));
 vi.unmock('../../../util/mutex.ts');
 
