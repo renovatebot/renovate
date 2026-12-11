@@ -56,6 +56,36 @@ import {
   lazyLoadPackageJson,
 } from './utils.ts';
 
+function formatLockUpdates(upgrades: Upgrade[]): string {
+  // TODO: types (#22198)
+  return upgrades
+    .map((update) => `${update.packageName!}@${update.newVersion!}`)
+    .filter(uniqueStrings)
+    .map(quote)
+    .join(' ');
+}
+
+function groupLockUpdatesByImporter(
+  lockFileDir: string,
+  upgrades: Upgrade[],
+): Map<string, Upgrade[]> | null {
+  const byImporter = new Map<string, Upgrade[]>();
+  for (const upgrade of upgrades) {
+    if (!upgrade.packageFile) {
+      return null;
+    }
+    const importer = upath.relative(
+      lockFileDir,
+      upath.dirname(upgrade.packageFile),
+    );
+    byImporter.set(importer, [
+      ...coerceArray(byImporter.get(importer)),
+      upgrade,
+    ]);
+  }
+  return byImporter;
+}
+
 function getPnpmConstraintFromUpgrades(upgrades: Upgrade[]): string | null {
   for (const upgrade of upgrades) {
     if (upgrade.depName === 'pnpm' && upgrade.newVersion) {
@@ -333,6 +363,7 @@ export async function generateLockFile(
     );
 
     let args = '--lockfile-only';
+    let isWorkspace = false;
 
     // If it's not a workspaces project/monorepo, but single project with unrelated other npm project in source tree (for example, a git submodule),
     // `--recursive` will install un-wanted project.
@@ -348,6 +379,7 @@ export async function generateLockFile(
         );
         // we are in a monorepo, 'pnpm update' needs the '--recursive' flag contrary to 'pnpm install'
         args += ' --recursive';
+        isWorkspace = true;
       }
     }
     if (
@@ -396,14 +428,22 @@ export async function generateLockFile(
     // rangeStrategy = update-lockfile
     if (lockUpdates.length) {
       logger.debug('Performing lockfileUpdate (pnpm)');
-      commands.push(
-        `pnpm update --no-save ${lockUpdates
-          // TODO: types (#22198)
-          .map((update) => `${update.packageName!}@${update.newVersion!}`)
-          .filter(uniqueStrings)
-          .map(quote)
-          .join(' ')} ${args}`,
-      );
+      const byImporter = isWorkspace
+        ? groupLockUpdatesByImporter(lockFileDir, lockUpdates)
+        : null;
+      if (byImporter) {
+        const importerArgs = args.replace(' --recursive', '');
+        for (const [importer, updates] of byImporter) {
+          const dirArg = importer ? ` --dir ${quote(importer)}` : '';
+          commands.push(
+            `pnpm update --no-save ${formatLockUpdates(updates)} ${importerArgs}${dirArg}`,
+          );
+        }
+      } else {
+        commands.push(
+          `pnpm update --no-save ${formatLockUpdates(lockUpdates)} ${args}`,
+        );
+      }
     }
 
     // postUpdateOptions
