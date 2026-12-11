@@ -5330,14 +5330,27 @@ Defaults to `jvmMaxMemory`.
 ### `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`
 
 This option controls whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager.
-Currently only pnpm is supported.
+It is supported for npm and pnpm.
 
 For pnpm:
 
 When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
 This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
 
-This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude`.
+For npm:
+
+When a security update updates an npm package of a `package-lock.json` or `npm-shrinkwrap.json`, and the `.npmrc` next to the lock file sets `min-release-age` or `before`, Renovate passes the package name with `--min-release-age-exclude` while it updates the lock file.
+This needs npm v11.17.0 or later.
+Renovate does not change the `.npmrc`.
+Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as the flag replaces that list.
+
+!!! warning
+  npm excludes package names, not versions.
+  If the `package.json` uses a range for the package, npm installs the newest version in that range, even if it is younger than the minimum release age.
+  The dependencies of the package still follow the minimum release age.
+  Support for exact versions is requested in [this npm discussion](https://github.com/orgs/community/discussions/215162).
+
+This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude` and does not pass `--min-release-age-exclude`.
 pnpm then refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
 
 Set this option to `true` to have Renovate add the exclusions.

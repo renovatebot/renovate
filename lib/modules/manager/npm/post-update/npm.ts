@@ -14,6 +14,7 @@ import {
   TEMPORARY_ERROR,
 } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
+import { coerceArray } from '../../../../util/array.ts';
 import { exec, getToolSettingsOptions } from '../../../../util/exec/index.ts';
 import type {
   ExecOptions,
@@ -34,18 +35,25 @@ import {
 import { toMs } from '../../../../util/pretty-time.ts';
 import { regEx } from '../../../../util/regex.ts';
 import { Result } from '../../../../util/result.ts';
+import { uniqueStrings } from '../../../../util/string.ts';
 import { trimSlashes } from '../../../../util/url.ts';
 import { NpmDatasource } from '../../../datasource/npm/index.ts';
+import { intersectsWith } from '../../../versioning/common.ts';
+import { api as npmVersioning } from '../../../versioning/npm/index.ts';
 import type { PostUpdateConfig, Upgrade } from '../../types.ts';
 import { resolveToolConstraint } from '../../util.ts';
 import { parseNpmrcCooldown } from '../extract/npmrc.ts';
 import type { NpmrcCooldown } from '../extract/types.ts';
-import { PackageLock } from '../schema.ts';
+import {
+  NpmrcCooldown as NpmrcCooldownSchema,
+  PackageLock,
+} from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { composeLockFile, parseLockFile } from '../utils.ts';
 import { getNodeToolConstraint } from './node-version.ts';
 import type { GenerateLockFileResult } from './types.ts';
 import {
+  getInstalledPackageName,
   getNodeOptions,
   getPackageManagerVersion,
   lazyLoadPackageJson,
@@ -194,6 +202,56 @@ function getBeforeAgeMs(
   return ms;
 }
 
+// npm supports `min-release-age-exclude` since v11.17.0
+// https://github.com/npm/cli/releases/tag/v11.17.0
+const npmMinReleaseAgeExcludeRange = '>=11.17.0';
+
+/**
+ * Returns the `--min-release-age-exclude` flags for the npm packages of security updates in `upgrades`, preceded by the `min-release-age-exclude` entries of the `.npmrc`, as a flag replaces that list. Returns an empty string if the `.npmrc` sets neither `min-release-age` nor `before` and Renovate passes no `--before`, if the npm constraint excludes npm v11.17.0 or later (an unknown or invalid constraint counts as the latest npm), or without such packages.
+ */
+function getMinReleaseAgeExcludeFlags(
+  upgrades: Upgrade<NpmManagerData>[],
+  npmrcContent: string | null,
+  npmConstraint: string | null | undefined,
+  hasBeforeFlag: boolean,
+): string {
+  const names = upgrades
+    .filter(
+      (upgrade) =>
+        upgrade.isVulnerabilityAlert && upgrade.datasource === NpmDatasource.id,
+    )
+    .map(getInstalledPackageName)
+    .filter(isNonEmptyString);
+  if (!names.length) {
+    return '';
+  }
+  const npmrc = npmrcContent ? NpmrcCooldownSchema.parse(npmrcContent) : {};
+  if (
+    !hasBeforeFlag &&
+    !isNonEmptyString(npmrc.before) &&
+    !isNonEmptyString(npmrc['min-release-age'])
+  ) {
+    logger.debug(
+      'Skipping --min-release-age-exclude, as there is no minimum release age for npm',
+    );
+    return '';
+  }
+  if (
+    isNonEmptyString(npmConstraint) &&
+    npmVersioning.isValid(npmConstraint) &&
+    !intersectsWith(npmVersioning, npmConstraint, npmMinReleaseAgeExcludeRange)
+  ) {
+    logger.debug(
+      `Skipping --min-release-age-exclude, as npm ${npmConstraint} does not support it`,
+    );
+    return '';
+  }
+  return [...coerceArray(npmrc['min-release-age-exclude']), ...names]
+    .filter(uniqueStrings)
+    .map((name) => ` --min-release-age-exclude=${quote(name)}`)
+    .join('');
+}
+
 export async function generateLockFile(
   lockFileDir: string,
   env: NodeJS.ProcessEnv,
@@ -278,6 +336,17 @@ export async function generateLockFile(
           );
     const beforeFlag = before.flag;
     minimumReleaseAgeNotice = before.notice;
+    const excludeFlags = getToolSettingsOptions(config.toolSettings)
+      .minimumReleaseAgeExcludeSecurityUpdates
+      ? getMinReleaseAgeExcludeFlags(
+          upgrades,
+          npmrcContent,
+          npmToolConstraint.constraint,
+          !!beforeFlag,
+        )
+      : '';
+    // the exclusion stays in the retry without --before, which keeps beforeFlag as a substring
+    const versionFlags = `${beforeFlag}${excludeFlags}`;
 
     const extraEnv: ExtraEnv = {
       NPM_CONFIG_CACHE: env.NPM_CONFIG_CACHE,
@@ -308,7 +377,7 @@ export async function generateLockFile(
 
     if (!upgrades.every((upgrade) => upgrade.isLockfileUpdate)) {
       // This command updates the lock file based on package.json
-      commands.push(`npm install ${cmdOptions}${beforeFlag}`.trim());
+      commands.push(`npm install ${cmdOptions}${versionFlags}`.trim());
     }
 
     // rangeStrategy = update-lockfile
@@ -329,7 +398,7 @@ export async function generateLockFile(
 
         // v8 ignore else -- TODO: add test #40625
         if (currentWorkspaceUpdates.length) {
-          const updateCmd = `npm install ${cmdOptions}${beforeFlag} --workspace=${quote(workspace)} ${currentWorkspaceUpdates
+          const updateCmd = `npm install ${cmdOptions}${versionFlags} --workspace=${quote(workspace)} ${currentWorkspaceUpdates
             .map(quote)
             .join(' ')}`;
           commands.push(updateCmd);
@@ -339,7 +408,7 @@ export async function generateLockFile(
 
     if (lockRootUpdates.length) {
       logger.debug('Performing lockfileUpdate (npm)');
-      const updateCmd = `npm install ${cmdOptions}${beforeFlag} ${lockRootUpdates
+      const updateCmd = `npm install ${cmdOptions}${versionFlags} ${lockRootUpdates
         .map((update) => update.managerData?.packageKey)
         .filter(isString)
         .map(quote)
@@ -349,7 +418,7 @@ export async function generateLockFile(
 
     if (upgrades.some((upgrade) => upgrade.isRemediation)) {
       // We need to run twice to get the correct lock file
-      commands.push(`npm install ${cmdOptions}${beforeFlag}`.trim());
+      commands.push(`npm install ${cmdOptions}${versionFlags}`.trim());
     }
 
     // Lock file maintenance recreates the lock file from scratch, and a single
@@ -361,7 +430,7 @@ export async function generateLockFile(
       upgrades.some((upgrade) => upgrade.isLockFileMaintenance) &&
       !postUpdateOptions?.includes('npmInstallTwice')
     ) {
-      commands.push(`npm install ${cmdOptions}${beforeFlag}`.trim());
+      commands.push(`npm install ${cmdOptions}${versionFlags}`.trim());
     }
 
     // postUpdateOptions
