@@ -3217,6 +3217,7 @@ const options: Readonly<RenovateOptions>[] = [
     default: [],
     subType: 'string',
     allowedValues: [
+      'bazelModDeps',
       'bundlerConservative',
       'composerWithAll',
       'composerNoMinimalChanges',

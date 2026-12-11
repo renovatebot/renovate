@@ -182,7 +182,7 @@ Allowed options:
 
 | Option          | Description                                                                                   |
 | --------------- | --------------------------------------------------------------------------------------------- |
-| `bazelModDeps`  | Allows the `bazel mod deps` when perfoming bazelisk or bazel-module updates.                  |
+| `bazelModDeps`  | Allows Bazel lockfile updates, including the `bazelModDeps` post-update option.               |
 | `goGenerate`    | Allows the `goGenerate` `postUpdateOption` to run after a go mod update.                      |
 | `gradleWrapper` | Allows using `./gradlew` or `gradle.bat` when performing updates with Gradle.                 |
 | `mise`          | Allows running any `mise` commands, for instance `mise lock` when updating `mise.lock` files. |
