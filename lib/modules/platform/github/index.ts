@@ -1198,6 +1198,12 @@ export async function tryReuseAutoclosedPr(
     return result;
   } catch {
     logger.debug('Could not reopen autoclosed PR');
+    // The branch was reset to the autoclosed PR's head above, so restore the
+    // fresh local commit to let the caller create a new PR from it
+    const localSha = git.getBranchCommit(branchName);
+    if (localSha && localSha !== sha) {
+      await git.forcePushToRemote(branchName, 'origin');
+    }
     return null;
   }
 }
@@ -2327,6 +2333,11 @@ async function tryEnqueuePr(pr: GhPr): Promise<boolean> {
     );
 
     if (res?.errors) {
+      logger.debug(
+        { errors: res.errors },
+        `Failed to enqueue PR #${prNo} to the merge queue`,
+      );
+
       // GitHub does not document the exact message, so match loosely.
       // "enqueue" contains "queue", so both wordings are covered.
       if (

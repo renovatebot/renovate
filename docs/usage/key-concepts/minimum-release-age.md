@@ -697,6 +697,10 @@ With the default `minimumReleaseAgeBehaviour=timestamp-required`, the `renovate/
 The `security:minimumReleaseAge*` presets set `minimumReleaseAge=null` for lock file maintenance, so these branches are not held back.
 The minimum release age from the configuration of your package manager does not hold back lock file maintenance on its own, as your package manager applies it itself.
 
+Lock file maintenance changes nothing for a package file without a lock file, so Renovate creates no lock file maintenance update for it, and it cannot hold back the branch.
+Renovate applies this only to managers which find every lock file during extraction.
+The "Lock File Maintenance" section of a manager's documentation says whether the manager does.
+
 ### What happens to security updates?
 
 Security updates bypass any `minimumReleaseAge` checks, and so will be raised as soon as Renovate detects them.
@@ -706,6 +710,10 @@ Your package manager still applies its own minimum release age when Renovate upd
 If the fixed version is younger than that, the lock file update fails, and the PR shows an artifact error.
 This keeps a fix which your package manager would reject visible, instead of holding it back without a PR.
 Set the minimum release age of your package manager to the smallest age which you want security updates to wait for.
+
+For pnpm, you can opt in to an exception: if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.
+To turn this on, set [`toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludesecurityupdates) to `true`.
+Renovate removes these entries again once the lock file no longer resolves them, see [`toolSettings.pnpmMinimumReleaseAgeExcludePrune`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludeprune).
 
 ### What happens if a package has multiple updates available?
 

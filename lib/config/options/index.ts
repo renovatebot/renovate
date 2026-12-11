@@ -826,7 +826,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:13.174.2',
+    default: 'ghcr.io/renovatebot/base-image:14.9.5',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -882,7 +882,10 @@ const options: Readonly<RenovateOptions>[] = [
     description: 'Configuration to use for onboarding PRs.',
     stage: 'repository',
     type: 'object',
-    default: { $schema: 'https://docs.renovatebot.com/renovate-schema.json' },
+    default: {
+      $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+      extends: ['config:recommended'],
+    },
     globalOnly: true,
     inheritConfigSupport: true,
     mergeable: true,
@@ -1321,7 +1324,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Set this to `false` if `allowScripts=true` and you wish to run scripts when updating lock files.',
     type: 'boolean',
     default: true,
-    supportedManagers: ['npm', 'bun', 'composer', 'copier'],
+    supportedManagers: ['npm', 'bun', 'composer', 'copier', 'julia'],
   },
   {
     name: 'platform',
@@ -2728,7 +2731,14 @@ const options: Readonly<RenovateOptions>[] = [
       'squash',
     ],
     default: 'auto',
-    supportedPlatforms: ['azure', 'bitbucket', 'forgejo', 'gitea', 'github'],
+    supportedPlatforms: [
+      'azure',
+      'bitbucket',
+      'bitbucket-server',
+      'forgejo',
+      'gitea',
+      'github',
+    ],
   },
   {
     name: 'automergeComment',
@@ -3397,19 +3407,6 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
-    name: 'dnsCache',
-    description: 'Enable got DNS cache.',
-    type: 'boolean',
-    default: false,
-    stage: 'repository',
-    parents: ['hostRules'],
-    cli: false,
-    env: false,
-    experimental: true,
-    deprecationMsg:
-      'This option is deprecated and will be removed in a future release.',
-  },
-  {
     name: 'keepAlive',
     description: 'Enable HTTP keep-alive for hosts.',
     type: 'boolean',
@@ -3806,6 +3803,7 @@ const options: Readonly<RenovateOptions>[] = [
       'bazelModDeps',
       'goGenerate',
       'gradleWrapper',
+      'mavenWrapper',
       'mise',
       'pixi',
     ],
@@ -4056,10 +4054,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Tool specific configuration. Global self-hosted configuration takes precedence.',
     type: 'object',
-    default: {
-      jvmMaxMemory: 512,
-      jvmMemory: 512,
-    },
+    mergeable: true,
     additionalProperties: false,
     cli: false,
   },
@@ -4068,6 +4063,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Maximum JVM memory in MB to use for updates that use a Java VM, like the Gradle Wrapper, defaults to 512. Repo configuration for this value will be ignored if it exceeds the global configuration for `toolSettings.jvmMaxMemory`',
     type: 'integer',
+    default: 512,
     parents: ['toolSettings'],
     supportedManagers: ['gradle-wrapper'],
     cli: false,
@@ -4088,6 +4084,28 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Maximum memory in MiB for Node child processes invoked by Renovate. If unset, the Node process will automagically determine the memory limit to use. Repo configuration for this value will be ignored if it exceeds the global configuration for `toolSettings.nodeMaxMemory`',
     type: 'integer',
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludeSecurityUpdates',
+    description:
+      'Whether security updates add their versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. Repo configuration can change this value, unless the global configuration sets it to `false`.',
+    type: 'boolean',
+    default: false,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
     parents: ['toolSettings'],
     supportedManagers: ['npm'],
     cli: false,

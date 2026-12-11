@@ -48,6 +48,7 @@ export interface PnpmWorkspaceFile {
   catalogs?: Record<string, Record<string, string>>;
   minimumReleaseAge?: number;
   minimumReleaseAgeExclude?: string[];
+  minimumReleaseAgeExcludePrune?: boolean;
 }
 
 /**

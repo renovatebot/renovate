@@ -10,6 +10,13 @@
   "ignorePaths": ["**/node_modules/**", "**/__fixtures__/**", "test/**"],
   "rebaseWhen": "conflicted",
   "baseBranchPatterns": ["$default", "next"],
+  "minimumReleaseAgePackageManagerSync": true,
+  "toolSettings": {
+    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+  },
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": "1 day"
+  },
   "dockerfile": {
     "semanticCommitType": "build"
   },
@@ -144,13 +151,6 @@
       "matchPackageNames": ["github/gh-actions-lock"],
       "matchJsonata": ["isBreaking = true"],
       "automerge": false
-    },
-    {
-      "description": "Group commander major updates, they depend on each other.",
-      "matchDatasources": ["npm"],
-      "matchPackageNames": ["@commander-js/extra-typings", "commander"],
-      "matchUpdateTypes": ["major"],
-      "groupName": "commander"
     },
     {
       "matchPackageNames": ["tsrs"],

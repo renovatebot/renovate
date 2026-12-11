@@ -9,6 +9,9 @@ vi.mock('glob', () => ({
   glob: vi.fn().mockImplementation(() => Promise.resolve(['file1', 'file2'])),
 }));
 vi.mock('../../../util/exec/common.ts');
+vi.mock('../../../util/exec/utils.ts', () => ({
+  getChildEnv: vi.fn(() => ({ PATH: '/usr/local/bin' })),
+}));
 const execMock = vi.mocked(_rawExec);
 
 describe('modules/platform/local/scm', () => {
@@ -89,6 +92,7 @@ describe('modules/platform/local/scm', () => {
 
       expect(execMock).toHaveBeenCalledExactlyOnceWith('git ls-files', {
         maxBuffer: 1024 * 1024 * 10,
+        env: { PATH: '/usr/local/bin' },
       });
     });
   });
