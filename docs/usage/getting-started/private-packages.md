@@ -441,6 +441,9 @@ hostRules: [
 ];
 ```
 
+When Renovate regenerates the lock files of the third-party maven-lockfile plugin, it passes the credentials of your `maven` host rules to `mvn`-cli in a temporary settings file, as a `<server>` for each matching repository `id`.
+Read the [Maven manager docs](../modules/manager/maven/index.md) to learn more.
+
 ### nuget
 
 For each known NuGet registry, Renovate searches for `hostRules` with `hostType=nuget` and matching host.
