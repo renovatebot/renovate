@@ -35,6 +35,10 @@ import type { PnpmCatalogs, PnpmWorkspaceFile } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { extractCatalogDeps } from './common/catalogs.ts';
 import { extractDependency } from './common/dependency.ts';
+import {
+  mergePnpmWorkspacePackages,
+  resolvePnpmIncludes,
+} from './pnpm-includes.ts';
 import type { Catalog, LockFile } from './types.ts';
 
 function isPnpmLockfile(obj: any): obj is PnpmLockFile {
@@ -45,21 +49,30 @@ export async function extractPnpmFilters(
   fileName: string,
 ): Promise<string[] | undefined> {
   try {
-    // TODO: use schema (#9610,#22198)
-    const contents = parseSingleYaml<PnpmWorkspaceFile>(
+    const contents = parseSingleYaml<Record<string, unknown>>(
       (await readLocalFile(fileName, 'utf8'))!,
     );
-    if (
-      !Array.isArray(contents.packages) ||
-      !contents.packages.every((item) => isString(item))
-    ) {
+    if (!isPlainObject(contents)) {
+      logger.trace({ fileName }, 'Failed to parse pnpm-workspace.yaml');
+      return undefined;
+    }
+    let packages: unknown = contents.packages;
+    const { include } = contents;
+    if (isPlainObject(include)) {
+      const resolution = await resolvePnpmIncludes(fileName, include);
+      packages = mergePnpmWorkspacePackages(
+        Array.isArray(packages) ? packages : undefined,
+        resolution,
+      );
+    }
+    if (!Array.isArray(packages) || !packages.every((item) => isString(item))) {
       logger.trace(
         { fileName },
         'Failed to find required "packages" array in pnpm-workspace.yaml',
       );
       return undefined;
     }
-    return contents.packages;
+    return packages;
   } catch (err) {
     logger.trace({ fileName, err }, 'Failed to parse pnpm-workspace.yaml');
     return undefined;
@@ -277,6 +290,7 @@ function getLockedDependencyVersions(
 export async function extractPnpmWorkspaceFile(
   workspaceFile: PnpmWorkspaceFile,
   packageFile: string,
+  pnpmLockFileName?: string,
 ): Promise<PackageFileContent<NpmManagerData> | null> {
   logger.trace(`pnpm.extractPnpmWorkspaceFile(${packageFile})`);
 
@@ -305,7 +319,8 @@ export async function extractPnpmWorkspaceFile(
   applyPnpmWorkspaceRegistries(deps, registries, registry);
 
   let pnpmLockFile;
-  const filePath = getSiblingFileName(packageFile, 'pnpm-lock.yaml');
+  const filePath =
+    pnpmLockFileName ?? getSiblingFileName(packageFile, 'pnpm-lock.yaml');
 
   if (await readLocalFile(filePath, 'utf8')) {
     pnpmLockFile = filePath;

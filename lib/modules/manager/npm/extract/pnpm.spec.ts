@@ -62,6 +62,54 @@ describe('modules/manager/npm/extract/pnpm', () => {
         'Failed to parse pnpm-workspace.yaml',
       );
     });
+
+    it('detects contents which are not a mapping', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('foo');
+
+      const res = await extractPnpmFilters('pnpm-workspace.yaml');
+      expect(res).toBeUndefined();
+
+      expect(logger.logger.trace).toHaveBeenCalledWith(
+        { fileName: 'pnpm-workspace.yaml' },
+        'Failed to parse pnpm-workspace.yaml',
+      );
+    });
+
+    it('merges packages from the file which owns them', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./config/workspace.yaml: [packages]
+          `);
+        }
+        if (fileName === 'config/workspace.yaml') {
+          return Promise.resolve("packages:\n  - 'packages/*'\n");
+        }
+        return Promise.resolve(null);
+      });
+
+      const res = await extractPnpmFilters('pnpm-workspace.yaml');
+      expect(res).toEqual(['packages/*']);
+    });
+
+    it('keeps the packages of the root when they are not delegated', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./config/deploy.yaml: [nodeLinker]
+
+            packages:
+              - 'packages/*'
+          `);
+        }
+        return Promise.resolve(null);
+      });
+
+      const res = await extractPnpmFilters('pnpm-workspace.yaml');
+      expect(res).toEqual(['packages/*']);
+    });
   });
 
   describe('.findPnpmWorkspace()', () => {
@@ -654,6 +702,31 @@ describe('modules/manager/npm/extract/pnpm', () => {
       `);
 
       expect(parsed.data?.registries).toBeUndefined();
+      expect(parsed.data?.catalog).toEqual({ react: '18.3.0' });
+    });
+
+    it('parses the include setting', async () => {
+      const parsed = await PnpmWorkspaceFile.safeParseAsync(codeBlock`
+        include:
+          ./config/catalog.yaml: [catalog]
+          '@acme/pnpm-policy': '*'
+      `);
+
+      expect(parsed.data?.include).toEqual({
+        './config/catalog.yaml': ['catalog'],
+        '@acme/pnpm-policy': '*',
+      });
+    });
+
+    it('ignores an invalid include shape', async () => {
+      const parsed = await PnpmWorkspaceFile.safeParseAsync(codeBlock`
+        include:
+          - ./config/catalog.yaml
+        catalog:
+          react: 18.3.0
+      `);
+
+      expect(parsed.data?.include).toBeUndefined();
       expect(parsed.data?.catalog).toEqual({ react: '18.3.0' });
     });
 
