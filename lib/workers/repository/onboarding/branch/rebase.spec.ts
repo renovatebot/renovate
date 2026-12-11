@@ -2,6 +2,7 @@ import type { RenovateConfig } from '~test/util.ts';
 import { scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
+import { setPlatformCapabilities } from '../../../../modules/platform/capabilities.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
 import { toSha256 } from '../../../../util/hash.ts';
 import * as _config from './config.ts';
@@ -23,6 +24,7 @@ describe('workers/repository/onboarding/branch/rebase', () => {
         onboardingPrTitle: 'Configure Renovate',
         platform: 'github',
       });
+      setPlatformCapabilities({ htmlComments: true });
       memCache.init();
 
       // using default options
@@ -117,20 +119,6 @@ describe('workers/repository/onboarding/branch/rebase', () => {
       expect(scm.commitAndPush).not.toHaveBeenCalled();
     });
 
-    it('rebases onboarding branch on forgejo', async () => {
-      GlobalConfig.set({
-        localDir: '',
-        onboardingConfigFileName: 'renovate.json',
-        onboardingPrTitle: 'Configure Renovate',
-        platform: 'forgejo',
-      });
-      await rebaseOnboardingBranch(config, hash);
-      expect(scm.commitAndPush).toHaveBeenCalledTimes(1);
-      expect(scm.commitAndPush.mock.calls[0][0].prTitle).toBe(
-        'Configure Renovate',
-      );
-    });
-
     it('applies the commitBody and commitTrailers values', async () => {
       await rebaseOnboardingBranch(
         {
@@ -178,6 +166,7 @@ describe('workers/repository/onboarding/branch/rebase', () => {
       ${'codecommit'}
     `('returns null for $platform', async ({ platform }) => {
       GlobalConfig.set({ platform, localDir: '' });
+      setPlatformCapabilities(undefined);
       const res = await rebaseOnboardingBranch(config, hash);
       expect(res).toBeNull();
       expect(scm.commitAndPush).not.toHaveBeenCalled();
