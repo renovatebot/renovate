@@ -263,6 +263,7 @@ describe('modules/manager/mise/backends', () => {
       expect(createGoToolConfig('github.com/DarthSim/hivemind')).toStrictEqual({
         packageName: 'github.com/DarthSim/hivemind',
         datasource: 'go',
+        isGoPackagePath: true,
       });
     });
   });
