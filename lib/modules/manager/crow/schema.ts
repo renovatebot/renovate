@@ -9,16 +9,18 @@ export const CrowStepWithName = CrowStep.extend({
   name: z.string(),
 });
 
+// Crow accepts both the map and the list form for every container section
+const CrowStepList = z.union([
+  z.record(z.string(), CrowStep),
+  z.array(CrowStepWithName),
+]);
+
 export const CrowConfig = Yaml.pipe(
   z.object({
-    pipeline: z
-      .union([z.record(z.string(), CrowStep), z.array(CrowStepWithName)])
-      .optional(),
-    steps: z
-      .union([z.record(z.string(), CrowStep), z.array(CrowStepWithName)])
-      .optional(),
-    clone: z.record(z.string(), CrowStep).optional(),
-    services: z.record(z.string(), CrowStep).optional(),
+    pipeline: CrowStepList.optional(),
+    steps: CrowStepList.optional(),
+    clone: CrowStepList.optional(),
+    services: CrowStepList.optional(),
   }),
 );
 
