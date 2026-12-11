@@ -712,7 +712,7 @@ This keeps a fix which your package manager would reject visible, instead of hol
 Set the minimum release age of your package manager to the smallest age which you want security updates to wait for.
 
 For pnpm, you can opt in to an exception: if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.
-To turn this on, set [`toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludesecurityupdates) to `true`.
+To turn this on, set [`toolSettings.minimumReleaseAgeExcludeSecurityUpdates`](../configuration-options.md#toolsettingsminimumreleaseageexcludesecurityupdates) to `true`.
 Renovate removes these entries again once the lock file no longer resolves them, see [`toolSettings.pnpmMinimumReleaseAgeExcludePrune`](../configuration-options.md#toolsettingspnpmminimumreleaseageexcludeprune).
 
 ### What happens if a package has multiple updates available?

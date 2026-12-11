@@ -5327,16 +5327,12 @@ To allow repositories to use _more_ than 512m of heap during any invocations of 
 Initial heap size in MB for Java VMs. Must be less than or equal to `jvmMaxMemory`.
 Defaults to `jvmMaxMemory`.
 
-### `toolSettings.nodeMaxMemory`
+### `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`
 
-!!! note
-  This does not apply to _every_ Node process created by Renovate, only the managers noted above.
+This option controls whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager.
+Currently only pnpm is supported.
 
-### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
-
-Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
-
-### `toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`
+For pnpm:
 
 When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
 This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
@@ -5350,6 +5346,15 @@ Be aware that this means a newly published release, which could be malicious, is
 You can set this option in the repository config and in the [global self-hosted configuration](./self-hosted-configuration.md).
 The repository config takes precedence over the global self-hosted configuration, unless the global self-hosted configuration sets it to `false`.
 This lets the administrator of a self-hosted Renovate instance prevent it for all repositories.
+
+### `toolSettings.nodeMaxMemory`
+
+!!! note
+  This does not apply to _every_ Node process created by Renovate, only the managers noted above.
+
+### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
+
+Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
 
 ## `updateInternalDeps`
 
