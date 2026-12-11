@@ -398,8 +398,8 @@ importers:
         specifier: 2.0.29
         version: 2.0.29
       '@containerbase/semantic-release-pnpm':
-        specifier: 1.4.4
-        version: 1.4.4(semantic-release@25.0.9)
+        specifier: 1.4.5
+        version: 1.4.5(semantic-release@25.0.9)
       '@hyrious/marshal':
         specifier: 0.3.5
         version: 0.3.5
@@ -907,8 +907,8 @@ packages:
     resolution: {integrity: sha512-dhb56H8aPJYy0AQdRF1ip/+ohhAGjBhERBk2VeZQEd6T8zt/k6eqMaOyBkGqC9rOh3kvGQlhsDqYbp0/sHLi5w==}
     engines: {node: ^22.11.0 || >=24.0.0, pnpm: '>=10.0.0'}
 
-  '@containerbase/semantic-release-pnpm@1.4.4':
-    resolution: {integrity: sha512-Jpph9T1Kjy7GdfeqAYETkmGr5MKg82rg2FMoQ5JQ7y65Rv8RQmmaVIQtOPoxwwEykugV9Axzvj0V9hU2f0hwfw==}
+  '@containerbase/semantic-release-pnpm@1.4.5':
+    resolution: {integrity: sha512-ZEg3+RLqdo/WTvvLPsQwBunwzpWxLlRp+d+lYHMkPL8SkjgZs2vBZcvhEzxOrR8rofj59lnc1CS6+QdYellU5g==}
     engines: {node: ^22.11.0 || ^24}
     peerDependencies:
       semantic-release: ^24.0.0 || ^25.0.0
@@ -6545,7 +6545,7 @@ snapshots:
     dependencies:
       istanbul-reports: 3.2.0
 
-  '@containerbase/semantic-release-pnpm@1.4.4(semantic-release@25.0.9)':
+  '@containerbase/semantic-release-pnpm@1.4.5(semantic-release@25.0.9)':
     dependencies:
       '@semantic-release/error': 4.0.0
       aggregate-error: 5.1.0
