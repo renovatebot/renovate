@@ -11,11 +11,8 @@ const branchResults: Partial<Record<PrBlockedBy, BranchResult>> = {
 /**
  * Maps the reason why no PR was created to the result of the branch.
  */
-export function prBlockedByToResult(
-  prBlockedBy: PrBlockedBy,
-  isVulnerabilityAlert: boolean | undefined,
-): BranchResult {
-  if (prBlockedBy === 'RateLimited' && !isVulnerabilityAlert) {
+export function prBlockedByToResult(prBlockedBy: PrBlockedBy): BranchResult {
+  if (prBlockedBy === 'RateLimited') {
     logger.debug('Reached PR limit - skipping PR creation');
     return 'pr-limit-reached';
   }

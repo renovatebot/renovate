@@ -849,6 +849,30 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
+    it('returns pr-limit-reached for a rate-limited vulnerability alert', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      prWorker.ensurePr.mockResolvedValueOnce({
+        type: 'without-pr',
+        prBlockedBy: 'RateLimited',
+      });
+      limits.isLimitReached.mockReturnValue(false);
+      await expect(
+        branchWorker.processBranch({ ...config, isVulnerabilityAlert: true }),
+      ).resolves.toEqual({
+        branchExists: true,
+        prBlockedBy: 'RateLimited',
+        result: 'pr-limit-reached',
+        commitSha,
+      });
+    });
+
     it('returns if commits per run limit exceeded', async () => {
       getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
         ...updatedPackageFiles,
