@@ -395,8 +395,8 @@ importers:
         specifier: 15.1.0
         version: 15.1.0(commander@15.1.0)
       '@containerbase/istanbul-reports-html':
-        specifier: 2.0.28
-        version: 2.0.28
+        specifier: 2.0.29
+        version: 2.0.29
       '@containerbase/semantic-release-pnpm':
         specifier: 1.4.4
         version: 1.4.4(semantic-release@25.0.9)
@@ -903,8 +903,8 @@ packages:
       zod:
         optional: true
 
-  '@containerbase/istanbul-reports-html@2.0.28':
-    resolution: {integrity: sha512-lszXDSuIeeCZ30VEVAjBUsomhLwOZwlepKJw9Cm4Upkw84bIFaiCFroLi1UH4YSfIUlO041+8h1ze33QbRq+qQ==}
+  '@containerbase/istanbul-reports-html@2.0.29':
+    resolution: {integrity: sha512-dhb56H8aPJYy0AQdRF1ip/+ohhAGjBhERBk2VeZQEd6T8zt/k6eqMaOyBkGqC9rOh3kvGQlhsDqYbp0/sHLi5w==}
     engines: {node: ^22.11.0 || >=24.0.0, pnpm: '>=10.0.0'}
 
   '@containerbase/semantic-release-pnpm@1.4.4':
@@ -6541,7 +6541,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@containerbase/istanbul-reports-html@2.0.28':
+  '@containerbase/istanbul-reports-html@2.0.29':
     dependencies:
       istanbul-reports: 3.2.0
 
