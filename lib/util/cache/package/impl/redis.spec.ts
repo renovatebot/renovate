@@ -1,22 +1,38 @@
-import { RESP_TYPES, createClient, createCluster } from '@redis/client';
+import {
+  RESP_TYPES,
+  createClient,
+  createCluster,
+  createSentinel,
+} from '@redis/client';
 import { DateTime } from 'luxon';
 import { logger as _logger } from '~test/util.ts';
+import { getConfig as getDefaultConfig } from '../../../../config/defaults.ts';
 import { compressToBase64 } from '../../../compress.ts';
 import { decodeEntry, encodeEntry } from '../codec.ts';
 import { PackageCacheRedis, normalizeRedisUrl } from './redis.ts';
 
 const { logger } = _logger;
 
-vi.mock('@redis/client');
+vi.mock('@redis/client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@redis/client')>();
+  return {
+    ...original,
+    createClient: vi.fn(),
+    createCluster: vi.fn(),
+    createSentinel: vi.fn(),
+  };
+});
 
 describe('util/cache/package/impl/redis', () => {
   describe('normalizeRedisUrl', () => {
     it.each`
-      url                                                | expected
-      ${'redis://user:password@localhost:6379'}          | ${'redis://user:password@localhost:6379'}
-      ${'rediss://user:password@localhost:6379'}         | ${'rediss://user:password@localhost:6379'}
-      ${'redis+cluster://user:password@localhost:6379'}  | ${'redis://user:password@localhost:6379'}
-      ${'rediss+cluster://user:password@localhost:6379'} | ${'rediss://user:password@localhost:6379'}
+      url                                                  | expected
+      ${'redis://user:password@localhost:6379'}            | ${'redis://user:password@localhost:6379'}
+      ${'rediss://user:password@localhost:6379'}           | ${'rediss://user:password@localhost:6379'}
+      ${'redis+cluster://user:password@localhost:6379'}    | ${'redis://user:password@localhost:6379'}
+      ${'rediss+cluster://user:password@localhost:6379'}   | ${'rediss://user:password@localhost:6379'}
+      ${'redis+sentinel://user:password@localhost:26379'}  | ${'redis://user:password@localhost:26379'}
+      ${'rediss+sentinel://user:password@localhost:26379'} | ${'rediss://user:password@localhost:26379'}
     `('rewrites $url to $expected', ({ url, expected }) => {
       expect(normalizeRedisUrl(url)).toBe(expected);
     });
@@ -42,6 +58,9 @@ describe('util/cache/package/impl/redis', () => {
       );
       vi.mocked(createCluster).mockReturnValue(
         clientMock as unknown as ReturnType<typeof createCluster>,
+      );
+      vi.mocked(createSentinel).mockReturnValue(
+        clientMock as unknown as ReturnType<typeof createSentinel>,
       );
     });
 
@@ -83,6 +102,22 @@ describe('util/cache/package/impl/redis', () => {
         );
         expect(logger.debug).toHaveBeenCalledWith(
           { err },
+          'Redis cache connection error',
+        );
+      });
+
+      it('normalizes string errors emitted by Sentinel', async () => {
+        await PackageCacheRedis.create('redis+sentinel://seed', '', {
+          redisSentinelName: 'mymaster',
+        });
+        const onError = clientMock.on.mock.calls[0][1] as (
+          err: unknown,
+        ) => void;
+
+        onError('Sentinel connection failed');
+
+        expect(logger.once.warn).toHaveBeenCalledWith(
+          { err: new Error('Sentinel connection failed') },
           'Redis cache connection error',
         );
       });
@@ -153,6 +188,261 @@ describe('util/cache/package/impl/redis', () => {
             }),
           ],
         });
+      });
+    });
+
+    describe('sentinel', () => {
+      it.each`
+        url                        | name          | factory           | expected
+        ${'redis://host'}          | ${null}       | ${createClient}   | ${{ url: 'redis://host' }}
+        ${'redis+cluster://host'}  | ${null}       | ${createCluster}  | ${{ RESP: 2 }}
+        ${'redis+sentinel://seed'} | ${'mymaster'} | ${createSentinel} | ${{ sentinelClientOptions: { username: null, password: null, socket: { tls: false } } }}
+      `(
+        'initializes $url with the real global defaults',
+        async ({ url, name, factory, expected }) => {
+          const defaults = getDefaultConfig();
+
+          await PackageCacheRedis.create(url, '', {
+            redisSentinelName: name,
+            redisSentinelNodes: defaults.redisSentinelNodes,
+            redisSentinelUsername: defaults.redisSentinelUsername,
+            redisSentinelPassword: defaults.redisSentinelPassword,
+            redisSentinelTls: defaults.redisSentinelTls,
+          });
+
+          expect(factory).toHaveBeenCalledOnce();
+          expect(factory).toHaveBeenCalledWith(
+            expect.objectContaining(expected),
+          );
+        },
+      );
+
+      it('initializes a primary-only Sentinel client', async () => {
+        await PackageCacheRedis.create('redis+sentinel://seed', 'p:', {
+          redisSentinelName: 'mymaster',
+        });
+
+        expect(createSentinel).toHaveBeenCalledWith({
+          RESP: 2,
+          name: 'mymaster',
+          sentinelRootNodes: [{ host: 'seed', port: 26379 }],
+          nodeClientOptions: {
+            username: undefined,
+            password: undefined,
+            database: 0,
+            pingInterval: 30000,
+            socket: { tls: false, reconnectStrategy: expect.any(Function) },
+          },
+          sentinelClientOptions: {
+            username: undefined,
+            password: undefined,
+            socket: { tls: false },
+          },
+          replicaPoolSize: 0,
+          scanInterval: 10000,
+          passthroughClientErrorEvents: true,
+        });
+        expect(createClient).not.toHaveBeenCalled();
+        expect(createCluster).not.toHaveBeenCalled();
+        expect(clientMock.connect).toHaveBeenCalledOnce();
+        expect(clientMock.on).toHaveBeenCalledWith(
+          'error',
+          expect.any(Function),
+        );
+        expect(clientMock.withTypeMapping).toHaveBeenCalledWith({
+          [RESP_TYPES.BLOB_STRING]: Buffer,
+        });
+      });
+
+      it('passes separate credentials, database and additional seeds', async () => {
+        await PackageCacheRedis.create(
+          'redis+sentinel://cache%40user:cache%3Apass@seed:26380/2',
+          '',
+          {
+            redisSentinelName: 'mymaster',
+            redisSentinelNodes: ['other:26381', '[::1]:26382', 'last'],
+            redisSentinelUsername: 'sentinel-user',
+            redisSentinelPassword: 'sentinel-pass',
+          },
+        );
+
+        expect(createSentinel).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sentinelRootNodes: [
+              { host: 'seed', port: 26380 },
+              { host: 'other', port: 26381 },
+              { host: '::1', port: 26382 },
+              { host: 'last', port: 26379 },
+            ],
+            nodeClientOptions: expect.objectContaining({
+              username: 'cache@user',
+              password: 'cache:pass',
+              database: 2,
+            }),
+            sentinelClientOptions: {
+              username: 'sentinel-user',
+              password: 'sentinel-pass',
+              socket: { tls: false },
+            },
+          }),
+        );
+      });
+
+      it('does not pass Redis credentials to Sentinel', async () => {
+        await PackageCacheRedis.create(
+          'redis+sentinel://:cache-pass@seed',
+          '',
+          {
+            redisSentinelName: 'mymaster',
+          },
+        );
+
+        expect(createSentinel).toHaveBeenCalledWith(
+          expect.objectContaining({
+            nodeClientOptions: expect.objectContaining({
+              password: 'cache-pass',
+            }),
+            sentinelClientOptions: {
+              username: undefined,
+              password: undefined,
+              socket: { tls: false },
+            },
+          }),
+        );
+      });
+
+      it.each`
+        url                         | override     | redisTls | sentinelTls
+        ${'redis+sentinel://seed'}  | ${undefined} | ${false} | ${false}
+        ${'rediss+sentinel://seed'} | ${undefined} | ${true}  | ${true}
+        ${'redis+sentinel://seed'}  | ${true}      | ${false} | ${true}
+        ${'rediss+sentinel://seed'} | ${false}     | ${true}  | ${false}
+      `(
+        'configures TLS for $url with override $override',
+        async ({ url, override, redisTls, sentinelTls }) => {
+          await PackageCacheRedis.create(url, '', {
+            redisSentinelName: 'mymaster',
+            redisSentinelTls: override,
+          });
+
+          expect(createSentinel).toHaveBeenCalledWith(
+            expect.objectContaining({
+              nodeClientOptions: expect.objectContaining({
+                socket: {
+                  tls: redisTls,
+                  reconnectStrategy: expect.any(Function),
+                },
+              }),
+              sentinelClientOptions: expect.objectContaining({
+                socket: { tls: sentinelTls },
+              }),
+            }),
+          );
+        },
+      );
+
+      it.each`
+        name
+        ${undefined}
+        ${''}
+        ${'   '}
+      `('requires a monitored name: $name', async ({ name }) => {
+        await expect(
+          PackageCacheRedis.create('redis+sentinel://seed', '', {
+            redisSentinelName: name,
+          }),
+        ).rejects.toThrow('redisSentinelName is required for Redis Sentinel');
+
+        expect(createSentinel).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        address
+        ${''}
+        ${'seed:0'}
+        ${'seed:65536'}
+        ${'seed:invalid'}
+        ${'user:secret@seed:26379'}
+        ${'redis://seed:26379'}
+        ${'seed:26379/0'}
+        ${'seed:26379?query=1'}
+        ${'seed:26379#fragment'}
+      `('rejects invalid additional seed: $address', async ({ address }) => {
+        await expect(
+          PackageCacheRedis.create('redis+sentinel://seed', '', {
+            redisSentinelName: 'mymaster',
+            redisSentinelNodes: [address],
+          }),
+        ).rejects.toThrow('Sentinel');
+
+        expect(createSentinel).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        url
+        ${'redis+sentinel:///0'}
+        ${'redis+sentinel://seed:0'}
+        ${'redis+sentinel://seed/not-a-number'}
+        ${'redis+sentinel://seed/-1'}
+        ${'redis+sentinel://seed/1.5'}
+        ${'redis+sentinel://seed/9007199254740992'}
+        ${'redis+sentinel://seed?query=1'}
+        ${'redis+sentinel://seed#fragment'}
+        ${'redis+sentinel://user:%FF@seed'}
+      `('rejects invalid Sentinel URL: $url', async ({ url }) => {
+        await expect(
+          PackageCacheRedis.create(url, '', { redisSentinelName: 'mymaster' }),
+        ).rejects.toThrow('Redis Sentinel');
+
+        expect(createSentinel).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        config
+        ${{ redisSentinelName: 'mymaster' }}
+        ${{ redisSentinelNodes: [] }}
+        ${{ redisSentinelUsername: 'sentinel-user' }}
+        ${{ redisSentinelPassword: 'sentinel-pass' }}
+        ${{ redisSentinelTls: false }}
+      `(
+        'rejects Sentinel options outside Sentinel mode: $config',
+        async ({ config }) => {
+          for (const url of ['redis://host', 'redis+cluster://host']) {
+            await expect(
+              PackageCacheRedis.create(url, '', config),
+            ).rejects.toThrow(
+              'Redis Sentinel options require a redis+sentinel:// or rediss+sentinel:// redisUrl',
+            );
+          }
+
+          expect(createClient).not.toHaveBeenCalled();
+          expect(createCluster).not.toHaveBeenCalled();
+          expect(createSentinel).not.toHaveBeenCalled();
+        },
+      );
+
+      it('round-trips a binary payload with native TTL and prefix', async () => {
+        const cache = await PackageCacheRedis.create(
+          'redis+sentinel://seed',
+          'p:',
+          {
+            redisSentinelName: 'mymaster',
+          },
+        );
+        const value = { foo: 'bar' };
+
+        await cache.set('_test-namespace', 'key', value, 10);
+        const [, payload] = clientMock.set.mock.calls[0];
+        binaryClientMock.get.mockResolvedValueOnce(payload);
+
+        await expect(cache.get('_test-namespace', 'key')).resolves.toEqual(
+          value,
+        );
+        expect(clientMock.set).toHaveBeenCalledWith(
+          'p:_test-namespace-key',
+          expect.any(Buffer),
+          { EX: 600 },
+        );
       });
     });
 
@@ -370,6 +660,70 @@ describe('util/cache/package/impl/redis', () => {
         });
 
         await expect(cache.destroy()).resolves.toBeUndefined();
+      });
+
+      it('awaits Sentinel shutdown', async () => {
+        const cache = await PackageCacheRedis.create(
+          'redis+sentinel://seed',
+          '',
+          {
+            redisSentinelName: 'mymaster',
+          },
+        );
+        let finish!: () => void;
+        clientMock.destroy.mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+        );
+        const state = { done: false };
+
+        const destroying = cache.destroy().then(() => {
+          state.done = true;
+        });
+        await Promise.resolve();
+        expect(state.done).toBeFalse();
+        finish();
+        await destroying;
+
+        expect(state.done).toBeTrue();
+      });
+
+      it('handles asynchronous shutdown failures', async () => {
+        const cache = await PackageCacheRedis.create(
+          'redis+sentinel://seed',
+          '',
+          {
+            redisSentinelName: 'mymaster',
+          },
+        );
+        const err = new Error('shutdown failed');
+        clientMock.destroy.mockRejectedValueOnce(err);
+
+        await expect(cache.destroy()).resolves.toBeUndefined();
+
+        expect(logger.warn).toHaveBeenCalledWith(
+          { err },
+          'Redis cache destroy failed',
+        );
+      });
+    });
+
+    describe('connection failures', () => {
+      it.each`
+        url                        | config
+        ${'redis://host'}          | ${{}}
+        ${'redis+cluster://host'}  | ${{}}
+        ${'redis+sentinel://seed'} | ${{ redisSentinelName: 'mymaster' }}
+      `('cleans up failed connections for $url', async ({ url, config }) => {
+        const err = new Error('connection failed');
+        clientMock.connect.mockRejectedValueOnce(err);
+
+        await expect(PackageCacheRedis.create(url, '', config)).rejects.toThrow(
+          err,
+        );
+
+        expect(clientMock.destroy).toHaveBeenCalledOnce();
       });
     });
   });

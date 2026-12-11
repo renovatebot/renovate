@@ -1,5 +1,6 @@
 import type { AllConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
+import { isNotNullOrUndefined } from '../../array.ts';
 import { getEnv } from '../../env.ts';
 import type { PackageCacheBase } from './impl/base.ts';
 import { PackageCacheFile } from './impl/file.ts';
@@ -17,10 +18,25 @@ export function getCacheType(): typeof cacheType {
 export async function init(config: AllConfig): Promise<void> {
   await destroy();
   await instrument('init PackageCache', async () => {
+    const sentinelConfig = {
+      redisSentinelName: config.redisSentinelName,
+      redisSentinelNodes: config.redisSentinelNodes,
+      redisSentinelPassword: config.redisSentinelPassword,
+      redisSentinelTls: config.redisSentinelTls,
+      redisSentinelUsername: config.redisSentinelUsername,
+    };
+    if (
+      !config.redisUrl &&
+      Object.values(sentinelConfig).some(isNotNullOrUndefined)
+    ) {
+      throw new Error('Redis Sentinel options require redisUrl');
+    }
+
     if (config.redisUrl) {
       cacheProxy = await PackageCacheRedis.create(
         config.redisUrl,
         config.redisPrefix,
+        sentinelConfig,
       );
       cacheType = 'redis';
       return;
