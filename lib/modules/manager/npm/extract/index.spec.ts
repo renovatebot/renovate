@@ -1690,6 +1690,32 @@ describe('modules/manager/npm/extract/index', () => {
       });
     });
 
+    it('keeps extracting package.json overrides after an invalid key', async () => {
+      const content = JSON.stringify({
+        pnpm: {
+          overrides: {
+            'invalid:selector': '1.0.0',
+            'top@>=1>@scope/leaf:peer': '2.0.0',
+          },
+        },
+      });
+
+      const result = await npmExtract.extractPackageFile(
+        content,
+        'package.json',
+        defaultExtractConfig,
+      );
+
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'top@>=1>@scope/leaf:peer',
+          packageName: '@scope/leaf',
+          depType: 'pnpm.overrides',
+          currentValue: '2.0.0',
+        },
+      ]);
+    });
+
     it('extracts dependencies from pnpm.overrides, with version ranges in flat syntax', async () => {
       const content = codeBlock`{
         "pnpm": {

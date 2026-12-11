@@ -467,6 +467,34 @@ describe('modules/manager/npm/extract/pnpm', () => {
       });
     });
 
+    it('extracts typed overrides and skips only invalid selectors', async () => {
+      const result = await extractPnpmWorkspaceFile(
+        {
+          overrides: {
+            'some-parent>three:peer': '0.187.0',
+            'bad:selector': '1.0.0',
+            '@scope/pkg:optional': '-',
+            'foo:prod': '2.0.0',
+          },
+        },
+        'pnpm-workspace.yaml',
+      );
+
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'some-parent>three:peer',
+          packageName: 'three',
+          currentValue: '0.187.0',
+        },
+        {
+          depName: '@scope/pkg:optional',
+          packageName: '@scope/pkg',
+          currentValue: '-',
+        },
+        { depName: 'foo:prod', packageName: 'foo', currentValue: '2.0.0' },
+      ]);
+    });
+
     it('parses overrides in pnpm-workspace.yaml file', async () => {
       await expect(
         extractPnpmWorkspaceFile(
