@@ -684,6 +684,11 @@ describe('modules/manager/gradle/parser', () => {
         ${'baz = "1.2.3"'}  | ${'id "foo.bar" version baz'}              | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
         ${'baz = "1.2.3"'}  | ${'id("foo.bar") version baz'}             | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
         ${'baz = "1.2.3"'}  | ${'id("foo.bar").version(baz)'}            | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
+        ${'foo = "a.b"'}    | ${'id "${foo}" version "1.2.3"'}           | ${{ depName: 'a.b', packageName: 'a.b:a.b.gradle.plugin', currentValue: '1.2.3' }}
+        ${''}               | ${'id "${foo}" version "1.2.3"'}           | ${null}
+        ${'foo = "a.b"'}    | ${'id foo version "1.2.3"'}                | ${{ depName: 'a.b', packageName: 'a.b:a.b.gradle.plugin', currentValue: '1.2.3' }}
+        ${''}               | ${'id foo version "1.2.3"'}                | ${null}
+        ${'foo = "a.b"'}    | ${'id "${foo}" version "$baz"'}            | ${{ depName: 'a.b', skipReason: 'unspecified-version', currentValue: 'baz' }}
         ${''}               | ${'kotlin("jvm") version "1.3.71"'}        | ${{ depName: 'org.jetbrains.kotlin.jvm', packageName: 'org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin', currentValue: '1.3.71' }}
         ${'baz = "1.3.71"'} | ${'kotlin("jvm") version baz'}             | ${{ depName: 'org.jetbrains.kotlin.jvm', packageName: 'org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin', currentValue: '1.3.71', sharedVariableName: 'baz' }}
       `('$def | $input', ({ def, input, output }) => {
