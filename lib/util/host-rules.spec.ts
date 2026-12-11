@@ -60,8 +60,11 @@ describe('util/host-rules', () => {
       readOnly: true,
     };
 
+    // `username` is only registered if it is a JWT
+    const conditionalFields = ['username'];
     const expectedConfidentialFields = redactedFields.filter(
-      (field) => field in allHostRuleFields,
+      (field) =>
+        field in allHostRuleFields && !conditionalFields.includes(field),
     );
 
     expect([...confidentialFields].sort()).toEqual(
@@ -190,6 +193,29 @@ describe('util/host-rules', () => {
       );
 
       expect(sanitize('short/foo')).toBe('**redacted**/foo');
+    });
+
+    it('sanitizes a JWT username', () => {
+      const username =
+        'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyZW5vdmF0ZSJ9.c2lnbmF0dXJl';
+      add({ matchHost: 'https://some.endpoint', username });
+
+      expect(sanitize(`user ${username}`)).toBe('user **redacted**');
+    });
+
+    it.each`
+      username
+      ${'mycompanydockerhubuser'}
+      ${'firstname.lastname@company.com'}
+      ${'oauth2accesstoken'}
+      ${'x-access-token'}
+      ${'_json_key'}
+      ${'AWS'}
+      ${'admin'}
+    `('does not sanitize the non-JWT username $username', ({ username }) => {
+      add({ matchHost: 'https://some.endpoint', username });
+
+      expect(sanitize(`user ${username}`)).toBe(`user ${username}`);
     });
 
     it('drops headers not permitted by allowedHeaders, with a warning', () => {
@@ -663,6 +689,14 @@ describe('util/host-rules', () => {
         expect(sanitize(`${password}/foo`)).toBe(expected);
       },
     );
+
+    it('sanitizes a JWT username of credentials from a URL', () => {
+      const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyZW5vdmF0ZSJ9.c2lnbmF0dXJl';
+
+      detach(`https://${jwt}:none@private-registry.example.com/`);
+
+      expect(sanitize(`user ${jwt}`)).toBe('user **redacted**');
+    });
 
     it('sanitizes the Basic auth value of credentials from a URL', () => {
       detach('https://renovate:renovate@pypi.corp/simple');
