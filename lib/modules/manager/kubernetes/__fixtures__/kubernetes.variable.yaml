@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: node-pod
+  labels:
+    app: node
+spec:
+  containers:
+    - name: node
+      image: ${CONTAINER_REGISTRY}/quayio/node:0.0.1
+      ports:
+        - containerPort: 80
+    - name: node
+      image: ${NODE_IMAGE:-node@sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    - name: nginx
+      image: nginx:0.0.${PATCH_VERSION}
+      ports:
+        - containerPort: 443
+    - name: alpine
+      image: alpine:{{.Values.tag}}
+    - name: alpine
+      image: alpine:1.0.0,
+    - name: alpine
+      image: alpine@${DIGEST}
+    - name: alpine
+      image: alpine:1.0.0@${DIGEST}

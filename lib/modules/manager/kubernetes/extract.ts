@@ -44,10 +44,9 @@ export function extractPackageFile(
 // Comes from https://github.com/distribution/reference/blob/v0.6.0/regexp.go
 // Extracted & converted with https://go.dev/play/p/KQQAONGp__2
 const dockerImageRegexPattern = `((?:(?:(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])(?:\\.(?:[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]))*|\\[(?:[a-fA-F0-9:]+)\\])(?::[0-9]+)?/)?[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*)(?::([A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))?(?:@([A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*[:][0-9a-fA-F]{32,}))?`;
+const dockerImageRegex = regEx(`^${dockerImageRegexPattern}$`);
 
-const k8sImageRegex = regEx(
-  `^\\s*-?\\s*image:\\s*['"]?(${dockerImageRegexPattern})['"]?\\s*`,
-);
+const k8sImageRegex = regEx(`^\\s*-?\\s*image:\\s*['"]?([^\\s'"]+)['"]?\\s*`);
 
 // `image: >-` or `image: |`: a block scalar, the value is on the next line
 const k8sImageBlockScalarRegex = regEx(
@@ -71,6 +70,13 @@ function extractImages(
       const dep = getDep(currentFrom, {
         registryAliases: config.registryAliases,
       });
+      const reconstructedDockerImageString =
+        (dep.packageName ?? '') +
+        (dep.currentValue ? `:${dep.currentValue}` : '') +
+        (dep.currentDigest ? `@${dep.currentDigest}` : '');
+      if (!dockerImageRegex.exec(reconstructedDockerImageString)) {
+        continue;
+      }
       deps.push(dep);
     }
   }
