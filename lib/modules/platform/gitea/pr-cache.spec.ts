@@ -236,4 +236,37 @@ describe('modules/platform/gitea/pr-cache', () => {
       },
     });
   });
+
+  it('removes deleted PRs', async () => {
+    memCache.init();
+    cache.platform = {
+      gitea: {
+        pullRequestsCache: {
+          items: {
+            '1': toRenovatePR(pr1, 'some-author'),
+            '2': toRenovatePR(pr2, 'some-author'),
+          },
+          author: 'some-author',
+          updated_at: '2011-08-18T22:30:38Z',
+        },
+      },
+    };
+
+    httpMock
+      .scope(baseUrl)
+      .get(
+        '/repos/SOME/repo/pulls?state=all&sort=recentupdate&limit=20&poster=some-author',
+      )
+      .reply(200, []);
+
+    await prCache.removePr(1);
+    const res = await prCache.getPrs();
+
+    expect(res).toMatchObject([{ number: 2 }]);
+    expect(cache.platform?.gitea?.pullRequestsCache).toEqual({
+      author: 'some-author',
+      items: { '2': toRenovatePR(pr2, 'some-author') },
+      updated_at: '2011-08-18T22:30:38Z',
+    });
+  });
 });
