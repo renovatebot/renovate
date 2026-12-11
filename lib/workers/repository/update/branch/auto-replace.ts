@@ -158,13 +158,14 @@ function firstIndexOf(
   currentValue: string,
   position = 0,
 ): number {
-  const depIndex = existingContent.indexOf(depName, position);
-  const valIndex = existingContent.indexOf(currentValue, position);
-  const index = depIndex < valIndex ? depIndex : valIndex;
-  if (index < 0) {
+  const candidates = [
+    existingContent.indexOf(depName, position),
+    existingContent.indexOf(currentValue, position),
+  ].filter((idx) => idx >= 0);
+  if (candidates.length === 0) {
     return position === 0 ? -1 : existingContent.length;
   }
-  return index;
+  return Math.min(...candidates);
 }
 
 export async function checkBranchDepsMatchBaseDeps(
