@@ -287,7 +287,7 @@ Only add the script to `cron` after you checked it works.
 
 This section describes how to use a Git binary with SSH for GitLab, to avoid API shortcomings.
 
-You need to first create a SSH key, then add the public part to GitLab (see this [guide](https://docs.gitlab.com/ee/ssh/)).
+You need to first create a SSH key, then add the public part to GitLab (see this [guide](https://docs.gitlab.com/user/ssh/)).
 
 Then, you need to create the secret to add the SSH key, and the following config to your container:
 
