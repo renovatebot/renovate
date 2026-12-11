@@ -59,12 +59,22 @@ import {
 import { tryReuseAutoclosedPr } from './pr-reuse.ts';
 
 export function getPlatformPrOptions(
-  config: RenovateConfig & PlatformPrOptions,
+  config: RenovateConfig &
+    PlatformPrOptions &
+    Pick<BranchUpgradeConfig, 'artifactErrors'>,
+  artifactsCheckFailed = false,
 ): PlatformPrOptions {
   const isPrOrBranchAutomerge =
     config.automergeType === 'pr' || config.automergeType === 'branch';
+  // The platform could merge on a passing pipeline even though the lock files
+  // failed to update. Renovate's own automerge still checks the artifacts status.
+  const hasArtifactErrors =
+    isNonEmptyArray(config.artifactErrors) || artifactsCheckFailed;
   const usePlatformAutomerge = Boolean(
-    config.automerge && isPrOrBranchAutomerge && config.platformAutomerge,
+    config.automerge &&
+    isPrOrBranchAutomerge &&
+    config.platformAutomerge &&
+    !hasArtifactErrors,
   );
 
   return {
@@ -159,6 +169,24 @@ function addPullRequestNoteIfAttestationHasBeenLost(
       ),
     );
   }
+}
+
+// A run that reuses an up-to-date branch skips the artifact updates, so its
+// artifactErrors is empty. The branch's artifacts status check still records
+// the failure from the run that committed.
+async function isArtifactsCheckFailed(config: BranchConfig): Promise<boolean> {
+  const context = config.statusCheckNames?.artifactError;
+  const wantsPlatformAutomerge = config.automerge && config.platformAutomerge;
+  if (
+    !wantsPlatformAutomerge ||
+    !context ||
+    isNonEmptyArray(config.artifactErrors)
+  ) {
+    return false;
+  }
+  return (
+    (await platform.getBranchStatusCheck(config.branchName, context)) === 'red'
+  );
 }
 
 // Ensures that PR exists with matching title/body
@@ -467,7 +495,10 @@ export async function ensurePr(
         number: existingPr.number,
         prTitle,
         prBody,
-        platformPrOptions: getPlatformPrOptions(config),
+        platformPrOptions: getPlatformPrOptions(
+          config,
+          await isArtifactsCheckFailed(config),
+        ),
       };
       // PR must need updating
       if (existingPr?.targetBranch !== config.baseBranch) {
@@ -576,7 +607,10 @@ export async function ensurePr(
           prTitle,
           prBody,
           labels: configuredLabels,
-          platformPrOptions: getPlatformPrOptions(config),
+          platformPrOptions: getPlatformPrOptions(
+            config,
+            await isArtifactsCheckFailed(config),
+          ),
           draftPR: !!config.draftPR,
           milestone: config.milestone,
         });
