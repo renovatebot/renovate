@@ -8,7 +8,25 @@ export function isDockerDigest(input: string): boolean {
   return regEx(/^sha256:[a-f0-9]{64}$/i).test(input);
 }
 
+// The keys are user supplied patterns, so the records have no prototype: a pattern such as `constructor` must not resolve to an inherited property.
+const regexPredicateCache: Partial<
+  Record<string, StringMatchPredicate | null>
+> = Object.create(null);
+const regexOrGlobPredicateCache: Partial<Record<string, StringMatchPredicate>> =
+  Object.create(null);
+
 export function getRegexOrGlobPredicate(pattern: string): StringMatchPredicate {
+  const cached = regexOrGlobPredicateCache[pattern];
+  if (cached) {
+    return cached;
+  }
+
+  const predicate = createRegexOrGlobPredicate(pattern);
+  regexOrGlobPredicateCache[pattern] = predicate;
+  return predicate;
+}
+
+function createRegexOrGlobPredicate(pattern: string): StringMatchPredicate {
   const regExPredicate = getRegexPredicate(pattern);
   if (regExPredicate) {
     return regExPredicate;
@@ -34,29 +52,19 @@ export function matchRegexOrGlobList(
     return false;
   }
 
-  // Return false if there are positive patterns and none match
-  const positivePatterns = patterns.filter(
-    (pattern) => !pattern.startsWith('!'),
-  );
-  if (
-    positivePatterns.length &&
-    !positivePatterns.some((pattern) => matchRegexOrGlob(input, pattern))
-  ) {
-    return false;
+  // Some positive pattern must match, if there are any, and every negative pattern must be true
+  let hasPositivePattern = false;
+  let positiveMatched = false;
+  for (const pattern of patterns) {
+    if (!pattern.startsWith('!')) {
+      hasPositivePattern = true;
+      positiveMatched ||= matchRegexOrGlob(input, pattern);
+    } else if (!matchRegexOrGlob(input, pattern)) {
+      return false;
+    }
   }
 
-  // Every negative pattern must be true to return true
-  const negativePatterns = patterns.filter((pattern) =>
-    pattern.startsWith('!'),
-  );
-  if (
-    negativePatterns.length &&
-    !negativePatterns.every((pattern) => matchRegexOrGlob(input, pattern))
-  ) {
-    return false;
-  }
-
-  return true;
+  return positiveMatched || !hasPositivePattern;
 }
 
 export function anyMatchRegexOrGlobList(
@@ -92,6 +100,17 @@ function parseRegexMatch(input: string): RegExp | null {
 }
 
 export function getRegexPredicate(input: string): StringMatchPredicate | null {
+  const cached = regexPredicateCache[input];
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const predicate = createRegexPredicate(input);
+  regexPredicateCache[input] = predicate;
+  return predicate;
+}
+
+function createRegexPredicate(input: string): StringMatchPredicate | null {
   if (isRegexMatch(input)) {
     const configRegex = parseRegexMatch(input);
     if (configRegex) {
