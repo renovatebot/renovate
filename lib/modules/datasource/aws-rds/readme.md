@@ -28,7 +28,7 @@ Read the [AWS RDS IAM reference](https://docs.aws.amazon.com/service-authorizati
 
 Because Renovate has no manager for the AWS RDS datasource, you need to help Renovate by configuring the custom manager to identify the RDS dependencies you want updated.
 
-When configuring the custom manager, you have to pass a [filter](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/clients/client-rds/interfaces/describedbengineversionscommandinput.html#filters) as minified JSON as the `packageName`.
+When configuring the custom manager, you have to pass a [filter](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBEngineVersions.html#API_DescribeDBEngineVersions_RequestParameters) as minified JSON as the `packageName`.
 For example:
 
 ```yaml

@@ -452,6 +452,17 @@ export abstract class HttpBase<
     return this.request(url, { ...options, responseType: 'text' });
   }
 
+  /**
+   * Sends `options.body` as is, without serializing it to JSON, and returns the response as text.
+   */
+  postText(url: string, options: HttpOptions): Promise<HttpResponse> {
+    return this.request(url, {
+      ...options,
+      responseType: 'text',
+      method: 'post',
+    });
+  }
+
   getBuffer(
     url: string | URL,
     options: HttpOptions = {},

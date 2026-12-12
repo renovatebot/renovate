@@ -1,14 +1,16 @@
-import type { Filter, Image } from '@aws-sdk/client-ec2';
-import { DescribeImagesCommand, EC2Client } from '@aws-sdk/client-ec2';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
-import { coerceArray } from '../../../util/array.ts';
+import type { AwsQueryFilter, AwsService } from '../../../util/aws/request.ts';
+import {
+  getAwsCredentialsProvider,
+  getAwsQueryFilterParameters,
+  sendAwsQueryRequest,
+} from '../../../util/aws/request.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import * as amazonMachineImageVersioning from '../../versioning/aws-machine-image/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
-import type { AwsClientConfig, ParsedConfig } from './types.ts';
+import type { AwsClientConfig, Image, ParsedConfig } from './types.ts';
 
 export class AwsMachineImageDatasource extends Datasource {
   static readonly id = 'aws-machine-image';
@@ -43,35 +45,25 @@ export class AwsMachineImageDatasource extends Datasource {
     this.now = Date.now();
   }
 
-  private isAmiFilter(config: Filter | AwsClientConfig): config is Filter {
+  private isAmiFilter(
+    config: AwsQueryFilter | AwsClientConfig,
+  ): config is AwsQueryFilter {
     return 'Name' in config && 'Values' in config;
   }
 
-  private getEC2Client(config: AwsClientConfig): EC2Client {
-    const { profile, region } = config;
-    const { password, token, username } = hostRules.find({
+  private getEC2Service({ profile, region }: AwsClientConfig): AwsService {
+    const hostRule = hostRules.find({
       hostType: AwsMachineImageDatasource.id,
     });
-    return new EC2Client({
+    return {
+      signingName: 'ec2',
+      endpointPrefix: 'ec2',
       region,
-      credentials:
-        username && password
-          ? {
-              accessKeyId: username,
-              secretAccessKey: password,
-              sessionToken: token,
-            }
-          : fromNodeProviderChain({ profile }),
-    });
+      credentials: getAwsCredentialsProvider(hostRule, profile),
+    };
   }
 
-  private getAmiFilterCommand(filter: Filter[]): DescribeImagesCommand {
-    return new DescribeImagesCommand({
-      Filters: filter,
-    });
-  }
-
-  loadConfig(serializedAmiFilter: string): [Filter[], AwsClientConfig] {
+  loadConfig(serializedAmiFilter: string): [AwsQueryFilter[], AwsClientConfig] {
     const parsedConfig: ParsedConfig = JSON.parse(serializedAmiFilter);
     const filters = [];
     let config = {};
@@ -91,18 +83,31 @@ export class AwsMachineImageDatasource extends Datasource {
     serializedAmiFilter: string,
   ): Promise<Image[]> {
     const [amiFilter, clientConfig] = this.loadConfig(serializedAmiFilter);
-    const amiFilterCmd = this.getAmiFilterCommand(amiFilter);
-    const ec2Client = this.getEC2Client(clientConfig);
-    const matchingImages = await ec2Client.send(amiFilterCmd);
-    matchingImages.Images = coerceArray(matchingImages.Images);
-    return matchingImages.Images.sort((image1, image2) => {
+    // https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeImages.html
+    const response = await sendAwsQueryRequest(
+      this.http,
+      this.getEC2Service(clientConfig),
+      'DescribeImages',
+      '2016-11-15',
+      getAwsQueryFilterParameters(amiFilter, 'Filter', 'Value'),
+    );
+    const images: Image[] = response
+      .childrenNamed('imagesSet')
+      .flatMap((imagesSet) => imagesSet.childrenNamed('item'))
+      .map((item) => ({
+        ImageId: item.valueWithPath('imageId'),
+        Name: item.valueWithPath('name'),
+        CreationDate: item.valueWithPath('creationDate'),
+        DeprecationTime: item.valueWithPath('deprecationTime'),
+      }));
+    return images.sort((image1, image2) => {
       const ts1 = image1.CreationDate
         ? Date.parse(image1.CreationDate)
-        : /* v8 ignore next -- AWS SDK types CreationDate as optional, but EC2 always returns it for images */ 0; // TODO: add date coersion util
+        : /* v8 ignore next -- the XML response may lack creationDate, but EC2 always returns it for images */ 0; // TODO: add date coersion util
 
       const ts2 = image2.CreationDate
         ? Date.parse(image2.CreationDate)
-        : /* v8 ignore next -- AWS SDK types CreationDate as optional, but EC2 always returns it for images */ 0; // TODO: add date coersion util
+        : /* v8 ignore next -- the XML response may lack creationDate, but EC2 always returns it for images */ 0; // TODO: add date coersion util
       return ts1 - ts2;
     });
   }

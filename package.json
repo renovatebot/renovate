@@ -148,10 +148,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-codecommit": "3.1176.0",
-    "@aws-sdk/client-ec2": "3.1176.0",
     "@aws-sdk/client-ecr": "3.1176.0",
     "@aws-sdk/client-eks": "3.1176.0",
-    "@aws-sdk/client-rds": "3.1176.0",
     "@aws-sdk/client-s3": "3.1176.0",
     "@aws-sdk/credential-providers": "3.1176.0",
     "@baszalmstra/rattler": "0.2.1",
@@ -186,6 +184,7 @@
     "@renovatebot/pgp": "2.0.7",
     "@renovatebot/ruby-semver": "6.0.0",
     "@sindresorhus/is": "8.1.0",
+    "@smithy/core": "3.41.1",
     "@yarnpkg/core": "4.9.3",
     "@yarnpkg/parsers": "3.1.0",
     "adm-zip": "0.6.1",
