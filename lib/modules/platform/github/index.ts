@@ -192,6 +192,10 @@ export function isGHApp(): boolean {
   return !!platformConfig.isGHApp;
 }
 
+export function isForkMode(): boolean {
+  return isNonEmptyString(config.forkToken);
+}
+
 async function detectGithubHost(
   apiUrl: URL,
   token: string,

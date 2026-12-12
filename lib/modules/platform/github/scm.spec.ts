@@ -1,4 +1,4 @@
-import { fakeSha, git } from '~test/util.ts';
+import { fakeSha, git, logger } from '~test/util.ts';
 import { PR_ALREADY_IN_MERGE_QUEUE } from '../../../constants/error-messages.ts';
 import type { CommitFilesConfig } from '../../../util/git/types.ts';
 import * as _github from './index.ts';
@@ -77,6 +77,40 @@ describe('modules/platform/github/scm', () => {
       ...commitObj,
       platformCommit: 'auto',
     });
+  });
+
+  it('platformCommit = auto, github app and fork mode => delegate to git', async () => {
+    github.isForkMode.mockReturnValueOnce(true);
+
+    await githubScm.commitAndPush({
+      ...commitObj,
+      platformCommit: 'auto',
+    });
+
+    expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith({
+      ...commitObj,
+      platformCommit: 'auto',
+    });
+    expect(github.commitFiles).not.toHaveBeenCalled();
+    expect(logger.logger.once.warn).not.toHaveBeenCalled();
+  });
+
+  it('platformCommit = enabled and fork mode => delegate to git and warn', async () => {
+    github.isForkMode.mockReturnValueOnce(true);
+
+    await githubScm.commitAndPush({
+      ...commitObj,
+      platformCommit: 'enabled',
+    });
+
+    expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith({
+      ...commitObj,
+      platformCommit: 'enabled',
+    });
+    expect(github.commitFiles).not.toHaveBeenCalled();
+    expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
+      'platformCommit is not supported with forkToken, committing with git instead',
+    );
   });
 
   it('replaces links in the commit message', async () => {

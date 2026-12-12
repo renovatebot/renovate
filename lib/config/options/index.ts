@@ -3892,7 +3892,7 @@ const options: Readonly<RenovateOptions>[] = [
     name: 'platformCommit',
     scopes: sharedScopes,
     description:
-      'Use platform API to perform commits instead of using Git directly.',
+      'Use platform API to perform commits instead of using Git directly. Not used when `forkToken` is set.',
     type: 'string',
     default: 'auto',
     allowedValues: ['auto', 'disabled', 'enabled'],
