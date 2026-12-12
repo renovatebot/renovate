@@ -19,11 +19,13 @@ export class RpmXmlMetadataProvider {
   async getReleases(
     primaryUrl: string,
     packageName: string,
+    sha256?: string,
   ): Promise<ReleaseResult | null> {
     const primaryXmlFile = await getCachedDecompressedFile(
       this.http,
       primaryUrl,
       'xml',
+      sha256,
     );
     const releases = new Set<string>();
     let insidePackage = false;

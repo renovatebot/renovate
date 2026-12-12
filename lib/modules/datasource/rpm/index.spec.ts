@@ -9,7 +9,7 @@ import { GlobalConfig } from '../../../config/global.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import * as cacheFs from '../../../util/fs/index.ts';
-import { toSha256 } from '../../../util/hash.ts';
+import { hash, toSha256 } from '../../../util/hash.ts';
 import { RpmDatasource } from './index.ts';
 
 const registryUrl = 'https://example.com/repo/repodata/';
@@ -43,7 +43,7 @@ describe('modules/datasource/rpm/index', () => {
     cacheDirResult = null;
   });
 
-  describe('getPrimaryUrl', () => {
+  describe('getPrimaryMetadata', () => {
     it('returns the correct primary.xml URL', async () => {
       const repomdXml = codeBlock`
         <?xml version="1.0" encoding="UTF-8"?>
@@ -60,9 +60,9 @@ describe('modules/datasource/rpm/index', () => {
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
       const resolvedPrimaryXmlUrl =
-        await rpmDatasource.getPrimaryUrl(registryUrl);
+        await rpmDatasource.getPrimaryMetadata(registryUrl);
 
-      expect(resolvedPrimaryXmlUrl).toBe(primaryXmlUrl);
+      expect(resolvedPrimaryXmlUrl).toEqual({ url: primaryXmlUrl });
     });
 
     it('returns the correct primary.xml URL when repomd.xml omits xml declaration', async () => {
@@ -81,15 +81,37 @@ describe('modules/datasource/rpm/index', () => {
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
       const resolvedPrimaryXmlUrl =
-        await rpmDatasource.getPrimaryUrl(registryUrl);
+        await rpmDatasource.getPrimaryMetadata(registryUrl);
 
-      expect(resolvedPrimaryXmlUrl).toBe(primaryXmlUrl);
+      expect(resolvedPrimaryXmlUrl).toEqual({ url: primaryXmlUrl });
     });
+
+    it.each([
+      ['sha256', 'bad-hash', 'bad-hash-primary.xml.gz'],
+      ['sha1', 'a'.repeat(40), `${'a'.repeat(40)}-primary.xml.gz`],
+      ['sha256', 'b'.repeat(64), 'primary.xml.gz'],
+    ])(
+      'uses URL freshness checks for %s metadata at %s / %s',
+      async (type, digest, name) => {
+        httpMock
+          .scope(registryUrl)
+          .get('/repomd.xml')
+          .reply(
+            200,
+            `<repomd><data type="primary"><checksum type="${type}">${digest}</checksum><location href="repodata/${name}"/></data></repomd>`,
+          );
+        await expect(
+          rpmDatasource.getPrimaryMetadata(registryUrl),
+        ).resolves.toEqual({ url: `${registryUrl}${name}` });
+      },
+    );
 
     it('throws an error if repomd.xml is missing', async () => {
       httpMock.scope(registryUrl).get('/repomd.xml').reply(404, 'Not Found');
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow(
         `Request failed with status code 404 (Not Found): GET ${registryUrl}repomd.xml`,
       );
     });
@@ -100,9 +122,9 @@ describe('modules/datasource/rpm/index', () => {
         .get('/repomd.xml')
         .replyWithError('Network error');
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
-        'Network error',
-      );
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow('Network error');
     });
 
     it('throws an error if repomdXml is not in XML format', async () => {
@@ -120,9 +142,9 @@ describe('modules/datasource/rpm/index', () => {
         .get('/repomd.xml')
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
-        `is not in XML format.`,
-      );
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow(`is not in XML format.`);
     });
 
     it('throws an error if no primary data is found', async () => {
@@ -140,9 +162,9 @@ describe('modules/datasource/rpm/index', () => {
         .get('/repomd.xml')
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
-        `No primary data found in ${registryUrl}repomd.xml`,
-      );
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow(`No primary data found in ${registryUrl}repomd.xml`);
     });
 
     it('throws an error if no location element is found', async () => {
@@ -160,7 +182,9 @@ describe('modules/datasource/rpm/index', () => {
         .get('/repomd.xml')
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow(
         `No location element found in ${registryUrl}repomd.xml`,
       );
     });
@@ -180,9 +204,9 @@ describe('modules/datasource/rpm/index', () => {
         .get('/repomd.xml')
         .reply(200, repomdXml, { 'Content-Type': 'application/xml' });
 
-      await expect(rpmDatasource.getPrimaryUrl(registryUrl)).rejects.toThrow(
-        `No href found in ${registryUrl}repomd.xml`,
-      );
+      await expect(
+        rpmDatasource.getPrimaryMetadata(registryUrl),
+      ).rejects.toThrow(`No href found in ${registryUrl}repomd.xml`);
     });
   });
 
@@ -654,6 +678,37 @@ describe('modules/datasource/rpm/index', () => {
   });
 
   describe('getReleases', () => {
+    it('reuses a verified primary archive for another package', async () => {
+      const body = await gzip(
+        '<metadata><package type="rpm"><name>one</name><version ver="1"/></package><package type="rpm"><name>two</name><version ver="2"/></package></metadata>',
+      );
+      const checksum = hash(body, 'sha256');
+      const file = `${checksum}-primary.xml.gz`;
+      httpMock
+        .scope(registryUrl)
+        .get('/repomd.xml')
+        .reply(
+          200,
+          `<repomd><data type="primary"><checksum type="sha256">${checksum}</checksum><location href="repodata/${file}"/></data></repomd>`,
+        );
+      httpMock
+        .scope(registryUrl)
+        .get(`/${file}`)
+        .reply(200, await gzip('incomplete'));
+      await expect(
+        rpmDatasource.getReleases({ registryUrl, packageName: 'one' }),
+      ).rejects.toThrow('SHA-256 checksum mismatch');
+      httpMock.scope(registryUrl).get(`/${file}`).reply(200, body);
+      for (const [packageName, version] of [
+        ['one', '1'],
+        ['two', '2'],
+      ]) {
+        await expect(
+          rpmDatasource.getReleases({ registryUrl, packageName }),
+        ).resolves.toEqual({ releases: [{ version }] });
+      }
+    });
+
     it('returns null if registryUrl is not provided', async () => {
       const releases = await rpmDatasource.getReleases({
         registryUrl: undefined,
@@ -673,7 +728,9 @@ describe('modules/datasource/rpm/index', () => {
     });
 
     it('returns the correct releases', async () => {
-      vi.spyOn(rpmDatasource, 'getPrimaryUrl').mockResolvedValue(primaryXmlUrl);
+      vi.spyOn(rpmDatasource, 'getPrimaryMetadata').mockResolvedValue({
+        url: primaryXmlUrl,
+      });
       vi.spyOn(rpmDatasource, 'getReleasesByPackageName').mockResolvedValue({
         releases: [
           { version: '1.0-2.azl3' },
@@ -698,8 +755,8 @@ describe('modules/datasource/rpm/index', () => {
       });
     });
 
-    it('throws an error if getPrimaryUrl fails', async () => {
-      vi.spyOn(rpmDatasource, 'getPrimaryUrl').mockRejectedValue(
+    it('throws an error if getPrimaryMetadata fails', async () => {
+      vi.spyOn(rpmDatasource, 'getPrimaryMetadata').mockRejectedValue(
         new Error('Something wrong'),
       );
 
@@ -712,7 +769,9 @@ describe('modules/datasource/rpm/index', () => {
     });
 
     it('throws an error if getReleasesByPackageName fails', async () => {
-      vi.spyOn(rpmDatasource, 'getPrimaryUrl').mockResolvedValue(primaryXmlUrl);
+      vi.spyOn(rpmDatasource, 'getPrimaryMetadata').mockResolvedValue({
+        url: primaryXmlUrl,
+      });
       vi.spyOn(rpmDatasource, 'getReleasesByPackageName').mockRejectedValue(
         new Error('Something wrong'),
       );
