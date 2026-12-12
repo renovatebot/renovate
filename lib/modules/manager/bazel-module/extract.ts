@@ -12,7 +12,7 @@ import type {
 import * as bazelrc from './bazelrc.ts';
 import { RuleToCratePackageDep } from './parser/crate.ts';
 import { parse } from './parser/index.ts';
-import { RuleToMavenPackageDep, fillRegistryUrls } from './parser/maven.ts';
+import { extractMavenDeps } from './parser/maven.ts';
 import { RuleToDockerPackageDep } from './parser/oci.ts';
 import type { ResultFragment } from './parser/types.ts';
 import * as rules from './rules.ts';
@@ -107,10 +107,4 @@ function extractGitRepositoryDeps(
   records: ResultFragment[],
 ): PackageDependency[] {
   return LooseArray(GitRepositoryToPackageDep).parse(records);
-}
-
-function extractMavenDeps(records: ResultFragment[]): PackageDependency[] {
-  return LooseArray(RuleToMavenPackageDep)
-    .transform(fillRegistryUrls)
-    .parse(records);
 }
