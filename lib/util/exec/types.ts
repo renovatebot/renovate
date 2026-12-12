@@ -111,6 +111,15 @@ Must be prefixed with \`v\`.`,
         'Used in the `nuget` manager to track .NET SDK version required.',
     },
     {
+      name: '%targetFramework',
+      description: `Used in the \`nuget\` manager and datasource to filter out releases which do not support the .NET version a project targets.
+
+The \`nuget\` manager extracts it as the lowest .NET version targeted, such as \`10.0\` for \`net10.0\`, from the \`TargetFramework\` or \`TargetFrameworks\` of a project file, its \`Directory.Build.props\` file, or the projects which use a \`Directory.Packages.props\` file.
+It is only extracted when every target framework is .NET 5 or later, or .NET Core.
+
+Note that this is prefixed with a \`%\` to explicitly note that this is not a tool that Containerbase knows.`,
+    },
+    {
       name: 'perl',
       description:
         'Used in the `cpanfile` manager to track Perl version required.',

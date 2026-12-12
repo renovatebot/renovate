@@ -1429,5 +1429,100 @@ describe('modules/datasource/nuget/index', () => {
         registryUrl: 'https://api.nuget.org/v3/index.json',
       });
     });
+
+    describe('target framework constraints', () => {
+      const registration = {
+        items: [
+          {
+            items: [
+              {
+                catalogEntry: {
+                  version: '9.0.0',
+                  listed: true,
+                  dependencyGroups: [
+                    { targetFramework: '.NETStandard2.0' },
+                    { targetFramework: 'net9.0' },
+                  ],
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '10.0.0',
+                  listed: true,
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '10.0.7',
+                  listed: true,
+                  dependencyGroups: [
+                    { targetFramework: 'net8.0' },
+                    { targetFramework: 'net10.0' },
+                  ],
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '11.0.0',
+                  listed: true,
+                  dependencyGroups: [{ targetFramework: 'net11.0' }],
+                },
+              },
+            ],
+          },
+        ],
+      };
+
+      function mockRegistration(): void {
+        httpMock
+          .scope('https://api.nuget.org')
+          .get('/v3/index.json')
+          .twice()
+          .reply(200, nugetIndexV3)
+          .get(
+            '/v3/registration5-gz-semver2/microsoft.aspnetcore.openapi/index.json',
+          )
+          .reply(200, registration)
+          .get(
+            '/v3-flatcontainer/microsoft.aspnetcore.openapi/11.0.0/microsoft.aspnetcore.openapi.nuspec',
+          )
+          .reply(200, '<package><metadata></metadata></package>');
+      }
+
+      it('filters out releases which do not support the target framework', async () => {
+        mockRegistration();
+
+        const res = await getPkgReleases({
+          ...configV3,
+          packageName: 'Microsoft.AspNetCore.OpenApi',
+          constraintsFiltering: 'strict',
+          constraints: { '%targetFramework': '10.0' },
+          constraintsVersioning: { '%targetFramework': 'nuget' },
+        });
+
+        expect(res?.releases).toEqual([
+          { version: '9.0.0' },
+          { version: '10.0.0' },
+          { version: '10.0.7' },
+        ]);
+      });
+
+      it('keeps all releases without strict constraints filtering', async () => {
+        mockRegistration();
+
+        const res = await getPkgReleases({
+          ...configV3,
+          packageName: 'Microsoft.AspNetCore.OpenApi',
+          constraints: { '%targetFramework': '10.0' },
+        });
+
+        expect(res?.releases).toEqual([
+          { version: '9.0.0' },
+          { version: '10.0.0' },
+          { version: '10.0.7' },
+          { version: '11.0.0' },
+        ]);
+      });
+    });
   });
 });
