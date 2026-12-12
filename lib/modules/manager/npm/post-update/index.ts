@@ -47,6 +47,7 @@ import {
 } from '../utils.ts';
 import * as npm from './npm.ts';
 import * as pnpm from './pnpm.ts';
+import { renamePnpmCatalogReferences } from './pnpm-catalog.ts';
 import { processHostRules } from './rules.ts';
 import type {
   AdditionalPackageFiles,
@@ -460,6 +461,12 @@ async function getAdditionalFilesInner(
   if (!packageFiles.npm?.length) {
     return { artifactErrors, artifactNotices, updatedArtifacts };
   }
+  // needed even without lock file generation, or pnpm cannot resolve the renamed catalog entries
+  const pnpmCatalogReferences = await renamePnpmCatalogReferences(
+    config,
+    packageFiles,
+  );
+  updatedArtifacts.push(...pnpmCatalogReferences);
   if (config.skipArtifactsUpdate) {
     logger.debug('Skipping lock file generation');
     return { artifactErrors, artifactNotices, updatedArtifacts };
@@ -476,6 +483,9 @@ async function getAdditionalFilesInner(
   logger.trace({ dirs }, 'lock file dirs');
   await writeExistingFiles(config, packageFiles, originalNpmrcFiles);
   await writeUpdatedPackageFiles(config);
+  for (const file of pnpmCatalogReferences) {
+    await writeLocalFile(file.path, file.contents);
+  }
 
   const { additionalNpmrcContent, additionalYarnRcYml } = processHostRules();
 
