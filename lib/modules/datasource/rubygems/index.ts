@@ -1,4 +1,3 @@
-import { Marshal } from '@qnighy/marshal';
 import type { ZodError } from 'zod/v4';
 import { logger } from '../../../logger/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
@@ -10,6 +9,7 @@ import * as rubyVersioning from '../../versioning/ruby/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { getV1Releases } from './common.ts';
+import { parseMarshal } from './marshal.ts';
 import { MetadataCache } from './metadata-cache.ts';
 import { GemInfo, MarshalledVersionInfo } from './schema.ts';
 import { VersionsEndpointCache } from './versions-endpoint-cache.ts';
@@ -133,7 +133,7 @@ export class RubygemsDatasource extends Datasource {
     const url = `${path}?${query}`;
     const bufPromise = this.http.getBuffer(url);
     return Result.wrap(bufPromise).transform(({ body }) =>
-      MarshalledVersionInfo.safeParse(Marshal.parse(body)),
+      MarshalledVersionInfo.safeParse(parseMarshal(body)),
     );
   }
 }
