@@ -2,6 +2,7 @@ import { DescribeAddonVersionsCommand, EKSClient } from '@aws-sdk/client-eks';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { isTruthy } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
+import { getAwsProxyConfig } from '../../../proxy.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import * as hostRules from '../../../util/host-rules.ts';
@@ -82,7 +83,9 @@ export class AwsEKSAddonDataSource extends Datasource {
       const { password, token, username } = hostRules.find({
         hostType: AwsEKSAddonDataSource.id,
       });
+      const proxyConfig = getAwsProxyConfig();
       this.clients[clientKey] = new EKSClient({
+        ...proxyConfig,
         ...(region && { region }),
         credentials:
           username && password
@@ -91,7 +94,7 @@ export class AwsEKSAddonDataSource extends Datasource {
                 secretAccessKey: password,
                 sessionToken: token,
               }
-            : fromNodeProviderChain(profile ? { profile } : undefined),
+            : fromNodeProviderChain({ profile, clientConfig: proxyConfig }),
       });
     }
     return this.clients[clientKey];

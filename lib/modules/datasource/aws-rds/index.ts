@@ -2,6 +2,7 @@ import {
   DescribeDBEngineVersionsCommand,
   RDSClient,
 } from '@aws-sdk/client-rds';
+import { getAwsProxyConfig } from '../../../proxy.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { Lazy } from '../../../util/lazy.ts';
@@ -15,7 +16,7 @@ export class AwsRdsDatasource extends Datasource {
 
   constructor() {
     super(AwsRdsDatasource.id);
-    this.rds = new Lazy(() => new RDSClient({}));
+    this.rds = new Lazy(() => new RDSClient(getAwsProxyConfig()));
   }
 
   private async fetchReleases({

@@ -455,13 +455,10 @@ If both variants of a variable are set, Renovate uses the uppercase one, and pas
 
 In some cases, you may need to adjust the `NO_PROXY` variable if Renovate encounters network or TLS errors when accessing internal or excluded domains.
 
-If `HTTP_PROXY` or `HTTPS_PROXY` is set to a value that is not an `http://` or `https://` URL, such as `socks5://proxy:1080` or `proxy:8080`, Renovate logs a warning that names the variable.
-Renovate v46 will stop at startup on such a value instead.
-
 Renovate uses the built-in proxy support of Node.js for its own HTTP requests:
 
 - `http` requests go through `HTTP_PROXY`, and `https` requests through `HTTPS_PROXY`, or through `HTTP_PROXY` if `HTTPS_PROXY` is not set
-- The proxy URL must start with `http://` or `https://`, and may contain credentials, which Renovate removes from its logs
+- The proxy URL must start with `http://` or `https://`, and may contain credentials, which Renovate removes from its logs. If `HTTP_PROXY` or `HTTPS_PROXY` is set to anything else, such as `socks5://proxy:1080` or `proxy:8080`, Renovate stops at startup
 - `NO_PROXY` is a list of hosts that Renovate accesses directly, separated by commas or whitespace
 
 Each `NO_PROXY` entry can be one of:
@@ -486,10 +483,10 @@ NO_PROXY=.example.org
 
 This configuration ensures that both `example.org` and `www.example.org` are accessed directly, bypassing the proxy for Renovate.
 
-Some libraries that Renovate uses make their requests with their own HTTP agents, and so do not use the proxy settings above:
-
-- The AWS SDK, which Renovate uses for Amazon S3, ECR, EC2, EKS, RDS and CodeCommit, does not use a proxy
-- The Azure DevOps and Google Cloud libraries, and the OpenTelemetry HTTP exporters, read `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` themselves
+Requests of the AWS SDK, which Renovate uses for Amazon S3, ECR, EC2, EKS, RDS and CodeCommit, and for AWS credentials, go through the same proxy.
+Requests for AWS container credentials (Amazon ECS and EKS Pod Identity) are an exception and do not use the proxy.
+Requests to the EC2 instance metadata service do use the proxy, unless `NO_PROXY` contains `169.254.169.254`.
+The Azure DevOps and Google Cloud libraries, and the OpenTelemetry HTTP exporters, read `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` themselves, and may interpret `NO_PROXY` differently.
 
 If a tool that Renovate runs (such as git) still has proxy-related issues, note that different tools interpret NO_PROXY formats differently. See [GitLab’s detailed explanation](https://about.gitlab.com/blog/we-need-to-talk-no-proxy/#no_proxy-format) for guidance on tool-specific behavior.
 

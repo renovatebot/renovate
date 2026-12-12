@@ -15,7 +15,11 @@ const proxyEnvVarsWithCredentials = ['HTTP_PROXY', 'HTTPS_PROXY'];
 const defaultHttpAgent = http.globalAgent;
 const defaultHttpsAgent = https.globalAgent;
 
-let agent = false;
+let activeProxyEnv: http.ProxyEnv | undefined;
+
+export interface AwsProxyConfig {
+  requestHandler?: { httpAgent: http.Agent; httpsAgent: https.Agent };
+}
 
 function sanitizeProxyCredentials(envVar: string): void {
   const uri = parseUrl(process.env[envVar]);
@@ -77,7 +81,7 @@ export function bootstrap(): void {
   });
 
   proxyEnvVarsWithCredentials.forEach(sanitizeProxyCredentials);
-  validateProxyEnv(process.env, 'warn');
+  validateProxyEnv(process.env, 'fatal');
 
   if (
     isNonEmptyString(process.env.HTTP_PROXY) ||
@@ -89,17 +93,34 @@ export function bootstrap(): void {
     Object.assign(http, { globalAgent: new http.Agent(options) });
     Object.assign(https, { globalAgent: new https.Agent(options) });
     setKeepAliveProxyEnv(proxyEnv);
-    agent = true;
+    activeProxyEnv = proxyEnv;
   } else {
     // undo an earlier call, so that `bootstrap` can run again in tests
     Object.assign(http, { globalAgent: defaultHttpAgent });
     Object.assign(https, { globalAgent: defaultHttpsAgent });
     setKeepAliveProxyEnv(undefined);
-    agent = false;
+    activeProxyEnv = undefined;
   }
 }
 
 // will be used by our http layer later
 export function hasProxy(): boolean {
-  return agent === true;
+  return activeProxyEnv !== undefined;
+}
+
+/**
+ * Returns AWS SDK client options which send the requests of the client through the proxy, as the SDK creates its own HTTP agents, which `bootstrap` does not reach.
+ */
+export function getAwsProxyConfig(): AwsProxyConfig {
+  if (!activeProxyEnv) {
+    return {};
+  }
+  // the agent options which the SDK uses by default
+  const options = { keepAlive: true, maxSockets: 50, proxyEnv: activeProxyEnv };
+  return {
+    requestHandler: {
+      httpAgent: new http.Agent(options),
+      httpsAgent: new https.Agent(options),
+    },
+  };
 }
