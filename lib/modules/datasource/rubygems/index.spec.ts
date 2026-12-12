@@ -1,6 +1,6 @@
-import * as marshal from '@hyrious/marshal';
 import { codeBlock } from 'common-tags';
 import * as httpMock from '~test/http-mock.ts';
+import { rubyMarshal } from '~test/ruby-marshal.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import * as rubyVersioning from '../../versioning/ruby/index.ts';
 import { getPkgReleases } from '../index.ts';
@@ -12,10 +12,6 @@ const rubygemsOrgVersions = codeBlock`
   ---
   foobar 1.0.0,2.0.0,3.0.0 01010101010101010101010101010101
 `;
-
-function rubyMarshal(data: unknown) {
-  return Buffer.from(marshal.dump(data));
-}
 
 describe('modules/datasource/rubygems/index', () => {
   describe('getReleases', () => {
@@ -346,6 +342,161 @@ describe('modules/datasource/rubygems/index', () => {
           { version: '3.0.0' },
         ],
       });
+    });
+  });
+
+  describe('dependencies endpoint decoding', () => {
+    const dependenciesResponse = [
+      {
+        name: 'foobar',
+        number: '1.0.0',
+        platform: 'ruby',
+        dependencies: [
+          ['baz', '>= 1.0'],
+          ['qux', '~> 2.0, < 3'],
+        ],
+      },
+      { name: 'foobar', number: '1.0.1', platform: null, dependencies: [] },
+      {
+        name: 'foobar',
+        number: '1.0.1',
+        platform: 'java',
+        dependencies: [['baz', '>= 1.0']],
+      },
+      { name: 'foobar', number: '2.0.0.rc1', platform: 'x86_64-linux' },
+      {
+        name: 'foobär-日本',
+        number: '2.0.0',
+        platform: 'ruby',
+        dependencies: [['bäz-🙂', '>= 1.0']],
+      },
+    ];
+
+    const dependenciesReleases = [
+      { version: '1.0.0' },
+      { version: '1.0.1' },
+      { version: '2.0.0.rc1' },
+      { version: '2.0.0' },
+    ];
+
+    beforeEach(() => {
+      memCache.clear();
+    });
+
+    it('decodes the response of a GitHub Packages registry', async () => {
+      httpMock
+        .scope('https://rubygems.pkg.github.com/example')
+        .get('/api/v1/dependencies?gems=foobar')
+        .reply(200, rubyMarshal(dependenciesResponse));
+
+      const res = await getPkgReleases({
+        versioning: rubyVersioning.id,
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: ['https://rubygems.pkg.github.com/example'],
+      });
+
+      expect(res).toEqual({
+        registryUrl: 'https://rubygems.pkg.github.com/example',
+        releases: dependenciesReleases,
+      });
+    });
+
+    it('decodes the response of a GitLab registry', async () => {
+      httpMock
+        .scope('https://gitlab.com')
+        .get(
+          '/api/v4/projects/1/packages/rubygems/api/v1/dependencies?gems=foobar',
+        )
+        .reply(200, rubyMarshal(dependenciesResponse));
+
+      const res = await getPkgReleases({
+        versioning: rubyVersioning.id,
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: [
+          'https://gitlab.com/api/v4/projects/1/packages/rubygems',
+        ],
+      });
+
+      expect(res).toEqual({
+        registryUrl: 'https://gitlab.com/api/v4/projects/1/packages/rubygems',
+        releases: dependenciesReleases,
+      });
+    });
+
+    it('decodes the response when used as fallback', async () => {
+      httpMock
+        .scope('https://example.com')
+        .get('/api/v1/versions/foobar.json')
+        .reply(404)
+        .get('/info/foobar')
+        .reply(404)
+        .get('/api/v1/dependencies?gems=foobar')
+        .reply(200, rubyMarshal(dependenciesResponse));
+
+      const res = await getPkgReleases({
+        versioning: rubyVersioning.id,
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: ['https://example.com'],
+      });
+
+      expect(res).toEqual({
+        registryUrl: 'https://example.com',
+        releases: dependenciesReleases,
+      });
+    });
+
+    it('decodes a non-ASCII version', async () => {
+      httpMock
+        .scope('https://rubygems.pkg.github.com/example')
+        .get('/api/v1/dependencies?gems=foobar')
+        .reply(200, rubyMarshal([{ number: '1.0.0-é日本🙂' }]));
+
+      const res = await getPkgReleases({
+        versioning: 'loose',
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: ['https://rubygems.pkg.github.com/example'],
+      });
+
+      expect(res).toEqual({
+        registryUrl: 'https://rubygems.pkg.github.com/example',
+        releases: [{ version: '1.0.0-é日本🙂' }],
+      });
+    });
+
+    it('returns null when no entry has a version', async () => {
+      httpMock
+        .scope('https://rubygems.pkg.github.com/example')
+        .get('/api/v1/dependencies?gems=foobar')
+        .reply(200, rubyMarshal([{ number: 1 }]));
+
+      const res = await getPkgReleases({
+        versioning: rubyVersioning.id,
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: ['https://rubygems.pkg.github.com/example'],
+      });
+
+      expect(res).toBeNull();
+    });
+
+    it('returns null for a malformed body', async () => {
+      httpMock
+        .scope('https://rubygems.pkg.github.com/example')
+        .get('/api/v1/dependencies?gems=foobar')
+        .reply(200, Buffer.from('<html>not marshal</html>'));
+
+      const res = await getPkgReleases({
+        versioning: rubyVersioning.id,
+        datasource: RubygemsDatasource.id,
+        packageName: 'foobar',
+        registryUrls: ['https://rubygems.pkg.github.com/example'],
+      });
+
+      expect(res).toBeNull();
     });
   });
 });

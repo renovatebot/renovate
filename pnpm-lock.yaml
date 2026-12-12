@@ -400,9 +400,6 @@ importers:
       '@containerbase/semantic-release-pnpm':
         specifier: 1.4.5
         version: 1.4.5(semantic-release@25.0.9)
-      '@hyrious/marshal':
-        specifier: 0.3.5
-        version: 0.3.5
       '@ls-lint/ls-lint':
         specifier: 2.3.2
         version: 2.3.2
@@ -1090,10 +1087,6 @@ packages:
   '@gwhitney/detect-indent@7.0.1':
     resolution: {integrity: sha512-7bQW+gkKa2kKZPeJf6+c6gFK9ARxQfn+FKy9ScTBppyKRWH2KzsmweXUoklqeEiHiNVWaeP5csIdsNq6w7QhzA==}
     engines: {node: '>=12.20'}
-
-  '@hyrious/marshal@0.3.5':
-    resolution: {integrity: sha512-2Z0LTRSNv8b1xaau3vG+GjZgmZzsVoNuMAzaabXCWlD2S1j05aUrqMoeFfQ/YttuiMkkdmrlhWiooHaklul+gQ==}
-    engines: {node: ^14.18.0 || >=16.0.0}
 
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
@@ -6661,8 +6654,6 @@ snapshots:
       yargs: 17.7.3
 
   '@gwhitney/detect-indent@7.0.1': {}
-
-  '@hyrious/marshal@0.3.5': {}
 
   '@isaacs/cliui@8.0.2':
     dependencies:
