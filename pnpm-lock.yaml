@@ -295,8 +295,8 @@ importers:
         specifier: 1.0.2
         version: 1.0.2
       node-html-parser:
-        specifier: 9.0.11
-        version: 9.0.11
+        specifier: 9.0.12
+        version: 9.0.12
       p-all:
         specifier: 5.0.1
         version: 5.0.1
@@ -4620,8 +4620,8 @@ packages:
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     hasBin: true
 
-  node-html-parser@9.0.11:
-    resolution: {integrity: sha512-cHokGkKFnmpLIMd38yh/hzNU5HJdOV5ejafy+Yff6LM58Pt5E23HGeqoyKCZBaXauTnVktiNbCiS0Qxlus3Pbg==}
+  node-html-parser@9.0.12:
+    resolution: {integrity: sha512-y1L4or/Bp+FPl6xHavTEz5+abePPU/74V6lO6xH2JBBj/x9UY2zQ5bxajczeyDuXdT4A60LBQ/LLMqVbng/fug==}
 
   node-preload@0.2.1:
     resolution: {integrity: sha512-RM5oyBy45cLEoHqCeh+MNuFAxO0vTFBLskvQbOKnEE7YTTSN4tbN8QWDIPQ6L+WvKsB/qLEGpYe2ZZ9d4W9OIQ==}
@@ -10172,7 +10172,7 @@ snapshots:
       which: 7.0.0
     optional: true
 
-  node-html-parser@9.0.11:
+  node-html-parser@9.0.12:
     dependencies:
       css-select: 5.2.2
       entities: 8.1.0
