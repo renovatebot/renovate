@@ -1,20 +1,23 @@
-import { DescribeAddonVersionsCommand, EKSClient } from '@aws-sdk/client-eks';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
-import { isTruthy } from '@sindresorhus/is';
+import { isNonEmptyString, isTruthy } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
+import type { AwsService } from '../../../util/aws/request.ts';
+import {
+  getAwsCredentialsProvider,
+  sendAwsRestJsonGetRequest,
+} from '../../../util/aws/request.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import * as awsEksAddonVersioning from '../../versioning/aws-eks-addon/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
-import { EksAddonsFilter } from './schema.ts';
+import { DescribeAddonVersionsResponse, EksAddonsFilter } from './schema.ts';
 
 export class AwsEKSAddonDataSource extends Datasource {
   static readonly id = 'aws-eks-addon';
 
   override readonly defaultVersioning = awsEksAddonVersioning.id;
-  private readonly clients: Record<string, EKSClient> = {};
+  private readonly services: Record<string, AwsService> = {};
 
   constructor() {
     super(AwsEKSAddonDataSource.id);
@@ -34,12 +37,19 @@ export class AwsEKSAddonDataSource extends Datasource {
 
     const filter = res.data;
 
-    const cmd = new DescribeAddonVersionsCommand({
-      kubernetesVersion: filter.kubernetesVersion,
-      addonName: filter.addonName,
-      maxResults: 1,
-    });
-    const response = await this.getClient(filter).send(cmd);
+    const query = new URLSearchParams({ addonName: filter.addonName });
+    if (filter.kubernetesVersion) {
+      query.set('kubernetesVersion', filter.kubernetesVersion);
+    }
+    query.set('maxResults', '1');
+    // https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeAddonVersions.html
+    const response = await sendAwsRestJsonGetRequest(
+      this.http,
+      this.getService(filter),
+      '/addons/supported-versions',
+      query,
+      DescribeAddonVersionsResponse,
+    );
     const addons = coerceArray(response.addons);
     return {
       releases: addons
@@ -76,24 +86,20 @@ export class AwsEKSAddonDataSource extends Datasource {
     );
   }
 
-  private getClient({ region, profile }: EksAddonsFilter): EKSClient {
-    const clientKey = `${region ?? 'default'}#${profile ?? 'default'}`;
-    if (!(clientKey in this.clients)) {
-      const { password, token, username } = hostRules.find({
+  private getService({ region, profile }: EksAddonsFilter): AwsService {
+    const serviceKey = `${region ?? 'default'}#${profile ?? 'default'}`;
+    if (!(serviceKey in this.services)) {
+      const hostRule = hostRules.find({
         hostType: AwsEKSAddonDataSource.id,
       });
-      this.clients[clientKey] = new EKSClient({
-        ...(region && { region }),
-        credentials:
-          username && password
-            ? {
-                accessKeyId: username,
-                secretAccessKey: password,
-                sessionToken: token,
-              }
-            : fromNodeProviderChain(profile ? { profile } : undefined),
-      });
+      this.services[serviceKey] = {
+        signingName: 'eks',
+        endpointPrefix: 'eks',
+        // an empty region falls back to the default region
+        region: isNonEmptyString(region) ? region : undefined,
+        credentials: getAwsCredentialsProvider(hostRule, profile),
+      };
     }
-    return this.clients[clientKey];
+    return this.services[serviceKey];
   }
 }

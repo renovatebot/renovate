@@ -24,12 +24,6 @@ importers:
       '@aws-sdk/client-codecommit':
         specifier: 3.1176.0
         version: 3.1176.0
-      '@aws-sdk/client-ecr':
-        specifier: 3.1176.0
-        version: 3.1176.0
-      '@aws-sdk/client-eks':
-        specifier: 3.1176.0
-        version: 3.1176.0
       '@aws-sdk/client-s3':
         specifier: 3.1176.0
         version: 3.1176.0
@@ -626,14 +620,6 @@ packages:
 
   '@aws-sdk/client-codecommit@3.1176.0':
     resolution: {integrity: sha512-AyxWfrUemOdmEt0HEZTXDKavVhegwsJl59bBHSXXUFFl9OM4MhjktPFOmgy5M0JuZWlsnuK6mD09qbflW9m1UQ==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/client-ecr@3.1176.0':
-    resolution: {integrity: sha512-dtnXe85anHiuSTlxZ2PssPq40kIzajYr3cpYX+DvcsBGpTnHPirPyHcpMryjtfjcjZyA1W8f/qpwQOaS6Vw0PQ==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/client-eks@3.1176.0':
-    resolution: {integrity: sha512-47SX4ZaAtDZZ1ARxu2RSyZhHvAwb1te2ed22KUyTwX5NuFPuZMzovlw6nkkmRs953ngCxoiKj3LFR2hMFXXInQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-s3@3.1176.0':
@@ -6094,28 +6080,6 @@ snapshots:
       tslib: 2.9.1
 
   '@aws-sdk/client-codecommit@3.1176.0':
-    dependencies:
-      '@aws-sdk/core': 3.981.2
-      '@aws-sdk/credential-provider-node': 3.972.100
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.41.1
-      '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
-      tslib: 2.9.1
-
-  '@aws-sdk/client-ecr@3.1176.0':
-    dependencies:
-      '@aws-sdk/core': 3.981.2
-      '@aws-sdk/credential-provider-node': 3.972.100
-      '@aws-sdk/types': 3.975.1
-      '@smithy/core': 3.41.1
-      '@smithy/fetch-http-handler': 5.8.1
-      '@smithy/node-http-handler': 4.14.2
-      '@smithy/types': 4.20.0
-      tslib: 2.9.1
-
-  '@aws-sdk/client-eks@3.1176.0':
     dependencies:
       '@aws-sdk/core': 3.981.2
       '@aws-sdk/credential-provider-node': 3.972.100

@@ -12,6 +12,6 @@ For example:
 !!! tip
   Read the [AWS Developer Guide - Configuring the SDK for JavaScript](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/configuring-the-jssdk.html) for more information on these configuration options.
 
-The `aws-machine-image` and `aws-rds` datasources sign their AWS API requests themselves and send them with Renovate's HTTP client, so your proxy settings and `hostRules` options like `timeout` apply to them.
-They always call the standard regional endpoint, for example `ec2.us-east-1.amazonaws.com` or `rds.cn-north-1.amazonaws.com.cn`.
-The AWS SDK endpoint settings, like `AWS_ENDPOINT_URL`, `AWS_USE_FIPS_ENDPOINT` and `AWS_USE_DUALSTACK_ENDPOINT`, do not apply to these datasources.
+The `aws-machine-image`, `aws-rds` and `aws-eks-addon` datasources, and the ECR authentication of the Docker datasource and the Helm manager, sign their AWS API requests themselves and send them with Renovate's HTTP client, so your proxy settings and `hostRules` options like `timeout` apply to them.
+They always call the standard regional endpoint, for example `ec2.us-east-1.amazonaws.com` or `api.ecr.cn-north-1.amazonaws.com.cn`.
+The AWS SDK endpoint settings, like `AWS_ENDPOINT_URL`, `AWS_USE_FIPS_ENDPOINT` and `AWS_USE_DUALSTACK_ENDPOINT`, do not apply to these requests.

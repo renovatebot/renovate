@@ -7,10 +7,12 @@ import {
 } from '@smithy/core/config';
 import aws4 from 'aws4';
 import { XmlDocument } from 'xmldoc';
+import type { ZodType, z } from 'zod/v4';
 import type { HostRule } from '../../types/index.ts';
 import type { Http } from '../http/index.ts';
 import { coerceObject } from '../object.ts';
 import { regEx } from '../regex.ts';
+import { Json } from '../schema-utils/index.ts';
 
 export interface AwsCredentials {
   accessKeyId: string;
@@ -170,4 +172,47 @@ export async function sendAwsQueryRequest(
   });
   const response = await http.postText(url, { headers, body });
   return new XmlDocument(response.body);
+}
+
+/**
+ * Sends a signed request in the AWS JSON 1.1 protocol, as used by ECR, and returns the response validated by `schema`.
+ */
+export async function sendAwsJsonRequest<Schema extends ZodType>(
+  http: Http,
+  service: AwsService,
+  target: string,
+  payload: Record<string, unknown>,
+  schema: Schema,
+): Promise<z.infer<Schema>> {
+  const body = JSON.stringify(payload);
+  const { url, headers } = await signRequest(service, {
+    method: 'POST',
+    path: '/',
+    headers: {
+      'Content-Type': 'application/x-amz-json-1.1',
+      'X-Amz-Target': target,
+    },
+    body,
+  });
+  const response = await http.postText(url, { headers, body });
+  return Json.pipe(schema).parse(response.body);
+}
+
+/**
+ * Sends a signed `GET` request in the AWS REST JSON protocol, as used by EKS, and returns the response validated by `schema`.
+ */
+export async function sendAwsRestJsonGetRequest<Schema extends ZodType>(
+  http: Http,
+  service: AwsService,
+  path: string,
+  query: URLSearchParams,
+  schema: Schema,
+): Promise<z.infer<Schema>> {
+  const { url, headers } = await signRequest(service, {
+    method: 'GET',
+    path: `${path}?${query.toString()}`,
+    headers: {},
+  });
+  const response = await http.getJson(url, { headers }, schema);
+  return response.body;
 }

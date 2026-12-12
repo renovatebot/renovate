@@ -22,3 +22,28 @@ export const EksAddonsFilter = Json.pipe(
 );
 
 export type EksAddonsFilter = z.infer<typeof EksAddonsFilter>;
+
+// the fields of https://docs.aws.amazon.com/eks/latest/APIReference/API_DescribeAddonVersions.html#API_DescribeAddonVersions_ResponseSyntax which Renovate uses
+export const DescribeAddonVersionsResponse = z.object({
+  addons: z
+    .array(
+      z.object({
+        addonVersions: z
+          .array(
+            z.object({
+              addonVersion: z.string().optional(),
+              compatibilities: z
+                .array(
+                  z.object({
+                    clusterVersion: z.string().optional(),
+                    defaultVersion: z.boolean().optional(),
+                  }),
+                )
+                .optional(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+});

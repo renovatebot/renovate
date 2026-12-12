@@ -1,8 +1,12 @@
-import type { ECRClientConfig } from '@aws-sdk/client-ecr';
-import { ECR } from '@aws-sdk/client-ecr';
+import { z } from 'zod/v4';
 import { logger } from '../../../logger/index.ts';
 import type { HostRule } from '../../../types/index.ts';
+import {
+  getAwsCredentialsProvider,
+  sendAwsJsonRequest,
+} from '../../../util/aws/request.ts';
 import type { HttpError } from '../../../util/http/index.ts';
+import { Http } from '../../../util/http/index.ts';
 import { isMethodNotAllowed } from '../../../util/http/status.ts';
 import type { HttpResponse } from '../../../util/http/types.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -13,11 +17,19 @@ export const ecrRegex = regEx(
 );
 export const ecrPublicRegex = regEx(/public\.ecr\.aws|ecr-public\.aws\.com/);
 
+// the fields of https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_GetAuthorizationToken.html#API_GetAuthorizationToken_ResponseSyntax which Renovate uses
+const GetAuthorizationTokenResponse = z.object({
+  authorizationData: z
+    .array(z.object({ authorizationToken: z.string().optional() }))
+    .optional(),
+});
+
+const http = new Http('docker');
+
 export async function getECRAuthToken(
   region: string,
   opts: HostRule,
 ): Promise<string | null> {
-  const config: ECRClientConfig = { region };
   if (opts.username === `AWS` && opts.password) {
     logger.trace(
       `AWS user specified, encoding basic auth credentials for ECR registry`,
@@ -28,17 +40,22 @@ export async function getECRAuthToken(
     logger.trace(
       `Using AWS accessKey to get Authorization token for ECR registry`,
     );
-    config.credentials = {
-      accessKeyId: opts.username,
-      secretAccessKey: opts.password,
-      ...(opts.token && { sessionToken: opts.token }),
-    };
   }
 
-  const ecr = new ECR(config);
   try {
-    const data = await ecr.getAuthorizationToken({});
-    const authorizationToken = data?.authorizationData?.[0]?.authorizationToken;
+    const data = await sendAwsJsonRequest(
+      http,
+      {
+        signingName: 'ecr',
+        endpointPrefix: 'api.ecr',
+        region,
+        credentials: getAwsCredentialsProvider(opts),
+      },
+      'AmazonEC2ContainerRegistry_V20150921.GetAuthorizationToken',
+      {},
+      GetAuthorizationTokenResponse,
+    );
+    const authorizationToken = data.authorizationData?.[0]?.authorizationToken;
     if (authorizationToken) {
       // sanitize token
       addSecretForSanitizing(authorizationToken);
