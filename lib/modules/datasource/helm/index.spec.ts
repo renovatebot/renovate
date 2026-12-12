@@ -2,9 +2,13 @@ import { Readable } from 'node:stream';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { codeBlock } from 'common-tags';
+import { dir } from 'tmp-promise';
 import { Fixtures } from '~test/fixtures.ts';
 import * as httpMock from '~test/http-mock.ts';
+import { GlobalConfig } from '../../../config/global.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
+import * as packageCache from '../../../util/cache/package/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { getPkgReleases } from '../index.ts';
 import { HelmDatasource } from './index.ts';
@@ -14,6 +18,66 @@ const indexYaml = Fixtures.get('index.yaml');
 
 describe('modules/datasource/helm/index', () => {
   describe('getReleases', () => {
+    it('revalidates the default index across runs and replaces it when it changes', async () => {
+      const temp = await dir({ unsafeCleanup: true });
+      const config = { cacheDir: temp.path };
+      const datasource = new HelmDatasource();
+      const registryUrl = 'https://charts.helm.sh/stable';
+      function lookup() {
+        return datasource.getReleases({ registryUrl, packageName: 'demo' });
+      }
+      function index(version: string) {
+        return `entries:\n  demo:\n    - version: "${version}"\n      urls: [demo.tgz]\n`;
+      }
+      const modified = 'Wed, 23 Dec 2020 15:27:34 GMT';
+      function nextRun() {
+        memCache.init();
+        vi.advanceTimersByTime(31 * 60 * 1000);
+      }
+      vi.useFakeTimers({ toFake: ['Date'] });
+      GlobalConfig.set(config);
+      await packageCache.init(config);
+      try {
+        httpMock
+          .scope(registryUrl)
+          .get('/index.yaml')
+          .reply(200, index('1.0.0'), {
+            etag: '"v1"',
+            'last-modified': modified,
+          });
+        expect((await lookup())?.releases[0].version).toBe('1.0.0');
+        memCache.init();
+        expect((await lookup())?.releases[0].version).toBe('1.0.0');
+        nextRun();
+        httpMock
+          .scope(registryUrl)
+          .matchHeader('if-none-match', '"v1"')
+          .matchHeader('if-modified-since', modified)
+          .get('/index.yaml')
+          .reply(304);
+        expect((await lookup())?.releases[0].version).toBe('1.0.0');
+        nextRun();
+        httpMock
+          .scope(registryUrl)
+          .matchHeader('if-none-match', '"v1"')
+          .get('/index.yaml')
+          .replyWithError('connection lost');
+        await expect(lookup()).rejects.toThrow('connection lost');
+        httpMock
+          .scope(registryUrl)
+          .matchHeader('if-none-match', '"v1"')
+          .get('/index.yaml')
+          .reply(200, index('2.0.0'), { etag: '"v2"' });
+        expect((await lookup())?.releases[0].version).toBe('2.0.0');
+      } finally {
+        await packageCache.cleanup({});
+        GlobalConfig.reset();
+        memCache.reset();
+        vi.useRealTimers();
+        await temp.cleanup();
+      }
+    });
+
     it('returns null if packageName was not provided', async () => {
       await expect(
         getPkgReleases({
