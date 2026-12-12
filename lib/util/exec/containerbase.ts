@@ -246,6 +246,12 @@ export const allToolConfig: Partial<Record<ToolName, ToolConfig>> = {
     packageName: 'rust',
     versioning: 'rust-release-channel',
   },
+  subrosa: {
+    datasource: 'github-releases',
+    packageName: 'rebasedinc/subrosa',
+    extractVersion: '^subrosa-v(?<version>.+)$',
+    versioning: 'semver',
+  },
   uv: {
     datasource: 'pypi',
     packageName: 'uv',
