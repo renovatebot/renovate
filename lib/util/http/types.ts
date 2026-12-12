@@ -91,6 +91,8 @@ export interface HttpOptions {
 
   token?: string;
   memCache?: boolean;
+  /** Reuse HTTP 404 responses within the current repository run. */
+  memCacheNotFound?: boolean;
   cacheProvider?: HttpCacheProvider;
   readOnly?: boolean;
 
