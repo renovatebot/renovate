@@ -1,9 +1,7 @@
-import type { GetAuthorizationTokenCommandOutput } from '@aws-sdk/client-ecr';
-import { ECRClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-ecr';
-import { mockClient } from 'aws-sdk-client-mock';
 import { codeBlock } from 'common-tags';
 import * as _googleAuth from 'google-auth-library';
 import { dir as tmpDir } from 'tmp-promise';
+import { awsSignedRequestHeaders, mockAwsEnvironment } from '~test/aws.ts';
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { logger, partial } from '~test/util.ts';
@@ -19,8 +17,6 @@ import { DockerDatasource } from './index.ts';
 const googleAuth = vi.mocked(_googleAuth, true);
 
 vi.mock('google-auth-library');
-
-const ecrMock = mockClient(ECRClient);
 
 const baseUrl = 'https://index.docker.io/v2';
 const authUrl = 'https://auth.docker.io';
@@ -154,20 +150,59 @@ const amazonHosts = [
   },
 ];
 
-function mockEcrAuthResolve(
-  res: Partial<GetAuthorizationTokenCommandOutput> = {},
-) {
-  ecrMock.on(GetAuthorizationTokenCommand).resolvesOnce(res);
+const ecrApiUrls: Record<string, string> = {
+  'us-east-1': 'https://api.ecr.us-east-1.amazonaws.com',
+  'cn-north-1': 'https://api.ecr.cn-north-1.amazonaws.com.cn',
+  'eusc-de-east-1': 'https://api.ecr.eusc-de-east-1.amazonaws.eu',
+  'us-iso-east-1': 'https://api.ecr.us-iso-east-1.c2s.ic.gov',
+  'us-isob-east-1': 'https://api.ecr.us-isob-east-1.sc2s.sgov.gov',
+  'eu-isoe-west-1': 'https://api.ecr.eu-isoe-west-1.cloud.adc-e.uk',
+  'us-isof-east-1': 'https://api.ecr.us-isof-east-1.csp.hci.ic.gov',
+  'us-gov-east-1': 'https://api.ecr.us-gov-east-1.amazonaws.com',
+};
+
+/**
+ * Pins the signing time and the AWS environment, and expects one ECR
+ * `GetAuthorizationToken` request to the API endpoint of `region`.
+ */
+function mockEcrAuth(
+  region: string,
+  status: number,
+  body: httpMock.Body,
+  accessKeyId: string,
+  sessionToken?: string,
+): void {
+  mockAwsEnvironment();
+  httpMock
+    .scope(ecrApiUrls[region], {
+      reqheaders: {
+        ...awsSignedRequestHeaders('ecr', region, accessKeyId),
+        'x-amz-target':
+          'AmazonEC2ContainerRegistry_V20150921.GetAuthorizationToken',
+        'content-type': 'application/x-amz-json-1.1',
+        ...(sessionToken && { 'x-amz-security-token': sessionToken }),
+      },
+      badheaders: sessionToken ? [] : ['x-amz-security-token'],
+    })
+    .post('/', {})
+    .reply(status, body, { 'content-type': 'application/x-amz-json-1.1' });
 }
 
-function mockEcrAuthReject(msg: string) {
-  ecrMock.on(GetAuthorizationTokenCommand).rejectsOnce(new Error(msg));
+function ecrAuthResponse(authorizationToken: string): httpMock.Body {
+  return {
+    authorizationData: [
+      {
+        authorizationToken,
+        expiresAt: 1767337445.123,
+        proxyEndpoint: 'https://123456789.dkr.ecr.us-east-1.amazonaws.com',
+      },
+    ],
+  };
 }
 
 describe('modules/datasource/docker/index', () => {
   beforeEach(() => {
     GlobalConfig.reset();
-    ecrMock.reset();
     hostRules.add({
       username: 'some-username',
       password: 'some-password',
@@ -176,6 +211,10 @@ describe('modules/datasource/docker/index', () => {
     vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', undefined);
     vi.stubEnv('RENOVATE_X_DOCKER_PAGINATION_ALLOW_CROSS_ORIGIN', undefined);
     vi.stubEnv('RENOVATE_X_NUGET_PAGINATION_ALLOW_CROSS_ORIGIN', undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   describe('getDigest', () => {
@@ -387,9 +426,12 @@ describe('modules/datasource/docker/index', () => {
           .matchHeader('authorization', 'Basic test_token')
           .reply(200, '', { 'docker-content-digest': 'some-digest' });
 
-        mockEcrAuthResolve({
-          authorizationData: [{ authorizationToken: 'test_token' }],
-        });
+        mockEcrAuth(
+          region,
+          200,
+          ecrAuthResponse('test_token'),
+          'some-username',
+        );
 
         await expect(
           getDigest(
@@ -400,16 +442,6 @@ describe('modules/datasource/docker/index', () => {
             'some-tag',
           ),
         ).resolves.toBe('some-digest');
-
-        const ecr = ecrMock.call(0).thisValue as ECRClient;
-        await expect(ecr.config.region()).resolves.toBe(region);
-        await expect(ecr.config.credentials()).resolves.toEqual({
-          $source: {
-            CREDENTIALS_CODE: 'e',
-          },
-          accessKeyId: 'some-username',
-          secretAccessKey: 'some-password',
-        });
       },
     );
 
@@ -434,9 +466,13 @@ describe('modules/datasource/docker/index', () => {
           token: 'some-session-token',
         });
 
-        mockEcrAuthResolve({
-          authorizationData: [{ authorizationToken: 'test_token' }],
-        });
+        mockEcrAuth(
+          region,
+          200,
+          ecrAuthResponse('test_token'),
+          'some-username',
+          'some-session-token',
+        );
 
         await expect(
           getDigest(
@@ -447,23 +483,13 @@ describe('modules/datasource/docker/index', () => {
             'some-tag',
           ),
         ).resolves.toBe('some-digest');
-
-        const ecr = ecrMock.call(0).thisValue as ECRClient;
-        await expect(ecr.config.region()).resolves.toBe(region);
-        await expect(ecr.config.credentials()).resolves.toEqual({
-          $source: {
-            CREDENTIALS_CODE: 'e',
-          },
-          accessKeyId: 'some-username',
-          secretAccessKey: 'some-password',
-          sessionToken: 'some-session-token',
-        });
       },
     );
 
     it.each(amazonHosts)(
-      'supports ECR authentication for host $host',
-      async ({ host }) => {
+      'supports ECR authentication with the default credential provider chain for host $host',
+      async ({ host, region }) => {
+        hostRules.clear();
         httpMock
           .scope(`https://${host}/v2`)
           .get('/')
@@ -475,9 +501,7 @@ describe('modules/datasource/docker/index', () => {
           .matchHeader('authorization', 'Basic test')
           .reply(200, '', { 'docker-content-digest': 'some-digest' });
 
-        mockEcrAuthResolve({
-          authorizationData: [{ authorizationToken: 'test' }],
-        });
+        mockEcrAuth(region, 200, ecrAuthResponse('test'), 'env-access-key-id');
 
         const res = await getDigest(
           {
@@ -493,11 +517,11 @@ describe('modules/datasource/docker/index', () => {
 
     it.each(amazonHosts)(
       'continues without token if ECR authentication could not be extracted for host $host',
-      async ({ host }) => {
+      async ({ host, region }) => {
         httpMock.scope(`https://${host}/v2`).get('/').reply(401, '', {
           'www-authenticate': 'Basic realm="My Private Docker Registry Server"',
         });
-        mockEcrAuthResolve();
+        mockEcrAuth(region, 200, {}, 'some-username');
 
         const res = await getDigest(
           {
@@ -506,18 +530,31 @@ describe('modules/datasource/docker/index', () => {
           },
           'some-tag',
         );
+
         expect(res).toBeNull();
+        expect(logger.logger.warn).toHaveBeenCalledWith(
+          'Could not extract authorizationToken from ECR getAuthorizationToken response',
+        );
       },
     );
 
     it.each(amazonHosts)(
       'continues without token if ECR authentication fails for host $host',
-      async ({ host }) => {
+      async ({ host, region }) => {
         hostRules.clear();
         httpMock.scope(`https://${host}/v2`).get('/').reply(401, '', {
           'www-authenticate': 'Basic realm="My Private Docker Registry Server"',
         });
-        mockEcrAuthReject('some error');
+        mockEcrAuth(
+          region,
+          400,
+          {
+            __type: 'UnrecognizedClientException',
+            message: 'The security token included in the request is invalid.',
+          },
+          'env-access-key-id',
+        );
+
         const res = await getDigest(
           {
             datasource: 'docker',
@@ -525,7 +562,11 @@ describe('modules/datasource/docker/index', () => {
           },
           'some-tag',
         );
+
         expect(res).toBeNull();
+        expect(logger.logger.warn).toHaveBeenCalledWith(
+          'ECR getAuthorizationToken error',
+        );
       },
     );
 

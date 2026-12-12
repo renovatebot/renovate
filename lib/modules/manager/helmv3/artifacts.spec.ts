@@ -1,12 +1,11 @@
-import type { GetAuthorizationTokenCommandOutput } from '@aws-sdk/client-ecr';
-import { ECRClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-ecr';
-import { mockClient } from 'aws-sdk-client-mock';
 import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { mockDeep } from 'vitest-mock-extended';
+import { awsSignedRequestHeaders, mockAwsEnvironment } from '~test/aws.ts';
 import { envMock, mockExecAll } from '~test/exec-util.ts';
 import { Fixtures } from '~test/fixtures.ts';
-import { env, fs, git, partial } from '~test/util.ts';
+import * as httpMock from '~test/http-mock.ts';
+import { env, fs, git, logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type {
   InternalGlobalConfigOptions,
@@ -22,7 +21,6 @@ import * as helmv3 from './index.ts';
 
 vi.mock('../../datasource/index.ts', () => mockDeep());
 vi.mock('../../../util/exec/env.ts');
-vi.mock('../../../util/http/index.ts');
 vi.mock('../../../util/fs/index.ts');
 
 const datasource = vi.mocked(_datasource);
@@ -47,16 +45,43 @@ const ociLockFile1ECR = Fixtures.get('oci_1_ecr.lock');
 const ociLockFile2ECR = Fixtures.get('oci_2_ecr.lock');
 const chartFileECR = Fixtures.get('ChartECR.yaml');
 
-const ecrMock = mockClient(ECRClient);
-
-function mockEcrAuthResolve(
-  res: Partial<GetAuthorizationTokenCommandOutput> = {},
-) {
-  ecrMock.on(GetAuthorizationTokenCommand).resolvesOnce(res);
+/**
+ * Pins the signing time and the AWS environment, and expects one ECR
+ * `GetAuthorizationToken` request, by default signed with the session
+ * credentials of the ECR host rule.
+ */
+function mockEcrAuth(
+  status: number,
+  body: httpMock.Body,
+  accessKeyId = 'some-username',
+  sessionToken: string | null = 'some-session-token',
+): void {
+  mockAwsEnvironment();
+  httpMock
+    .scope('https://api.ecr.us-east-1.amazonaws.com', {
+      reqheaders: {
+        ...awsSignedRequestHeaders('ecr', 'us-east-1', accessKeyId),
+        'x-amz-target':
+          'AmazonEC2ContainerRegistry_V20150921.GetAuthorizationToken',
+        'content-type': 'application/x-amz-json-1.1',
+        ...(sessionToken && { 'x-amz-security-token': sessionToken }),
+      },
+      badheaders: sessionToken ? [] : ['x-amz-security-token'],
+    })
+    .post('/', {})
+    .reply(status, body, { 'content-type': 'application/x-amz-json-1.1' });
 }
 
-function mockEcrAuthReject(msg: string) {
-  ecrMock.on(GetAuthorizationTokenCommand).rejectsOnce(new Error(msg));
+function ecrAuthResponse(authorizationToken: string): httpMock.Body {
+  return {
+    authorizationData: [
+      {
+        authorizationToken,
+        expiresAt: 1767337445.123,
+        proxyEndpoint: 'https://123456789.dkr.ecr.us-east-1.amazonaws.com',
+      },
+    ],
+  };
 }
 
 describe('modules/manager/helmv3/artifacts', () => {
@@ -64,10 +89,10 @@ describe('modules/manager/helmv3/artifacts', () => {
     env.getChildProcessEnv.mockReturnValue(envMock.basic);
     GlobalConfig.set(adminConfig);
     docker.resetPrefetchedImages();
-    ecrMock.reset();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     GlobalConfig.reset();
   });
 
@@ -870,11 +895,10 @@ describe('modules/manager/helmv3/artifacts', () => {
   });
 
   it('supports ECR authentication', async () => {
-    mockEcrAuthResolve({
-      authorizationData: [
-        { authorizationToken: toBase64('token-username:token-password') },
-      ],
-    });
+    mockEcrAuth(
+      200,
+      ecrAuthResponse(toBase64('token-username:token-password')),
+    );
 
     hostRules.add({
       username: 'some-username',
@@ -914,17 +938,6 @@ describe('modules/manager/helmv3/artifacts', () => {
       },
     ]);
 
-    const ecr = ecrMock.call(0).thisValue as ECRClient;
-    await expect(ecr.config.region()).resolves.toBe('us-east-1');
-    await expect(ecr.config.credentials()).resolves.toEqual({
-      $source: {
-        CREDENTIALS_CODE: 'e',
-      },
-      accessKeyId: 'some-username',
-      secretAccessKey: 'some-password',
-      sessionToken: 'some-session-token',
-    });
-
     expect(execSnapshots).toMatchObject([
       {
         cmd: 'helm registry login --username token-username --password token-password 123456789.dkr.ecr.us-east-1.amazonaws.com',
@@ -936,12 +949,6 @@ describe('modules/manager/helmv3/artifacts', () => {
   });
 
   it("does not use ECR authentication when the host rule's username is AWS", async () => {
-    mockEcrAuthResolve({
-      authorizationData: [
-        { authorizationToken: toBase64('token-username:token-password') },
-      ],
-    });
-
     hostRules.add({
       username: 'AWS',
       password: 'some-password',
@@ -980,8 +987,6 @@ describe('modules/manager/helmv3/artifacts', () => {
       },
     ]);
 
-    expect(ecrMock.calls).toHaveLength(0);
-
     expect(execSnapshots).toMatchObject([
       {
         cmd: 'helm registry login --username AWS --password some-password 123456789.dkr.ecr.us-east-1.amazonaws.com',
@@ -993,9 +998,7 @@ describe('modules/manager/helmv3/artifacts', () => {
   });
 
   it('continues without auth if the ECR token is invalid', async () => {
-    mockEcrAuthResolve({
-      authorizationData: [{ authorizationToken: ':' }],
-    });
+    mockEcrAuth(200, ecrAuthResponse(':'));
 
     hostRules.add({
       username: 'some-username',
@@ -1034,17 +1037,6 @@ describe('modules/manager/helmv3/artifacts', () => {
         },
       },
     ]);
-
-    const ecr = ecrMock.call(0).thisValue as ECRClient;
-    await expect(ecr.config.region()).resolves.toBe('us-east-1');
-    await expect(ecr.config.credentials()).resolves.toEqual({
-      $source: {
-        CREDENTIALS_CODE: 'e',
-      },
-      accessKeyId: 'some-username',
-      secretAccessKey: 'some-password',
-      sessionToken: 'some-session-token',
-    });
 
     expect(execSnapshots).toMatchObject([
       {
@@ -1054,7 +1046,10 @@ describe('modules/manager/helmv3/artifacts', () => {
   });
 
   it('continues without auth if ECR authentication fails', async () => {
-    mockEcrAuthReject('some error');
+    mockEcrAuth(400, {
+      __type: 'UnrecognizedClientException',
+      message: 'The security token included in the request is invalid.',
+    });
 
     hostRules.add({
       username: 'some-username',
@@ -1094,17 +1089,9 @@ describe('modules/manager/helmv3/artifacts', () => {
       },
     ]);
 
-    const ecr = ecrMock.call(0).thisValue as ECRClient;
-    await expect(ecr.config.region()).resolves.toBe('us-east-1');
-    await expect(ecr.config.credentials()).resolves.toEqual({
-      $source: {
-        CREDENTIALS_CODE: 'e',
-      },
-      accessKeyId: 'some-username',
-      secretAccessKey: 'some-password',
-      sessionToken: 'some-session-token',
-    });
-
+    expect(logger.logger.warn).toHaveBeenCalledWith(
+      'ECR getAuthorizationToken error',
+    );
     expect(execSnapshots).toMatchObject([
       {
         cmd: "helm dependency update ''",
@@ -1204,11 +1191,14 @@ describe('modules/manager/helmv3/artifacts', () => {
   it('prevents injections', async () => {
     const username = 'user';
     const password = 'pass>word';
-    mockEcrAuthResolve({
-      authorizationData: [
-        { authorizationToken: toBase64(`${username}:${password}`) },
-      ],
-    });
+    mockEcrAuth(
+      200,
+      ecrAuthResponse(toBase64(`${username}:${password}`)),
+      'env-access-key-id',
+      null,
+    );
+    // the second registry login gets no token
+    mockEcrAuth(200, { authorizationData: [] }, 'env-access-key-id', null);
 
     hostRules.add({
       token: 'some-session-token',
