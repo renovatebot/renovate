@@ -84,6 +84,8 @@ export interface Release {
   downloadUrl?: string;
   gitRef?: string;
   isDeprecated?: boolean;
+  /** Whether the datasource marks this release as containing security fixes */
+  isSecurityRelease?: boolean;
   isStable?: boolean;
   releaseTimestamp?: Timestamp | null;
   version: string;

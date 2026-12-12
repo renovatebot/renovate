@@ -195,6 +195,8 @@ export const allowedFields = {
   isPinDigest: 'true if the upgrade is pinning digests',
   isRollback: 'true if the upgrade is a rollback PR',
   isReplacement: 'true if the upgrade is a replacement',
+  isSecurityRelease:
+    'true if the datasource marks a release after the current version, up to and including the new version, as a security release',
   isRange: 'true if the new value is a range',
   isSingleVersion:
     'true if the upgrade is to a single version rather than a range',

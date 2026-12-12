@@ -196,6 +196,8 @@ export interface LookupUpdate {
   isRange?: boolean;
   isRollback?: boolean;
   isReplacement?: boolean;
+  /** Whether any release after the current version, up to and including the new version, is a security release */
+  isSecurityRelease?: boolean;
   isSingleVersion?: boolean;
   isVulnerabilityAlert?: boolean;
   newDigest?: string | null;
