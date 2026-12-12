@@ -1,4 +1,13 @@
+import dns from 'node:dns';
+import dnsPromises from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import { codeBlock } from 'common-tags';
+import * as httpMock from '~test/http-mock.ts';
 import { bootstrap, hasProxy } from './proxy.ts';
+import * as hostRules from './util/host-rules.ts';
+import { Http } from './util/http/index.ts';
 import * as sanitize from './util/sanitize.ts';
 
 const addSecretForSanitizing = vi.spyOn(sanitize, 'addSecretForSanitizing');
@@ -8,13 +17,47 @@ describe('proxy', () => {
   const httpsProxy = 'http://example.org/https-proxy';
   const noProxy = 'http://example.org/no-proxy';
 
-  beforeEach(() => {
+  // `bootstrap` replaces global http state, which is shared with every other spec running in this process
+  let originalHttp: Pick<typeof http, 'request' | 'get' | 'globalAgent'>;
+  let originalHttps: Pick<typeof https, 'request' | 'get' | 'globalAgent'>;
+
+  function clearProxyEnv(): void {
     vi.stubEnv('HTTP_PROXY', undefined);
     vi.stubEnv('http_proxy', undefined);
     vi.stubEnv('HTTPS_PROXY', undefined);
     vi.stubEnv('https_proxy', undefined);
     vi.stubEnv('NO_PROXY', undefined);
     vi.stubEnv('no_proxy', undefined);
+  }
+
+  beforeAll(() => {
+    // the routing tests need real connections
+    httpMock.stopInterceptingRequests();
+    originalHttp = {
+      request: http.request,
+      get: http.get,
+      globalAgent: http.globalAgent,
+    };
+    originalHttps = {
+      request: https.request,
+      get: https.get,
+      globalAgent: https.globalAgent,
+    };
+  });
+
+  afterAll(() => {
+    httpMock.interceptRequests();
+  });
+
+  beforeEach(() => {
+    clearProxyEnv();
+  });
+
+  afterEach(() => {
+    clearProxyEnv();
+    bootstrap();
+    Object.assign(http, originalHttp);
+    Object.assign(https, originalHttps);
   });
 
   it('respects HTTP_PROXY', () => {
@@ -89,5 +132,405 @@ describe('proxy', () => {
     vi.stubEnv('HTTP_PROXY', httpProxy);
     bootstrap();
     expect(addSecretForSanitizing).not.toHaveBeenCalled();
+  });
+
+  describe('routing', () => {
+    // self-signed for example.com, *.example.com, localhost and 127.0.0.1, valid until 2126
+    const certificate = codeBlock`
+      -----BEGIN CERTIFICATE-----
+      MIIBljCCATygAwIBAgIUI1M3LDtgKahqxBD5BLNsbKa1XTEwCgYIKoZIzj0EAwIw
+      FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIxMjE1MzMxNVoYDzIxMjYxMTE4
+      MTUzMzE1WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+      PQMBBwNCAATlnlJbuzC/8i2gw8bFSavYBmlVpp8h3d8Dc76xlpWHAQyeovIzREeZ
+      n9lfCQzkW511IsFk2G2DpxgW+nNRoicko2owaDAdBgNVHQ4EFgQUSYCrOLN9Hnvb
+      Tbxxa22yc2yXJSowDwYDVR0TAQH/BAUwAwEB/zA2BgNVHREELzAtgglsb2NhbGhv
+      c3SCDSouZXhhbXBsZS5jb22CC2V4YW1wbGUuY29thwR/AAABMAoGCCqGSM49BAMC
+      A0gAMEUCIET+DRrZKpEAu6Oxgu/n1HGZ9G6mMVXSP+UeOEwc2GLaAiEA4kXvcdyN
+      IMJ5XUJz+9CtQomf4ZF41Dt05ISfZMMGwh8=
+      -----END CERTIFICATE-----
+    `;
+    const privateKey = codeBlock`
+      -----BEGIN PRIVATE KEY-----
+      MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgKuvY2sda3xOagIrt
+      d7RMlA1bOyEGG24TJm2M7oQqmrihRANCAATlnlJbuzC/8i2gw8bFSavYBmlVpp8h
+      3d8Dc76xlpWHAQyeovIzREeZn9lfCQzkW511IsFk2G2DpxgW+nNRoick
+      -----END PRIVATE KEY-----
+    `;
+
+    interface ProxiedRequest {
+      method: string | undefined;
+      url: string | undefined;
+      proxyAuthorization: string | undefined;
+    }
+
+    let proxied: ProxiedRequest[];
+    let proxyUrl: string;
+    let httpPort: number;
+    let httpsPort: number;
+    let servers: net.Server[];
+    let sockets: Set<net.Socket>;
+
+    function track(socket: net.Socket): void {
+      sockets.add(socket);
+      socket.on('error', () => undefined);
+    }
+
+    async function listen(server: net.Server): Promise<number> {
+      servers.push(server);
+      server.on('connection', track);
+      await new Promise<void>((resolve) => {
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const address = server.address() as net.AddressInfo;
+      return address.port;
+    }
+
+    function record(req: http.IncomingMessage): void {
+      proxied.push({
+        method: req.method,
+        url: req.url,
+        proxyAuthorization: req.headers['proxy-authorization'],
+      });
+    }
+
+    function respondDirect(
+      req: http.IncomingMessage,
+      res: http.ServerResponse,
+    ): void {
+      res.end(`direct ${req.headers.host}${req.url}`);
+    }
+
+    function lookupLoopback(
+      _hostname: string,
+      options: dns.LookupOptions,
+      callback: (
+        err: null,
+        address: string | dns.LookupAddress[],
+        family?: number,
+      ) => void,
+    ): void {
+      if (options.all) {
+        callback(null, [{ address: '127.0.0.1', family: 4 }]);
+        return;
+      }
+      callback(null, '127.0.0.1', 4);
+    }
+
+    async function get(url: string): Promise<string> {
+      const { body } = await new Http('proxy-test').getText(url);
+      return body;
+    }
+
+    function basicAuth(credentials: string): string {
+      return `Basic ${Buffer.from(credentials).toString('base64')}`;
+    }
+
+    beforeEach(async () => {
+      proxied = [];
+      servers = [];
+      sockets = new Set();
+
+      // every test hostname resolves to the local servers
+      vi.spyOn(dns, 'lookup').mockImplementation(
+        lookupLoopback as typeof dns.lookup,
+      );
+      // `lookup(hostname, { all: true })` resolves to a list
+      vi.spyOn(dnsPromises, 'lookup').mockResolvedValue([
+        { address: '127.0.0.1', family: 4 },
+      ] as never);
+      hostRules.add({ httpsCertificateAuthority: certificate });
+
+      httpPort = await listen(http.createServer(respondDirect));
+      httpsPort = await listen(
+        https.createServer(
+          { cert: certificate, key: privateKey },
+          respondDirect,
+        ),
+      );
+
+      // answers plain requests itself and tunnels every CONNECT to the local https server
+      const proxy = http.createServer((req, res) => {
+        record(req);
+        res.end(`proxy ${req.url}`);
+      });
+      proxy.on(
+        'connect',
+        (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+          record(req);
+          const upstream = net.connect(httpsPort, '127.0.0.1', () => {
+            socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+            upstream.write(head);
+            upstream.pipe(socket);
+            socket.pipe(upstream);
+          });
+          track(upstream);
+        },
+      );
+      const proxyPort = await listen(proxy);
+      proxyUrl = `http://127.0.0.1:${proxyPort}`;
+    });
+
+    afterEach(async () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      await Promise.all(
+        servers.map(
+          (server) =>
+            new Promise((resolve) => {
+              server.close(resolve);
+            }),
+        ),
+      );
+    });
+
+    it('connects directly without proxy environment variables', async () => {
+      bootstrap();
+
+      const httpBody = await get(`http://example.com:${httpPort}/http`);
+      const httpsBody = await get(`https://example.com:${httpsPort}/https`);
+
+      expect(hasProxy()).toBeFalse();
+      expect(httpBody).toBe(`direct example.com:${httpPort}/http`);
+      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(proxied).toEqual([]);
+    });
+
+    it('sends http requests through HTTP_PROXY', async () => {
+      vi.stubEnv('HTTP_PROXY', proxyUrl);
+      bootstrap();
+
+      const body = await get(`http://example.com:${httpPort}/http`);
+
+      expect(hasProxy()).toBeTrue();
+      expect(body).toBe(`proxy http://example.com:${httpPort}/http`);
+      expect(proxied).toEqual([
+        {
+          method: 'GET',
+          url: `http://example.com:${httpPort}/http`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('tunnels https requests through HTTP_PROXY when HTTPS_PROXY is not set', async () => {
+      vi.stubEnv('HTTP_PROXY', proxyUrl);
+      bootstrap();
+
+      const body = await get(`https://example.com:${httpsPort}/https`);
+
+      expect(body).toBe(`direct example.com:${httpsPort}/https`);
+      expect(proxied).toEqual([
+        {
+          method: 'CONNECT',
+          url: `example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('tunnels https requests through HTTPS_PROXY and sends http requests directly', async () => {
+      vi.stubEnv('HTTPS_PROXY', proxyUrl);
+      bootstrap();
+
+      const httpsBody = await get(`https://example.com:${httpsPort}/https`);
+      const httpBody = await get(`http://example.com:${httpPort}/http`);
+
+      expect(hasProxy()).toBeTrue();
+      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(httpBody).toBe(`direct example.com:${httpPort}/http`);
+      expect(proxied).toEqual([
+        {
+          method: 'CONNECT',
+          url: `example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('uses lower case http_proxy and https_proxy', async () => {
+      vi.stubEnv('http_proxy', proxyUrl);
+      vi.stubEnv('https_proxy', proxyUrl);
+      bootstrap();
+
+      const httpBody = await get(`http://example.com:${httpPort}/http`);
+      const httpsBody = await get(`https://example.com:${httpsPort}/https`);
+
+      expect(hasProxy()).toBeTrue();
+      expect(httpBody).toBe(`proxy http://example.com:${httpPort}/http`);
+      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(proxied).toEqual([
+        {
+          method: 'GET',
+          url: `http://example.com:${httpPort}/http`,
+          proxyAuthorization: undefined,
+        },
+        {
+          method: 'CONNECT',
+          url: `example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('sends the proxy credentials to the proxy and sanitizes the password', async () => {
+      const credentialsUrl = proxyUrl.replace('//', '//user:p%40ss@');
+      vi.stubEnv('HTTP_PROXY', credentialsUrl);
+      vi.stubEnv('HTTPS_PROXY', credentialsUrl);
+      // the host rule with the certificate authority has registered secrets as well
+      addSecretForSanitizing.mockClear();
+      bootstrap();
+
+      const httpBody = await get(`http://example.com:${httpPort}/http`);
+      const httpsBody = await get(`https://example.com:${httpsPort}/https`);
+
+      expect(httpBody).toBe(`proxy http://example.com:${httpPort}/http`);
+      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(proxied).toEqual([
+        {
+          method: 'GET',
+          url: `http://example.com:${httpPort}/http`,
+          proxyAuthorization: basicAuth('user:p@ss'),
+        },
+        {
+          method: 'CONNECT',
+          url: `example.com:${httpsPort}`,
+          proxyAuthorization: basicAuth('user:p@ss'),
+        },
+      ]);
+      expect(addSecretForSanitizing.mock.calls).toEqual([
+        ['p%40ss', 'global'],
+        ['p%40ss', 'global'],
+      ]);
+    });
+
+    it('proxies hosts with a keepAlive host rule', async () => {
+      hostRules.add({ matchHost: 'keepalive.example.com', keepAlive: true });
+      vi.stubEnv('HTTP_PROXY', proxyUrl);
+      vi.stubEnv('HTTPS_PROXY', proxyUrl);
+      bootstrap();
+
+      const httpBody = await get(`http://keepalive.example.com:${httpPort}/a`);
+      const httpsBody = await get(
+        `https://keepalive.example.com:${httpsPort}/b`,
+      );
+
+      expect(httpBody).toBe(`proxy http://keepalive.example.com:${httpPort}/a`);
+      expect(httpsBody).toBe(`direct keepalive.example.com:${httpsPort}/b`);
+      expect(proxied).toEqual([
+        {
+          method: 'GET',
+          url: `http://keepalive.example.com:${httpPort}/a`,
+          proxyAuthorization: undefined,
+        },
+        {
+          method: 'CONNECT',
+          url: `keepalive.example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('bypasses hosts with a keepAlive host rule which match NO_PROXY', async () => {
+      hostRules.add({ matchHost: 'keepalive.example.com', keepAlive: true });
+      vi.stubEnv('HTTP_PROXY', proxyUrl);
+      vi.stubEnv('HTTPS_PROXY', proxyUrl);
+      vi.stubEnv('NO_PROXY', 'keepalive.example.com');
+      bootstrap();
+
+      const httpBody = await get(`http://keepalive.example.com:${httpPort}/a`);
+      const httpsBody = await get(
+        `https://keepalive.example.com:${httpsPort}/b`,
+      );
+
+      expect(httpBody).toBe(`direct keepalive.example.com:${httpPort}/a`);
+      expect(httpsBody).toBe(`direct keepalive.example.com:${httpsPort}/b`);
+      expect(proxied).toEqual([]);
+    });
+
+    it('tunnels https requests to hosts not matching NO_PROXY', async () => {
+      vi.stubEnv('HTTPS_PROXY', proxyUrl);
+      vi.stubEnv('NO_PROXY', 'example.com');
+      bootstrap();
+
+      const directBody = await get(`https://example.com:${httpsPort}/a`);
+      const proxiedBody = await get(`https://sub.example.com:${httpsPort}/b`);
+
+      expect(directBody).toBe(`direct example.com:${httpsPort}/a`);
+      expect(proxiedBody).toBe(`direct sub.example.com:${httpsPort}/b`);
+      expect(proxied).toEqual([
+        {
+          method: 'CONNECT',
+          url: `sub.example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+    });
+
+    it('reads lower case no_proxy', async () => {
+      vi.stubEnv('HTTP_PROXY', proxyUrl);
+      vi.stubEnv('no_proxy', 'example.com');
+      bootstrap();
+
+      const body = await get(`http://example.com:${httpPort}/a`);
+
+      expect(body).toBe(`direct example.com:${httpPort}/a`);
+      expect(proxied).toEqual([]);
+    });
+
+    it.each`
+      noProxy                     | host
+      ${'example.com'}            | ${'example.com'}
+      ${'EXAMPLE.COM'}            | ${'example.com'}
+      ${'.example.com'}           | ${'example.com'}
+      ${'.example.com'}           | ${'deep.sub.example.com'}
+      ${'*.example.com'}          | ${'sub.example.com'}
+      ${'*.example.com'}          | ${'deep.sub.example.com'}
+      ${'*'}                      | ${'example.com'}
+      ${'example.com:{port}'}     | ${'example.com'}
+      ${'other.org,example.com'}  | ${'example.com'}
+      ${'other.org, example.com'} | ${'example.com'}
+      ${'other.org example.com'}  | ${'example.com'}
+      ${'127.0.0.1'}              | ${'127.0.0.1'}
+      ${'127.0.0.*'}              | ${'127.0.0.1'}
+      ${'127.*'}                  | ${'127.0.0.1'}
+    `(
+      'NO_PROXY=$noProxy sends requests to $host directly',
+      async ({ noProxy, host }: { noProxy: string; host: string }) => {
+        vi.stubEnv('HTTP_PROXY', proxyUrl);
+        vi.stubEnv('NO_PROXY', noProxy.replace('{port}', `${httpPort}`));
+        bootstrap();
+
+        const body = await get(`http://${host}:${httpPort}/no-proxy`);
+
+        expect(body).toBe(`direct ${host}:${httpPort}/no-proxy`);
+        expect(proxied).toEqual([]);
+      },
+    );
+
+    it.each`
+      noProxy            | host
+      ${'example.com'}   | ${'sub.example.com'}
+      ${'*.example.com'} | ${'example.com'}
+      ${'example.com:1'} | ${'example.com'}
+      ${'other.org'}     | ${'example.com'}
+      ${'other.*'}       | ${'example.com'}
+      ${'10.*'}          | ${'127.0.0.1'}
+    `(
+      'NO_PROXY=$noProxy sends requests to $host through the proxy',
+      async ({ noProxy, host }: { noProxy: string; host: string }) => {
+        vi.stubEnv('HTTP_PROXY', proxyUrl);
+        vi.stubEnv('NO_PROXY', noProxy);
+        bootstrap();
+        const url = `http://${host}:${httpPort}/no-proxy`;
+
+        const body = await get(url);
+
+        expect(body).toBe(`proxy ${url}`);
+        expect(proxied).toEqual([
+          { method: 'GET', url, proxyAuthorization: undefined },
+        ]);
+      },
+    );
   });
 });

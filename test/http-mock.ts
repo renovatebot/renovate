@@ -32,6 +32,20 @@ export function allUsed(): boolean {
   return nock.isDone();
 }
 
+/**
+ * Stops intercepting requests, so that they reach real (local) servers, until `interceptRequests` is called.
+ */
+export function stopInterceptingRequests(): void {
+  nock.restore();
+}
+
+/**
+ * Intercepts requests again after `stopInterceptingRequests`.
+ */
+export function interceptRequests(): void {
+  nock.activate();
+}
+
 function getPending(): string[] {
   return nock.pendingMocks().map((req) => `- ${req.replace(':443/', '/')}`);
 }
