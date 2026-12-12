@@ -3,11 +3,19 @@ import dnsPromises from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { codeBlock } from 'common-tags';
+import fs from 'fs-extra';
+import type { DirectoryResult } from 'tmp-promise';
+import { dir } from 'tmp-promise';
+import upath from 'upath';
 import * as httpMock from '~test/http-mock.ts';
+import { getPkgReleases } from './modules/datasource/index.ts';
+import * as codeCommitClient from './modules/platform/codecommit/codecommit-client.ts';
 import { bootstrap, hasProxy } from './proxy.ts';
 import * as hostRules from './util/host-rules.ts';
 import { Http } from './util/http/index.ts';
+import { getS3Client } from './util/s3.ts';
 import * as sanitize from './util/sanitize.ts';
 
 const addSecretForSanitizing = vi.spyOn(sanitize, 'addSecretForSanitizing');
@@ -169,6 +177,8 @@ describe('proxy', () => {
     let httpsPort: number;
     let servers: net.Server[];
     let sockets: Set<net.Socket>;
+    // proxy responses by `host:port`, for AWS SDK clients which parse what they get
+    let replies: Map<string, { contentType: string; body: string }>;
 
     function track(socket: net.Socket): void {
       sockets.add(socket);
@@ -227,6 +237,7 @@ describe('proxy', () => {
 
     beforeEach(async () => {
       proxied = [];
+      replies = new Map();
       servers = [];
       sockets = new Set();
 
@@ -251,6 +262,12 @@ describe('proxy', () => {
       // answers plain requests itself and tunnels every CONNECT to the local https server
       const proxy = http.createServer((req, res) => {
         record(req);
+        const reply = replies.get(`${req.headers.host}`);
+        if (reply) {
+          res.setHeader('content-type', reply.contentType);
+          res.end(reply.body);
+          return;
+        }
         res.end(`proxy ${req.url}`);
       });
       proxy.on(
@@ -476,6 +493,178 @@ describe('proxy', () => {
 
       expect(body).toBe(`direct example.com:${httpPort}/a`);
       expect(proxied).toEqual([]);
+    });
+
+    describe('AWS SDK', () => {
+      let awsDir: DirectoryResult;
+
+      beforeEach(async () => {
+        // isolate the SDK from the AWS configuration of the machine running the tests
+        awsDir = await dir({ unsafeCleanup: true });
+        const configFile = upath.join(awsDir.path, 'config');
+        await fs.writeFile(
+          configFile,
+          codeBlock`
+            [profile proxy-test]
+            role_arn = arn:aws:iam::123456789012:role/proxy-test
+            credential_source = Environment
+          `,
+        );
+        vi.stubEnv('AWS_CONFIG_FILE', configFile);
+        vi.stubEnv(
+          'AWS_SHARED_CREDENTIALS_FILE',
+          upath.join(awsDir.path, 'credentials'),
+        );
+        vi.stubEnv('AWS_PROFILE', undefined);
+        vi.stubEnv('AWS_REGION', 'us-east-1');
+        vi.stubEnv('AWS_ACCESS_KEY_ID', 'AKIDPROXYTEST');
+        vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'proxy-test-secret');
+        vi.stubEnv('AWS_SESSION_TOKEN', undefined);
+        vi.stubEnv('AWS_EC2_METADATA_DISABLED', 'true');
+        vi.stubEnv('AWS_ENDPOINT_URL', undefined);
+      });
+
+      afterEach(async () => {
+        await awsDir.cleanup();
+      });
+
+      it('sends S3 requests through the proxy', async () => {
+        vi.stubEnv('HTTP_PROXY', proxyUrl);
+        bootstrap();
+        const client = getS3Client(`http://s3.example.com:${httpPort}`, true, {
+          accessKeyId: 'AKIDS3',
+          secretAccessKey: 's3-secret',
+        });
+
+        const response = await client.send(
+          new GetObjectCommand({ Bucket: 'bucket', Key: 'key' }),
+        );
+        const body = await response.Body?.transformToString();
+
+        const url = `http://s3.example.com:${httpPort}/bucket/key?x-id=GetObject`;
+        expect(body).toBe(`proxy ${url}`);
+        expect(proxied).toEqual([
+          { method: 'GET', url, proxyAuthorization: undefined },
+        ]);
+      });
+
+      it('sends S3 requests directly without proxy', async () => {
+        bootstrap();
+        const client = getS3Client(`http://s3.example.com:${httpPort}`, true, {
+          accessKeyId: 'AKIDS3',
+          secretAccessKey: 's3-secret',
+        });
+
+        const response = await client.send(
+          new GetObjectCommand({ Bucket: 'bucket', Key: 'key' }),
+        );
+        const body = await response.Body?.transformToString();
+
+        expect(body).toBe(
+          `direct s3.example.com:${httpPort}/bucket/key?x-id=GetObject`,
+        );
+        expect(proxied).toEqual([]);
+      });
+
+      it('sends CodeCommit requests through the proxy', async () => {
+        vi.stubEnv('HTTP_PROXY', proxyUrl);
+        vi.stubEnv(
+          'AWS_ENDPOINT_URL_CODECOMMIT',
+          `http://codecommit.example.com:${httpPort}`,
+        );
+        replies.set(`codecommit.example.com:${httpPort}`, {
+          contentType: 'application/x-amz-json-1.1',
+          body: '{"repositories":[{"repositoryName":"proxied"}]}',
+        });
+        bootstrap();
+        codeCommitClient.buildCodeCommitClient();
+
+        const response = await codeCommitClient.listRepositories();
+
+        expect(response.repositories).toEqual([{ repositoryName: 'proxied' }]);
+        expect(proxied).toEqual([
+          {
+            method: 'POST',
+            url: `http://codecommit.example.com:${httpPort}/`,
+            proxyAuthorization: undefined,
+          },
+        ]);
+      });
+
+      it('sends the role assumption of a credential provider through the proxy', async () => {
+        vi.stubEnv('HTTP_PROXY', proxyUrl);
+        vi.stubEnv(
+          'AWS_ENDPOINT_URL_STS',
+          `http://sts.example.com:${httpPort}`,
+        );
+        vi.stubEnv(
+          'AWS_ENDPOINT_URL_EC2',
+          `http://ec2.example.com:${httpPort}`,
+        );
+        replies.set(`sts.example.com:${httpPort}`, {
+          contentType: 'text/xml',
+          body: codeBlock`
+            <AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+              <AssumeRoleResult>
+                <Credentials>
+                  <AccessKeyId>AKIDASSUMED</AccessKeyId>
+                  <SecretAccessKey>assumed-secret</SecretAccessKey>
+                  <SessionToken>assumed-token</SessionToken>
+                  <Expiration>2100-01-01T00:00:00Z</Expiration>
+                </Credentials>
+                <AssumedRoleUser>
+                  <Arn>arn:aws:sts::123456789012:assumed-role/proxy-test/renovate</Arn>
+                  <AssumedRoleId>AROAPROXYTEST:renovate</AssumedRoleId>
+                </AssumedRoleUser>
+              </AssumeRoleResult>
+            </AssumeRoleResponse>
+          `,
+        });
+        replies.set(`ec2.example.com:${httpPort}`, {
+          contentType: 'text/xml',
+          body: codeBlock`
+            <DescribeImagesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+              <imagesSet>
+                <item>
+                  <imageId>ami-0123456789abcdef0</imageId>
+                  <name>proxied-image</name>
+                  <creationDate>2026-01-01T00:00:00.000Z</creationDate>
+                </item>
+              </imagesSet>
+            </DescribeImagesResponse>
+          `,
+        });
+        bootstrap();
+
+        const result = await getPkgReleases({
+          datasource: 'aws-machine-image',
+          packageName:
+            '[{"Name":"name","Values":["proxied-image"]},{"profile":"proxy-test","region":"us-east-1"}]',
+        });
+
+        expect(result).toEqual({
+          releases: [
+            {
+              isDeprecated: false,
+              newDigest: 'proxied-image',
+              releaseTimestamp: '2026-01-01T00:00:00.000Z',
+              version: 'ami-0123456789abcdef0',
+            },
+          ],
+        });
+        expect(proxied).toEqual([
+          {
+            method: 'POST',
+            url: `http://sts.example.com:${httpPort}/`,
+            proxyAuthorization: undefined,
+          },
+          {
+            method: 'POST',
+            url: `http://ec2.example.com:${httpPort}/`,
+            proxyAuthorization: undefined,
+          },
+        ]);
+      });
     });
 
     it.each`
