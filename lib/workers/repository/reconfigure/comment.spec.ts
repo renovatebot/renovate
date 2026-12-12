@@ -41,6 +41,38 @@ describe('workers/repository/reconfigure/comment', () => {
       ).resolves.toBeTrue();
     });
 
+    it('does not mention a missing config file when the config file is kept', async () => {
+      // another PR number, so the repository cache doesn't skip the comment
+      await ensureReconfigurePrComment(
+        config,
+        packageFiles,
+        branches,
+        reconfigureBranch,
+        partial<Pr>({ number: 2 }),
+      );
+
+      const prBody = platform.ensureComment.mock.calls[0][0].content;
+      expect(prBody).not.toContain('no Renovate config file');
+    });
+
+    it('says that the repository will use only the global and inherited config', async () => {
+      await expect(
+        ensureReconfigurePrComment(
+          config,
+          packageFiles,
+          branches,
+          reconfigureBranch,
+          partial<Pr>({ number: 3 }),
+          true,
+        ),
+      ).resolves.toBeTrue();
+
+      const prBody = platform.ensureComment.mock.calls[0][0].content;
+      expect(prBody).toStartWith(
+        `This is a reconfigure PR comment to help you understand and re-configure your Renovate settings. If this Reconfigure PR were to be merged, we'd expect to see the following outcome:\n\nThis branch has no Renovate config file, so this repository will use only the global and inherited config.\n\n\n---\n`,
+      );
+    });
+
     it('ensures comment - when no package files detected', async () => {
       await expect(
         ensureReconfigurePrComment(

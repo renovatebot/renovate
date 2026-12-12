@@ -88,6 +88,7 @@ describe('workers/repository/reconfigure/index', () => {
         reconfigureBranchSha,
         isConfigValid: true,
         extractionSucceeded: true,
+        requireConfig: 'required',
       },
     });
     await expect(checkReconfigureBranch(config, repoConfig)).toResolve();
@@ -102,6 +103,7 @@ describe('workers/repository/reconfigure/index', () => {
         reconfigureBranchSha,
         isConfigValid: true,
         extractResult: { packageFiles: {} },
+        requireConfig: 'required' as const,
       },
     };
     cache.getCache.mockReturnValue(repoCache);
@@ -112,8 +114,79 @@ describe('workers/repository/reconfigure/index', () => {
       reconfigureBranchSha,
       isConfigValid: true,
       extractionSucceeded: true,
+      requireConfig: 'required',
     });
     expect(validate.validateReconfigureBranch).not.toHaveBeenCalled();
+  });
+
+  describe('when requireConfig changes without a new commit', () => {
+    beforeEach(() => {
+      platform.findPr.mockResolvedValue(null);
+    });
+
+    it('re-checks a branch that passed with requireConfig=optional', async () => {
+      cache.getCache.mockReturnValue({
+        reconfigureBranchCache: {
+          reconfigureBranchSha,
+          isConfigValid: true,
+          requireConfig: 'optional',
+        },
+      });
+      GlobalConfig.set({ requireConfig: 'required' });
+      utils.getReconfigureConfig.mockResolvedValue({
+        ok: false,
+        errMessage: 'Validation Failed - No config file found',
+      });
+
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(utils.getReconfigureConfig).toHaveBeenCalledOnce();
+      expect(utils.setBranchStatus).toHaveBeenCalledExactlyOnceWith(
+        'prefix/reconfigure',
+        'Validation Failed - No config file found',
+        'red',
+        'config-validation',
+      );
+    });
+
+    it('re-checks a branch that failed with requireConfig=required', async () => {
+      cache.getCache.mockReturnValue({
+        reconfigureBranchCache: {
+          reconfigureBranchSha,
+          isConfigValid: false,
+          requireConfig: 'required',
+        },
+      });
+      GlobalConfig.set({ requireConfig: 'optional' });
+      utils.getReconfigureConfig.mockResolvedValue({
+        ok: true,
+        configFileName: null,
+        config: {},
+      });
+
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(utils.getReconfigureConfig).toHaveBeenCalledOnce();
+      expect(utils.setBranchStatus).toHaveBeenCalledExactlyOnceWith(
+        'prefix/reconfigure',
+        'Validation Successful',
+        'green',
+        'config-validation',
+      );
+    });
+
+    it('re-checks a branch cached without requireConfig', async () => {
+      cache.getCache.mockReturnValue({
+        reconfigureBranchCache: {
+          reconfigureBranchSha,
+          isConfigValid: true,
+        },
+      });
+
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(utils.getReconfigureConfig).toHaveBeenCalledOnce();
+    });
   });
 
   it('skips if error while finding reconfigure config', async () => {
@@ -155,6 +228,67 @@ describe('workers/repository/reconfigure/index', () => {
     });
     await expect(checkReconfigureBranch(config, repoConfig)).toResolve();
     expect(prComment.ensureReconfigurePrComment).toHaveBeenCalled();
+  });
+
+  it('tells the pr comment that the config file is kept', async () => {
+    await checkReconfigureBranch(config, repoConfig);
+
+    expect(prComment.ensureReconfigurePrComment).toHaveBeenCalledWith(
+      expect.anything(),
+      {},
+      [expect.anything()],
+      'prefix/reconfigure',
+      { number: 1 },
+      false,
+    );
+  });
+
+  describe('when the reconfigure branch has no config file', () => {
+    beforeEach(() => {
+      utils.getReconfigureConfig.mockResolvedValue({
+        ok: true,
+        configFileName: null,
+        config: {},
+      });
+    });
+
+    it('passes the status check without validating a config file', async () => {
+      platform.findPr.mockResolvedValue(null);
+
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(validate.validateReconfigureBranch).not.toHaveBeenCalled();
+      expect(utils.setBranchStatus).toHaveBeenCalledExactlyOnceWith(
+        'prefix/reconfigure',
+        'Validation Successful',
+        'green',
+        'config-validation',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'No reconfigure pr found. Skipping dependencies extraction',
+      );
+    });
+
+    it('extracts deps and tells the pr comment that no config file is used', async () => {
+      await checkReconfigureBranch(config, repoConfig);
+
+      expect(validate.validateReconfigureBranch).not.toHaveBeenCalled();
+      expect(process.extractDependencies).toHaveBeenCalled();
+      expect(prComment.ensureReconfigurePrComment).toHaveBeenCalledWith(
+        expect.anything(),
+        {},
+        [expect.anything()],
+        'prefix/reconfigure',
+        { number: 1 },
+        true,
+      );
+      expect(utils.setBranchStatus).toHaveBeenLastCalledWith(
+        'prefix/reconfigure',
+        'Validation Successful',
+        'green',
+        'config-validation',
+      );
+    });
   });
 
   it('passes the default branch to the extraction config', async () => {

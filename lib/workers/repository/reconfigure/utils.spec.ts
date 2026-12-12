@@ -1,4 +1,6 @@
 import { fs, logger } from '~test/util.ts';
+import { GlobalConfig } from '../../../config/global.ts';
+import { InheritConfig } from '../../../config/inherit.ts';
 import * as _merge from '../init/merge.ts';
 import { getReconfigureBranchName, getReconfigureConfig } from './utils.ts';
 
@@ -11,6 +13,8 @@ const reconfigureBranch = 'renovate/reconfigure';
 describe('workers/repository/reconfigure/utils', () => {
   describe('getReconfigureConfig()', () => {
     beforeEach(() => {
+      GlobalConfig.reset();
+      InheritConfig.reset();
       merge.detectConfigFile.mockResolvedValue('renovate.json');
     });
 
@@ -22,6 +26,51 @@ describe('workers/repository/reconfigure/utils', () => {
         errMessage: 'Validation Failed - No config file found',
       });
     });
+
+    it('fails if no config file found and requireConfig=required', async () => {
+      GlobalConfig.set({ requireConfig: 'required' });
+      merge.detectConfigFile.mockResolvedValue(null);
+      const res = await getReconfigureConfig(reconfigureBranch);
+      expect(res).toEqual({
+        ok: false,
+        errMessage: 'Validation Failed - No config file found',
+      });
+    });
+
+    it.each(['optional', 'ignored'] as const)(
+      'uses only the global and inherited config if no config file found and requireConfig=%s',
+      async (requireConfig) => {
+        GlobalConfig.set({ requireConfig });
+        merge.detectConfigFile.mockResolvedValue(null);
+        const res = await getReconfigureConfig(reconfigureBranch);
+        expect(res).toEqual({ ok: true, config: {}, configFileName: null });
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          `Config file is not required (requireConfig=${requireConfig}), the repository will use only the global and inherited config`,
+        );
+      },
+    );
+
+    it('uses the inherited requireConfig value', async () => {
+      GlobalConfig.set({ requireConfig: 'required' });
+      InheritConfig.set({ requireConfig: 'optional' });
+      merge.detectConfigFile.mockResolvedValue(null);
+      const res = await getReconfigureConfig(reconfigureBranch);
+      expect(res).toEqual({ ok: true, config: {}, configFileName: null });
+    });
+
+    it.each(['required', 'optional', 'ignored'] as const)(
+      'reads the config file if present and requireConfig=%s',
+      async (requireConfig) => {
+        GlobalConfig.set({ requireConfig });
+        fs.readLocalFile.mockResolvedValue('{"labels": ["label"]}');
+        const res = await getReconfigureConfig(reconfigureBranch);
+        expect(res).toEqual({
+          ok: true,
+          config: { labels: ['label'] },
+          configFileName: 'renovate.json',
+        });
+      },
+    );
 
     it('handles error while reading reconfigure config file', async () => {
       fs.readLocalFile.mockResolvedValue(null);

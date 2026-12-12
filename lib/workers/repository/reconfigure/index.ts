@@ -5,6 +5,7 @@ import { logger } from '../../../logger/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
 import { scm } from '../../../modules/platform/scm.ts';
 import { getCache } from '../../../util/cache/repository/index.ts';
+import { getInheritedOrGlobal } from '../../../util/common.ts';
 import { getBranchCommit } from '../../../util/git/index.ts';
 import { mergeInheritedConfig } from '../init/inherited.ts';
 import { mergeRenovateConfig } from '../init/merge.ts';
@@ -62,7 +63,12 @@ export async function checkReconfigureBranch(
 
   // only use valid cached information
   const isCacheUsable = !existingPr || reconfigureCache?.extractionSucceeded;
-  if (reconfigureCache?.reconfigureBranchSha === branchSha && isCacheUsable) {
+  // requireConfig decides whether a branch without config file is accepted
+  if (
+    reconfigureCache?.reconfigureBranchSha === branchSha &&
+    reconfigureCache.requireConfig === getInheritedOrGlobal('requireConfig') &&
+    isCacheUsable
+  ) {
     logger.debug('Skipping validation check as branch sha is unchanged');
     return;
   }
@@ -76,19 +82,29 @@ export async function checkReconfigureBranch(
     return;
   }
 
-  const isValidConfig = await validateReconfigureBranch(
-    config,
-    result.config,
-    result.configFileName,
-    existingPr,
-  );
-
-  if (!isValidConfig) {
-    logger.debug(
-      'Found errors in reconfigure config. Skipping dependencies extraction',
+  // without a config file there is nothing to validate: the repository uses only the global and inherited config
+  if (result.configFileName === null) {
+    await setBranchStatus(
+      reconfigureBranch,
+      'Validation Successful',
+      'green',
+      context,
     );
-    await scm.checkoutBranch(config.defaultBranch!);
-    return;
+  } else {
+    const isValidConfig = await validateReconfigureBranch(
+      config,
+      result.config,
+      result.configFileName,
+      existingPr,
+    );
+
+    if (!isValidConfig) {
+      logger.debug(
+        'Found errors in reconfigure config. Skipping dependencies extraction',
+      );
+      await scm.checkoutBranch(config.defaultBranch!);
+      return;
+    }
   }
 
   if (!existingPr) {
@@ -146,6 +162,7 @@ export async function checkReconfigureBranch(
     extractResult.branches,
     reconfigureBranch,
     existingPr,
+    result.configFileName === null,
   );
 
   await setBranchStatus(
