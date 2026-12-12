@@ -1,10 +1,16 @@
 import type { RenovateConfig } from '../../../../../config/types.ts';
 import { PLATFORM_FAMILIES } from '../../../../../constants/index.ts';
+import { logger } from '../../../../../logger/index.ts';
 import type { PrDebugData } from '../../../../../modules/platform/index.ts';
 import { platform } from '../../../../../modules/platform/index.ts';
+import {
+  fitSections,
+  getBodyLength,
+} from '../../../../../modules/platform/utils/pr-body.ts';
 import { detectPlatform } from '../../../../../util/common.ts';
 import { regEx } from '../../../../../util/regex.ts';
 import { toBase64 } from '../../../../../util/string.ts';
+import { safeStringify } from '../../../../../util/stringify.ts';
 import * as template from '../../../../../util/template/index.ts';
 import { joinUrlParts } from '../../../../../util/url.ts';
 import type { BranchConfig } from '../../../../types.ts';
@@ -95,6 +101,69 @@ interface PrBodyConfig {
 
 const rebasingRegex = regEx(/\*\*Rebasing\*\*: .*/);
 
+interface PrBodyContent extends Record<string, string> {
+  notes: string;
+  changelogs: string;
+}
+
+function compilePrBody(
+  prBodyTemplate: string,
+  content: PrBodyContent,
+  debugData: PrDebugData,
+): string {
+  let prBody = template.compile(prBodyTemplate, content, false);
+  prBody = prBody.trim();
+  prBody = prBody.replace(regEx(/\n\n\n+/g), '\n\n');
+  const prDebugData64 = toBase64(safeStringify(debugData));
+  return `${prBody}\n<!--renovate-debug:${prDebugData64}-->\n`;
+}
+
+function massagePrBody(
+  compiledBody: string,
+  prBodyConfig: PrBodyConfig,
+  rebaseLabel: string | undefined,
+): string {
+  let prBody = platform.massageMarkdown(compiledBody, rebaseLabel);
+
+  if (prBodyConfig.rebasingNotice) {
+    prBody = prBody.replace(
+      rebasingRegex,
+      `**Rebasing**: ${prBodyConfig.rebasingNotice}`,
+    );
+  }
+  return prBody;
+}
+
+/**
+ * Cuts the `changelogs` and `notes` sections, changelogs first, until the rendered body is short enough for the platform. All other sections are kept.
+ */
+function fitContentToLimit(
+  prBodyTemplate: string,
+  content: PrBodyContent,
+  prBodyConfig: PrBodyConfig,
+  rebaseLabel: string | undefined,
+): PrBodyContent {
+  const maxLength = platform.maxBodyLength();
+  const fitted = fitSections(
+    content,
+    ['notes', 'changelogs'],
+    (sections) =>
+      getBodyLength(
+        compilePrBody(prBodyTemplate, sections, prBodyConfig.debugData),
+        (compiledBody) =>
+          massagePrBody(compiledBody, prBodyConfig, rebaseLabel),
+        maxLength,
+      ),
+    maxLength,
+  );
+  if (fitted !== content) {
+    logger.debug(
+      `Truncated PR body sections due to platform limitation of ${maxLength} characters`,
+    );
+  }
+  return fitted;
+}
+
 // TODO: `branchConfig` and `config`are the same object
 export function getPrBody(
   branchConfig: BranchConfig,
@@ -108,7 +177,7 @@ export function getPrBody(
     warnings += getDepWarningsPR(
       branchConfig.packageFiles,
       config,
-      branchConfig.dependencyDashboard,
+      branchConfig.dependencyDashboard?.enabled,
     );
   }
   const content = {
@@ -124,20 +193,18 @@ export function getPrBody(
 
   let prBody = '';
   if (branchConfig.prBodyTemplate) {
-    const prBodyTemplate = branchConfig.prBodyTemplate;
-    prBody = template.compile(prBodyTemplate, content, false);
-    prBody = prBody.trim();
-    prBody = prBody.replace(regEx(/\n\n\n+/g), '\n\n');
-    const prDebugData64 = toBase64(JSON.stringify(prBodyConfig.debugData));
-    prBody += `\n<!--renovate-debug:${prDebugData64}-->\n`;
-    prBody = platform.massageMarkdown(prBody, config.rebaseLabel);
-
-    if (prBodyConfig?.rebasingNotice) {
-      prBody = prBody.replace(
-        rebasingRegex,
-        `**Rebasing**: ${prBodyConfig.rebasingNotice}`,
-      );
-    }
+    const { prBodyTemplate } = branchConfig;
+    const fittedContent = fitContentToLimit(
+      prBodyTemplate,
+      content,
+      prBodyConfig,
+      config.rebaseLabel,
+    );
+    prBody = massagePrBody(
+      compilePrBody(prBodyTemplate, fittedContent, prBodyConfig.debugData),
+      prBodyConfig,
+      config.rebaseLabel,
+    );
   }
   return prBody;
 }

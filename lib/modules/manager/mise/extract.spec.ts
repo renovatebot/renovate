@@ -1440,6 +1440,26 @@ describe('modules/manager/mise/extract', () => {
       expect(result?.lockFiles).toEqual(['mise.lock']);
     });
 
+    it('reads the root lock file of a monorepo', async () => {
+      fs.localPathExists.mockImplementation((path) =>
+        Promise.resolve(path === 'mise.toml'),
+      );
+      fs.readLocalFile.mockImplementation((path) =>
+        Promise.resolve(
+          path === 'mise.toml'
+            ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+            : lockFileContent,
+        ),
+      );
+      const content = codeBlock`
+        [tools]
+        node = "20"
+      `;
+      const result = await extractPackageFile(content, 'app/mise.toml');
+      expect(result?.lockFiles).toEqual(['mise.lock']);
+      expect(fs.readLocalFile).toHaveBeenCalledWith('mise.lock', 'utf8');
+    });
+
     it('handles missing lock file gracefully', async () => {
       fs.readLocalFile.mockResolvedValueOnce(null);
       const content = codeBlock`
@@ -1451,7 +1471,7 @@ describe('modules/manager/mise/extract', () => {
       expect(result?.lockFiles).toBeUndefined();
     });
 
-    it('handles malformed lock file gracefully', async () => {
+    it('lists a malformed lock file without locked versions', async () => {
       fs.readLocalFile.mockResolvedValueOnce('invalid toml {{{{');
       const content = codeBlock`
         [tools]
@@ -1459,7 +1479,7 @@ describe('modules/manager/mise/extract', () => {
       `;
       const result = await extractPackageFile(content, 'mise.toml');
       expect(result?.deps[0]).not.toHaveProperty('lockedVersion');
-      expect(result?.lockFiles).toBeUndefined();
+      expect(result?.lockFiles).toEqual(['mise.lock']);
     });
 
     it('works with environment-specific lock files', async () => {

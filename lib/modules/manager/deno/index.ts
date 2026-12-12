@@ -2,6 +2,7 @@ import type { Category } from '../../../constants/index.ts';
 import { DenoDatasource } from '../../datasource/deno/index.ts';
 import { JsrDatasource } from '../../datasource/jsr/index.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { getRangeStrategy } from '../npm/index.ts'; // for node-compat
 export { updateArtifacts } from './artifacts.ts';
@@ -15,9 +16,10 @@ export const url =
 export const categories: Category[] = ['js'];
 
 export const supersedesManagers = ['npm'];
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['deno.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['deno.lock'],
+  delegatedToPackageManager: true,
+};
 export const supportedDatasources = [
   NpmDatasource.id,
   JsrDatasource.id,

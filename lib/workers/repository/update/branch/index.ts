@@ -12,6 +12,7 @@ import {
   ensureComment,
   ensureCommentRemoval,
 } from '../../../../modules/platform/comment.ts';
+import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
 import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
@@ -129,10 +130,10 @@ export async function processBranch(
   );
   try {
     // Check if branch already existed
-    const existingPr =
-      !branchPr || config.automerge
-        ? await prAlreadyExisted(config)
-        : undefined;
+    let existingPr: Pr | null | undefined;
+    if (!branchPr || config.automerge) {
+      existingPr = await prAlreadyExisted(config);
+    }
     if (existingPr?.state === 'merged') {
       logger.debug(`Matching PR #${existingPr.number} was merged previously`);
       if (config.automerge) {
@@ -225,7 +226,7 @@ export async function processBranch(
       };
     }
     if (branchExists) {
-      // check if branch is labelled to stop
+      // check if branch is labeled to stop
       config.stopUpdating = branchPr?.labels?.includes(
         config.stopUpdatingLabel!,
       );
@@ -304,15 +305,14 @@ export async function processBranch(
             };
           }
         }
-      } else if (
-        branchIsModified &&
-        !dependencyDashboardCheck &&
-        !(await findClosedPrForModifiedBranch(config))
-      ) {
-        return {
-          branchExists,
-          result: 'pr-edited',
-        };
+      } else if (branchIsModified && !dependencyDashboardCheck) {
+        const closedPr = await findClosedPrForModifiedBranch(config);
+        if (!closedPr) {
+          return {
+            branchExists,
+            result: 'pr-edited',
+          };
+        }
       }
     }
 
@@ -524,9 +524,15 @@ export async function processBranch(
       }
       const forcedManually = userRebaseRequested || !branchExists;
 
-      config.isConflicted ??=
-        branchExists &&
-        (await scm.isBranchConflicted(config.baseBranch, config.branchName));
+      if (config.isConflicted === undefined) {
+        config.isConflicted = false;
+        if (branchExists) {
+          config.isConflicted = await scm.isBranchConflicted(
+            config.baseBranch,
+            config.branchName,
+          );
+        }
+      }
       config.forceCommit = forcedManually || config.isConflicted;
 
       // compile commit message with body, which maybe needs changelogs
@@ -582,6 +588,7 @@ export async function processBranch(
           await platform.reattemptPlatformAutomerge({
             number: branchPr.number,
             platformPrOptions,
+            sha: commitSha,
           });
         }
       }
@@ -591,6 +598,16 @@ export async function processBranch(
       }
     }
     if (!commitSha && !branchExists) {
+      // Artifact errors are normally reported on the PR. With nothing to commit
+      // there is no PR, e.g. when lock file maintenance fails, so warn instead.
+      // Avoid the `artifactErrors` key so the Dependency Dashboard shows it.
+      // Skip dry-run, where nothing is ever committed.
+      if (config.artifactErrors?.length && !GlobalConfig.get('dryRun')) {
+        logger.warn(
+          { errors: config.artifactErrors },
+          'Branch not created because artifact update failed',
+        );
+      }
       return {
         branchExists,
         result: 'no-work',
@@ -702,7 +719,7 @@ export async function processBranch(
     }
     // v8 ignore else -- TODO: add test #40625
     if (ensurePrResult.type === 'with-pr') {
-      const { pr } = ensurePrResult;
+      const { pr, isNewPr } = ensurePrResult;
       branchPr = pr;
       // Retry setting branch statuses after PR/MR creation so that
       // platforms using MR pipelines (e.g. GitLab) have a pipeline to
@@ -778,9 +795,9 @@ export async function processBranch(
 
         if (config.automerge) {
           logger.debug('PR is configured for automerge');
-          // skip automerge if there is a new commit since status checks aren't done yet
-          // v8 ignore else -- TODO: add test #40625
-          if (config.ignoreTests === true || !commitSha) {
+          // skip automerge if there is a new commit or a newly created PR since status checks aren't done yet
+          const statusChecksPending = !!commitSha || isNewPr;
+          if (config.ignoreTests === true || !statusChecksPending) {
             logger.debug('checking auto-merge');
             const prAutomergeResult = await checkAutoMerge(pr, config);
             if (prAutomergeResult?.automerged) {
@@ -790,6 +807,10 @@ export async function processBranch(
                 commitSha,
               };
             }
+          } else {
+            logger.debug(
+              'Skipping automerge until status checks are reported for the new commit or PR',
+            );
           }
         } else {
           logger.debug('PR is not configured for automerge');

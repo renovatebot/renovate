@@ -2,7 +2,7 @@ import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { mockDeep } from 'vitest-mock-extended';
 import { envMock, mockExecAll, mockExecSequence } from '~test/exec-util.ts';
-import { env, fs, git, hostRules, partial } from '~test/util.ts';
+import { env, fs, git, hostRules, partial, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type {
   InternalGlobalConfigOptions,
@@ -10,6 +10,7 @@ import type {
 } from '../../../config/types.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import * as docker from '../../../util/exec/docker/index.ts';
+import { ExecError } from '../../../util/exec/exec-error.ts';
 import type { StatusResult } from '../../../util/git/types.ts';
 import * as _datasource from '../../datasource/index.ts';
 import type { UpdateArtifactsConfig } from '../types.ts';
@@ -62,6 +63,7 @@ describe('modules/manager/mise/artifacts', () => {
     });
     GlobalConfig.set(adminConfig);
     docker.resetPrefetchedImages();
+    scm.getFileList.mockResolvedValue([]);
     git.getRepoStatus.mockResolvedValue(
       partial<StatusResult>({ modified: [], not_added: [], deleted: [] }),
     );
@@ -241,6 +243,83 @@ describe('modules/manager/mise/artifacts', () => {
         );
       },
     );
+  });
+
+  it('updates the root lock file of a monorepo from the project directory', async () => {
+    GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(path === 'mise.toml'),
+    );
+    const lockFiles = [
+      'existing content',
+      `[[tools.node]]\nversion = "24.16.0"\n`,
+    ];
+    fs.readLocalFile.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'mise.toml'
+          ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+          : (lockFiles.shift() ?? null),
+      ),
+    );
+    const execSnapshots = mockExecAll(safeMiseVersionOutput);
+
+    const res = await updateArtifacts({
+      packageFileName: 'app/mise.toml',
+      updatedDeps: [{ depName: 'node' }],
+      newPackageFileContent: '',
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: {
+          contents: expect.stringContaining('version = "24.16.0"'),
+          path: 'mise.lock',
+          type: 'addition',
+        },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: miseVersionCmd },
+      {
+        cmd: updateToolCmd,
+        options: { cwd: upath.join(adminConfig.localDir!, 'app') },
+      },
+    ]);
+    expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks');
+  });
+
+  it('trusts the monorepo root config before updating its lock file', async () => {
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(path === 'mise.toml'),
+    );
+    const lockFiles = ['existing content', 'new content'];
+    fs.readLocalFile.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'mise.toml'
+          ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+          : (lockFiles.shift() ?? null),
+      ),
+    );
+    const execSnapshots = mockExecAll();
+
+    const res = await updateArtifacts({
+      packageFileName: 'apps/web/mise.toml',
+      updatedDeps: [{ depName: 'node' }],
+      newPackageFileContent: '',
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: { contents: 'new content', path: 'mise.lock', type: 'addition' },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'mise trust mise.toml' },
+      { cmd: 'mise trust ../../mise.toml' },
+      { cmd: updateToolCmd },
+    ]);
   });
 
   it('returns null when mise is not allowlisted and the detected version predates safe mode', async () => {
@@ -500,6 +579,56 @@ describe('modules/manager/mise/artifacts', () => {
     ]);
   });
 
+  it('includes generated sidecars in targeted artifact updates', async () => {
+    const updatedLockFile =
+      '[[tools."npm:renovate"]]\nversion = "44.134.1"\naube = { path = ".mise/locks/npm-renovate/44.134.1~aa673d8d", digest = "sha256:new" }\n';
+    fs.readLocalFile
+      .mockResolvedValueOnce('original lockfile')
+      .mockResolvedValueOnce(updatedLockFile)
+      .mockResolvedValueOnce('updated generated package manifest');
+    git.getRepoStatus.mockResolvedValueOnce(
+      partial<StatusResult>({
+        modified: ['.mise/locks/npm-renovate/44.134.1~aa673d8d/package.json'],
+        not_added: [],
+        deleted: [],
+      }),
+    );
+    const execSnapshots = mockExecAll();
+
+    const res = await updateArtifacts({
+      packageFileName: 'mise.toml',
+      updatedDeps: [{ depName: 'npm:renovate' }],
+      newPackageFileContent: '[tools]\n"npm:renovate" = "44.134.1"\n',
+      newLockFileContent: updatedLockFile,
+      config,
+    });
+
+    expect(res).toEqual([
+      {
+        file: {
+          type: 'addition',
+          path: 'mise.lock',
+          contents: updatedLockFile,
+        },
+      },
+      {
+        file: {
+          type: 'addition',
+          path: '.mise/locks/npm-renovate/44.134.1~aa673d8d/package.json',
+          contents: 'updated generated package manifest',
+        },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: trustCmd },
+      { cmd: 'mise lock npm:renovate' },
+    ]);
+    expect(fs.writeLocalFile).toHaveBeenCalledWith(
+      'mise.lock',
+      updatedLockFile,
+    );
+  });
+
   it('returns regenerated content that matches the in-memory update', async () => {
     const originalLockFile = '[[tools.node]]\nversion = "20.0.0"\n';
     const updatedLockFile = '[[tools.node]]\nversion = "22.0.0"\n';
@@ -579,7 +708,7 @@ describe('modules/manager/mise/artifacts', () => {
       config: lockMaintenanceConfig,
     });
 
-    // version probe returns nothing here, so no --bump
+    // Fall back to plain lock when the mise version cannot be detected.
     expect(execSnapshots).toMatchObject([
       { cmd: miseVersionCmd },
       { cmd: trustCmd },
@@ -1033,6 +1162,333 @@ describe('modules/manager/mise/artifacts', () => {
         },
       },
     ]);
+  });
+
+  describe('local includes', () => {
+    const updatedLockFile = `[[tools.jq]]\nversion = "1.8.2"\n`;
+
+    /**
+     * Mocks the repository files. A lock file reads as its existing content
+     * first, and as `updatedLockFile` after that, as if `mise lock` ran.
+     */
+    function mockRepository(
+      configFiles: Record<string, string>,
+      lockFiles: string[],
+    ): void {
+      scm.getFileList.mockResolvedValue([
+        ...Object.keys(configFiles),
+        ...lockFiles,
+      ]);
+      const readLockFiles = new Set<string>();
+      fs.readLocalFile.mockImplementation((file: string) => {
+        if (lockFiles.includes(file)) {
+          const content = readLockFiles.has(file)
+            ? updatedLockFile
+            : 'existing content';
+          readLockFiles.add(file);
+          return Promise.resolve(content);
+        }
+        return Promise.resolve(configFiles[file] ?? null);
+      });
+    }
+
+    function lockFileAddition(path: string) {
+      return { file: { contents: updatedLockFile, path, type: 'addition' } };
+    }
+
+    it('updates the lock files of the config files which include the package file', async () => {
+      mockRepository(
+        {
+          'project/mise.toml': 'include = ["../tools/shared.toml"]',
+          'tools/shared.toml': '[tools]\njq = "1.7.1"',
+        },
+        ['project/mise.lock'],
+      );
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '[tools]\njq = "1.8.2"\n',
+        config,
+      });
+
+      expect(res).toEqual([lockFileAddition('project/mise.lock')]);
+      expect(fs.writeLocalFile).toHaveBeenCalledWith(
+        'tools/shared.toml',
+        '[tools]\njq = "1.8.2"\n',
+      );
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: trustCmd,
+          options: { cwd: '/tmp/github/some/repo/project' },
+        },
+        {
+          cmd: 'mise lock jq',
+          options: { cwd: '/tmp/github/some/repo/project' },
+        },
+      ]);
+    });
+
+    it('installs python and uv when the lock file of an including config file locks Python tools', async () => {
+      GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
+      datasource.getPkgReleases.mockResolvedValue({
+        releases: [{ version: '1.0.0' }],
+      });
+      const files: Record<string, string> = {
+        'project/mise.toml': 'include = ["../tools/shared.toml"]',
+        'project/mise.lock': `[[tools."pypi:black"]]\nversion = "24.10.0"\n`,
+        'tools/shared.toml': '[tools]\njq = "1.7.1"',
+      };
+      scm.getFileList.mockResolvedValue(Object.keys(files));
+      fs.readLocalFile.mockImplementation((file: string) =>
+        Promise.resolve(files[file] ?? null),
+      );
+      const execSnapshots = mockExecAll();
+
+      await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '[tools]\njq = "1.8.2"\n',
+        config,
+      });
+
+      expect(execSnapshots.map(({ cmd }) => cmd)).toEqual(
+        expect.arrayContaining([
+          'install-tool python 1.0.0',
+          'install-tool uv 1.0.0',
+          'mise lock jq',
+        ]),
+      );
+    });
+
+    it('updates a monorepo root lock file from the including config file', async () => {
+      mockRepository(
+        {
+          'mise.toml': 'monorepo_root = true\n[monorepo]\nlockfile = true',
+          'apps/web/mise.toml': 'include = ["../../tools/shared.toml"]',
+          'tools/shared.toml': '[tools]\njq = "1.7.1"',
+        },
+        [],
+      );
+      const lockFiles = [
+        'existing content',
+        'existing content',
+        updatedLockFile,
+      ];
+      const readConfigFile = fs.readLocalFile.getMockImplementation()!;
+      fs.readLocalFile.mockImplementation((path: string) =>
+        path === 'mise.lock'
+          ? Promise.resolve(lockFiles.shift() ?? null)
+          : readConfigFile(path, 'utf8'),
+      );
+      fs.localPathExists.mockImplementation((path) =>
+        Promise.resolve(path === 'mise.toml'),
+      );
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '[tools]\njq = "1.8.2"\n',
+        newLockFileContent: 'new lock content',
+        config,
+      });
+
+      expect(res).toEqual([lockFileAddition('mise.lock')]);
+      expect(fs.writeLocalFile).toHaveBeenCalledWith(
+        'mise.lock',
+        'new lock content',
+      );
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mise trust mise.toml',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
+        },
+        {
+          cmd: 'mise trust ../../mise.toml',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
+        },
+        {
+          cmd: 'mise lock jq',
+          options: { cwd: '/tmp/github/some/repo/apps/web' },
+        },
+      ]);
+    });
+
+    it('updates the own lock file and each lock file of an including config file once', async () => {
+      mockRepository(
+        {
+          'a/.config/mise/conf.d/one.toml':
+            'include = ["../../../../tools/mise.toml"]',
+          'a/.config/mise/conf.d/two.toml':
+            'include = ["../../../../tools/mise.toml"]',
+          'b/mise.toml': 'include = ["../tools/mise.toml"]',
+          'c/mise.toml': 'include = ["other.toml"]',
+          'tools/mise.toml': '[tools]\njq = "1.7.1"',
+        },
+        ['tools/mise.lock', 'a/.config/mise/mise.lock'],
+      );
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/mise.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      // b/mise.toml has no lock file
+      expect(res).toEqual([
+        lockFileAddition('tools/mise.lock'),
+        lockFileAddition('a/.config/mise/mise.lock'),
+      ]);
+      expect(execSnapshots).toMatchObject([
+        { cmd: trustCmd, options: { cwd: '/tmp/github/some/repo/tools' } },
+        {
+          cmd: 'mise lock jq',
+          options: { cwd: '/tmp/github/some/repo/tools' },
+        },
+        {
+          cmd: 'mise trust one.toml',
+          options: { cwd: '/tmp/github/some/repo/a/.config/mise/conf.d' },
+        },
+        {
+          cmd: 'mise lock jq',
+          options: { cwd: '/tmp/github/some/repo/a/.config/mise/conf.d' },
+        },
+      ]);
+    });
+
+    it('uses the lock flags of the including config file', async () => {
+      mockRepository(
+        { 'mise.test.local.toml': 'include = ["tools/shared.toml"]' },
+        ['mise.test.local.lock'],
+      );
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(res).toEqual([lockFileAddition('mise.test.local.lock')]);
+      expect(execSnapshots).toMatchObject([
+        { cmd: trustEnvLocalCmd },
+        {
+          cmd: 'mise lock --local jq',
+          options: { env: expect.objectContaining({ MISE_ENV: 'test' }) },
+        },
+      ]);
+    });
+
+    it('returns an artifact error for an including config file whose lock fails', async () => {
+      mockRepository({ 'mise.toml': 'include = ["tools/shared.toml"]' }, [
+        'mise.lock',
+      ]);
+      mockExecSequence([
+        new ExecError('exec error', {
+          cmd: 'mise lock jq',
+          stdout: '',
+          stderr: 'mise lock failed',
+          options: {},
+        }),
+      ]);
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(res).toEqual([
+        {
+          artifactError: {
+            fileName: 'mise.lock',
+            stderr: 'mise lock failed',
+          },
+        },
+      ]);
+    });
+
+    it('returns each sidecar once when sidecar directories are nested', async () => {
+      mockRepository(
+        {
+          'mise.toml': 'include = ["tools/shared.toml"]',
+          'mise.test.toml': 'include = ["tools/shared.toml"]',
+          '.mise/locks/mise.test/npm-prettier/3.9.9/package.json':
+            'new package.json',
+        },
+        ['mise.lock', 'mise.test.lock'],
+      );
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: [],
+          not_added: ['.mise/locks/mise.test/npm-prettier/3.9.9/package.json'],
+          deleted: [],
+        }),
+      );
+      mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'npm:prettier' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks');
+      expect(git.getRepoStatus).toHaveBeenCalledWith('.mise/locks/mise.test');
+      expect(res).toEqual([
+        lockFileAddition('mise.lock'),
+        lockFileAddition('mise.test.lock'),
+        {
+          file: {
+            contents: 'new package.json',
+            path: '.mise/locks/mise.test/npm-prettier/3.9.9/package.json',
+            type: 'addition',
+          },
+        },
+      ]);
+    });
+
+    it('does not look for including config files in safe mode', async () => {
+      GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
+      mockRepository({ 'mise.toml': 'include = ["tools/shared.toml"]' }, [
+        'mise.lock',
+      ]);
+      const execSnapshots = mockExecAll(safeMiseVersionOutput);
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [{ depName: 'jq' }],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(res).toBeNull();
+      expect(scm.getFileList).not.toHaveBeenCalled();
+      expect(execSnapshots).toEqual([]);
+    });
+
+    it('does not look for including config files for lock file maintenance', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(null);
+      const execSnapshots = mockExecAll();
+
+      const res = await updateArtifacts({
+        packageFileName: 'tools/shared.toml',
+        updatedDeps: [],
+        newPackageFileContent: '',
+        config: lockMaintenanceConfig,
+      });
+
+      expect(res).toBeNull();
+      expect(scm.getFileList).not.toHaveBeenCalled();
+      expect(execSnapshots).toEqual([]);
+    });
   });
 
   describe('updateLockedDependency', () => {

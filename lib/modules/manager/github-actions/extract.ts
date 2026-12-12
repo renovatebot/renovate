@@ -103,6 +103,7 @@ function extractRepositoryAction(
   const pathSuffix = subPath ? `/${subPath}` : '';
   const commentWs = commentPrecedingWhitespace || ' ';
   const isReusableWorkflow = !!subPath && reusableWorkflowPathRe.test(subPath);
+  const commentValuePrefix = commentData.ratchetPrefix ?? '';
 
   const dep: PackageDependency = {
     depName,
@@ -110,7 +111,7 @@ function extractRepositoryAction(
     versioning: githubActionsVersioning.id,
     depType: isReusableWorkflow ? 'workflow' : 'action',
     replaceString: valueString,
-    autoReplaceStringTemplate: `${quote}{{depName}}${pathSuffix}@{{#if newDigest}}{{newDigest}}${quote}{{#if newValue}}${commentWs}# {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}${quote}{{/unless}}`,
+    autoReplaceStringTemplate: `${quote}{{depName}}${pathSuffix}@{{#if newDigest}}{{newDigest}}${quote}{{#if newValue}}${commentWs}# ${commentValuePrefix}{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}${quote}{{/unless}}`,
     ...(isExplicitHostname
       ? detectDatasource(registryUrl)
       : customRegistryUrlsPackageDependency),
@@ -123,9 +124,10 @@ function extractRepositoryAction(
   // Extend replaceString to include relevant comment portions:
   // - Pinned version or ref: include only up to the matched token (truncate trailing text)
   // - Ratchet exclude: include the full comment to preserve the marker
-  const pinComment =
-    commentData.pinnedVersion ??
-    (isSha(ref) || isShortSha(ref) ? commentData.ref : undefined);
+  let pinComment = commentData.pinnedVersion;
+  if (isSha(ref) || isShortSha(ref)) {
+    pinComment ??= commentData.ref;
+  }
   if (
     pinComment &&
     !is.undefined(commentData.index) &&

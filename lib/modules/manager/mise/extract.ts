@@ -43,7 +43,7 @@ import {
 } from './constraints.ts';
 import { extractGitReference } from './git-reference.ts';
 import { extractInclude } from './include.ts';
-import { getLockFileName, getLockedVersion } from './lockfile.ts';
+import { findLockFile, getLockedVersion } from './lockfile.ts';
 import type { MiseTool, MiseToolOptions, MiseToolValue } from './schema.ts';
 import { MiseLockFile } from './schema.ts';
 import type { BackendToolingConfig, ToolingDefinition } from './types.ts';
@@ -123,7 +123,7 @@ export async function extractPackageFile(
     return null;
   }
 
-  const lockFileName = getLockFileName(packageFile);
+  const { lockFileName } = await findLockFile(packageFile);
   const lockFileContent = await readLocalFile(lockFileName, 'utf8');
   let lockFileData: MiseLockFile | undefined;
   if (lockFileContent) {
@@ -144,7 +144,7 @@ export async function extractPackageFile(
   const deps = [...toolDeps, ...taskFileDeps, ...includeDeps];
   const result: PackageFileContent = { deps };
 
-  if (lockFileData) {
+  if (lockFileContent) {
     result.lockFiles = [lockFileName];
   }
 
@@ -272,7 +272,7 @@ function getToolConfig(
       // Otherwise, see if we have any known short tool names that are in the `mise-registry.json` data file
       const backends = getOrderedMiseRegistryBackends(toolName);
 
-      // prioritise the github backend as the best source for data
+      // prioritize the github backend as the best source for data
       if (backends.github) {
         const result = getToolConfig(
           'github',
@@ -368,11 +368,10 @@ function getConfigFromTooling(
     return null;
   } // Return null if no toolDefinition is found
 
-  return (
-    (isFunction(toolDefinition.config)
-      ? toolDefinition.config(version)
-      : toolDefinition.config) ?? null
-  ); // Ensure null is returned instead of undefined
+  const config = isFunction(toolDefinition.config)
+    ? toolDefinition.config(version)
+    : toolDefinition.config;
+  return config ?? null; // Ensure null is returned instead of undefined
 }
 
 function getLtsDatasource(

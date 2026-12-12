@@ -1,16 +1,21 @@
 import type { VulnerabilityAlertSource } from '../../../config/types.ts';
 import type { Category } from '../../../constants/index.ts';
 import { PypiDatasource } from '../../datasource/pypi/index.ts';
-import type { MinimumReleaseAgeSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 export { bumpPackageVersion } from './update.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['pdm.lock', 'uv.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager =
-  'Delegated to the underlying package manager CLI - `pdm` or `uv` - depending on which lockfile format the project uses.';
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['pdm.lock', 'uv.lock'],
+  delegatedToPackageManager:
+    'Delegated to the underlying package manager CLI - `pdm` or `uv` - depending on which lockfile format the project uses.',
+  extractListsLockFiles: true,
+};
 
 export const displayName = 'PEP 621';
 export const url = 'https://peps.python.org/pep-0621';

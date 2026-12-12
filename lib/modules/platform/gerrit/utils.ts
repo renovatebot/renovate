@@ -126,9 +126,10 @@ export function mapGerritChangeToPr(
     createdAt: convertGerritDateToISO(change.created),
     updatedAt: convertGerritDateToISO(change.updated),
     labels: change.hashtags,
-    reviewers: coerceArray(
-      change.reviewers?.REVIEWER?.map((reviewer) => reviewer.username!),
-    ),
+    // Gerrit lists every voter as a reviewer, the owner's own votes included
+    reviewers: coerceArray(change.reviewers?.REVIEWER)
+      .filter((reviewer) => reviewer._account_id !== change.owner._account_id)
+      .map((reviewer) => reviewer.username!),
     bodyStruct: {
       hash: hashBody(knownProperties?.prBody ?? findPullRequestBody(change)),
     },
