@@ -1,12 +1,19 @@
+import http from 'node:http';
+import https from 'node:https';
+import { isIPv4 } from 'node:net';
 import { isNonEmptyString, isUndefined } from '@sindresorhus/is';
-import { createGlobalProxyAgent } from 'global-agent';
 import { logger } from './logger/index.ts';
 import { validateProxyEnv } from './proxy-env.ts';
+import { setKeepAliveProxyEnv } from './util/http/keep-alive.ts';
+import { regEx } from './util/regex.ts';
 import { addSecretForSanitizing } from './util/sanitize.ts';
 import { decodeUserinfo, parseUrl } from './util/url.ts';
 
 const envVars = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'];
 const proxyEnvVarsWithCredentials = ['HTTP_PROXY', 'HTTPS_PROXY'];
+
+const defaultHttpAgent = http.globalAgent;
+const defaultHttpsAgent = https.globalAgent;
 
 let agent = false;
 
@@ -20,6 +27,37 @@ function sanitizeProxyCredentials(envVar: string): void {
       addSecretForSanitizing(password, 'global');
     }
   }
+}
+
+/**
+ * Converts an IPv4 wildcard such as `10.*` into the address range `10.0.0.0-10.255.255.255`, which Node.js matches.
+ */
+function toAddressRange(entry: string): string {
+  const prefix = entry.endsWith('.*') ? entry.slice(0, -2) : '';
+  const missing = Math.max(0, 4 - prefix.split('.').length);
+  const start = `${prefix}${'.0'.repeat(missing)}`;
+  if (!isIPv4(start)) {
+    return entry;
+  }
+  return `${start}-${prefix}${'.255'.repeat(missing)}`;
+}
+
+/**
+ * Builds the proxy settings for Node.js, keeping the conventions of `global-agent`, which Renovate used before: https requests fall back to `HTTP_PROXY`, and `NO_PROXY` may be separated by whitespace and contain IPv4 wildcards.
+ */
+function getProxyEnv(): http.ProxyEnv {
+  const noProxy = (process.env.NO_PROXY ?? '')
+    .split(regEx(/[\s,]+/))
+    .filter(isNonEmptyString)
+    .map(toAddressRange)
+    .join(',');
+  return {
+    HTTP_PROXY: process.env.HTTP_PROXY,
+    HTTPS_PROXY: isNonEmptyString(process.env.HTTPS_PROXY)
+      ? process.env.HTTPS_PROXY
+      : process.env.HTTP_PROXY,
+    NO_PROXY: noProxy,
+  };
 }
 
 export function bootstrap(): void {
@@ -45,12 +83,18 @@ export function bootstrap(): void {
     isNonEmptyString(process.env.HTTP_PROXY) ||
     isNonEmptyString(process.env.HTTPS_PROXY)
   ) {
-    createGlobalProxyAgent({
-      environmentVariableNamespace: '',
-    });
+    const proxyEnv = getProxyEnv();
+    // the same options as the global agents of Node.js, see `http.setGlobalProxyFromEnv`, which is not used as it would also send `fetch` through the proxy and rejects proxy URLs with a path
+    const options = { keepAlive: true, timeout: 5000, proxyEnv };
+    Object.assign(http, { globalAgent: new http.Agent(options) });
+    Object.assign(https, { globalAgent: new https.Agent(options) });
+    setKeepAliveProxyEnv(proxyEnv);
     agent = true;
   } else {
-    // for testing only, does not reset global agent
+    // undo an earlier call, so that `bootstrap` can run again in tests
+    Object.assign(http, { globalAgent: defaultHttpAgent });
+    Object.assign(https, { globalAgent: defaultHttpsAgent });
+    setKeepAliveProxyEnv(undefined);
     agent = false;
   }
 }
