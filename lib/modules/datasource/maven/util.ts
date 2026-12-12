@@ -371,9 +371,10 @@ export function getMavenUrl(
   repoUrl: string,
   path: string,
 ): URL {
+  const [registryBase] = repoUrl.split(regEx(/[?#]/), 1);
   return new URL(
     `${dependency.dependencyUrl}/${path}`,
-    ensureTrailingSlash(repoUrl),
+    ensureTrailingSlash(registryBase),
   );
 }
 
