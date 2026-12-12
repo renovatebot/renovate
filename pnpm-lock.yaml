@@ -349,8 +349,8 @@ importers:
         specifier: 3.0.1
         version: 3.0.1
       simple-git:
-        specifier: 4.1.0
-        version: 4.1.0(supports-color@7.2.0)
+        specifier: 4.2.0
+        version: 4.2.0(supports-color@7.2.0)
       slugify:
         specifier: 1.6.9
         version: 1.6.9
@@ -2206,8 +2206,8 @@ packages:
   '@simple-git/args-pathspec@1.0.4':
     resolution: {integrity: sha512-EtMX6XjRWSastG2SdkmSQByPtJ9dx/NIjnHbpQPCYt62j4RmSx5rgLTGpw0YCjF5h191gZOmBfheOT23cRSFdw==}
 
-  '@simple-git/argv-parser@3.0.0':
-    resolution: {integrity: sha512-MhLm6/9J7PiVZghJnaJG4tOc+rTotsSINJkjbUqZA7lYmYklOXdk+d0UZ8Pm8WFcMuxafx3oSUIYYYnPY92GTQ==}
+  '@simple-git/argv-parser@3.1.0':
+    resolution: {integrity: sha512-Xo+Vagm+DjV0es+cyBEnB/G7zCOV2Cgktdm4RCCqsBbXBwaS16wlr0sx91VU3fb9dY4qns40LPT8k3kkoVNmVA==}
 
   '@simple-libs/stream-utils@1.2.0':
     resolution: {integrity: sha512-KxXvfapcixpz6rVEB6HPjOUZT22yN6v0vI0urQSk1L8MlEWPDFCZkhw2xmkyoTGYeFw7tWTZd7e3lVzRZRN/EA==}
@@ -5351,8 +5351,8 @@ packages:
     resolution: {integrity: sha512-iuh+gPf28RkltuJC7W5MRi6XAjTDCAPC/prJUpQoG4vIP3MJZ+GTydVnodXA7pwvTKb2cA0m9OFZW/cdWy/I/w==}
     engines: {node: '>=6'}
 
-  simple-git@4.1.0:
-    resolution: {integrity: sha512-FZJESy4Vxahk4eOadmRsWF5TjhCrfpDP563j8jAMbMEi/phIHPDgzN/tDkRIZ2GyQdLKEeXMPXqA8hhWjAdQZA==}
+  simple-git@4.2.0:
+    resolution: {integrity: sha512-bWMorJRIj46j8avVv0xdkNkYauIZH+qwM7Suc6VybbSVGJBbDPMD7kuhddLXBX2WAGylsd6ipZ/QK4reO9+abw==}
 
   sinon@18.0.1:
     resolution: {integrity: sha512-a2N2TDY1uGviajJ6r4D1CyRAkzE9NNVlYOV1wX5xQDuAk0ONgzgRl0EjCQuRCPxOwp13ghsMwt9Gdldujs39qw==}
@@ -7617,7 +7617,7 @@ snapshots:
 
   '@simple-git/args-pathspec@1.0.4': {}
 
-  '@simple-git/argv-parser@3.0.0':
+  '@simple-git/argv-parser@3.1.0':
     dependencies:
       '@simple-git/args-pathspec': 1.0.4
 
@@ -10952,12 +10952,12 @@ snapshots:
       figures: 2.0.0
       pkg-conf: 2.1.0
 
-  simple-git@4.1.0(supports-color@7.2.0):
+  simple-git@4.2.0(supports-color@7.2.0):
     dependencies:
       '@kwsites/file-exists': 1.1.1(supports-color@7.2.0)
       '@kwsites/promise-deferred': 1.1.1
       '@simple-git/args-pathspec': 1.0.4
-      '@simple-git/argv-parser': 3.0.0
+      '@simple-git/argv-parser': 3.1.0
       debug: 4.4.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
