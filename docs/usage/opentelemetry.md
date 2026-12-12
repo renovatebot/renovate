@@ -68,6 +68,23 @@ Set the `OTEL_EXPORTER_OTLP_PROTOCOL` (or the signal-specific `OTEL_EXPORTER_OTL
 
 If neither variable is set, Renovate defaults to `http/json`
 
+#### Using the gRPC protocol
+
+!!! warning
+  Since Renovate v46, `@opentelemetry/exporter-trace-otlp-grpc` is no longer bundled with Renovate, as it pulls in many packages (including `@grpc/grpc-js`) that most users do not need.
+  You must install it yourself to use the `grpc` protocol.
+
+Install the package so that Renovate can resolve it, for example next to a global Renovate installation:
+
+```sh
+npm install -g renovate @opentelemetry/exporter-trace-otlp-grpc
+```
+
+If the protocol is `grpc` and the package can not be loaded, Renovate logs an error to `stderr` which names the package, and does not register an OTLP exporter.
+Renovate does not fall back to HTTP, because the protocol and usually the port of the collector differ.
+
+The `http/protobuf` and `http/json` protocols need no extra packages.
+
 ### File exporter
 
 The OpenTelemetry data can also be exported into a newline-delimited JSON (NDJSON) file, in OTLP JSON format.

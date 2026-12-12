@@ -1,6 +1,6 @@
+import { createRequire } from 'node:module';
 import * as api from '@opentelemetry/api';
 import { ProxyTracerProvider } from '@opentelemetry/api';
-import { OTLPTraceExporter as OTLPTraceExporterGrpc } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { OTLPTraceExporter as OTLPTraceExporterHttp } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPTraceExporter as OTLPTraceExporterProto } from '@opentelemetry/exporter-trace-otlp-proto';
 import {
@@ -20,6 +20,26 @@ import {
   init,
   instrument,
 } from './index.ts';
+
+vi.mock('node:module', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:module')>();
+  return Object.assign({}, actual, {
+    createRequire: vi.fn(actual.createRequire),
+  });
+});
+
+const grpcPackage = '@opentelemetry/exporter-trace-otlp-grpc';
+
+class FakeGrpcExporter {}
+
+function mockGrpcPackage(installed: boolean): void {
+  vi.mocked(createRequire).mockReturnValue(((id: string) => {
+    if (installed && id === grpcPackage) {
+      return { OTLPTraceExporter: FakeGrpcExporter };
+    }
+    throw new Error(`Cannot find module '${id}'`);
+  }) as unknown as NodeJS.Require);
+}
 
 function getOtlpExporter(nodeProvider: SdkTracerProvider): unknown {
   const spanProcessors = (nodeProvider as any)._activeSpanProcessor
@@ -168,6 +188,10 @@ describe('instrumentation/index', () => {
   });
 
   describe('OTLP exporter selection', () => {
+    beforeEach(() => {
+      mockGrpcPackage(true);
+    });
+
     function initWithProtocols(
       generic: string | undefined,
       traces: string | undefined,
@@ -192,17 +216,17 @@ describe('instrumentation/index', () => {
     it.each`
       generic            | traces             | expected
       ${undefined}       | ${undefined}       | ${OTLPTraceExporterHttp}
-      ${'grpc'}          | ${undefined}       | ${OTLPTraceExporterGrpc}
+      ${'grpc'}          | ${undefined}       | ${FakeGrpcExporter}
       ${'http/protobuf'} | ${undefined}       | ${OTLPTraceExporterProto}
       ${'http/json'}     | ${undefined}       | ${OTLPTraceExporterHttp}
       ${'http/jayson'}   | ${undefined}       | ${OTLPTraceExporterHttp}
-      ${undefined}       | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${undefined}       | ${'grpc'}          | ${FakeGrpcExporter}
       ${undefined}       | ${'http/protobuf'} | ${OTLPTraceExporterProto}
       ${undefined}       | ${'http/json'}     | ${OTLPTraceExporterHttp}
-      ${'http/json'}     | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${'http/json'}     | ${'grpc'}          | ${FakeGrpcExporter}
       ${'grpc'}          | ${'http/protobuf'} | ${OTLPTraceExporterProto}
       ${'grpc'}          | ${'http/json'}     | ${OTLPTraceExporterHttp}
-      ${'http/protobuf'} | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${'http/protobuf'} | ${'grpc'}          | ${FakeGrpcExporter}
       ${'grpc'}          | ${'http/jayson'}   | ${OTLPTraceExporterHttp}
     `(
       'generic=$generic traces=$traces selects $expected.name',
@@ -211,7 +235,11 @@ describe('instrumentation/index', () => {
       },
     );
 
-    it('configures the gRPC exporter with the collector address', () => {
+    it('does not register an OTLP exporter and logs an error if the gRPC package is missing', () => {
+      mockGrpcPackage(false);
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
       vi.stubEnv(
         'OTEL_EXPORTER_OTLP_ENDPOINT',
         'https://collector.example.com',
@@ -221,11 +249,34 @@ describe('instrumentation/index', () => {
       init();
       const proxyProvider = getTracerProvider() as ProxyTracerProvider;
       const nodeProvider = proxyProvider.getDelegate() as SdkTracerProvider;
-      const exporter = getOtlpExporter(nodeProvider) as any;
-      expect(exporter).toBeInstanceOf(OTLPTraceExporterGrpc);
-      expect(exporter._delegate._transport._parameters.address).toBe(
-        'collector.example.com',
+      expect(
+        (nodeProvider as any)._activeSpanProcessor._spanProcessors,
+      ).toEqual([
+        new GitOperationSpanProcessor(),
+        new GetDatasourceReleasesSpanProcessor(),
+      ]);
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        `OpenTelemetry: the gRPC protocol is configured, but \`${grpcPackage}\` could not be loaded. Install it next to Renovate (e.g. \`npm install -g ${grpcPackage}\`) or use \`http/protobuf\` or \`http/json\` as protocol. No OTLP exporter is registered.`,
       );
+    });
+
+    it('does not fall back to HTTP when the gRPC package is missing', () => {
+      mockGrpcPackage(false);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.stubEnv('RENOVATE_TRACING_CONSOLE_EXPORTER', 'true');
+      vi.stubEnv(
+        'OTEL_EXPORTER_OTLP_ENDPOINT',
+        'https://collector.example.com',
+      );
+      vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', 'grpc');
+
+      init();
+      const proxyProvider = getTracerProvider() as ProxyTracerProvider;
+      const nodeProvider = proxyProvider.getDelegate() as SdkTracerProvider;
+      const spanProcessors = (nodeProvider as any)._activeSpanProcessor
+        ._spanProcessors as unknown[];
+      // only the two internal processors and the console exporter
+      expect(spanProcessors).toHaveLength(3);
     });
   });
 
