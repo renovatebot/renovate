@@ -37,29 +37,38 @@ export async function getGraalvmReleases(
     `${pkgConfig.architecture}.json`,
   );
 
-  const result: ReleaseResult = {
-    homepage: 'https://www.oracle.com/java/graalvm/',
-    sourceUrl: 'https://github.com/oracle/graal',
-    registryUrl,
-    releases: [],
-  };
+  const result: ReleaseResult =
+    pkgConfig.vendor === 'temurin'
+      ? {
+          homepage: 'https://adoptium.net',
+          sourceUrl: 'https://github.com/adoptium/temurin-build',
+          registryUrl,
+          releases: [],
+        }
+      : {
+          homepage: 'https://www.oracle.com/java/graalvm/',
+          sourceUrl: 'https://github.com/oracle/graal',
+          registryUrl,
+          releases: [],
+        };
 
   try {
     const response = await http.getJson(url, z.array(MiseJavaRelease));
 
-    // Filter by vendor and image_type
-    const filteredReleases = response.body
-      .filter((release) => {
-        return (
-          release.vendor === pkgConfig.vendor &&
-          release.image_type === pkgConfig.imageType
-        );
-      })
-      .map((release) => ({
-        version: release.version,
-      }));
+    // Filter by vendor and image_type. The catalog lists a version once per
+    // build variant (e.g. glibc and musl), so keep each version only once.
+    const versions = new Set(
+      response.body
+        .filter((release) => {
+          return (
+            release.vendor === pkgConfig.vendor &&
+            release.image_type === pkgConfig.imageType
+          );
+        })
+        .map((release) => release.version),
+    );
 
-    result.releases.push(...filteredReleases);
+    result.releases.push(...[...versions].map((version) => ({ version })));
   } catch (err) {
     if (err instanceof HttpError) {
       if (isNotFound(err)) {

@@ -285,6 +285,14 @@ export const presets: Record<string, Preset> = {
       },
       {
         description:
+          'Parse four-part Eclipse Temurin versions from the mise Java catalog (e.g. 21.0.13.1+2.0.LTS) so out-of-band releases are offered.',
+        matchDatasources: ['java-version'],
+        matchPackageNames: ['temurin-jdk'],
+        versioning:
+          'regex:^(?<major>\\d+)(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?(\\+(?<revision>\\d+))?(\\.\\d+)?(\\.LTS)?$',
+      },
+      {
+        description:
           'Use docker versioning for major-only Java image tags so rolling tags (e.g. 21-jre) are not upgraded to full-precision tags (e.g. 21.0.11_10-jre).',
         matchCurrentValue: '/^\\d+(-|$)/',
         matchDatasources: ['docker'],

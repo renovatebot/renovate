@@ -236,6 +236,65 @@ describe('modules/datasource/java-version/index', () => {
       expect(res?.releases).toHaveLength(2);
     });
 
+    describe('Temurin', () => {
+      const catalogPath = '/jvm/ga/linux/x86_64.json';
+      function temurinRelease(
+        version: string,
+        image_type = 'jdk',
+        features: string[] = [],
+      ) {
+        return {
+          checksum: 'sha256:0',
+          created_at: '2026-11-18T00:00:00',
+          features,
+          file_type: 'tar.gz',
+          image_type,
+          java_version: version,
+          jvm_impl: 'hotspot',
+          url: 'https://github.com/adoptium/temurin21-binaries/releases',
+          vendor: 'temurin',
+          version,
+        };
+      }
+
+      it('uses the mise catalog by default', () => {
+        const ds = new JavaVersionDatasource();
+        expect(ds.getDefaultRegistryUrls('temurin-jdk')).toEqual([
+          graalvmRegistryUrl,
+        ]);
+        expect(ds.supportsCustomRegistry('temurin-jdk')).toBeTrue();
+        expect(ds.getDefaultRegistryUrls('java-jdk')).toEqual([
+          adoptiumRegistryUrl,
+        ]);
+        expect(ds.supportsCustomRegistry('java-jdk')).toBeFalse();
+      });
+
+      it('returns the versions mise lists, including out-of-band releases', async () => {
+        httpMock
+          .scope(graalvmRegistryUrl)
+          .get(catalogPath)
+          .reply(200, [
+            temurinRelease('21.0.13.1+2.0.LTS'),
+            temurinRelease('21.0.13.1+2.0.LTS', 'jdk', ['musl']),
+            temurinRelease('21.0.13+9.0.LTS'),
+            temurinRelease('21.0.13+9.0.LTS', 'jre'),
+            { ...temurinRelease('21.0.13+9.0.LTS'), vendor: 'zulu' },
+          ]);
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'temurin-jdk',
+        });
+        expect(res).toMatchObject({
+          homepage: 'https://adoptium.net',
+          sourceUrl: 'https://github.com/adoptium/temurin-build',
+          releases: [
+            { version: '21.0.13.1+2.0.LTS' },
+            { version: '21.0.13+9.0.LTS' },
+          ],
+        });
+      });
+    });
+
     describe('Oracle GraalVM', () => {
       const graalvmBasePath = '/jvm/ga/linux/x86_64.json';
 

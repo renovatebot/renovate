@@ -241,13 +241,14 @@ describe('config/presets/internal/workarounds', () => {
   describe('javaLTSVersions', () => {
     const preset = presets.javaLTSVersions;
     const packageRules = preset.packageRules!;
-    // Indices: 0 regex+names, 1 regex+deps, 2 temurin regex+names, 3 temurin regex+deps, 4 docker major-only+names, 5 docker major-only+deps, 6 mise partial, 7 liberica
+    // Indices: 0 regex+names, 1 regex+deps, 2 temurin regex+names, 3 temurin regex+deps, 4 mise temurin catalog, 5 docker major-only+names, 6 docker major-only+deps, 7 mise partial, 8 liberica
     const regexPackageRule = packageRules[0];
-    const majorOnlyPackageRule = packageRules[4];
-    const majorOnlyDepRule = packageRules[5];
-    const libericaRule = packageRules[7];
+    const majorOnlyPackageRule = packageRules[5];
+    const majorOnlyDepRule = packageRules[6];
+    const libericaRule = packageRules[8];
     const javaRegexVersioning = regexPackageRule.versioning;
     const temurinRegexVersioning = packageRules[2].versioning;
+    const miseTemurinVersioning = packageRules[4].versioning;
 
     describe('major-only docker tag override', () => {
       const matchCurrentValue = majorOnlyPackageRule.matchCurrentValue!;
@@ -465,6 +466,74 @@ describe('config/presets/internal/workarounds', () => {
           ).toBeTrue();
         },
       );
+    });
+
+    describe('mise temurin catalog versions', () => {
+      async function miseTemurin(currentValue: string) {
+        return await applyPackageRules<
+          PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+        >({
+          datasource: 'java-version',
+          depName: 'java',
+          manager: 'mise',
+          packageName: 'temurin-jdk',
+          currentValue,
+          packageRules,
+        });
+      }
+
+      it.each`
+        version
+        ${'21.0.13+9.0.LTS'}
+        ${'21.0.13.1+2.0.LTS'}
+        ${'11.0.33.1+1'}
+        ${'27.0.1+0'}
+        ${'8.0.302+8'}
+        ${'21.0.2'}
+      `('isVersion($version) == true', async ({ version }) => {
+        const res = await miseTemurin('21.0.13+9.0.LTS');
+
+        expect(res.versioning).toBe(miseTemurinVersioning);
+        expect(versionings.get(res.versioning).isVersion(version)).toBeTrue();
+      });
+
+      it('offers an out-of-band release as an update from a regular release', async () => {
+        const res = await miseTemurin('21.0.13+9.0.LTS');
+        const versioning = versionings.get(res.versioning);
+
+        expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+        expect(
+          versioning.isGreaterThan('21.0.13.1+2.0.LTS', '21.0.13+9.0.LTS'),
+        ).toBeTrue();
+        expect(
+          versioning.isCompatible('21.0.13.1+2.0.LTS', '21.0.13+9.0.LTS'),
+        ).toBeTrue();
+        expect(
+          versioning.getNewValue({
+            currentValue: '21.0.13+9.0.LTS',
+            rangeStrategy: 'replace',
+            newVersion: '21.0.13.1+2.0.LTS',
+          }),
+        ).toBe('21.0.13.1+2.0.LTS');
+      });
+
+      it('sorts out-of-band releases between regular releases', async () => {
+        const versioning = versionings.get(
+          (await miseTemurin('11.0.33+10')).versioning,
+        );
+
+        expect(
+          ['11.0.34+7', '11.0.33.1+1', '11.0.33+10', '11.0.32.1+1'].sort(
+            (a, b) => versioning.sortVersions(a, b),
+          ),
+        ).toEqual(['11.0.32.1+1', '11.0.33+10', '11.0.33.1+1', '11.0.34+7']);
+      });
+
+      it('keeps semver-partial versioning for partial versions', async () => {
+        const res = await miseTemurin('21');
+
+        expect(res.versioning).toBe('semver-partial');
+      });
     });
 
     describe('bellsoft/liberica-runtime-container', () => {
