@@ -345,7 +345,15 @@
     "vitest-mock-extended": "6.0.1",
     "yazl": "3.3.1"
   },
-  "packageManager": "pnpm@11.29.0",
+  "peerDependencies": {
+    "@opentelemetry/exporter-trace-otlp-grpc": "0.302.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/exporter-trace-otlp-grpc": {
+      "optional": true
+    }
+  },
+  "packageManager":"pnpm@11.29.0",
   "files": [
     "dist",
     "renovate-schema.json"
