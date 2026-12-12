@@ -523,7 +523,10 @@ export async function getDependencyInfo(
   dependency: MavenDependency,
   repoUrl: string,
   version: string,
-  recursionLimit = 5,
+  {
+    recursionLimit = 5,
+    alternateArtifactId,
+  }: { recursionLimit?: number; alternateArtifactId?: string } = {},
 ): Promise<DependencyInfo> {
   const path = await createUrlForDependencyPom(
     http,
@@ -533,7 +536,14 @@ export async function getDependencyInfo(
   );
 
   const pomUrl = getMavenUrl(dependency, repoUrl, path);
-  const pomXmlResult = await downloadMavenXml(http, pomUrl);
+  let pomXmlResult = await downloadMavenXml(http, pomUrl);
+  if (alternateArtifactId && pomXmlResult.unwrap().err?.type === 'not-found') {
+    const alternatePath = `${version}/${alternateArtifactId}-${version}.pom`;
+    pomXmlResult = await downloadMavenXml(
+      http,
+      getMavenUrl(dependency, repoUrl, alternatePath),
+    );
+  }
   const dependencyInfoResult = await pomXmlResult.transform(
     async ({ data: pomContent, isCacheable }) => {
       const result: DependencyInfo = {};
@@ -605,7 +615,7 @@ export async function getDependencyInfo(
             parentDependency,
             repoUrl,
             parentVersion,
-            recursionLimit - 1,
+            { recursionLimit: recursionLimit - 1 },
           );
           if (parentInformation.isPrivate) {
             result.isPrivate = true;
