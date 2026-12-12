@@ -1,4 +1,5 @@
 import upath from 'upath';
+import { XmlDocument } from 'xmldoc';
 import { envMock, mockExecAll } from '~test/exec-util.ts';
 import { env, fs, git, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
@@ -17,7 +18,8 @@ vi.mock('../../../util/exec/env.ts');
 vi.mock('../../../util/fs/index.ts');
 vi.mock('./util.ts');
 
-const { getDefaultRegistries, findGlobalJson } = vi.mocked(util);
+const { getDefaultRegistries, findGlobalJson, readFileAsXmlDocument } =
+  vi.mocked(util);
 
 process.env.CONTAINERBASE = 'true';
 
@@ -133,6 +135,33 @@ describe('modules/manager/nuget/artifacts', () => {
         config,
       }),
     ).resolves.toBeNull();
+    expect(execSnapshots).toHaveLength(1);
+  });
+
+  it('updates a lock file stored at the NuGetLockFilePath location', async () => {
+    const execSnapshots = mockExecAll();
+    const lockFile = '_packageslockfiles/project.packages.lock.json';
+    fs.findUpLocal.mockResolvedValueOnce('Directory.Build.props');
+    readFileAsXmlDocument
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(
+        new XmlDocument(
+          '<Project><PropertyGroup><NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>',
+        ),
+      );
+    git.getFiles.mockResolvedValueOnce({ [lockFile]: 'Current lock' });
+    fs.getLocalFiles.mockResolvedValueOnce({ [lockFile]: 'New lock' });
+    await expect(
+      nuget.updateArtifacts({
+        packageFileName: 'project.csproj',
+        updatedDeps: [{ depName: 'dep' }],
+        newPackageFileContent: '{}',
+        config,
+      }),
+    ).resolves.toEqual([
+      { file: { contents: 'New lock', path: lockFile, type: 'addition' } },
+    ]);
+    expect(git.getFiles).toHaveBeenCalledWith([lockFile]);
     expect(execSnapshots).toHaveLength(1);
   });
 

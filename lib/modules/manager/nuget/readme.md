@@ -87,3 +87,20 @@ You can enable this behavior by adding `dotnetWorkloadRestore` to the `postUpdat
   "postUpdateOptions": ["dotnetWorkloadRestore"]
 }
 ```
+
+### Lock files in a custom location
+
+Renovate updates `packages.lock.json` files next to the project file by default.
+If you move lock files with the `NuGetLockFilePath` MSBuild property, Renovate finds and updates them there.
+Renovate reads the property from the project file, or from the closest `Directory.Build.props` (including parent files that are imported with `GetPathOfFileAbove`).
+
+```xml
+<Project>
+  <PropertyGroup>
+    <NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>
+```
+
+Renovate supports the `MSBuildThisFileDirectory`, `MSBuildProjectDirectory`, `MSBuildProjectName` and `MSBuildProjectFile` properties, and ignores conditional definitions.
+Paths that cannot be resolved, or that point outside the repository, fall back to the default location.
