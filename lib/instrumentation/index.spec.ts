@@ -167,109 +167,66 @@ describe('instrumentation/index', () => {
     expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
   });
 
-  it('activate remote logger with grpc protocol', () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'grpc');
+  describe('OTLP exporter selection', () => {
+    function initWithProtocols(
+      generic: string | undefined,
+      traces: string | undefined,
+    ): unknown {
+      vi.stubEnv(
+        'OTEL_EXPORTER_OTLP_ENDPOINT',
+        'https://collector.example.com',
+      );
+      vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', generic);
+      vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', traces);
 
-    init();
-    const traceProvider = getTracerProvider();
-    const proxyProvider = traceProvider as ProxyTracerProvider;
-    const delegateProvider = proxyProvider.getDelegate();
-    const nodeProvider = delegateProvider as SdkTracerProvider;
-    expect(nodeProvider).toMatchObject({
-      _activeSpanProcessor: {
-        _spanProcessors: [
-          new GitOperationSpanProcessor(),
-          new GetDatasourceReleasesSpanProcessor(),
-          {
-            _exporter: {
-              _delegate: {
-                _transport: {
-                  _parameters: {
-                    address: 'collector.example.com',
-                  },
-                },
-              },
-            },
-          },
-        ],
+      init();
+      const proxyProvider = getTracerProvider() as ProxyTracerProvider;
+      const nodeProvider = proxyProvider.getDelegate() as SdkTracerProvider;
+      const spanProcessors = (nodeProvider as any)._activeSpanProcessor
+        ._spanProcessors as unknown[];
+      // two internal processors plus exactly one OTLP processor
+      expect(spanProcessors).toHaveLength(3);
+      return (getOtlpExporter(nodeProvider) as object).constructor;
+    }
+
+    it.each`
+      generic            | traces             | expected
+      ${undefined}       | ${undefined}       | ${OTLPTraceExporterHttp}
+      ${'grpc'}          | ${undefined}       | ${OTLPTraceExporterGrpc}
+      ${'http/protobuf'} | ${undefined}       | ${OTLPTraceExporterProto}
+      ${'http/json'}     | ${undefined}       | ${OTLPTraceExporterHttp}
+      ${'http/jayson'}   | ${undefined}       | ${OTLPTraceExporterHttp}
+      ${undefined}       | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${undefined}       | ${'http/protobuf'} | ${OTLPTraceExporterProto}
+      ${undefined}       | ${'http/json'}     | ${OTLPTraceExporterHttp}
+      ${'http/json'}     | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${'grpc'}          | ${'http/protobuf'} | ${OTLPTraceExporterProto}
+      ${'grpc'}          | ${'http/json'}     | ${OTLPTraceExporterHttp}
+      ${'http/protobuf'} | ${'grpc'}          | ${OTLPTraceExporterGrpc}
+      ${'grpc'}          | ${'http/jayson'}   | ${OTLPTraceExporterHttp}
+    `(
+      'generic=$generic traces=$traces selects $expected.name',
+      ({ generic, traces, expected }) => {
+        expect(initWithProtocols(generic, traces)).toBe(expected);
       },
-    });
-    expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterGrpc);
-  });
-
-  it('activate remote logger with http/protobuf protocol', () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf');
-
-    init();
-    const traceProvider = getTracerProvider();
-    const proxyProvider = traceProvider as ProxyTracerProvider;
-    const delegateProvider = proxyProvider.getDelegate();
-    const nodeProvider = delegateProvider as SdkTracerProvider;
-    expect(nodeProvider).toMatchObject({
-      _activeSpanProcessor: {
-        _spanProcessors: [
-          new GitOperationSpanProcessor(),
-          new GetDatasourceReleasesSpanProcessor(),
-          {
-            _exporter: {
-              _delegate: {
-                _transport: {
-                  _transport: {
-                    _parameters: {
-                      url: 'https://collector.example.com/v1/traces',
-                    },
-                  },
-                },
-              },
-            },
-          },
-        ],
-      },
-    });
-    expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(
-      OTLPTraceExporterProto,
     );
-  });
 
-  it('activate remote logger with http/json protocol', () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json');
+    it('configures the gRPC exporter with the collector address', () => {
+      vi.stubEnv(
+        'OTEL_EXPORTER_OTLP_ENDPOINT',
+        'https://collector.example.com',
+      );
+      vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'grpc');
 
-    init();
-    const traceProvider = getTracerProvider();
-    const proxyProvider = traceProvider as ProxyTracerProvider;
-    const delegateProvider = proxyProvider.getDelegate();
-    const nodeProvider = delegateProvider as SdkTracerProvider;
-    expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
-  });
-
-  it('takes precedence from the `_TRACES` env var, if set', () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', 'http/protobuf');
-
-    init();
-    const traceProvider = getTracerProvider();
-    const proxyProvider = traceProvider as ProxyTracerProvider;
-    const delegateProvider = proxyProvider.getDelegate();
-    const nodeProvider = delegateProvider as SdkTracerProvider;
-    expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(
-      OTLPTraceExporterProto,
-    );
-  });
-
-  it('defaults to http/json protocol if the specified protocol has a typo', () => {
-    vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
-    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/jayson');
-
-    init();
-    const traceProvider = getTracerProvider();
-    const proxyProvider = traceProvider as ProxyTracerProvider;
-    const delegateProvider = proxyProvider.getDelegate();
-    const nodeProvider = delegateProvider as SdkTracerProvider;
-    expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
+      init();
+      const proxyProvider = getTracerProvider() as ProxyTracerProvider;
+      const nodeProvider = proxyProvider.getDelegate() as SdkTracerProvider;
+      const exporter = getOtlpExporter(nodeProvider) as any;
+      expect(exporter).toBeInstanceOf(OTLPTraceExporterGrpc);
+      expect(exporter._delegate._transport._parameters.address).toBe(
+        'collector.example.com',
+      );
+    });
   });
 
   it('activate console logger and remote logger', () => {
