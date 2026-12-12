@@ -55,9 +55,12 @@ describe('modules/manager/npm/extract/pnpm-workspace-packages', () => {
 
   beforeEach(async () => {
     localDir = await tmp.dir({ unsafeCleanup: true });
-    GlobalConfig.set({ localDir: localDir.path });
+    // detectPnpmWorkspaces matches path suffixes, so a random temp dir name
+    // ending in a package dir name such as "a" would match by accident.
+    const workspaceRoot = upath.join(localDir.path, 'repo');
+    GlobalConfig.set({ localDir: workspaceRoot });
     await createFiles(
-      localDir.path,
+      workspaceRoot,
       Object.fromEntries(packageFileNames.map((name) => [name, '{}'])),
     );
   });
