@@ -745,6 +745,27 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'redisCertificate',
+    description: 'Path to the PEM client certificate chain for Redis mTLS.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
+    name: 'redisPrivateKey',
+    description: 'Path to the PEM client private key for Redis mTLS.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
+    name: 'redisCertificateAuthority',
+    description: 'Path to the PEM trusted CA certificate bundle for Redis TLS.',
+    stage: 'global',
+    type: 'string',
+    globalOnly: true,
+  },
+  {
     name: 'baseDir',
     description:
       'The base directory for Renovate to store local files, including repository files and cache. If left empty, Renovate will create its own temporary directory to use.',
