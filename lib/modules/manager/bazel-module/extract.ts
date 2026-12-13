@@ -3,6 +3,7 @@ import { logger } from '../../../logger/index.ts';
 import { isNotNullOrUndefined } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
 import { LooseArray } from '../../../util/schema-utils/index.ts';
+import { BazelDatasource } from '../../datasource/bazel/index.ts';
 import { getDep } from '../dockerfile/extract.ts';
 import type {
   ExtractConfig,
@@ -97,7 +98,11 @@ async function extractBazelPfc(
     .map((url) => url?.replace(regEx(/^["']|["']$/g), ''))
     .filter(isNotNullOrUndefined);
   if (registryUrls.length) {
-    pfc.registryUrls = registryUrls;
+    for (const dep of pfc.deps) {
+      if (dep.datasource === BazelDatasource.id) {
+        dep.registryUrls ??= registryUrls;
+      }
+    }
   }
 
   return pfc;
