@@ -7,7 +7,6 @@ updateNotifier: false
 shellEmulator: true
 
 allowBuilds:
-  core-js-pure: false
   esbuild: false
   protobufjs: false
   unrs-resolver: false
