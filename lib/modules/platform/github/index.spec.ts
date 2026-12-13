@@ -28,6 +28,7 @@ import type {
   UpdatePrConfig,
 } from '../types.ts';
 import * as branch from './branch.ts';
+import { githubApi } from './common.ts';
 import {
   disableAutoMergeMutation,
   enableAutoMergeMutation,
@@ -7690,6 +7691,217 @@ describe('modules/platform/github/index', () => {
       });
 
       expect(res).toBeNull();
+    });
+  });
+
+  describe('forkMode', () => {
+    it('exposes the fork operations', () => {
+      expect(github.forkMode.listForks).toBeFunction();
+      expect(github.forkMode.getTokenOwner).toBeFunction();
+      expect(github.forkMode.createFork).toBeFunction();
+      expect(github.forkMode.setForkDefaultBranch).toBeFunction();
+    });
+
+    it('getTokenOwner returns the login of the token user', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.get('/user').reply(200, { login: 'forked' });
+      await expect(github.forkMode.getTokenOwner('t')).resolves.toBe('forked');
+    });
+
+    it('listForks maps forks to ForkRepo', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.get('/repos/some/repo/forks?per_page=100').reply(200, [
+        {
+          full_name: 'forked/repo',
+          owner: { login: 'forked' },
+          default_branch: 'master',
+          ssh_url: 'git@github.com:forked/repo.git',
+        },
+      ]);
+      await expect(
+        github.forkMode.listForks('t', 'some/repo'),
+      ).resolves.toEqual([
+        {
+          fullName: 'forked/repo',
+          owner: 'forked',
+          defaultBranch: 'master',
+          sshUrl: 'git@github.com:forked/repo.git',
+        },
+      ]);
+    });
+
+    it('createFork posts the fork request and maps the response', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/some/repo/forks', {
+          organization: 'forked',
+          name: 'some-_-repo',
+          default_branch_only: true,
+        })
+        .reply(200, {
+          full_name: 'forked/some-_-repo',
+          owner: { login: 'forked' },
+          default_branch: 'master',
+          ssh_url: 'git@github.com:forked/some-_-repo.git',
+        });
+      await expect(
+        github.forkMode.createFork('t', 'some/repo', {
+          forkOrg: 'forked',
+          name: 'some-_-repo',
+        }),
+      ).resolves.toEqual({
+        fullName: 'forked/some-_-repo',
+        owner: 'forked',
+        defaultBranch: 'master',
+        sshUrl: 'git@github.com:forked/some-_-repo.git',
+      });
+    });
+
+    it('setForkDefaultBranch creates the branch and sets it as default', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs', {
+          ref: 'refs/heads/master',
+          sha: 'abc123',
+        })
+        .reply(201, {});
+      scope
+        .patch('/repos/forked/repo', {
+          name: 'repo',
+          default_branch: 'master',
+        })
+        .reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Successfully changed default branch for fork',
+      );
+    });
+
+    it('setForkDefaultBranch continues when the branch already exists', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs')
+        .reply(422, { message: 'Reference already exists' });
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Branch master already exists in the fork',
+      );
+      expect(logger.logger.warn).not.toHaveBeenCalled();
+    });
+
+    // Exercises the direct (non-ExternalHostError) HttpError branch, which handleGotError returns for some 422s.
+    it('setForkDefaultBranch continues when an unwrapped HTTP error says the branch already exists', async () => {
+      vi.spyOn(githubApi, 'postJson').mockRejectedValueOnce(
+        Object.assign(new Error('Unprocessable Content'), {
+          response: {
+            statusCode: 422,
+            body: { message: 'Reference already exists' },
+          },
+        }),
+      );
+      const scope = httpMock.scope(githubApiHost);
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Branch master already exists in the fork',
+      );
+      expect(logger.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('setForkDefaultBranch warns when the ref is rejected for another reason', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs')
+        .reply(422, { message: 'Validation Failed' });
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ body: { message: 'Validation Failed' } }),
+        'Could not create parent defaultBranch in fork',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Branch master already exists in the fork',
+      );
+    });
+
+    it('setForkDefaultBranch warns when a server error mentions an existing reference', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs')
+        .reply(500, { message: 'Reference already exists' });
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: { message: 'Reference already exists' },
+        }),
+        'Could not create parent defaultBranch in fork',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Branch master already exists in the fork',
+      );
+    });
+
+    it('setForkDefaultBranch warns and continues when the branch cannot be created', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs')
+        .reply(500, { message: 'Server Error' });
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ body: { message: 'Server Error' } }),
+        'Could not create parent defaultBranch in fork',
+      );
+    });
+
+    it('setForkDefaultBranch warns and continues when the default branch cannot be set', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.post('/repos/forked/repo/git/refs').reply(201, {});
+      scope
+        .patch('/repos/forked/repo')
+        .reply(422, { message: 'Validation Failed' });
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: expect.anything() }),
+        'Could not set default branch',
+      );
     });
   });
 });

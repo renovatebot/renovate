@@ -244,6 +244,40 @@ export interface FileOwnerRule {
   match: (path: string) => boolean;
 }
 
+export interface ForkRepo {
+  fullName: string;
+  owner?: string;
+  defaultBranch: string;
+  sshUrl?: string;
+}
+
+export interface PlatformForkMode {
+  listForks(token: string, repository: string): Promise<ForkRepo[]>;
+  getTokenOwner(token: string): Promise<string>;
+  createFork(
+    token: string,
+    repository: string,
+    options: { forkOrg?: string; name: string },
+  ): Promise<ForkRepo>;
+  setForkDefaultBranch(
+    token: string,
+    fork: ForkRepo,
+    branch: string,
+    sha: string,
+  ): Promise<void>;
+}
+
+export interface ForkModeParams {
+  repository: string;
+  isFork: boolean;
+  parentOfTarget?: string;
+  defaultBranch: string;
+  defaultBranchSha: string;
+  forkToken: string;
+  forkOrg?: string;
+  forkCreation?: boolean;
+}
+
 export interface Platform {
   /**
    * Whether this is an experimental Platform.
@@ -288,6 +322,8 @@ export interface Platform {
   createPr(prConfig: CreatePRConfig): Promise<Pr | null>;
   getRepos(config?: AutodiscoverConfig): Promise<string[]>;
   getBranchForceRebase?(branchName: string): Promise<boolean>;
+  /** Fork operations for platforms that support forking mode. */
+  forkMode?: PlatformForkMode;
   /**
    * Returns true if the given branch is protected by a merge queue (GitHub)
    * or a merge train (GitLab), so PRs targeting it must be merged through
