@@ -1,5 +1,4 @@
 import { isString } from '@sindresorhus/is';
-import { miscUtils, structUtils } from '@yarnpkg/core';
 import { parseSyml } from '@yarnpkg/parsers';
 import { logger } from '../../../../logger/index.ts';
 import {
@@ -7,12 +6,87 @@ import {
   localPathExists,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
+import { regEx } from '../../../../util/regex.ts';
 import { ensureTrailingSlash } from '../../../../util/url.ts';
 import type { PackageFileContent } from '../../types.ts';
 import type { YarnCatalogs } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { extractCatalogDeps } from './common/catalogs.ts';
 import type { Catalog, LockFile } from './types.ts';
+
+// Mirrors Yarn's structUtils.parseDescriptor in non-strict mode. `.` is spelled
+// out because RE2 only excludes `\n` while JavaScript excludes all line
+// terminators.
+const descriptorRegex = regEx(
+  /^(?:@(?<scope>[^/]+?)\/)?(?<name>[^@/]+?)(?:@(?<range>[^\n\r\u2028\u2029]+))?$/,
+);
+
+/**
+ * Mirrors Yarn's structUtils.parseRange, which splits
+ * `<protocol>:<source>#<selector>::<params>`. The range never contains line
+ * terminators, so Yarn's check for them cannot fail here.
+ */
+function splitRange(range: string): {
+  source: string;
+  selector: string | undefined;
+} {
+  // skip the protocol, which ends at the first `:` unless a `#` comes first
+  const colon = range.indexOf(':');
+  const hasProtocol = colon !== -1 && !range.slice(0, colon).includes('#');
+  const rest = hasProtocol ? range.slice(colon + 1) : range;
+
+  // the source runs until `#` or `::`
+  let sourceEnd = 0;
+  while (
+    sourceEnd < rest.length &&
+    rest[sourceEnd] !== '#' &&
+    !rest.startsWith('::', sourceEnd)
+  ) {
+    sourceEnd += 1;
+  }
+  const source = rest.slice(0, sourceEnd);
+
+  // the selector runs until `::`, the params after it are ignored
+  let selector: string | undefined;
+  let paramsStart = sourceEnd;
+  if (rest[sourceEnd] === '#') {
+    paramsStart = rest.indexOf('::', sourceEnd + 1);
+    if (paramsStart === -1) {
+      paramsStart = rest.length;
+    }
+    selector = rest.slice(sourceEnd + 1, paramsStart);
+  }
+  return { source, selector };
+}
+
+function parseDescriptor(entry: string): {
+  packageName: string;
+  selector: string;
+} {
+  const groups = descriptorRegex.exec(entry)?.groups;
+  if (!groups || groups.scope?.startsWith('@') || groups.range === 'unknown') {
+    throw new Error(`Invalid descriptor (${entry})`);
+  }
+  // a missing range falls back to `unknown`, like in Yarn
+  const range = groups.range ?? 'unknown';
+  const parts = splitRange(range);
+  // Yarn decodes the source too, so a malformed escape in it is an error even
+  // though a selector after `#` takes precedence
+  const source = decodeURIComponent(parts.source);
+  const selector =
+    parts.selector === undefined ? source : decodeURIComponent(parts.selector);
+  const { scope, name } = groups;
+  return {
+    packageName: scope ? `@${scope}/${name}` : name,
+    selector,
+  };
+}
+
+// Yarn's boolean settings accept these spellings for false, and the
+// .yarnrc.yml parser returns all scalars as strings
+function isYarnFalse(value: unknown): boolean {
+  return value === 'false' || value === '0';
+}
 
 export async function getYarnLock(filePath: string): Promise<LockFile> {
   // TODO #22198
@@ -32,9 +106,7 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
       } else {
         for (const entry of key.split(', ')) {
           try {
-            const { scope, name, range } = structUtils.parseDescriptor(entry);
-            const packageName = scope ? `@${scope}/${name}` : name;
-            const { selector } = structUtils.parseRange(range);
+            const { packageName, selector } = parseDescriptor(entry);
 
             logger.trace({ entry, version: val.version });
             lockedVersions[`${packageName}@${selector}`] = parsed[key].version;
@@ -82,10 +154,7 @@ export function getZeroInstallPaths(yarnrcYml: string): string[] {
     '.pnp.js',
     '.pnp.loader.mjs',
   ];
-  if (
-    conf &&
-    miscUtils.tryParseOptionalBoolean(conf.pnpEnableInlining) === false
-  ) {
+  if (conf && isYarnFalse(conf.pnpEnableInlining)) {
     paths.push(conf.pnpDataPath ?? './.pnp.data.json');
   }
   return paths;
