@@ -3,6 +3,7 @@ import dnsPromises from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import tls from 'node:tls';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { codeBlock } from 'common-tags';
 import fs from 'fs-extra';
@@ -171,7 +172,15 @@ describe('proxy', () => {
       proxyAuthorization: string | undefined;
     }
 
+    interface ReceivedRequest {
+      server: 'http' | 'https';
+      host: string | undefined;
+      url: string | undefined;
+    }
+
     let proxied: ProxiedRequest[];
+    // requests which reached the target servers, which answer with fixed bodies so that no request input is reflected
+    let received: ReceivedRequest[];
     let proxyUrl: string;
     let httpPort: number;
     let httpsPort: number;
@@ -204,10 +213,12 @@ describe('proxy', () => {
     }
 
     function respondDirect(
-      req: http.IncomingMessage,
-      res: http.ServerResponse,
-    ): void {
-      res.end(`direct ${req.headers.host}${req.url}`);
+      server: ReceivedRequest['server'],
+    ): http.RequestListener {
+      return (req, res) => {
+        received.push({ server, host: req.headers.host, url: req.url });
+        res.end(server);
+      };
     }
 
     function lookupLoopback(
@@ -237,6 +248,7 @@ describe('proxy', () => {
 
     beforeEach(async () => {
       proxied = [];
+      received = [];
       replies = new Map();
       servers = [];
       sockets = new Set();
@@ -251,11 +263,11 @@ describe('proxy', () => {
       ] as never);
       hostRules.add({ httpsCertificateAuthority: certificate });
 
-      httpPort = await listen(http.createServer(respondDirect));
+      httpPort = await listen(http.createServer(respondDirect('http')));
       httpsPort = await listen(
         https.createServer(
           { cert: certificate, key: privateKey },
-          respondDirect,
+          respondDirect('https'),
         ),
       );
 
@@ -268,7 +280,7 @@ describe('proxy', () => {
           res.end(reply.body);
           return;
         }
-        res.end(`proxy ${req.url}`);
+        res.end('proxy');
       });
       proxy.on(
         'connect',
@@ -308,8 +320,12 @@ describe('proxy', () => {
       const httpsBody = await get(`https://example.com:${httpsPort}/https`);
 
       expect(hasProxy()).toBeFalse();
-      expect(httpBody).toBe(`direct example.com:${httpPort}/http`);
-      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(httpBody).toBe('http');
+      expect(httpsBody).toBe('https');
+      expect(received).toEqual([
+        { server: 'http', host: `example.com:${httpPort}`, url: '/http' },
+        { server: 'https', host: `example.com:${httpsPort}`, url: '/https' },
+      ]);
       expect(proxied).toEqual([]);
     });
 
@@ -320,7 +336,8 @@ describe('proxy', () => {
       const body = await get(`http://example.com:${httpPort}/http`);
 
       expect(hasProxy()).toBeTrue();
-      expect(body).toBe(`proxy http://example.com:${httpPort}/http`);
+      expect(body).toBe('proxy');
+      expect(received).toEqual([]);
       expect(proxied).toEqual([
         {
           method: 'GET',
@@ -336,7 +353,10 @@ describe('proxy', () => {
 
       const body = await get(`https://example.com:${httpsPort}/https`);
 
-      expect(body).toBe(`direct example.com:${httpsPort}/https`);
+      expect(body).toBe('https');
+      expect(received).toEqual([
+        { server: 'https', host: `example.com:${httpsPort}`, url: '/https' },
+      ]);
       expect(proxied).toEqual([
         {
           method: 'CONNECT',
@@ -354,8 +374,12 @@ describe('proxy', () => {
       const httpBody = await get(`http://example.com:${httpPort}/http`);
 
       expect(hasProxy()).toBeTrue();
-      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
-      expect(httpBody).toBe(`direct example.com:${httpPort}/http`);
+      expect(httpsBody).toBe('https');
+      expect(httpBody).toBe('http');
+      expect(received).toEqual([
+        { server: 'https', host: `example.com:${httpsPort}`, url: '/https' },
+        { server: 'http', host: `example.com:${httpPort}`, url: '/http' },
+      ]);
       expect(proxied).toEqual([
         {
           method: 'CONNECT',
@@ -374,8 +398,11 @@ describe('proxy', () => {
       const httpsBody = await get(`https://example.com:${httpsPort}/https`);
 
       expect(hasProxy()).toBeTrue();
-      expect(httpBody).toBe(`proxy http://example.com:${httpPort}/http`);
-      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(httpBody).toBe('proxy');
+      expect(httpsBody).toBe('https');
+      expect(received).toEqual([
+        { server: 'https', host: `example.com:${httpsPort}`, url: '/https' },
+      ]);
       expect(proxied).toEqual([
         {
           method: 'GET',
@@ -390,7 +417,7 @@ describe('proxy', () => {
       ]);
     });
 
-    it('sends the proxy credentials to the proxy and sanitizes the password', async () => {
+    it('sends the proxy credentials to the proxy and sanitizes the encoded and decoded password', async () => {
       const credentialsUrl = proxyUrl.replace('//', '//user:p%40ss@');
       vi.stubEnv('HTTP_PROXY', credentialsUrl);
       vi.stubEnv('HTTPS_PROXY', credentialsUrl);
@@ -401,8 +428,8 @@ describe('proxy', () => {
       const httpBody = await get(`http://example.com:${httpPort}/http`);
       const httpsBody = await get(`https://example.com:${httpsPort}/https`);
 
-      expect(httpBody).toBe(`proxy http://example.com:${httpPort}/http`);
-      expect(httpsBody).toBe(`direct example.com:${httpsPort}/https`);
+      expect(httpBody).toBe('proxy');
+      expect(httpsBody).toBe('https');
       expect(proxied).toEqual([
         {
           method: 'GET',
@@ -417,7 +444,9 @@ describe('proxy', () => {
       ]);
       expect(addSecretForSanitizing.mock.calls).toEqual([
         ['p%40ss', 'global'],
+        ['p@ss', 'global'],
         ['p%40ss', 'global'],
+        ['p@ss', 'global'],
       ]);
     });
 
@@ -432,8 +461,15 @@ describe('proxy', () => {
         `https://keepalive.example.com:${httpsPort}/b`,
       );
 
-      expect(httpBody).toBe(`proxy http://keepalive.example.com:${httpPort}/a`);
-      expect(httpsBody).toBe(`direct keepalive.example.com:${httpsPort}/b`);
+      expect(httpBody).toBe('proxy');
+      expect(httpsBody).toBe('https');
+      expect(received).toEqual([
+        {
+          server: 'https',
+          host: `keepalive.example.com:${httpsPort}`,
+          url: '/b',
+        },
+      ]);
       expect(proxied).toEqual([
         {
           method: 'GET',
@@ -460,8 +496,20 @@ describe('proxy', () => {
         `https://keepalive.example.com:${httpsPort}/b`,
       );
 
-      expect(httpBody).toBe(`direct keepalive.example.com:${httpPort}/a`);
-      expect(httpsBody).toBe(`direct keepalive.example.com:${httpsPort}/b`);
+      expect(httpBody).toBe('http');
+      expect(httpsBody).toBe('https');
+      expect(received).toEqual([
+        {
+          server: 'http',
+          host: `keepalive.example.com:${httpPort}`,
+          url: '/a',
+        },
+        {
+          server: 'https',
+          host: `keepalive.example.com:${httpsPort}`,
+          url: '/b',
+        },
+      ]);
       expect(proxied).toEqual([]);
     });
 
@@ -473,8 +521,12 @@ describe('proxy', () => {
       const directBody = await get(`https://example.com:${httpsPort}/a`);
       const proxiedBody = await get(`https://sub.example.com:${httpsPort}/b`);
 
-      expect(directBody).toBe(`direct example.com:${httpsPort}/a`);
-      expect(proxiedBody).toBe(`direct sub.example.com:${httpsPort}/b`);
+      expect(directBody).toBe('https');
+      expect(proxiedBody).toBe('https');
+      expect(received).toEqual([
+        { server: 'https', host: `example.com:${httpsPort}`, url: '/a' },
+        { server: 'https', host: `sub.example.com:${httpsPort}`, url: '/b' },
+      ]);
       expect(proxied).toEqual([
         {
           method: 'CONNECT',
@@ -491,7 +543,10 @@ describe('proxy', () => {
 
       const body = await get(`http://example.com:${httpPort}/a`);
 
-      expect(body).toBe(`direct example.com:${httpPort}/a`);
+      expect(body).toBe('http');
+      expect(received).toEqual([
+        { server: 'http', host: `example.com:${httpPort}`, url: '/a' },
+      ]);
       expect(proxied).toEqual([]);
     });
 
@@ -541,10 +596,52 @@ describe('proxy', () => {
         );
         const body = await response.Body?.transformToString();
 
-        const url = `http://s3.example.com:${httpPort}/bucket/key?x-id=GetObject`;
-        expect(body).toBe(`proxy ${url}`);
+        expect(body).toBe('proxy');
+        expect(received).toEqual([]);
         expect(proxied).toEqual([
-          { method: 'GET', url, proxyAuthorization: undefined },
+          {
+            method: 'GET',
+            url: `http://s3.example.com:${httpPort}/bucket/key?x-id=GetObject`,
+            proxyAuthorization: undefined,
+          },
+        ]);
+      });
+
+      it('tunnels https S3 requests through the proxy', async () => {
+        vi.stubEnv('HTTPS_PROXY', proxyUrl);
+        // the SDK has its own agents, which only trust the default certificate authorities
+        const defaultCertificates = tls.getCACertificates('default');
+        tls.setDefaultCACertificates([...defaultCertificates, certificate]);
+        bootstrap();
+        const client = getS3Client(
+          `https://s3.example.com:${httpsPort}`,
+          true,
+          { accessKeyId: 'AKIDS3', secretAccessKey: 's3-secret' },
+        );
+
+        try {
+          const response = await client.send(
+            new GetObjectCommand({ Bucket: 'bucket', Key: 'key' }),
+          );
+          const body = await response.Body?.transformToString();
+
+          expect(body).toBe('https');
+        } finally {
+          tls.setDefaultCACertificates(defaultCertificates);
+        }
+        expect(received).toEqual([
+          {
+            server: 'https',
+            host: `s3.example.com:${httpsPort}`,
+            url: '/bucket/key?x-id=GetObject',
+          },
+        ]);
+        expect(proxied).toEqual([
+          {
+            method: 'CONNECT',
+            url: `s3.example.com:${httpsPort}`,
+            proxyAuthorization: undefined,
+          },
         ]);
       });
 
@@ -560,9 +657,14 @@ describe('proxy', () => {
         );
         const body = await response.Body?.transformToString();
 
-        expect(body).toBe(
-          `direct s3.example.com:${httpPort}/bucket/key?x-id=GetObject`,
-        );
+        expect(body).toBe('http');
+        expect(received).toEqual([
+          {
+            server: 'http',
+            host: `s3.example.com:${httpPort}`,
+            url: '/bucket/key?x-id=GetObject',
+          },
+        ]);
         expect(proxied).toEqual([]);
       });
 
@@ -692,7 +794,10 @@ describe('proxy', () => {
 
         const body = await get(`http://${host}:${httpPort}/no-proxy`);
 
-        expect(body).toBe(`direct ${host}:${httpPort}/no-proxy`);
+        expect(body).toBe('http');
+        expect(received).toEqual([
+          { server: 'http', host: `${host}:${httpPort}`, url: '/no-proxy' },
+        ]);
         expect(proxied).toEqual([]);
       },
     );
@@ -715,7 +820,8 @@ describe('proxy', () => {
 
         const body = await get(url);
 
-        expect(body).toBe(`proxy ${url}`);
+        expect(body).toBe('proxy');
+        expect(received).toEqual([]);
         expect(proxied).toEqual([
           { method: 'GET', url, proxyAuthorization: undefined },
         ]);

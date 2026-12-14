@@ -1,8 +1,9 @@
 import { isNonEmptyString, isUndefined } from '@sindresorhus/is';
 import { createGlobalProxyAgent } from 'global-agent';
 import { logger } from './logger/index.ts';
+import { validateProxyEnv } from './proxy-env.ts';
 import { addSecretForSanitizing } from './util/sanitize.ts';
-import { parseUrl } from './util/url.ts';
+import { decodeUserinfo, parseUrl } from './util/url.ts';
 
 const envVars = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'];
 const proxyEnvVarsWithCredentials = ['HTTP_PROXY', 'HTTPS_PROXY'];
@@ -13,6 +14,11 @@ function sanitizeProxyCredentials(envVar: string): void {
   const uri = parseUrl(process.env[envVar]);
   if (uri?.password) {
     addSecretForSanitizing(uri.password, 'global');
+    // the proxy receives the decoded password
+    const password = decodeUserinfo(uri.password);
+    if (password !== uri.password) {
+      addSecretForSanitizing(password, 'global');
+    }
   }
 }
 
@@ -33,6 +39,7 @@ export function bootstrap(): void {
   });
 
   proxyEnvVarsWithCredentials.forEach(sanitizeProxyCredentials);
+  validateProxyEnv(process.env, 'warn');
 
   if (
     isNonEmptyString(process.env.HTTP_PROXY) ||
