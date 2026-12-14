@@ -51,7 +51,39 @@ function toSemverRange(range: string): string | null {
   return null;
 }
 
-function getNewValue({ currentValue, newVersion }: NewValueConfig): string {
+// Lowest exclusive upper bound above `version`, keeping the precision of
+// `cap`: `2.0.0` -> next major, `1.5.0` -> next minor, `1.0.1` -> next patch.
+function raiseExclusiveCap(cap: string, version: string): string {
+  if (semver.minor(cap) === 0 && semver.patch(cap) === 0) {
+    return `${semver.major(version) + 1}.0.0`;
+  }
+  if (semver.patch(cap) === 0) {
+    return `${semver.major(version)}.${semver.minor(version) + 1}.0`;
+  }
+  return `${semver.major(version)}.${semver.minor(version)}.${semver.patch(version) + 1}`;
+}
+
+// Replace the lower (first) or upper (last) quoted bound, keeping the rest of
+// the value as written. `String.replace` would hit the lower bound when both
+// bounds are equal.
+function replaceBound(
+  value: string,
+  bound: 'lower' | 'upper',
+  version: string,
+): string {
+  const start =
+    bound === 'lower'
+      ? value.indexOf('"')
+      : value.lastIndexOf('"', value.lastIndexOf('"') - 1);
+  const end = value.indexOf('"', start + 1);
+  return `${value.slice(0, start + 1)}${version}${value.slice(end)}`;
+}
+
+function getNewValue({
+  currentValue,
+  rangeStrategy,
+  newVersion,
+}: NewValueConfig): string {
   // Remove the v prefix if it exists
   const cleanNewVersion = newVersion.replace(vPrefix, '$<major>');
 
@@ -66,15 +98,28 @@ function getNewValue({ currentValue, newVersion }: NewValueConfig): string {
   }
 
   const binaryRangeMatch = binaryRange.exec(currentValue);
-  if (binaryRangeMatch) {
-    const { newVersion: version } = binaryRangeMatch.groups!;
-    return currentValue.replace(version, cleanNewVersion);
-  }
+  const rangeMatch = binaryRangeMatch ?? toRange.exec(currentValue);
+  // toSemverRange is null when a bound is not a valid version
+  const semverRange = toSemverRange(currentValue);
+  if (rangeMatch && semverRange) {
+    const { op, newVersion: upperBound } = rangeMatch.groups!;
+    const isInRange = semver.satisfies(cleanNewVersion, semverRange);
 
-  const toRangeMatch = toRange.exec(currentValue);
-  if (toRangeMatch) {
-    const { newVersion: version } = toRangeMatch.groups!;
-    return currentValue.replace(version, cleanNewVersion);
+    if (isInRange) {
+      // `bump` moves the lower bound and keeps the cap; a `..<"x"` / `..."x"`
+      // range has no lower bound to move. Other strategies keep the range.
+      return binaryRangeMatch && rangeStrategy === 'bump'
+        ? replaceBound(currentValue, 'lower', cleanNewVersion)
+        : currentValue;
+    }
+
+    // Outside the range: keep the lower bound and raise the cap so that the
+    // new version is included. `..<` excludes its cap, so it must go above.
+    const newUpperBound =
+      op === '..<'
+        ? raiseExclusiveCap(upperBound, cleanNewVersion)
+        : cleanNewVersion;
+    return replaceBound(currentValue, 'upper', newUpperBound);
   }
 
   return cleanNewVersion;
