@@ -11,6 +11,7 @@ import type { DirectoryResult } from 'tmp-promise';
 import { dir } from 'tmp-promise';
 import upath from 'upath';
 import * as httpMock from '~test/http-mock.ts';
+import { logger } from './logger/index.ts';
 import { getPkgReleases } from './modules/datasource/index.ts';
 import * as codeCommitClient from './modules/platform/codecommit/codecommit-client.ts';
 import { bootstrap, hasProxy } from './proxy.ts';
@@ -387,6 +388,33 @@ describe('proxy', () => {
           proxyAuthorization: undefined,
         },
       ]);
+    });
+
+    it('accepts proxy URLs with surrounding whitespace and an upper case scheme', async () => {
+      const untidyProxyUrl = ` ${proxyUrl.replace('http://', 'HTTP://')}\n`;
+      vi.stubEnv('HTTP_PROXY', untidyProxyUrl);
+      vi.stubEnv('HTTPS_PROXY', untidyProxyUrl);
+      bootstrap();
+
+      const httpBody = await get(`http://example.com:${httpPort}/http`);
+      const httpsBody = await get(`https://example.com:${httpsPort}/https`);
+
+      expect(httpBody).toBe('proxy');
+      expect(httpsBody).toBe('https');
+      expect(proxied).toEqual([
+        {
+          method: 'GET',
+          url: `http://example.com:${httpPort}/http`,
+          proxyAuthorization: undefined,
+        },
+        {
+          method: 'CONNECT',
+          url: `example.com:${httpsPort}`,
+          proxyAuthorization: undefined,
+        },
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.fatal).not.toHaveBeenCalled();
     });
 
     it('uses lower case http_proxy and https_proxy', async () => {
