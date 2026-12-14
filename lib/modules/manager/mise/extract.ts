@@ -530,7 +530,18 @@ function extractToolEntry(
   }
 
   if (lockedVersion) {
-    return { ...dependency, lockedVersion };
+    // The tooling definition can strip a vendor prefix from the current value
+    // (e.g. java's `temurin-`), and mise.lock keeps it, so compare both in the same form.
+    const lockedToolConfig = getToolConfig(
+      backend,
+      toolName,
+      lockedVersion,
+      options,
+    );
+    return {
+      ...dependency,
+      lockedVersion: lockedToolConfig?.currentValue ?? lockedVersion,
+    };
   }
   return dependency;
 }
