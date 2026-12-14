@@ -307,16 +307,16 @@ describe('modules/datasource/java-version/index', () => {
         expect(res?.releases.some((r) => r.releaseTimestamp)).toBeFalse();
       });
 
-      it('ignores created_at that is not a string', async () => {
+      it('accepts a missing or non-string created_at', async () => {
         httpMock
           .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(
             200,
-            oracleGraalvmJdkReleases.map((release) => ({
-              ...release,
-              created_at: 1743199472,
-            })),
+            oracleGraalvmJdkReleases.map(
+              ({ created_at: _createdAt, ...release }, i) =>
+                i === 0 ? release : { ...release, created_at: 1743199472 },
+            ),
           );
         const res = await getPkgReleases({
           datasource,
