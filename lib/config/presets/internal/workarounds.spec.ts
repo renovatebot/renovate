@@ -484,7 +484,7 @@ describe('config/presets/internal/workarounds', () => {
       it.each`
         currentValue
         ${'21.0.13+9.0.LTS'}
-        ${'temurin-21'}
+        ${'21.0.13.1+2.0.LTS'}
       `(
         'uses loose versioning for $currentValue and keeps the LTS limit',
         async ({ currentValue }) => {

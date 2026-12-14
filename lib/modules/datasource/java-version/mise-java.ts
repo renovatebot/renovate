@@ -3,7 +3,6 @@ import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import { type Http, HttpError } from '../../../util/http/index.ts';
 import { isNotFound } from '../../../util/http/status.ts';
-import { asTimestamp } from '../../../util/timestamp.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import type { ReleaseResult } from '../types.ts';
 import { MiseJavaRelease } from './schema.ts';
@@ -14,7 +13,7 @@ export const miseJavaRegistryUrl = 'https://mise-java.jdx.dev/';
 interface MiseJavaVendorInfo {
   homepage: string;
   sourceUrl: string;
-  /** created_at is the release time for this vendor, and the time mise-java recorded the archive only when that is unknown */
+  /** Whether `created_at` is the upstream release time, rather than the time mise-java recorded the archive */
   hasReleaseTimestamps: boolean;
 }
 
@@ -74,21 +73,17 @@ export async function getMiseJavaReleases(
   try {
     const response = await http.getJson(url, z.array(MiseJavaRelease));
 
-    // The catalog lists one entry per archive (e.g. glibc and musl builds), so keep one release per version
-    const versions = new Set<string>();
     for (const release of response.body) {
+      // mise puts features such as musl into the version name (`temurin-musl-21.0.13+9.0.LTS`),
+      // so these archives are not installed as `<vendor>-<version>`
       if (
         release.vendor !== pkgConfig.vendor ||
         release.image_type !== pkgConfig.imageType ||
-        versions.has(release.version)
+        release.features?.length
       ) {
         continue;
       }
-      versions.add(release.version);
-      // created_at is in UTC without an offset
-      const releaseTimestamp = hasReleaseTimestamps
-        ? asTimestamp(release.created_at)
-        : null;
+      const releaseTimestamp = hasReleaseTimestamps ? release.created_at : null;
       result.releases.push({
         version: release.version,
         ...(releaseTimestamp && { releaseTimestamp }),

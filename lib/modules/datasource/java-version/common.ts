@@ -10,11 +10,6 @@ export const defaultRegistryUrl = 'https://api.adoptium.net/';
 
 export const datasource = 'java-version';
 
-export function getPackageVendor(packageName: string): JavaVendor {
-  const u = new URL(packageName, defaultRegistryUrl);
-  return getVendor(trimLeadingSlash(u.pathname));
-}
-
 export function parsePackage(packageName: string): PackageConfig {
   const u = new URL(packageName, defaultRegistryUrl);
   const pathname = trimLeadingSlash(u.pathname);
@@ -43,7 +38,8 @@ export function isMiseJavaVendor(vendor: JavaVendor): vendor is MiseJavaVendor {
   return vendor !== 'adoptium';
 }
 
-function getVendor(name: string): JavaVendor {
+/** `name` is a package name, with or without its query */
+export function getVendor(name: string): JavaVendor {
   if (name.includes('oracle-graalvm')) {
     return 'oracle-graalvm';
   }

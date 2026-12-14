@@ -26,4 +26,5 @@ Use `java?system=true` to let renovate detect the current `os` and `architecture
 
 For `temurin-jdk`, `temurin-jre`, `oracle-graalvm-jdk` and `oracle-graalvm-jre`, the datasource returns releases from [mise-java](https://mise-java.jdx.dev/), the catalog that mise installs Java from.
 These releases use mise's version names, for example `21.0.13.1+2.0.LTS` for an Eclipse Temurin out-of-band release.
+Builds with a feature that mise puts in the version name, such as `musl`, are not returned.
 They default to Linux x86_64; pass `os` and `architecture` (for example `temurin-jdk?os=macosx&architecture=aarch64`), or `system=true`, to use another platform.

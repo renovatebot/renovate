@@ -628,8 +628,8 @@ describe('modules/datasource/java-version/index', () => {
         temurinRelease('21.0.13+9.0.LTS', '2026-10-21T18:12:03'),
         // out-of-band release: mise appends the fourth version part, Adoptium encodes it as 21.0.13+100000002
         temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:30:41'),
-        // the musl archive of the same release
-        temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:31:12', 'jdk', [
+        // mise installs a musl archive as temurin-musl-21.0.14+7.0.LTS
+        temurinRelease('21.0.14+7.0.LTS', '2027-01-20T09:31:12', 'jdk', [
           'musl',
         ]),
         temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:30:41', 'jre'),

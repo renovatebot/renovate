@@ -5,7 +5,7 @@ import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { adoptiumRegistryUrl, getAdoptiumReleases } from './adoptium.ts';
 import {
   datasource,
-  getPackageVendor,
+  getVendor,
   isMiseJavaVendor,
   parsePackage,
 } from './common.ts';
@@ -19,13 +19,13 @@ export class JavaVersionDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(packageName: string): string[] {
-    return isMiseJavaVendor(getPackageVendor(packageName))
+    return isMiseJavaVendor(getVendor(packageName))
       ? [miseJavaRegistryUrl]
       : [adoptiumRegistryUrl];
   }
 
   override supportsCustomRegistry(packageName: string): boolean {
-    return isMiseJavaVendor(getPackageVendor(packageName));
+    return isMiseJavaVendor(getVendor(packageName));
   }
 
   private async fetchReleases({
