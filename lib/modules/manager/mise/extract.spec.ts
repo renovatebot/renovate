@@ -633,6 +633,7 @@ describe('modules/manager/mise/extract', () => {
             currentValue: '1.0.6',
             packageName: 'github.com/DarthSim/hivemind',
             datasource: 'go',
+            isGoPackagePath: true,
           },
         ],
       });

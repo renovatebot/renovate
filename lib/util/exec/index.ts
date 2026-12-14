@@ -287,6 +287,9 @@ export function getToolSettingsOptions(
     pnpmMinimumReleaseAgeExcludeSecurityUpdates:
       globalConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates ??
       defaults.pnpmMinimumReleaseAgeExcludeSecurityUpdates,
+    pnpmMinimumReleaseAgeExcludePrune:
+      globalConfig.pnpmMinimumReleaseAgeExcludePrune ??
+      defaults.pnpmMinimumReleaseAgeExcludePrune,
   };
 
   if (repoConfig !== undefined) {
@@ -332,6 +335,11 @@ export function getToolSettingsOptions(
         options.pnpmMinimumReleaseAgeExcludeSecurityUpdates =
           repoConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates;
       }
+    }
+
+    if (isBoolean(repoConfig.pnpmMinimumReleaseAgeExcludePrune)) {
+      options.pnpmMinimumReleaseAgeExcludePrune =
+        repoConfig.pnpmMinimumReleaseAgeExcludePrune;
     }
   }
 

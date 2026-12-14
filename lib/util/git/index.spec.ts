@@ -2886,4 +2886,98 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
   });
+
+  describe('SHA-256 repository', () => {
+    const sha256Regex = /^[0-9a-f]{64}$/;
+    let origin: tmp.DirectoryResult;
+    let tmpDir: tmp.DirectoryResult;
+
+    beforeAll(async () => {
+      origin = await tmp.dir({ unsafeCleanup: true });
+      const repo = simpleGit(origin.path);
+      await repo.init(['--object-format=sha256', '--initial-branch=main']);
+      await disableGitAutoMaintenance(repo);
+      await configureGit(repo, 'user.email', 'Jest@example.com');
+      await configureGit(repo, 'user.name', 'Jest');
+      await configureGit(repo, 'commit.gpgsign', 'false');
+      await fs.writeFile(
+        `${origin.path}/compose.yaml`,
+        'image: busybox:1.37.0',
+      );
+      await fs.writeFile(`${origin.path}/old_name`, 'renamed');
+      await fs.writeFile(`${origin.path}/file_to_delete`, 'bye');
+      await repo.add(['.']);
+      await repo.commit('base');
+
+      tmpDir = await tmp.dir({ unsafeCleanup: true });
+      GlobalConfig.set({ localDir: tmpDir.path });
+      await git.initRepo({ url: origin.path });
+      git.setUserRepoConfig({ branchPrefix: 'renovate/' });
+      git.setGitAuthor('Jest <Jest@example.com>');
+      await git.syncGit();
+      const local = simpleGit(tmpDir.path);
+      await configureGit(local, 'commit.gpgsign', 'false');
+      await disableGitAutoMaintenance(local);
+    });
+
+    afterAll(async () => {
+      await tmpDir?.cleanup();
+      await origin?.cleanup();
+    });
+
+    it('returns the full tree SHA and changed files of a prepared commit', async () => {
+      const commitResult = await git.prepareCommit({
+        branchName: 'renovate/sha256',
+        message: 'update busybox',
+        files: [
+          {
+            type: 'addition',
+            path: 'compose.yaml',
+            contents: 'image: busybox:1.38.0',
+          },
+          { type: 'addition', path: 'new_name', contents: 'renamed' },
+          { type: 'deletion', path: 'old_name' },
+          { type: 'deletion', path: 'file_to_delete' },
+        ],
+      });
+      const { parentCommitSha, commitSha } = commitResult!;
+      expect(parentCommitSha).toMatch(sha256Regex);
+      expect(commitSha).toMatch(sha256Regex);
+
+      const local = simpleGit(tmpDir.path);
+      const expectedTreeSha = await local.revparse([
+        `${parentCommitSha}^{tree}`,
+      ]);
+      await expect(git.getCommitTreeSha(parentCommitSha)).resolves.toBe(
+        expectedTreeSha,
+      );
+
+      const diff = await git.diffCommitTree(parentCommitSha, commitSha);
+      expect(diff).toHaveLength(4);
+      expect(diff).toContainEqual({
+        path: 'compose.yaml',
+        mode: '100644',
+        type: 'blob',
+        sha: expect.stringMatching(sha256Regex),
+      });
+      expect(diff).toContainEqual({
+        path: 'file_to_delete',
+        mode: '100644',
+        type: 'blob',
+        sha: null,
+      });
+      expect(diff).toContainEqual({
+        path: 'old_name',
+        mode: '100644',
+        type: 'blob',
+        sha: null,
+      });
+      expect(diff).toContainEqual({
+        path: 'new_name',
+        mode: '100644',
+        type: 'blob',
+        sha: expect.stringMatching(sha256Regex),
+      });
+    });
+  });
 });

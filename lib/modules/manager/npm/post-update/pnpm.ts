@@ -306,7 +306,8 @@ export async function generateLockFile(
       pnpm_config_store_dir: pnpmConfigStoreDir,
     };
 
-    const { nodeMaxMemory } = getToolSettingsOptions(config.toolSettings);
+    const { nodeMaxMemory, pnpmMinimumReleaseAgeExcludePrune } =
+      getToolSettingsOptions(config.toolSettings);
     if (nodeMaxMemory) {
       extraEnv.NODE_OPTIONS = getNodeOptions(nodeMaxMemory);
     }
@@ -348,6 +349,14 @@ export async function generateLockFile(
         // we are in a monorepo, 'pnpm update' needs the '--recursive' flag contrary to 'pnpm install'
         args += ' --recursive';
       }
+    }
+    if (
+      pnpmMinimumReleaseAgeExcludePrune &&
+      isNullOrUndefined(pnpmWorkspace?.minimumReleaseAgeExcludePrune)
+    ) {
+      // removes stale minimumReleaseAgeExclude entries from the pnpm-workspace.yaml, read by pnpm >=11.22.0 <12 and >12.28.0, ignored by others
+      // the flag takes precedence over the pnpm-workspace.yaml, so only pass it if the repository does not set it
+      args += ' --config.minimum-release-age-exclude-prune=true';
     }
     if (!GlobalConfig.get('allowScripts')) {
       // If the admin disallows scripts, then neither scripts nor the pnpmfile should be run

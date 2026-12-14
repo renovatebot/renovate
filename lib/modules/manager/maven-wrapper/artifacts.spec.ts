@@ -6,7 +6,7 @@ import upath from 'upath';
 import { mockDeep } from 'vitest-mock-extended';
 import { envMock, mockExecAll } from '~test/exec-util.ts';
 import * as httpMock from '~test/http-mock.ts';
-import { env, fs, git, partial } from '~test/util.ts';
+import { env, fs, git, logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import * as withCacheModule from '../../../util/cache/package/with-cache.ts';
 import { resetPrefetchedImages } from '../../../util/exec/docker/index.ts';
@@ -39,6 +39,7 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
     GlobalConfig.set({
       localDir: upath.join('/tmp/github/some/repo'),
       binarySource: 'global',
+      allowedUnsafeExecutions: ['mavenWrapper'],
     });
     fs.statLocalFile.mockResolvedValue(
       partial<Stats>({
@@ -80,7 +81,11 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
   it('Docker should use java 8 if version is lower then 2.0.0', async () => {
     mockMavenFileChangedInGit();
     const execSnapshots = mockExecAll();
-    GlobalConfig.set({ localDir: './', binarySource: 'docker' });
+    GlobalConfig.set({
+      localDir: './',
+      binarySource: 'docker',
+      allowedUnsafeExecutions: ['mavenWrapper'],
+    });
     const updatedDeps = await updateArtifacts({
       packageFileName: 'maven',
       newPackageFileContent: '',
@@ -153,6 +158,29 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
     expect(git.getRepoStatus).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it('does not run mvnw if allowedUnsafeExecutions does not include `mavenWrapper`', async () => {
+    GlobalConfig.set({
+      localDir: upath.join('/tmp/github/some/repo'),
+      binarySource: 'global',
+      allowedUnsafeExecutions: [],
+    });
+    const execSnapshots = mockExecAll({ stdout: '', stderr: '' });
+    const updatedDeps = await updateArtifacts({
+      packageFileName: 'maven',
+      newPackageFileContent: '',
+      updatedDeps: [{ depName: 'maven-wrapper' }],
+      config: { currentValue: '3.3.1', newValue: '3.3.1' },
+    });
+
+    expect(updatedDeps).toBeNull();
+    expect(execSnapshots).toBeEmptyArray();
+    expect(fs.writeLocalFile).not.toHaveBeenCalled();
+    expect(git.getRepoStatus).not.toHaveBeenCalled();
+    expect(logger.logger.trace).toHaveBeenCalledWith(
+      'Not allowed to execute mvnw due to allowedUnsafeExecutions - aborting update',
+    );
+  });
+
   it('quotes a distributionType containing shell metacharacters', async () => {
     mockMavenFileChangedInGit();
     const execSnapshots = mockExecAll({ stdout: '', stderr: '' });
@@ -212,6 +240,7 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
       localDir: './',
       binarySource: 'docker',
       dockerSidecarImage: 'ghcr.io/renovatebot/base-image',
+      allowedUnsafeExecutions: ['mavenWrapper'],
     });
     const execSnapshots = mockExecAll({ stdout: '', stderr: '' });
     const result = await updateArtifacts({
@@ -310,6 +339,7 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
     GlobalConfig.set({
       localDir: upath.join('/tmp/github/some/repo'),
       binarySource: 'install',
+      allowedUnsafeExecutions: ['mavenWrapper'],
     });
     const updatedDeps = await updateArtifacts({
       packageFileName: 'maven',
@@ -360,6 +390,7 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
     GlobalConfig.set({
       localDir: upath.join('/tmp/github/some/repo'),
       binarySource: 'install',
+      allowedUnsafeExecutions: ['mavenWrapper'],
     });
 
     await updateArtifacts({
@@ -385,6 +416,7 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
     GlobalConfig.set({
       localDir: upath.join('/tmp/github/some/repo'),
       binarySource: 'install',
+      allowedUnsafeExecutions: ['mavenWrapper'],
     });
     const updatedDeps = await updateArtifacts({
       packageFileName: './mvnw',
@@ -601,6 +633,36 @@ describe('modules/manager/maven-wrapper/artifacts', () => {
       const finalWrittenContent = vi.mocked(fs.writeLocalFile).mock.calls[1][1];
       expect(finalWrittenContent).toContain('distributionSha256Sum=');
       // Should not contain the old hash
+      expect(finalWrittenContent).not.toContain('oldhash123');
+    });
+
+    it('updates the distribution checksum without running mvnw when `mavenWrapper` is not allowed', async () => {
+      GlobalConfig.set({
+        localDir: upath.join('/tmp/github/some/repo'),
+        binarySource: 'global',
+        allowedUnsafeExecutions: [],
+      });
+      httpMock
+        .scope('https://repo.maven.apache.org')
+        .get(
+          '/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.zip',
+        )
+        .reply(200, Buffer.from('fake-maven-distribution-content'));
+      mockMavenFileChangedInGit();
+      fs.readLocalFile.mockResolvedValueOnce(
+        propertiesWithDistributionChecksumOnly,
+      );
+      const execSnapshots = mockExecAll({ stdout: '', stderr: '' });
+
+      await updateArtifacts({
+        packageFileName: '.mvn/wrapper/maven-wrapper.properties',
+        newPackageFileContent: propertiesWithDistributionChecksumOnly,
+        updatedDeps: [{ depName: 'maven' }],
+        config: { currentValue: '3.9.8', newValue: '3.9.9' },
+      });
+
+      expect(execSnapshots).toBeEmptyArray();
+      const finalWrittenContent = vi.mocked(fs.writeLocalFile).mock.calls[1][1];
       expect(finalWrittenContent).not.toContain('oldhash123');
     });
 

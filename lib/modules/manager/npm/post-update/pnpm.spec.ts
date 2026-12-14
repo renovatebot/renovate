@@ -38,7 +38,11 @@ describe('modules/manager/npm/post-update/pnpm', () => {
   const upgrades: Upgrade[] = [{}];
 
   beforeEach(() => {
-    config = partial<PostUpdateConfig>({ constraints: { pnpm: '^2.0.0' } });
+    config = partial<PostUpdateConfig>({
+      constraints: { pnpm: '^2.0.0' },
+      // the pruning flag has its own tests
+      toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+    });
     env.getChildProcessEnv.mockReturnValue(envMock.basic);
     GlobalConfig.set({ localDir: '', binarySource: 'global' });
     vi.mocked(getNodeToolConstraint).mockResolvedValueOnce({
@@ -394,7 +398,9 @@ describe('modules/manager/npm/post-update/pnpm', () => {
 
   it('uses constraint version if parent json has constraints', async () => {
     const execSnapshots = mockExecAll();
-    const configTemp = partial<PostUpdateConfig>();
+    const configTemp = partial<PostUpdateConfig>({
+      toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+    });
     const fileContent = Fixtures.get('parent/package.json');
     fs.readLocalFile
       .mockResolvedValueOnce(fileContent)
@@ -438,7 +444,9 @@ describe('modules/manager/npm/post-update/pnpm', () => {
 
   it('uses packageManager version and puts it into constraint', async () => {
     const execSnapshots = mockExecAll();
-    const configTemp = partial<PostUpdateConfig>();
+    const configTemp = partial<PostUpdateConfig>({
+      toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+    });
     const fileContent = Fixtures.get('manager-field/package.json');
     fs.readLocalFile
       .mockResolvedValueOnce(fileContent)
@@ -482,7 +490,9 @@ describe('modules/manager/npm/post-update/pnpm', () => {
 
   it('uses volta version and puts it into constraint', async () => {
     const execSnapshots = mockExecAll();
-    const configTemp = partial<PostUpdateConfig>();
+    const configTemp = partial<PostUpdateConfig>({
+      toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+    });
     const fileContent = codeBlock`
     {
   "name": "parent",
@@ -539,7 +549,9 @@ describe('modules/manager/npm/post-update/pnpm', () => {
 
   it('uses skips pnpm v7 if lockfileVersion indicates <7', async () => {
     mockExecAll();
-    const configTemp = partial<PostUpdateConfig>();
+    const configTemp = partial<PostUpdateConfig>({
+      toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+    });
     fs.readLocalFile
       .mockResolvedValueOnce('{}') // package.json
       .mockResolvedValue('lockfileVersion: 5.3\n'); // pnpm-lock.yaml
@@ -732,6 +744,7 @@ describe('modules/manager/npm/post-update/pnpm', () => {
           ...config,
           toolSettings: {
             nodeMaxMemory: 1234,
+            pnpmMinimumReleaseAgeExcludePrune: false,
           },
         },
         upgrades,
@@ -748,6 +761,62 @@ describe('modules/manager/npm/post-update/pnpm', () => {
         '--max-old-space-size=1234',
       );
     });
+  });
+
+  describe('--config.minimum-release-age-exclude-prune', () => {
+    const pruneFlag = '--config.minimum-release-age-exclude-prune=true';
+
+    it('is passed by default', async () => {
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValue('package-lock-contents');
+
+      await pnpmHelper.generateLockFile(
+        'some-dir',
+        {},
+        { ...config, toolSettings: {} },
+        upgrades,
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: `pnpm install --lockfile-only ${pruneFlag} --ignore-scripts --ignore-pnpmfile --no-frozen-lockfile`,
+        },
+      ]);
+    });
+
+    it('is not passed if disabled', async () => {
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValue('package-lock-contents');
+
+      await pnpmHelper.generateLockFile(
+        'some-dir',
+        {},
+        {
+          ...config,
+          toolSettings: { pnpmMinimumReleaseAgeExcludePrune: false },
+        },
+        upgrades,
+      );
+
+      expect(execSnapshots[0].cmd).not.toContain(pruneFlag);
+    });
+
+    it.each([true, false])(
+      'is not passed if the pnpm-workspace.yaml sets minimumReleaseAgeExcludePrune to %s',
+      async (value) => {
+        const execSnapshots = mockExecAll();
+        mockPnpmFiles(`minimumReleaseAgeExcludePrune: ${value}\n`);
+
+        await pnpmHelper.generateLockFile(
+          'some-folder',
+          {},
+          { ...config, toolSettings: {} },
+          upgrades,
+        );
+
+        expect(execSnapshots[0].cmd).not.toContain(pruneFlag);
+      },
+    );
   });
 
   const pnpmInstall =
