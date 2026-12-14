@@ -28,8 +28,6 @@ maven.install(
 )
 ```
 
-The `boms` attribute is parsed alongside `artifacts`, and each BOM inherits the enclosing `maven.install()` call's `repositories` as its registry URLs.
-
 ```
 maven.artifact(
     artifact = "javapoet",
@@ -38,6 +36,8 @@ maven.artifact(
     version = "1.11.1",
 )
 ```
+
+The `boms` attribute is parsed alongside `artifacts`, and each BOM inherits the enclosing `maven.install()` call's `repositories` as its registry URLs.
 
 ### Docker
 
