@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.12.3 linux-x64 (2026-12-04)"
+    "version": "2026.12.7 linux-x64 (2026-12-12)"
   },
   "tools": {
     "1password": {
@@ -445,6 +445,9 @@
     "cargo-release": {
       "github": "crate-ci/cargo-release"
     },
+    "cargo-zigbuild": {
+      "aqua": "rust-cross/cargo-zigbuild"
+    },
     "carthage": {
       "vfox": "jdx/vfox-carthage"
     },
@@ -880,6 +883,9 @@
     "driftctl": {
       "aqua": "snyk/driftctl"
     },
+    "droast": {
+      "aqua": "immanuwell/dockerfile-roast"
+    },
     "drone": {
       "aqua": "harness/drone-cli"
     },
@@ -1012,6 +1018,9 @@
       "aqua": "firebase/firebase-tools",
       "npm": "firebase-tools"
     },
+    "fish": {
+      "aqua": "fish-shell/fish-shell"
+    },
     "fission": {
       "aqua": "fission/fission"
     },
@@ -1106,6 +1115,12 @@
     },
     "gh": {
       "aqua": "cli/cli"
+    },
+    "gh-actions-lock": {
+      "aqua": "github/gh-actions-lock"
+    },
+    "gh-stack": {
+      "aqua": "github/gh-stack"
     },
     "ghalint": {
       "aqua": "suzuki-shunsuke/ghalint"
@@ -1667,6 +1682,9 @@
     "kiota": {
       "aqua": "microsoft/kiota"
     },
+    "kiro-cli": {
+      "http": "kiro-cli"
+    },
     "kn": {
       "aqua": "knative/client"
     },
@@ -2058,6 +2076,9 @@
     "mongosh": {
       "github": "mongodb-js/mongosh"
     },
+    "moon": {
+      "aqua": "moonrepo/moon"
+    },
     "mosh": {
       "conda": "mosh"
     },
@@ -2263,6 +2284,7 @@
     },
     "opencode": {
       "aqua": "anomalyco/opencode",
+      "github": "anomalyco/opencode",
       "npm": "@opencode/cli"
     },
     "openfaas-cli": {
@@ -2671,6 +2693,9 @@
     "rumdl": {
       "aqua": "rvben/rumdl",
       "github": "rvben/rumdl"
+    },
+    "runs-on": {
+      "aqua": "runs-on/cli"
     },
     "rush": {
       "aqua": "shenwei356/rush"
@@ -3141,6 +3166,9 @@
     "tfupdate": {
       "aqua": "minamijoyo/tfupdate"
     },
+    "tgrep": {
+      "aqua": "microsoft/tgrep"
+    },
     "ticker": {
       "github": "achannarasappa/ticker"
     },
@@ -3223,6 +3251,13 @@
     },
     "trunk": {
       "npm": "@trunkio/launcher"
+    },
+    "trunk-rs": {
+      "github": "trunk-rs/trunk"
+    },
+    "trzsz": {
+      "aqua": "trzsz/trzsz-go",
+      "github": "trzsz/trzsz-go"
     },
     "trzsz-go": {
       "aqua": "trzsz/trzsz-go",
@@ -3568,6 +3603,9 @@
       "aqua": "kkinnear/zprint",
       "asdf": "mise-plugins/mise-zprint",
       "github": "kkinnear/zprint"
+    },
+    "zstd": {
+      "conda": "zstd"
     }
   }
 }
