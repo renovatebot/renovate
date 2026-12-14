@@ -27,6 +27,7 @@ import {
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import type { BranchStatus } from '../../../types/index.ts';
+import { getCache } from '../../../util/cache/repository/index.ts';
 import { parseJson } from '../../../util/common.ts';
 import * as git from '../../../util/git/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
@@ -446,11 +447,34 @@ export async function findPr({
   return prsFiltered[0];
 }
 
+/**
+ * Records the current account in the repository cache and returns the other
+ * accounts Renovate has previously run as for this repository.
+ */
+function getPreviousPrAuthorIds(): string[] {
+  const repoCache = getCache();
+  if (!GlobalConfig.get('rememberPrAuthors')) {
+    delete repoCache.platform?.azure?.prAuthorIds;
+    return [];
+  }
+  if (!renovateUserId) {
+    return [];
+  }
+  repoCache.platform ??= {};
+  repoCache.platform.azure ??= {};
+  const prAuthorIds = (repoCache.platform.azure.prAuthorIds ??= []);
+  if (!prAuthorIds.includes(renovateUserId)) {
+    prAuthorIds.push(renovateUserId);
+  }
+  return prAuthorIds.filter((authorId) => authorId !== renovateUserId);
+}
+
 export async function getBranchPr(
   branchName: string,
   targetBranch?: string,
 ): Promise<Pr | null> {
   logger.debug(`getBranchPr(${branchName}, ${targetBranch})`);
+  const previousAuthorIds = getPreviousPrAuthorIds();
   const existingPr = await findPr({
     branchName,
     state: 'open',
@@ -462,13 +486,7 @@ export async function getBranchPr(
     return getPr(existingPr.number);
   }
 
-  const legacyAuthorIds = GlobalConfig.get('azureLegacyPrAuthorIds');
-  if (
-    !targetBranch ||
-    !legacyAuthorIds.length ||
-    config.ignorePrAuthor ||
-    !renovateUserId
-  ) {
+  if (!targetBranch || !previousAuthorIds.length || config.ignorePrAuthor) {
     return existingPr ? getPr(existingPr.number) : null;
   }
 
@@ -477,7 +495,7 @@ export async function getBranchPr(
   if (!git.branchExists(branchName)) {
     return existingPr ? getPr(existingPr.number) : null;
   }
-  const [legacyPr] = await getRepoPullRequests({
+  const [previousPr] = await getRepoPullRequests({
     gitApi: await azureApi.gitApi(),
     searchCriteria: {
       sourceRefName,
@@ -489,13 +507,16 @@ export async function getBranchPr(
     top: 1,
   });
   if (
-    legacyPr?.status === PullRequestStatus.Active &&
-    legacyPr.sourceRefName === sourceRefName &&
-    legacyPr.targetRefName === targetRefName &&
-    legacyPr.createdBy?.id &&
-    legacyAuthorIds.includes(legacyPr.createdBy.id)
+    previousPr?.status === PullRequestStatus.Active &&
+    previousPr.sourceRefName === sourceRefName &&
+    previousPr.targetRefName === targetRefName &&
+    previousPr.createdBy?.id &&
+    previousAuthorIds.includes(previousPr.createdBy.id)
   ) {
-    return hydratePr(getRenovatePRFormat(legacyPr));
+    logger.debug(
+      `Reusing PR #${previousPr.pullRequestId} created by a previous Renovate account`,
+    );
+    return hydratePr(getRenovatePRFormat(previousPr));
   }
   return existingPr ? getPr(existingPr.number) : null;
 }

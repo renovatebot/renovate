@@ -29,6 +29,7 @@ import {
   REPOSITORY_NOT_FOUND,
 } from '../../../constants/error-messages.ts';
 import type { logger as _logger } from '../../../logger/index.ts';
+import type { RepoCacheData } from '../../../util/cache/repository/types.ts';
 import type * as _git from '../../../util/git/index.ts';
 import type * as _hostRules from '../../../util/host-rules.ts';
 import { hashBody } from '../pr-body.ts';
@@ -789,22 +790,42 @@ describe('modules/platform/azure/index', () => {
   });
 
   describe('getBranchPr(branchName, targetBranch)', () => {
-    it.each([
-      ['legacy-author', 'refs/heads/main', PullRequestStatus.Active, true],
-      ['other-author', 'refs/heads/main', PullRequestStatus.Active, false],
-      ['legacy-author', 'refs/heads/another', PullRequestStatus.Active, false],
-      ['legacy-author', 'refs/heads/main', PullRequestStatus.Abandoned, false],
-    ])(
-      'reuses only allowlisted active PRs for the exact branch pair (%s, %s, %s)',
-      async (author, targetRefName, status, expectedMatch) => {
-        GlobalConfig.set({ azureLegacyPrAuthorIds: ['legacy-author'] });
-        azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
-        await azure.initPlatform({
-          endpoint: 'https://azure.test',
-          token: 'token',
-        });
-        await initRepo();
+    let repoCache: RepoCacheData;
 
+    async function initCurrentAccount(previousAuthorIds?: string[]) {
+      azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
+      await azure.initPlatform({
+        endpoint: 'https://azure.test',
+        token: 'token',
+      });
+      await initRepo();
+      repoCache = (
+        await import('../../../util/cache/repository/index.ts')
+      ).getCache();
+      if (previousAuthorIds) {
+        repoCache.platform = { azure: { prAuthorIds: previousAuthorIds } };
+      }
+    }
+
+    it.each([
+      ['previous-author', 'refs/heads/main', PullRequestStatus.Active, true],
+      ['other-author', 'refs/heads/main', PullRequestStatus.Active, false],
+      [
+        'previous-author',
+        'refs/heads/another',
+        PullRequestStatus.Active,
+        false,
+      ],
+      [
+        'previous-author',
+        'refs/heads/main',
+        PullRequestStatus.Abandoned,
+        false,
+      ],
+    ])(
+      'reuses only active PRs from remembered accounts for the exact branch pair (%s, %s, %s)',
+      async (author, targetRefName, status, expectedMatch) => {
+        await initCurrentAccount(['previous-author']);
         const getPullRequests = vi
           .fn()
           .mockResolvedValueOnce([])
@@ -862,28 +883,88 @@ describe('modules/platform/azure/index', () => {
       },
     );
 
+    it('remembers the current account once', async () => {
+      await initCurrentAccount(['previous-author']);
+      azureApi.gitApi.mockResolvedValue(
+        partial<IGitApi>({ getPullRequests: vi.fn().mockResolvedValue([]) }),
+      );
+
+      await azure.getBranchPr('somebranch');
+      await azure.getBranchPr('otherbranch');
+
+      expect(repoCache.platform?.azure?.prAuthorIds).toEqual([
+        'previous-author',
+        'current-author',
+      ]);
+    });
+
+    it('clears remembered accounts and skips the lookup when disabled', async () => {
+      GlobalConfig.set({ rememberPrAuthors: false });
+      await initCurrentAccount(['previous-author']);
+      const getPullRequests = vi.fn().mockResolvedValue([]);
+      azureApi.gitApi.mockResolvedValue(partial<IGitApi>({ getPullRequests }));
+
+      const pr = await azure.getBranchPr('renovate/update', 'main');
+
+      expect(pr).toBeNull();
+      expect(getPullRequests).toHaveBeenCalledOnce();
+      expect(repoCache.platform?.azure?.prAuthorIds).toBeUndefined();
+    });
+
+    it('skips the previous-account lookup when the current account is unknown', async () => {
+      await initCurrentAccount(['previous-author']);
+      azureApi.getAuthenticatedUserId.mockResolvedValue(undefined);
+      await azure.initPlatform({
+        endpoint: 'https://azure.test',
+        token: 'token',
+      });
+      const getPullRequests = vi.fn().mockResolvedValue([]);
+      azureApi.gitApi.mockResolvedValue(partial<IGitApi>({ getPullRequests }));
+
+      const pr = await azure.getBranchPr('renovate/update', 'main');
+
+      expect(pr).toBeNull();
+      expect(getPullRequests).toHaveBeenCalledOnce();
+      expect(repoCache.platform?.azure?.prAuthorIds).toEqual([
+        'previous-author',
+      ]);
+    });
+
     it.each([
-      { legacyAuthors: [], targetBranch: 'main', branchExists: true },
       {
-        legacyAuthors: ['legacy-author'],
+        previousAuthorIds: undefined,
+        targetBranch: 'main',
+        branchExists: true,
+        ignorePrAuthor: false,
+      },
+      {
+        previousAuthorIds: ['previous-author'],
         targetBranch: undefined,
         branchExists: true,
+        ignorePrAuthor: false,
       },
       {
-        legacyAuthors: ['legacy-author'],
+        previousAuthorIds: ['previous-author'],
         targetBranch: 'main',
         branchExists: false,
+        ignorePrAuthor: false,
+      },
+      {
+        previousAuthorIds: ['previous-author'],
+        targetBranch: 'main',
+        branchExists: true,
+        ignorePrAuthor: true,
       },
     ])(
-      'skips the legacy lookup for $legacyAuthors, $targetBranch, $branchExists',
-      async ({ legacyAuthors, targetBranch, branchExists }) => {
-        GlobalConfig.set({ azureLegacyPrAuthorIds: legacyAuthors });
-        azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
-        await azure.initPlatform({
-          endpoint: 'https://azure.test',
-          token: 'token',
-        });
-        await initRepo({ repository: 'some/repo' });
+      'skips the previous-account lookup for $previousAuthorIds, $targetBranch, $branchExists, $ignorePrAuthor',
+      async ({
+        previousAuthorIds,
+        targetBranch,
+        branchExists,
+        ignorePrAuthor,
+      }) => {
+        GlobalConfig.set({ ignorePrAuthor });
+        await initCurrentAccount(previousAuthorIds);
         git.branchExists.mockReturnValue(branchExists);
         const getPullRequests = vi.fn().mockResolvedValue([]);
         azureApi.gitApi.mockResolvedValue(
@@ -896,15 +977,9 @@ describe('modules/platform/azure/index', () => {
     );
 
     it.each([false, true])(
-      'returns the current account PR for retargeting with legacy lookup enabled (branch exists: %s)',
+      'returns the current account PR for retargeting when a previous account is remembered (branch exists: %s)',
       async (branchExists) => {
-        GlobalConfig.set({ azureLegacyPrAuthorIds: ['legacy-author'] });
-        azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
-        await azure.initPlatform({
-          endpoint: 'https://azure.test',
-          token: 'token',
-        });
-        await initRepo();
+        await initCurrentAccount(['previous-author']);
         git.branchExists.mockReturnValue(branchExists);
         const getPullRequests = vi
           .fn()
@@ -934,7 +1009,7 @@ describe('modules/platform/azure/index', () => {
     );
 
     it.each(['branch-b', 'other-base'])(
-      'preserves existing PR lookup for target %s when legacy lookup is disabled',
+      'preserves existing PR lookup for target %s when no previous account is remembered',
       async (targetBranch) => {
         await initRepo({ repository: 'some/repo' });
         const getPullRequests = vi

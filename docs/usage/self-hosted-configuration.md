@@ -303,14 +303,6 @@ For example:
 }
 ```
 
-## `azureLegacyPrAuthorIds`
-
-Set this to the Azure DevOps identity IDs of former Renovate accounts during an account migration.
-If the current account has no active PR for an existing branch and target, Renovate can reuse an active PR for that exact branch pair from an explicitly listed account.
-Use dedicated automation identities where possible: an author match does not establish that Renovate originally created the PR.
-Remove the setting after the migration is complete.
-This setting has no effect when `ignorePrAuthor` is enabled.
-
 ## `baseDir`
 
 By default Renovate uses a temporary directory like `/tmp/renovate` to store its data.
@@ -1514,6 +1506,19 @@ Example URL structure: `rediss://[[username]:[password]]@localhost:6379/0`.
 Renovate also supports connecting to Redis clusters as well. In order to connect to a cluster, provide the connection string using the `redis+cluster` or `rediss+cluster` schema as appropriate.
 
 Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.local:6379/0`
+
+## `rememberPrAuthors`
+
+When enabled, Renovate stores each account it runs as for a repository in the repository cache.
+After you change that account, Renovate can reuse an active PR that a previously stored account created.
+It reuses a PR only when the PR's source branch already exists and the PR targets the same branch, so Renovate does not try to create a duplicate.
+Renovate makes this extra lookup only when the current account has no open PR for the branch.
+
+The stored accounts persist between runs only when [`repositoryCache`](#repositorycache) is enabled.
+Setting `rememberPrAuthors` to `false` clears the stored accounts.
+
+If the previous account was never stored, for example because it ran before you upgraded Renovate or without a repository cache, use [`ignorePrAuthor`](#ignoreprauthor) instead.
+This setting has no effect when `ignorePrAuthor` is enabled.
 
 ## `reportFormatting`
 

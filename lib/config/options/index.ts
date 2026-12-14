@@ -3795,13 +3795,12 @@ const options: Readonly<RenovateOptions>[] = [
     default: false,
   },
   {
-    name: 'azureLegacyPrAuthorIds',
+    name: 'rememberPrAuthors',
     description:
-      'Azure DevOps identity IDs whose active PRs Renovate may reuse after an account migration.',
-    type: 'array',
-    subType: 'string',
+      'Remember the accounts Renovate runs as, so it can reuse active PRs created by a previous account.',
+    type: 'boolean',
     globalOnly: true,
-    default: [],
+    default: true,
     supportedPlatforms: ['azure'],
   },
   {
