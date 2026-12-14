@@ -59,10 +59,7 @@ describe('workers/repository/updates/generate', () => {
     let config: BranchConfig;
     let previousTargets: Map<
       BranchUpgradeConfig,
-      Pick<
-        BranchUpgradeConfig,
-        'newValue' | 'newVersion' | 'updateType' | 'isBreaking'
-      >
+      Pick<BranchUpgradeConfig, 'newValue' | 'newVersion' | 'automerge'>
     >;
 
     beforeEach(() => {
@@ -127,7 +124,24 @@ describe('workers/repository/updates/generate', () => {
       expect(config.commitMessage).toContain('| npm');
       expect(config.commitMessage).toContain('4.1.11');
       expect(config.commitMessage).not.toContain('4.2.0');
-      expect(config.automerge).toBeTrue();
+      expect(config.automerge).toBeFalse();
+    });
+
+    it('does not compare versions of different packages for replacements', () => {
+      Object.assign(config.upgrades[0], {
+        isReplacement: true,
+        updateType: 'replacement',
+        newVersion: '1.0.0',
+        newValue: '1.0.0',
+      });
+
+      refreshBranchConfig(config, previousTargets);
+
+      expect(config).toMatchObject({
+        updateType: 'replacement',
+        newMajor: 1,
+        automerge: false,
+      });
     });
 
     it('refreshes pin classification without a new major', () => {
@@ -150,56 +164,14 @@ describe('workers/repository/updates/generate', () => {
       });
     });
 
-    it.each`
-      previousType   | currentVersion | newVersion   | updateType       | wasBreaking | isBreaking | automerge
-      ${'major'}     | ${'4.1.0'}     | ${'5.0.0'}   | ${'major'}       | ${true}     | ${true}    | ${true}
-      ${'major'}     | ${'4.0.0'}     | ${'4.1.11'}  | ${'minor'}       | ${true}     | ${false}   | ${true}
-      ${'minor'}     | ${'4.1.0'}     | ${'4.1.11'}  | ${'patch'}       | ${false}    | ${false}   | ${true}
-      ${'patch'}     | ${'4.1.11'}    | ${'4.1.11'}  | ${'pin'}         | ${false}    | ${false}   | ${true}
-      ${'pin'}       | ${'4.1.0'}     | ${undefined} | ${'pinDigest'}   | ${false}    | ${false}   | ${false}
-      ${'pinDigest'} | ${'4.1.0'}     | ${undefined} | ${'digest'}      | ${false}    | ${false}   | ${false}
-      ${'digest'}    | ${'4.1.0'}     | ${'4.1.11'}  | ${'patch'}       | ${false}    | ${false}   | ${false}
-      ${'patch'}     | ${'4.0.0'}     | ${'4.1.11'}  | ${'minor'}       | ${false}    | ${false}   | ${false}
-      ${'minor'}     | ${'4.1.0'}     | ${'5.0.0'}   | ${'major'}       | ${false}    | ${true}    | ${false}
-      ${'minor'}     | ${'0.3.1'}     | ${'0.3.2'}   | ${'patch'}       | ${false}    | ${true}    | ${false}
-      ${'major'}     | ${'5.0.0'}     | ${'4.1.11'}  | ${'rollback'}    | ${true}     | ${true}    | ${false}
-      ${'major'}     | ${'4.1.0'}     | ${undefined} | ${undefined}     | ${true}     | ${false}   | ${false}
-      ${'major'}     | ${'4.1.0'}     | ${undefined} | ${'replacement'} | ${true}     | ${false}   | ${false}
-      ${undefined}   | ${'4.1.0'}     | ${'4.1.11'}  | ${'patch'}       | ${false}    | ${false}   | ${false}
-      ${'rollback'}  | ${'4.1.0'}     | ${'4.1.11'}  | ${'patch'}       | ${false}    | ${false}   | ${false}
-    `(
-      'compares $previousType to $updateType with breaking=$isBreaking',
-      ({
-        previousType,
-        currentVersion,
-        newVersion,
-        updateType,
-        wasBreaking,
-        isBreaking,
-        automerge,
-      }) => {
-        const upgrade = config.upgrades[0];
-        previousTargets.set(upgrade, {
-          ...upgrade,
-          updateType: previousType,
-          isBreaking: wasBreaking,
-        });
-        Object.assign(upgrade, {
-          currentVersion,
-          newValue: newVersion ?? '4.1.11',
-          newVersion,
-          updateType: newVersion ? previousType : updateType,
-          isBreaking: newVersion ? wasBreaking : isBreaking,
-        });
+    it('disables automerge when only the package constraint changes', () => {
+      config.upgrades[0].newValue = '^4.2.0';
 
-        refreshBranchConfig(config, previousTargets);
+      refreshBranchConfig(config, previousTargets);
 
-        expect(upgrade.updateType).toBe(updateType);
-        expect(upgrade.isBreaking).toBe(isBreaking);
-        expect(upgrade.automerge).toBe(automerge);
-        expect(config.automerge).toBe(automerge);
-      },
-    );
+      expect(config.automerge).toBeFalse();
+      expect(config.upgrades[0].automerge).toBeFalse();
+    });
 
     it.each`
       currentVersion | newVersion  | newMajor | newMinor | newPatch | updateType    | isBreaking
@@ -234,6 +206,7 @@ describe('workers/repository/updates/generate', () => {
         refreshBranchConfig(config, previousTargets);
 
         const expected = {
+          automerge: false,
           newValue: newVersion,
           newVersion,
           newMajor,
@@ -243,12 +216,14 @@ describe('workers/repository/updates/generate', () => {
           isBreaking,
           displayTo: newVersion,
           prettyNewVersion: `v${newVersion}`,
-          prettyNewMajor: `v${newMajor}`,
           isMajor: updateType === 'major',
           isMinor: updateType === 'minor',
           isPatch: updateType === 'patch',
           isPin: updateType === 'pin',
         };
+        const prettyNewMajor = newMajor ? `v${newMajor}` : undefined;
+        expect(upgrade.prettyNewMajor).toBe(prettyNewMajor);
+        expect(config.prettyNewMajor).toBe(prettyNewMajor);
         expect(upgrade).toMatchObject(expected);
         expect(config).toMatchObject(expected);
       },
@@ -502,6 +477,22 @@ describe('workers/repository/updates/generate', () => {
         minimumGroupSize: 2,
         releaseTimestamp: '2026-11-19T10:00:00.000Z',
       });
+    });
+
+    it('clears reviewers and semantic settings from a dropped upgrade', () => {
+      const dropped = { ...config.upgrades[0], depName: 'other' };
+      previousTargets.set(dropped, { ...dropped });
+      config.additionalReviewers = ['other-team'];
+      config.semanticCommits = 'enabled';
+      config.semanticCommitType = 'feat';
+      config.upgrades[0].semanticCommits = 'disabled';
+      delete config.upgrades[0].additionalReviewers;
+
+      refreshBranchConfig(config, previousTargets);
+
+      expect(config.additionalReviewers).toBeUndefined();
+      expect(config.semanticCommits).toBe('disabled');
+      expect(config.automerge).toBeFalse();
     });
 
     it('recomputes the semantic commit type from the remaining upgrades', () => {

@@ -1048,6 +1048,55 @@ describe('workers/repository/update/branch/index', () => {
         });
       });
 
+      it('rechecks a previously retargeted branch even with a matching fingerprint', async () => {
+        const reused = {
+          ...config,
+          cacheFingerprintMatch: 'matched' as const,
+          reuseExistingBranch: true,
+          artifactTargetsChanged: true,
+        };
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({ number: 5, state: 'open' }),
+        );
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          Object.assign(branch.upgrades[0], {
+            newVersion: '6.0.0',
+            newValue: '6.0.0',
+          });
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        await branchWorker.processBranch(reused);
+
+        expect(getUpdated.getUpdatedPackageFiles).toHaveBeenCalledWith(
+          expect.objectContaining({ reuseExistingBranch: false }),
+        );
+
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({
+            newVersion: '6.0.0',
+            automerge: false,
+            prTitle: 'Update dependency vitest to v6',
+          }),
+        );
+      });
+
+      it('allows normal reuse again when the manager accepts the lookup targets', async () => {
+        config.artifactTargetsChanged = true;
+        config.cacheFingerprintMatch = 'matched';
+        config.reuseExistingBranch = true;
+        scm.branchExists.mockResolvedValue(true);
+
+        await branchWorker.processBranch(config);
+
+        expect(config.artifactTargetsChanged).toBeFalse();
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({ automerge: true, newVersion: '5.0.0' }),
+        );
+      });
+
       it('refreshes versions, classification, commit text and PR title', async () => {
         config.commitBody = 'Selected {{{newVersion}}}';
         config.upgrades[0].prTitle = 'Align {{{depName}}} to {{{newVersion}}}';
@@ -1100,7 +1149,7 @@ describe('workers/repository/update/branch/index', () => {
           isMinor: false,
           isPatch: true,
           isBreaking: false,
-          automerge: true,
+          automerge: false,
           commitMessage:
             'Update dependency vitest to v4.1.11\n\nSelected 4.1.11',
           prTitle: 'Align vitest to 4.1.11',
@@ -1119,8 +1168,9 @@ describe('workers/repository/update/branch/index', () => {
           isMinor: false,
           isPatch: true,
           isPin: false,
-          automerge: true,
+          automerge: false,
         });
+        expect(config.artifactTargetsChanged).toBeTrue();
         expect(config.upgrades[0]).toMatchObject({
           newVersion: '5.0.0',
           isMajor: true,
@@ -1183,7 +1233,7 @@ describe('workers/repository/update/branch/index', () => {
           isMajor: false,
           isPatch: true,
           isBreaking: false,
-          automerge: true,
+          automerge: false,
           commitMessage:
             'Update dependency vitest to v4.1.11\n\nSelected 4.1.11',
           prTitle: 'Update dependency vitest to v4.1.11',
@@ -1193,7 +1243,7 @@ describe('workers/repository/update/branch/index', () => {
         expect(prWorker.ensurePr).toHaveBeenCalledWith(
           expect.objectContaining({
             newVersion: '4.1.11',
-            automerge: true,
+            automerge: false,
             prTitle: 'Update dependency vitest to v4.1.11',
           }),
         );
@@ -1243,7 +1293,7 @@ describe('workers/repository/update/branch/index', () => {
         expect(config.upgrades).toEqual(originalUpgrades);
         expect(npmPostExtract.getAdditionalFiles).toHaveBeenCalledTimes(1);
         expect(commit.commitFilesToBranch).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ newVersion: '4.1.11', automerge: true }),
+          expect.objectContaining({ newVersion: '4.1.11', automerge: false }),
         );
       });
 

@@ -83,6 +83,8 @@ export interface BranchCache {
    */
   branchFingerprint?: string; // Defunct
   commitFingerprint?: string; // Actively used
+  /** The lookup fingerprint does not describe the targets written by the manager. */
+  artifactTargetsChanged?: boolean;
   /**
    * The branch's most recent commit timestamp (ISO string)
    * Used for commitHourlyLimit tracking

@@ -1,3 +1,4 @@
+import type { UpdateType } from '../../../../config/types.ts';
 import type { VersioningApi } from '../../../../modules/versioning/index.ts';
 
 /** The subset of `UpdateType` which follows from comparing two versions. */
@@ -36,4 +37,22 @@ export function classifyRelease(
     return 'minor';
   }
   return 'patch';
+}
+
+/** Classify a release unless the caller already identified a pin or rollback. */
+export function getUpdateClassification(
+  versioningApi: VersioningApi,
+  currentVersion: string,
+  newVersion: string,
+  updateType: UpdateType = classifyRelease(
+    versioningApi,
+    currentVersion,
+    newVersion,
+  ),
+): { updateType: UpdateType; isBreaking: boolean } {
+  // Without breaking awareness, treat only major updates as breaking.
+  const isBreaking = versioningApi.isBreaking
+    ? versioningApi.isBreaking(currentVersion, newVersion)
+    : updateType === 'major';
+  return { updateType, isBreaking };
 }

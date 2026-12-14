@@ -387,7 +387,9 @@ export async function processBranch(
         result: 'no-work',
       };
     }
-    if (reuseDecision.action === 'no-reuse') {
+    // The fingerprint covers lookup's targets. Rebuild from the base if a
+    // manager changed them, even when lookup produced the same versions again.
+    if (reuseDecision.action === 'no-reuse' || config.artifactTargetsChanged) {
       config.reuseExistingBranch = false;
     } else if (reuseDecision.action === 'check-reuse') {
       config = await shouldReuseExistingBranch(config, branchPr);
@@ -405,8 +407,6 @@ export async function processBranch(
           {
             newValue: upgrade.newValue,
             newVersion: upgrade.newVersion,
-            updateType: upgrade.updateType,
-            isBreaking: upgrade.isBreaking,
             automerge: upgrade.automerge,
           },
         ]),
@@ -433,6 +433,10 @@ export async function processBranch(
         config,
         branchConfig.packageFiles!,
       );
+      // Managers report newValue/newVersion by mutating config.upgrades items
+      // in place. updatedDeps holds copies. Dropping a no-op here changes only
+      // metadata: the manager must return consistent package files and artifacts
+      // for the whole group. If none remain, we commit no files.
       config.upgrades = config.upgrades.filter((upgrade) => {
         const previous = previousTargets.get(upgrade)!;
         const targetChanged =
@@ -483,7 +487,7 @@ export async function processBranch(
           result: 'no-work',
         };
       }
-      refreshBranchConfig(config, previousTargets);
+      const targetsChanged = refreshBranchConfig(config, previousTargets);
       if (
         !branchExists &&
         config.minimumGroupSize &&
@@ -625,6 +629,8 @@ export async function processBranch(
       config.commitTrailers = compileCommitTrailers(config, config);
 
       commitSha = await commitFilesToBranch(config);
+      // Keep the lookup upgrades intact for retries. Only the marker is cached.
+      branchConfig.artifactTargetsChanged = targetsChanged;
       // Checkout to base branch to ensure that the next branch processing always starts with git being on the baseBranch
       // baseBranch is not checked out at the start of processBranch() due to pull/16246
       await scm.checkoutBranch(config.baseBranch);
