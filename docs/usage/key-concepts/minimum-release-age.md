@@ -174,6 +174,8 @@ npm enforces the minimum release age during lock file maintenance of a `package-
 - Renovate passes `--before`, or the project's `.npmrc` has a `before=<date>` setting, or
 - the project's `.npmrc` has a `min-release-age=<days>` setting of at least `minimumReleaseAge`, and the `constraints` config or the `packageManager`, `devEngines` or `engines` field of the `package.json` only allow npm v11.10.0 or later, which added `min-release-age`
 
+With `binarySource=install` or `binarySource=docker`, the version which Renovate installs for the constraint also counts, so `<12` works if the highest stable npm release below v12 is v11.10.0 or later.
+
 A `package.json` without a lock file does not hold back the lock file maintenance branch, as lock file maintenance changes nothing for it.
 
 For example, with this config:
@@ -273,6 +275,7 @@ pnpm installs new versions of those packages during lock file maintenance, and R
 
 pnpm v10.16.0 skips the check for an exact version from its metadata cache, and pnpm v11.0.0 to v11.0.3 and v12.0.0 to v12.2.x install a version which is too new if no other version matches.
 Renovate reads the pnpm version from the `constraints` config, the `package.json` (`devEngines`, `volta`, `packageManager` or `engines`), the `lockfileVersion` of the `pnpm-lock.yaml`, or the extracted constraints of tool managers.
+With `binarySource=install` or `binarySource=docker`, the pnpm version which Renovate installs for a range counts, not the whole range.
 For the workspace packages and the `pnpm-workspace.yaml`, Renovate uses the pnpm version and `.npmrc` of the `package.json` next to the `pnpm-lock.yaml`.
 
 For example, with pnpm v11 and this config:
@@ -360,7 +363,7 @@ Yarn enforces the minimum release age during lock file maintenance of a `yarn.lo
 - `minimumReleaseAge` or the project's Yarn setting is set, and
 - no scope of `npmScopes` has an age which is `0` or smaller than the `minimumReleaseAge` of lock file maintenance, and
 - the `.yarnrc.yml` has no `npmPreapprovedPackages`, as Yarn applies no minimum release age to the packages it lists, and
-- the Yarn version used is v4.10.0 or later
+- the Yarn version used is v4.10.0 or later, or, with `binarySource=install` or `binarySource=docker`, the version which Renovate installs for the constraint is
 
 Renovate reads the Yarn version from the `constraints` config, the `package.json` (`devEngines`, `volta`, `packageManager` or `engines`), or the extracted constraints of tool managers.
 For the workspace packages and the `.yarnrc.yml`, Renovate uses the `constraints` config, or else the Yarn version of the `package.json` next to the `yarn.lock`.

@@ -9,7 +9,7 @@ import { coerceObject } from '../../../util/object.ts';
 import { intersectsWith, isSubsetOf } from '../../versioning/common.ts';
 import { api as npmVersioning } from '../../versioning/npm/index.ts';
 import type { UpdateArtifactsConfig } from '../types.ts';
-import { resolveToolConstraint } from '../util.ts';
+import { isToolVersionWithin, resolveToolConstraint } from '../util.ts';
 import { DAY_MS, MINUTE_MS } from './constants.ts';
 import { isNpmrcOfLockFile, parseNpmrcCooldown } from './extract/npmrc.ts';
 import { getPnpmMinimumReleaseAgeMinutes } from './extract/pnpm-minimum-release-age.ts';
@@ -96,7 +96,7 @@ async function npmEnforcesMinimumReleaseAge(
   // the status checks run before the base branch is checked out, so the
   // constraint is not derived from the package.json in the working tree
   const constraint = await resolveToolConstraint(config, 'npm');
-  return isSubsetOf(npmVersioning, constraint, minReleaseAgeNpmRange);
+  return await isToolVersionWithin('npm', constraint, minReleaseAgeNpmRange);
 }
 
 async function pnpmEnforcesMinimumReleaseAge(
@@ -113,7 +113,11 @@ async function pnpmEnforcesMinimumReleaseAge(
     () => settings.pnpmConstraint,
   );
   if (
-    !isSubsetOf(npmVersioning, constraint, minimumReleaseAgeEnforcedPnpmRange)
+    !(await isToolVersionWithin(
+      'pnpm',
+      constraint,
+      minimumReleaseAgeEnforcedPnpmRange,
+    ))
   ) {
     return false;
   }
@@ -155,7 +159,9 @@ async function yarnEnforcesMinimumReleaseAge(
     'yarn',
     () => settings.yarnConstraint,
   );
-  if (!isSubsetOf(npmVersioning, constraint, minimumReleaseAgeYarnRange)) {
+  if (
+    !(await isToolVersionWithin('yarn', constraint, minimumReleaseAgeYarnRange))
+  ) {
     return false;
   }
 
@@ -204,6 +210,7 @@ async function yarnEnforcesMinimumReleaseAge(
 
 /**
  * Whether npm, pnpm or Yarn enforces the minimum release age when it regenerates the lock file of the package file in `config`, or the package file has no lock file which lock file maintenance could update.
+ * The package manager version counts as supported if the constraint is within the supported range, or if Renovate installs the package manager and the version it installs for the constraint is within it.
  */
 export async function enforcesMinimumReleaseAge(
   config: NpmEnforcesMinimumReleaseAgeConfig,

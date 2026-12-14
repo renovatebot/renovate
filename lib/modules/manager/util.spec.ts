@@ -1,4 +1,6 @@
-import { fs } from '~test/util.ts';
+import { fs, partial } from '~test/util.ts';
+import { GlobalConfig } from '../../config/global.ts';
+import { resolveConstraint } from '../../util/exec/containerbase.ts';
 import * as hostRules from '../../util/host-rules.ts';
 import { GitRefsDatasource } from '../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../datasource/git-tags/index.ts';
@@ -12,11 +14,18 @@ import {
   artifactErrorResult,
   fileAddition,
   fileChangesToArtifactResults,
+  isToolVersionWithin,
   resolveToolConstraint,
   updateLockFile,
 } from './util.ts';
 
 vi.mock('../../util/fs/index.ts');
+vi.mock('../../util/exec/containerbase.ts', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../util/exec/containerbase.ts')
+  >()),
+  resolveConstraint: vi.fn(),
+}));
 
 describe('modules/manager/util', () => {
   it('applies GitHub source for tag', () => {
@@ -490,5 +499,75 @@ describe('modules/manager/util', () => {
         }),
       ).resolves.toBeNull();
     });
+  });
+});
+
+describe('modules/manager/util', () => {
+  const resolve = vi.mocked(resolveConstraint);
+
+  beforeEach(() => {
+    GlobalConfig.reset();
+  });
+
+  it('returns true without a lookup for a constraint within the range', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    await expect(
+      isToolVersionWithin('npm', '^11.12.0', '>=11.10.0'),
+    ).resolves.toBeTrue();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('returns false for an invalid constraint', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    await expect(
+      isToolVersionWithin('npm', 'bananas', '>=11.10.0'),
+    ).resolves.toBeFalse();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('returns false for a tool without a tool config', async () => {
+    await expect(
+      isToolVersionWithin(partial<'npm'>('unknown'), '1.0.0', '>=1.0.0'),
+    ).resolves.toBeFalse();
+  });
+
+  it.each`
+    constraint   | resolved     | expected
+    ${'<12'}     | ${'11.21.1'} | ${true}
+    ${'<11.5'}   | ${'11.4.2'}  | ${false}
+    ${undefined} | ${'12.1.0'}  | ${true}
+    ${''}        | ${'9.0.0'}   | ${false}
+  `(
+    'uses the installed version $resolved for $constraint with docker',
+    async ({ constraint, resolved, expected }) => {
+      GlobalConfig.set({ binarySource: 'docker' });
+      resolve.mockResolvedValueOnce(resolved);
+      await expect(
+        isToolVersionWithin('npm', constraint, '>=11.10.0'),
+      ).resolves.toBe(expected);
+      expect(resolve).toHaveBeenCalledWith({
+        toolName: 'npm',
+        constraint: constraint === '' ? undefined : constraint,
+      });
+    },
+  );
+
+  it.each(['global', 'hermit'] as const)(
+    'returns false with binarySource=%s',
+    async (binarySource) => {
+      GlobalConfig.set({ binarySource });
+      await expect(
+        isToolVersionWithin('npm', '<12', '>=11.10.0'),
+      ).resolves.toBeFalse();
+      expect(resolve).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns false if the version cannot be resolved', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    resolve.mockRejectedValueOnce(new Error('No tool releases found.'));
+    await expect(
+      isToolVersionWithin('npm', '<12', '>=11.10.0'),
+    ).resolves.toBeFalse();
   });
 });

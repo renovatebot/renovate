@@ -1,10 +1,18 @@
 import { fs } from '~test/util.ts';
+import { GlobalConfig } from '../../../config/global.ts';
+import { resolveConstraint } from '../../../util/exec/containerbase.ts';
 import type { NpmrcPackageFile } from '../types.ts';
 import { setPnpmMinimumReleaseAge } from './extract/pnpm-minimum-release-age.ts';
 import { enforcesMinimumReleaseAge } from './minimum-release-age.ts';
 import type { NpmManagerData } from './types.ts';
 
 vi.mock('../../../util/fs/index.ts');
+vi.mock('../../../util/exec/containerbase.ts', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../util/exec/containerbase.ts')
+  >()),
+  resolveConstraint: vi.fn(),
+}));
 
 const npmLockManagerData: NpmManagerData = {
   npmLock: 'some-dir/package-lock.json',
@@ -487,6 +495,114 @@ describe('modules/manager/npm/minimum-release-age', () => {
         }),
       ).resolves.toBeTrue();
       expect(fs.readLocalFile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with the version which Renovate installs', () => {
+    const resolve = vi.mocked(resolveConstraint);
+
+    beforeEach(() => {
+      GlobalConfig.set({ binarySource: 'docker' });
+    });
+
+    afterEach(() => {
+      GlobalConfig.reset();
+    });
+
+    it.each`
+      constraint | resolved     | expected
+      ${'<12'}   | ${'11.21.1'} | ${true}
+      ${'<11.5'} | ${'11.4.2'}  | ${false}
+    `(
+      'npm: returns $expected for $constraint resolving to $resolved',
+      async ({ constraint, resolved, expected }) => {
+        resolve.mockResolvedValueOnce(resolved);
+        await expect(
+          enforcesMinimumReleaseAge({
+            managerData: npmLockManagerData,
+            minimumReleaseAgePackageManagerSync: true,
+            isLockFileMaintenance: true,
+            minimumReleaseAge: '3 days',
+            npmrc: 'min-release-age=3\n',
+            constraints: { npm: constraint },
+          }),
+        ).resolves.toBe(expected);
+      },
+    );
+
+    it('npm: returns false with binarySource=global', async () => {
+      GlobalConfig.set({ binarySource: 'global' });
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: npmLockManagerData,
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          npmrc: 'min-release-age=3\n',
+          constraints: { npm: '<12' },
+        }),
+      ).resolves.toBeFalse();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('npm: returns false if the version cannot be resolved', async () => {
+      resolve.mockRejectedValueOnce(new Error('No tool releases found.'));
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: npmLockManagerData,
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          npmrc: 'min-release-age=3\n',
+          constraints: { npm: '<12' },
+        }),
+      ).resolves.toBeFalse();
+    });
+
+    it('pnpm: uses the version which Renovate installs', async () => {
+      resolve.mockResolvedValueOnce('11.28.0');
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: { pnpmLockFile: 'some-dir/pnpm-lock.yaml' },
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          constraints: { pnpm: '<12' },
+        }),
+      ).resolves.toBeTrue();
+      resolve.mockResolvedValueOnce('10.15.0');
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: { pnpmLockFile: 'some-dir/pnpm-lock.yaml' },
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          constraints: { pnpm: '<10.16' },
+        }),
+      ).resolves.toBeFalse();
+    });
+
+    it('Yarn: uses the version which Renovate installs', async () => {
+      resolve.mockResolvedValueOnce('4.12.0');
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: { yarnLock: 'some-dir/yarn.lock' },
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          constraints: { yarn: '<5' },
+        }),
+      ).resolves.toBeTrue();
+      resolve.mockResolvedValueOnce('4.9.0');
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: { yarnLock: 'some-dir/yarn.lock' },
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          constraints: { yarn: '<4.10' },
+        }),
+      ).resolves.toBeFalse();
     });
   });
 });

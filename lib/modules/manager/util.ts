@@ -1,8 +1,13 @@
 import { isNonEmptyString } from '@sindresorhus/is';
+import { GlobalConfig } from '../../config/global.ts';
 import { logger } from '../../logger/index.ts';
 import type { MaybePromise } from '../../types/index.ts';
 import { detectPlatform } from '../../util/common.ts';
-import { getToolConfig } from '../../util/exec/containerbase.ts';
+import {
+  getToolConfig,
+  isDynamicInstall,
+  resolveConstraint,
+} from '../../util/exec/containerbase.ts';
 import type { ExecError } from '../../util/exec/exec-error.ts';
 import { type ConstraintName, isToolName } from '../../util/exec/types.ts';
 import {
@@ -154,6 +159,49 @@ function isWithin(
   return versioning.isSingleVersion(constraint)
     ? versioning.matches(constraint, range)
     : versioning.subset?.(constraint, range) === true;
+}
+
+/**
+ * Whether the version of the tool which Renovate uses for `constraint` is within `range`.
+ * A `constraint` within `range` counts without a lookup. Otherwise, if Renovate installs the tool itself, the highest stable release matching `constraint` counts, as that is the one Renovate installs.
+ */
+export async function isToolVersionWithin(
+  toolName: ConstraintName,
+  constraint: string | null | undefined,
+  range: string,
+): Promise<boolean> {
+  if (!isToolName(toolName)) {
+    return false;
+  }
+  const versioning = getVersioning(getToolConfig(toolName)?.versioning);
+  if (isNonEmptyString(constraint) && !versioning.isValid(constraint)) {
+    return false;
+  }
+  if (
+    isNonEmptyString(constraint) &&
+    versioning.subset?.(constraint, range) === true
+  ) {
+    return true;
+  }
+  if (
+    GlobalConfig.get('binarySource') !== 'docker' &&
+    !isDynamicInstall([{ toolName }])
+  ) {
+    return false;
+  }
+  try {
+    const resolved = await resolveConstraint({
+      toolName,
+      constraint: isNonEmptyString(constraint) ? constraint : undefined,
+    });
+    return versioning.matches(resolved, range);
+  } catch (err) {
+    logger.debug(
+      { err, toolName, constraint },
+      'Could not resolve the tool version',
+    );
+    return false;
+  }
 }
 
 /**
