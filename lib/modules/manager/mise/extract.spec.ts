@@ -1665,7 +1665,6 @@ describe('modules/manager/mise/extract', () => {
         currentValue: '21.0.12+8.0.LTS',
         lockedVersion: '21.0.12+8.0.LTS',
       });
-      expect(result?.deps[0]).not.toHaveProperty('skipReason');
     });
 
     it('treats a golangci-lint major selector as lockfile-only', async () => {

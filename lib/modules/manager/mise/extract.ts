@@ -443,49 +443,6 @@ function getSelectorConfig(
   };
 }
 
-function extractSelectorLockedDependency(
-  depName: string,
-  version: string,
-  backend: string,
-  toolName: string,
-  options: MiseToolOptions,
-  toolConfig: StaticTooling | BackendToolingConfig | null,
-  lockedVersion: string,
-  depType: string,
-): MiseDependency | null {
-  const selectorConfig = getSelectorConfig(
-    version,
-    backend,
-    toolName,
-    toolConfig?.datasource,
-    lockedVersion,
-  );
-  if (!selectorConfig) {
-    return null;
-  }
-
-  const resolvedToolConfig = getToolConfig(
-    backend,
-    toolName,
-    lockedVersion,
-    options,
-  );
-  if (!resolvedToolConfig) {
-    return null;
-  }
-
-  const comparableLockedVersion =
-    resolvedToolConfig.currentValue ?? lockedVersion;
-  return {
-    ...createDependency(depName, version, resolvedToolConfig, depType),
-    currentValue: version,
-    lockedVersion: comparableLockedVersion,
-    rangeStrategy: 'update-lockfile',
-    isLockfileOnly: true,
-    ...selectorConfig,
-  };
-}
-
 function extractToolEntry(
   name: string,
   toolData: MiseTool,
@@ -512,38 +469,43 @@ function extractToolEntry(
   const lockedVersion = lockFileData
     ? getLockedVersion(lockFileData, dependency.depName)
     : undefined;
+  if (!lockedVersion) {
+    return dependency;
+  }
 
-  if (version !== null && lockedVersion) {
-    const selectorDependency = extractSelectorLockedDependency(
-      depName,
+  // A tooling definition can rewrite the configured version into `currentValue`,
+  // e.g. strip java's `temurin-` vendor prefix, while mise.lock keeps the version
+  // as written, so the locked version goes through the same rewrite.
+  const lockedToolConfig = getToolConfig(
+    backend,
+    toolName,
+    lockedVersion,
+    options,
+  );
+  const comparableLockedVersion =
+    lockedToolConfig?.currentValue ?? lockedVersion;
+
+  if (version !== null && lockedToolConfig) {
+    const selectorConfig = getSelectorConfig(
       version,
       backend,
       toolName,
-      options,
-      toolConfig,
+      toolConfig?.datasource,
       lockedVersion,
-      depType,
     );
-    if (selectorDependency) {
-      return selectorDependency;
+    if (selectorConfig) {
+      return {
+        ...createDependency(depName, version, lockedToolConfig, depType),
+        currentValue: version,
+        lockedVersion: comparableLockedVersion,
+        rangeStrategy: 'update-lockfile',
+        isLockfileOnly: true,
+        ...selectorConfig,
+      };
     }
   }
 
-  if (lockedVersion) {
-    // The tooling definition can strip a vendor prefix from the current value
-    // (e.g. java's `temurin-`), and mise.lock keeps it, so compare both in the same form.
-    const lockedToolConfig = getToolConfig(
-      backend,
-      toolName,
-      lockedVersion,
-      options,
-    );
-    return {
-      ...dependency,
-      lockedVersion: lockedToolConfig?.currentValue ?? lockedVersion,
-    };
-  }
-  return dependency;
+  return { ...dependency, lockedVersion: comparableLockedVersion };
 }
 
 function getConfiguredDepName(
