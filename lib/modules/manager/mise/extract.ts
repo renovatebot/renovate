@@ -485,7 +485,7 @@ function extractToolEntry(
   const comparableLockedVersion =
     lockedToolConfig?.currentValue ?? lockedVersion;
 
-  if (version !== null && lockedToolConfig) {
+  if (version !== null) {
     const selectorConfig = getSelectorConfig(
       version,
       backend,
@@ -493,7 +493,7 @@ function extractToolEntry(
       toolConfig?.datasource,
       lockedVersion,
     );
-    if (selectorConfig) {
+    if (selectorConfig && lockedToolConfig) {
       return {
         ...createDependency(depName, version, lockedToolConfig, depType),
         currentValue: version,
