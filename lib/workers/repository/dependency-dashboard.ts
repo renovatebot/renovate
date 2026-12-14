@@ -283,26 +283,22 @@ function splitBranchesByCategory(filteredBranches: BranchConfig[]): {
 function getBranchList(
   branches: BranchConfig[],
   listItemType: DependencyDashboardListItemType,
-  groupByBaseBranch: boolean,
+  baseBranches: string[] | undefined,
 ): string {
-  if (!groupByBaseBranch) {
+  if (!baseBranches) {
     return branches
       .map((branch: BranchConfig): string => getListItem(branch, listItemType))
       .join('');
   }
 
-  const branchesByBaseBranch = new Map<string, BranchConfig[]>();
-  for (const branch of branches) {
-    const baseBranchBranches = branchesByBaseBranch.get(branch.baseBranch);
-    if (baseBranchBranches) {
-      baseBranchBranches.push(branch);
-    } else {
-      branchesByBaseBranch.set(branch.baseBranch, [branch]);
-    }
-  }
-
   let result = '';
-  for (const [baseBranch, baseBranchBranches] of branchesByBaseBranch) {
+  for (const baseBranch of baseBranches) {
+    const baseBranchBranches = branches.filter(
+      (branch) => branch.baseBranch === baseBranch,
+    );
+    if (baseBranchBranches.length === 0) {
+      continue;
+    }
     result += ` - \`${baseBranch}\`\n`;
     for (const branch of baseBranchBranches) {
       result += `  ${getListItem(branch, listItemType)}`;
@@ -330,8 +326,13 @@ function getBranchesListMd(
   if (filteredBranches.length === 0) {
     return '';
   }
-  const groupByBaseBranch =
-    config.dependencyDashboard?.groupByBaseBranch === true;
+  // grouping by a single base branch would only add an extra level
+  const groupedBaseBranches =
+    config.dependencyDashboard?.groupByBaseBranch === true &&
+    config.baseBranches &&
+    config.baseBranches.length > 1
+      ? config.baseBranches
+      : undefined;
   let result = `## ${title}\n\n${description}\n\n`;
   const { categories, uncategorized, hasCategorized, hasUncategorized } =
     splitBranchesByCategory(filteredBranches);
@@ -342,7 +343,7 @@ function getBranchesListMd(
     )) {
       result = `${result.trimEnd()}\n\n`;
       result += `### ${category}\n\n`;
-      result += getBranchList(branches, listItemType, groupByBaseBranch);
+      result += getBranchList(branches, listItemType, groupedBaseBranches);
     }
     if (hasUncategorized) {
       result = `${result.trimEnd()}\n\n`;
@@ -350,7 +351,7 @@ function getBranchesListMd(
     }
   }
   result = `${result.trimEnd()}\n\n`;
-  result += getBranchList(uncategorized, listItemType, groupByBaseBranch);
+  result += getBranchList(uncategorized, listItemType, groupedBaseBranches);
 
   if (bulkComment && bulkMessage && filteredBranches.length > 1) {
     if (hasCategorized) {

@@ -1052,6 +1052,7 @@ describe('workers/repository/dependency-dashboard', () => {
 
       it('groups updates by base branch when groupByBaseBranch is set', async () => {
         config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main', 'next'];
         await dependencyDashboard.ensureDependencyDashboard(
           config,
           branches,
@@ -1074,10 +1075,10 @@ describe('workers/repository/dependency-dashboard', () => {
 
           ### Others
 
-           - \`next\`
-             - [ ] <!-- approve-branch=branchName3 -->pr3
            - \`main\`
              - [ ] <!-- approve-branch=branchName4 -->pr4
+           - \`next\`
+             - [ ] <!-- approve-branch=branchName3 -->pr3
 
           ### All
 
@@ -1118,6 +1119,29 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName5: 'retry',
           configMigrationCheckboxState: 'no-checkbox',
         });
+      });
+
+      it('does not group updates when there is only one base branch', async () => {
+        config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main'];
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches.filter((branch) => branch.baseBranch === 'main'),
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ### Category
+
+           - [ ] <!-- approve-branch=branchName0 -->pr0
+           - [ ] <!-- approve-branch=branchName2 -->pr2
+
+          ### Others
+
+           - [ ] <!-- approve-branch=branchName4 -->pr4
+        `);
+        expect(body).not.toContain('- `main`');
       });
     });
 

@@ -1596,6 +1596,9 @@ Renovate lists them as:
   - [ ] Update dependency @yarnpkg/core to v4.9.2
 ```
 
+The base branches are listed in the order they are matched by `baseBranchPatterns`.
+If Renovate only manages one base branch, then the updates are not grouped.
+
 If you also use [`dependencyDashboardCategory`](#dependencydashboardcategory) then Renovate groups the updates by base branch within each category.
 
 ### `dependencyDashboard.header`
