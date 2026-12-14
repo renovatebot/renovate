@@ -228,35 +228,6 @@ function appendCommitBodyTable(config: BranchConfig): void {
   }
 }
 
-// Sorted by priority, from low to high
-const semanticCommitTypeByPriority = ['chore', 'ci', 'build', 'fix', 'feat'];
-
-function combineSemanticCommits(config: BranchConfig): void {
-  // Enable `semanticCommits` if one of the branches has it enabled
-  if (
-    config.upgrades.some((upgrade) => upgrade.semanticCommits === 'enabled')
-  ) {
-    config.semanticCommits = 'enabled';
-    // Calculate the highest priority `semanticCommitType`
-    let highestIndex = -1;
-    for (const upgrade of config.upgrades) {
-      if (upgrade.semanticCommits === 'enabled' && upgrade.semanticCommitType) {
-        const priorityIndex = semanticCommitTypeByPriority.indexOf(
-          upgrade.semanticCommitType,
-        );
-
-        if (priorityIndex > highestIndex) {
-          highestIndex = priorityIndex;
-        }
-      }
-    }
-
-    if (highestIndex > -1) {
-      config.semanticCommitType = semanticCommitTypeByPriority[highestIndex];
-    }
-  }
-}
-
 function setPrettyVersions(upgrade: BranchUpgradeConfig): void {
   if (upgrade.newVersion) {
     upgrade.prettyNewVersion = prettifyVersion(upgrade.newVersion);
@@ -400,6 +371,7 @@ export function refreshBranchConfig(
   const [firstUpgrade] = config.upgrades;
   if (upgradesRemoved) {
     config.releaseTimestamp = latestReleaseTimestamp(config.upgrades);
+    config.toLowerCase = firstUpgrade.toLowerCase;
     config.semanticCommits = firstUpgrade.semanticCommits;
     config.semanticCommitType = firstUpgrade.semanticCommitType;
     combineSemanticCommits(config);
@@ -456,6 +428,35 @@ export function refreshBranchConfig(
   compilePrTitle(config, commitMessage);
   appendCommitBodyTable(config);
   return true;
+}
+
+// Sorted by priority, from low to high
+const semanticCommitTypeByPriority = ['chore', 'ci', 'build', 'fix', 'feat'];
+
+function combineSemanticCommits(config: BranchConfig): void {
+  // Enable `semanticCommits` if one of the branches has it enabled
+  if (
+    config.upgrades.some((upgrade) => upgrade.semanticCommits === 'enabled')
+  ) {
+    config.semanticCommits = 'enabled';
+    // Calculate the highest priority `semanticCommitType`
+    let highestIndex = -1;
+    for (const upgrade of config.upgrades) {
+      if (upgrade.semanticCommits === 'enabled' && upgrade.semanticCommitType) {
+        const priorityIndex = semanticCommitTypeByPriority.indexOf(
+          upgrade.semanticCommitType,
+        );
+
+        if (priorityIndex > highestIndex) {
+          highestIndex = priorityIndex;
+        }
+      }
+    }
+
+    if (highestIndex > -1) {
+      config.semanticCommitType = semanticCommitTypeByPriority[highestIndex];
+    }
+  }
 }
 
 export function generateBranchConfig(

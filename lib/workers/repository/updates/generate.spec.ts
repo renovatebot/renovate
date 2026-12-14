@@ -480,16 +480,34 @@ describe('workers/repository/updates/generate', () => {
     });
 
     it('clears reviewers and semantic settings from a dropped upgrade', () => {
-      const dropped = { ...config.upgrades[0], depName: 'other' };
-      previousTargets.set(dropped, { ...dropped });
-      config.additionalReviewers = ['other-team'];
-      config.semanticCommits = 'enabled';
-      config.semanticCommitType = 'feat';
-      config.upgrades[0].semanticCommits = 'disabled';
-      delete config.upgrades[0].additionalReviewers;
+      const upgrade = config.upgrades[0];
+      config = generateBranchConfig([
+        {
+          ...upgrade,
+          depName: 'MyLib',
+          semanticCommits: 'disabled',
+          additionalReviewers: undefined,
+        },
+        {
+          ...upgrade,
+          depName: 'other',
+          semanticCommits: 'enabled',
+          semanticCommitType: 'feat',
+          additionalReviewers: ['other-team'],
+        },
+      ]);
+      previousTargets = new Map(
+        config.upgrades.map((item) => [item, { ...item }]),
+      );
+      expect(config.toLowerCase).toBeTrue();
+      config.upgrades = config.upgrades.filter(
+        (item) => item.depName !== 'other',
+      );
 
       refreshBranchConfig(config, previousTargets);
 
+      expect(config.prTitle).toContain('MyLib');
+      expect(config.commitMessage).toContain('MyLib');
       expect(config.additionalReviewers).toBeUndefined();
       expect(config.semanticCommits).toBe('disabled');
       expect(config.automerge).toBeFalse();

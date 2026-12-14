@@ -1083,6 +1083,35 @@ describe('workers/repository/update/branch/index', () => {
         );
       });
 
+      it('reports unsupported remediation without leaking changed targets to lookup', async () => {
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            branch.upgrades[0].remediationNotPossible = true;
+            return Promise.resolve({ ...updatedPackageFiles });
+          });
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+
+        await branchWorker.processBranch(config);
+
+        expect(config.upgrades[0].remediationNotPossible).toBeTrue();
+      });
+
+      it('keeps automerge off when no commit confirms the original targets', async () => {
+        config.artifactTargetsChanged = true;
+        config.cacheFingerprintMatch = 'matched';
+        config.reuseExistingBranch = true;
+        scm.branchExists.mockResolvedValue(true);
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('no-work');
+        expect(config.artifactTargetsChanged).toBeTrue();
+        expect(automerge.tryBranchAutomerge).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).not.toHaveBeenCalled();
+      });
+
       it('allows normal reuse again when the manager accepts the lookup targets', async () => {
         config.artifactTargetsChanged = true;
         config.cacheFingerprintMatch = 'matched';
@@ -1091,6 +1120,9 @@ describe('workers/repository/update/branch/index', () => {
 
         await branchWorker.processBranch(config);
 
+        expect(
+          commit.commitFilesToBranch.mock.calls[0][0].forceCommit,
+        ).toBeTrue();
         expect(config.artifactTargetsChanged).toBeFalse();
         expect(prWorker.ensurePr).toHaveBeenCalledWith(
           expect.objectContaining({ automerge: true, newVersion: '5.0.0' }),

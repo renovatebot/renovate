@@ -400,18 +400,18 @@ export async function processBranch(
       config.reuseExistingBranch && config.cacheFingerprintMatch === 'matched'
     )) {
       await scm.checkoutBranch(config.baseBranch);
-      config.upgrades = config.upgrades.map((upgrade) => ({ ...upgrade }));
       const previousTargets = new Map(
-        config.upgrades.map((upgrade) => [
-          upgrade,
-          {
-            newValue: upgrade.newValue,
-            newVersion: upgrade.newVersion,
-            automerge: upgrade.automerge,
-          },
-        ]),
+        config.upgrades.map((upgrade) => [{ ...upgrade }, upgrade]),
       );
+      config.upgrades = [...previousTargets.keys()];
       const res = await getUpdatedPackageFiles(config);
+      // The dashboard and branch cache read remediation results from lookup's
+      // upgrades. Keep target changes on the copies so retries start clean.
+      for (const [upgrade, original] of previousTargets) {
+        if (upgrade.remediationNotPossible) {
+          original.remediationNotPossible = true;
+        }
+      }
       if (res.artifactErrors && config.artifactErrors) {
         res.artifactErrors = config.artifactErrors.concat(res.artifactErrors);
       }
@@ -616,7 +616,11 @@ export async function processBranch(
           );
         }
       }
-      config.forceCommit = forcedManually || config.isConflicted;
+      // When lookup catches up, confirm the transition even for an identical tree.
+      const restoringLookup =
+        config.artifactTargetsChanged === true && !targetsChanged;
+      config.forceCommit =
+        forcedManually || config.isConflicted || restoringLookup;
 
       // compile commit message with body, which maybe needs changelogs
       config.commitMessage = compileCommitBody(config, config.commitMessage!, {
@@ -629,11 +633,17 @@ export async function processBranch(
       config.commitTrailers = compileCommitTrailers(config, config);
 
       commitSha = await commitFilesToBranch(config);
-      // Keep the lookup upgrades intact for retries. Only the marker is cached.
-      branchConfig.artifactTargetsChanged = targetsChanged;
       // Checkout to base branch to ensure that the next branch processing always starts with git being on the baseBranch
       // baseBranch is not checked out at the start of processBranch() due to pull/16246
       await scm.checkoutBranch(config.baseBranch);
+      if (restoringLookup && !commitSha) {
+        // A rejected push can also return null. The branch may still contain
+        // the manager's target, so do not restore lookup's PR or automerge.
+        return { branchExists, prNo: branchPr?.number, result: 'no-work' };
+      }
+      if (targetsChanged || restoringLookup) {
+        branchConfig.artifactTargetsChanged = targetsChanged;
+      }
       updatesVerified = true;
 
       // only update artifact status if branch was updated
