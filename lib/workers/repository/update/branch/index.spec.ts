@@ -1097,6 +1097,24 @@ describe('workers/repository/update/branch/index', () => {
         expect(config.upgrades[0].remediationNotPossible).toBeTrue();
       });
 
+      it('keeps the retarget marker if checkout fails after a successful push', async () => {
+        config.cacheFingerprintMatch = 'matched';
+        scm.branchExists.mockResolvedValue(true);
+        scm.checkoutBranch
+          .mockResolvedValueOnce(fakeSha('base'))
+          .mockRejectedValueOnce(new Error('checkout failed'));
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          branch.upgrades[0].newValue = '6.0.0';
+          branch.upgrades[0].newVersion = '6.0.0';
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        const result = await branchWorker.processBranch(config, true);
+
+        expect(result).toMatchObject({ result: 'error', commitSha });
+        expect(config.artifactTargetsChanged).toBeTrue();
+      });
+
       it('keeps automerge off when no commit confirms the original targets', async () => {
         config.artifactTargetsChanged = true;
         config.cacheFingerprintMatch = 'matched';

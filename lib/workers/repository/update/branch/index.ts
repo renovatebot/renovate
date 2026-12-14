@@ -632,6 +632,11 @@ export async function processBranch(
       // compiled after the body, as before, so the trailer context sees the full commit message
       config.commitTrailers = compileCommitTrailers(config, config);
 
+      // A push can succeed even if a later checkout or status update fails.
+      // Record the veto before the remote branch can change.
+      if (targetsChanged) {
+        branchConfig.artifactTargetsChanged = true;
+      }
       commitSha = await commitFilesToBranch(config);
       // Checkout to base branch to ensure that the next branch processing always starts with git being on the baseBranch
       // baseBranch is not checked out at the start of processBranch() due to pull/16246
@@ -641,8 +646,8 @@ export async function processBranch(
         // the manager's target, so do not restore lookup's PR or automerge.
         return { branchExists, prNo: branchPr?.number, result: 'no-work' };
       }
-      if (targetsChanged || restoringLookup) {
-        branchConfig.artifactTargetsChanged = targetsChanged;
+      if (restoringLookup) {
+        branchConfig.artifactTargetsChanged = false;
       }
       updatesVerified = true;
 
