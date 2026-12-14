@@ -1,4 +1,4 @@
-import { isUndefined } from '@sindresorhus/is';
+import { isNonEmptyArray, isUndefined } from '@sindresorhus/is';
 import {
   applyDatasourceDefaultConfig,
   filterConfig,
@@ -228,8 +228,17 @@ export async function flattenUpdates(
         }
         depIndex += 1;
       }
+      const lockFileSupport = get(manager, 'lockFileMaintenanceSupport');
       if (
-        get(manager, 'supportsLockFileMaintenance') &&
+        lockFileSupport?.extractListsLockFiles &&
+        !isNonEmptyArray(packageFileConfig.lockFiles) &&
+        packageFileConfig.lockFileMaintenance!.enabled
+      ) {
+        logger.debug(
+          `Skipping lock file maintenance of ${packageFile.packageFile}: no lock file`,
+        );
+      } else if (
+        lockFileSupport &&
         packageFileConfig.lockFileMaintenance!.enabled
       ) {
         // Apply lockFileMaintenance config before packageRules

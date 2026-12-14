@@ -327,7 +327,7 @@ You may choose from these values:
 - `fast-forward`, "fast-forwarding" the main branch reference, no new commits in the resultant tree
 - `merge-commit`, create a new merge commit
 - `rebase`, rewrite history as part of the merge, but usually keep the individual commits
-- `rebase-merge`, create a new merge commit, but rebase the commits prior merging (azure-only)
+- `rebase-merge`, create a new merge commit, but rebase the commits prior merging (Azure and Bitbucket Server only)
 - `squash`, flatten the commits that are being merged into a single new commit
 
 Platforms may only support _some_ of these merge strategies.
@@ -1176,7 +1176,9 @@ image: my.new.registry/aRepository/andImage:1.21-alpine
 ```
 
 !!! note
-  Can only be used with the custom regex manager.
+  Renovate does not use the template for replacement updates, for example from [`replacementName`](#packagerulesreplacementname).
+  With the custom JSONata manager, the template replaces only the extracted `currentValue`, or the `currentDigest` on digest-only updates.
+  When both change, the JSONata manager writes the plain `newValue` and `newDigest` without the template.
 
 ### `customManagers.currentValueTemplate`
 
@@ -1949,6 +1951,7 @@ But if you are embedding changelogs in commit information, you may use `fetchCha
 
 Renovate can fetch changelogs when they are hosted on one of these platforms:
 
+- Azure DevOps (.com)
 - Bitbucket Cloud
 - Bitbucket Server / Data Center
 - GitHub (.com and Enterprise Server)
@@ -3205,6 +3208,7 @@ Renovate only queries the OSV database for dependencies that use one of these da
 
 - [`crate`](./modules/datasource/crate/index.md)
 - [`go`](./modules/datasource/go/index.md)
+- [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)
 - [`hex`](./modules/datasource/hex/index.md)
 - [`maven`](./modules/datasource/maven/index.md)
@@ -4269,6 +4273,9 @@ Add to this object if you wish to define rules that apply only to PRs that pin d
 
 If enabled Renovate will pin Docker images or GitHub Actions by means of their SHA256 digest and not only by tag so that they are immutable.
 
+Renovate does not pin digests for dependencies from custom managers that cannot write a digest into the file.
+Read the [regex](modules/manager/regex/index.md#digest-pinning) and [JSONata](modules/manager/jsonata/index.md#digest-pinning) manager docs to learn more.
+
 ## `platformAutomerge`
 
 !!! note
@@ -5324,6 +5331,10 @@ Defaults to `jvmMaxMemory`.
 
 !!! note
   This does not apply to _every_ Node process created by Renovate, only the managers noted above.
+
+### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
+
+Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
 
 ### `toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`
 
