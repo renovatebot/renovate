@@ -1,6 +1,8 @@
 import type { Nullish } from '../../../types/index.ts';
 
-export type JavaVendor = 'adoptium' | 'oracle-graalvm';
+/** Vendors whose versions come from the catalog mise resolves Java versions from */
+export type MiseJavaVendor = 'oracle-graalvm' | 'temurin';
+export type JavaVendor = 'adoptium' | MiseJavaVendor;
 export type GraalvmReleaseType = 'ga' | 'ea';
 
 export interface PackageConfig {

@@ -337,6 +337,16 @@ export const presets: Record<string, Preset> = {
           'bellsoft/liberica-runtime-container',
         ],
       },
+      {
+        description:
+          'Order the Temurin versions mise installs by all four version parts, so out-of-band releases (e.g. 21.0.13.1+2.0.LTS) are offered.',
+        matchCurrentValue: '/^\\d+\\.\\d+\\.\\d+/',
+        matchDatasources: ['java-version'],
+        matchManagers: ['mise'],
+        matchPackageNames: ['temurin-jdk'],
+        versioning:
+          'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?(?:\\+(?<revision>\\d+)(?:\\.0\\.LTS)?)?$',
+      },
     ],
   },
   k3sKubernetesVersioning: {

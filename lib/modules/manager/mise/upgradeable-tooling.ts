@@ -18,6 +18,9 @@ import type { MiseRegistryData, ToolingDefinition } from './types.ts';
 
 export const asdfTooling = upgradeableTooling;
 
+// Temurin versions as mise names them: `21.0.13+9.0.LTS`, out-of-band `21.0.13.1+2.0.LTS`, non-LTS `27.0.1+0`
+export const temurinVersioning = `${regexVersioning.id}:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?(?:\\+(?<revision>\\d+)(?:\\.0\\.LTS)?)?$`;
+
 function shortJavaVersioning(version: string): { versioning?: string } {
   if (semverPartialVersioning.isPartialVersion(version)) {
     return { versioning: semverPartialVersioning.id };
@@ -105,10 +108,13 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
         version,
       )?.groups;
       if (temurinJdkMatches) {
+        // Look up mise's own catalog: mise names out-of-band releases with a
+        // fourth version part (`21.0.13.1+2.0.LTS`), which Adoptium encodes in the build number
         return {
           datasource: JavaVersionDatasource.id,
-          packageName: 'java-jdk',
+          packageName: 'temurin-jdk',
           currentValue: temurinJdkMatches.version,
+          versioning: temurinVersioning,
           ...shortJavaVersioning(temurinJdkMatches.version),
         };
       }
