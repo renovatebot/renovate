@@ -1196,16 +1196,20 @@ describe('workers/repository/update/branch/get-updated', () => {
 
       it('rebases and updates artifacts once', async () => {
         config.upgrades.push({
-          packageFile: 'pyproject.toml',
-          lockFile: 'uv.lock',
-          manager: 'pep621',
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
           branchName: '',
           depName: 'requests',
           isLockfileUpdate: true,
         });
-        pep621.updateArtifacts.mockResolvedValueOnce([
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
           {
-            file: { type: 'addition', path: 'uv.lock', contents: 'new lock' },
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
           },
         ]);
 
@@ -1216,32 +1220,36 @@ describe('workers/repository/update/branch/get-updated', () => {
           artifactNotices: [],
           reuseExistingBranch: false,
           updatedArtifacts: [
-            { type: 'addition', path: 'uv.lock', contents: 'new lock' },
+            {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
           ],
           updatedPackageFiles: [
             {
               type: 'addition',
-              path: 'pyproject.toml',
+              path: 'requirements.in',
               contents: 'existing content',
             },
           ],
         });
-        expect(pep621.updateArtifacts).toHaveBeenCalledOnce();
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
       });
 
       it('rebases once for a lock file update after an unchanged upgrade', async () => {
         config.upgrades.push(
           {
-            packageFile: 'pyproject.toml',
-            lockFile: 'uv.lock',
-            manager: 'pep621',
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
             branchName: '',
             depName: 'django',
           },
           {
-            packageFile: 'pyproject.toml',
-            lockFile: 'uv.lock',
-            manager: 'pep621',
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
             branchName: '',
             depName: 'requests',
             isLockfileUpdate: true,
@@ -1250,9 +1258,13 @@ describe('workers/repository/update/branch/get-updated', () => {
         autoReplace.doAutoReplace
           .mockResolvedValueOnce('existing content')
           .mockResolvedValueOnce('new content');
-        pep621.updateArtifacts.mockResolvedValueOnce([
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
           {
-            file: { type: 'addition', path: 'uv.lock', contents: 'new lock' },
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
           },
         ]);
 
@@ -1263,12 +1275,12 @@ describe('workers/repository/update/branch/get-updated', () => {
           updatedPackageFiles: [
             {
               type: 'addition',
-              path: 'pyproject.toml',
+              path: 'requirements.in',
               contents: 'new content',
             },
           ],
         });
-        expect(pep621.updateArtifacts).toHaveBeenCalledOnce();
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
       });
 
       it('keeps the branch when the manager has no updateArtifacts', async () => {
@@ -1293,9 +1305,9 @@ describe('workers/repository/update/branch/get-updated', () => {
       it('keeps the branch when skipArtifactsUpdate is set', async () => {
         config.skipArtifactsUpdate = true;
         config.upgrades.push({
-          packageFile: 'pyproject.toml',
-          lockFile: 'uv.lock',
-          manager: 'pep621',
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
           branchName: '',
           isLockfileUpdate: true,
         });
@@ -1309,7 +1321,7 @@ describe('workers/repository/update/branch/get-updated', () => {
           updatedArtifacts: [],
           updatedPackageFiles: [],
         });
-        expect(pep621.updateArtifacts).not.toHaveBeenCalled();
+        expect(pipCompile.updateArtifacts).not.toHaveBeenCalled();
       });
 
       it.each(['already-updated', 'unsupported'] as const)(
