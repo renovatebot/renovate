@@ -768,6 +768,12 @@ describe('util/git/index', { timeout: 30000 }, () => {
         ).rejects.toThrow('origin/not_found');
       });
 
+      it('treats a leading colon as part of the file name with throwOnError', async () => {
+        await expect(
+          git.getFile(':master_file', defaultBranch, { throwOnError: true }),
+        ).resolves.toBeNull();
+      });
+
       it('confirms missing files when errors must propagate', async () => {
         await expect(
           git.getFile('some-missing-path', defaultBranch, {

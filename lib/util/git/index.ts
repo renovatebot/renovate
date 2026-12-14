@@ -1433,12 +1433,13 @@ async function getFileFromRef(
 }
 
 // `git show` fails both when the file is missing and when git itself fails.
-// `ls-tree` lists the path only when the file exists at `ref`.
+// Match the literal path that `git show` read, even when it starts with a colon.
 async function fileExistsAtRef(
   ref: string,
   filePath: string,
 ): Promise<boolean> {
   const files = await git.raw([
+    '--literal-pathspecs',
     'ls-tree',
     '--name-only',
     '-z',
