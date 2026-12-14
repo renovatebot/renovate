@@ -96,7 +96,12 @@ async function npmEnforcesMinimumReleaseAge(
   // the status checks run before the base branch is checked out, so the
   // constraint is not derived from the package.json in the working tree
   const constraint = await resolveToolConstraint(config, 'npm');
-  return await isToolVersionWithin('npm', constraint, minReleaseAgeNpmRange);
+  return await isToolVersionWithin(
+    config,
+    'npm',
+    constraint,
+    minReleaseAgeNpmRange,
+  );
 }
 
 async function pnpmEnforcesMinimumReleaseAge(
@@ -114,6 +119,7 @@ async function pnpmEnforcesMinimumReleaseAge(
   );
   if (
     !(await isToolVersionWithin(
+      config,
       'pnpm',
       constraint,
       minimumReleaseAgeEnforcedPnpmRange,
@@ -160,7 +166,12 @@ async function yarnEnforcesMinimumReleaseAge(
     () => settings.yarnConstraint,
   );
   if (
-    !(await isToolVersionWithin('yarn', constraint, minimumReleaseAgeYarnRange))
+    !(await isToolVersionWithin(
+      config,
+      'yarn',
+      constraint,
+      minimumReleaseAgeYarnRange,
+    ))
   ) {
     return false;
   }

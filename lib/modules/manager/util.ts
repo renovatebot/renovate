@@ -1,3 +1,4 @@
+import { type ToolMetadata, tools } from '@renovatebot/base-image';
 import { isNonEmptyString } from '@sindresorhus/is';
 import { GlobalConfig } from '../../config/global.ts';
 import { logger } from '../../logger/index.ts';
@@ -166,6 +167,7 @@ function isWithin(
  * A `constraint` within `range` counts without a lookup. Otherwise, if Renovate installs the tool itself, the highest stable release matching `constraint` counts, as that is the one Renovate installs.
  */
 export async function isToolVersionWithin(
+  config: ToolConstraintsConfig,
   toolName: ConstraintName,
   constraint: string | null | undefined,
   range: string,
@@ -190,10 +192,26 @@ export async function isToolVersionWithin(
     return false;
   }
   try {
-    const resolved = await resolveConstraint({
-      toolName,
-      constraint: isNonEmptyString(constraint) ? constraint : undefined,
-    });
+    // Like the install, resolve the parent tool (e.g. Node for npm) first, as
+    // the releases of the tool are filtered by the parent version. The status
+    // checks cannot see the `.nvmrc` or `.node-version` which the post-update
+    // also reads, so Node comes from `constraints`, the extracted constraints
+    // (`engines`, `volta`, `devEngines`) and shared constraints (e.g. mise).
+    const resolvedTools: Partial<Record<ConstraintName, string>> = {};
+    const { parent }: ToolMetadata = tools[toolName];
+    if (isToolName(parent)) {
+      resolvedTools[parent] = await resolveConstraint({
+        toolName: parent,
+        constraint: await resolveToolConstraint(config, parent),
+      });
+    }
+    const resolved = await resolveConstraint(
+      {
+        toolName,
+        constraint: isNonEmptyString(constraint) ? constraint : undefined,
+      },
+      resolvedTools,
+    );
     return versioning.matches(resolved, range);
   } catch (err) {
     logger.debug(

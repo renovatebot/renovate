@@ -501,6 +501,13 @@ describe('modules/manager/npm/minimum-release-age', () => {
   describe('with the version which Renovate installs', () => {
     const resolve = vi.mocked(resolveConstraint);
 
+    // the parent Node is resolved first, the package manager second
+    function resolveTool(version: string): void {
+      resolve.mockImplementation(({ toolName }) =>
+        Promise.resolve(toolName === 'node' ? '22.0.0' : version),
+      );
+    }
+
     beforeEach(() => {
       GlobalConfig.set({ binarySource: 'docker' });
     });
@@ -516,7 +523,7 @@ describe('modules/manager/npm/minimum-release-age', () => {
     `(
       'npm: returns $expected for $constraint resolving to $resolved',
       async ({ constraint, resolved, expected }) => {
-        resolve.mockResolvedValueOnce(resolved);
+        resolveTool(resolved);
         await expect(
           enforcesMinimumReleaseAge({
             managerData: npmLockManagerData,
@@ -560,7 +567,7 @@ describe('modules/manager/npm/minimum-release-age', () => {
     });
 
     it('pnpm: uses the version which Renovate installs', async () => {
-      resolve.mockResolvedValueOnce('11.28.0');
+      resolveTool('11.28.0');
       await expect(
         enforcesMinimumReleaseAge({
           managerData: { pnpmLockFile: 'some-dir/pnpm-lock.yaml' },
@@ -570,7 +577,7 @@ describe('modules/manager/npm/minimum-release-age', () => {
           constraints: { pnpm: '<12' },
         }),
       ).resolves.toBeTrue();
-      resolve.mockResolvedValueOnce('10.15.0');
+      resolveTool('10.15.0');
       await expect(
         enforcesMinimumReleaseAge({
           managerData: { pnpmLockFile: 'some-dir/pnpm-lock.yaml' },
@@ -583,7 +590,7 @@ describe('modules/manager/npm/minimum-release-age', () => {
     });
 
     it('Yarn: uses the version which Renovate installs', async () => {
-      resolve.mockResolvedValueOnce('4.12.0');
+      resolveTool('4.12.0');
       await expect(
         enforcesMinimumReleaseAge({
           managerData: { yarnLock: 'some-dir/yarn.lock' },
@@ -593,7 +600,7 @@ describe('modules/manager/npm/minimum-release-age', () => {
           constraints: { yarn: '<5' },
         }),
       ).resolves.toBeTrue();
-      resolve.mockResolvedValueOnce('4.9.0');
+      resolveTool('4.9.0');
       await expect(
         enforcesMinimumReleaseAge({
           managerData: { yarnLock: 'some-dir/yarn.lock' },
