@@ -1250,6 +1250,24 @@ describe('modules/manager/mise/extract', () => {
       },
     );
 
+    it('looks up a temurin JRE in the mise-java catalog', async () => {
+      const content = codeBlock`
+        [tools]
+        java = "temurin-jre-21.0.13+9.0.LTS"
+      `;
+      const result = await extractPackageFile(content, miseFilename);
+      expect(result?.deps).toEqual([
+        {
+          depName: 'java',
+          depType: 'tools',
+          currentValue: '21.0.13+9.0.LTS',
+          datasource: 'java-version',
+          packageName: 'temurin-jre',
+          versioning: 'loose',
+        },
+      ]);
+    });
+
     it('resolves tools from the mise registry data file via aqua backend', async () => {
       const content = codeBlock`
       [tools]

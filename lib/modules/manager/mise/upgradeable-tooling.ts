@@ -102,19 +102,19 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
           ...shortJavaVersioning(adoptOpenJdkMatches.version),
         };
       }
-      const temurinJdkMatches = regEx(/^temurin-(?<version>\d\S+)/).exec(
-        version,
-      )?.groups;
-      if (temurinJdkMatches) {
+      const temurinMatches = regEx(
+        /^temurin-(?<jre>jre-)?(?<version>\d\S+)/,
+      ).exec(version)?.groups;
+      if (temurinMatches) {
         // Look up mise's own catalog: mise names out-of-band releases with more
         // version parts (`21.0.13.1+2.0.LTS`), which Adoptium encodes in the build number.
         // loose versioning compares those parts and the build after `+` as numbers
         return {
           datasource: JavaVersionDatasource.id,
-          packageName: 'temurin-jdk',
-          currentValue: temurinJdkMatches.version,
+          packageName: temurinMatches.jre ? 'temurin-jre' : 'temurin-jdk',
+          currentValue: temurinMatches.version,
           versioning: looseVersioning.id,
-          ...shortJavaVersioning(temurinJdkMatches.version),
+          ...shortJavaVersioning(temurinMatches.version),
         };
       }
       const correttoJdkMatches = regEx(/^corretto-(?<version>\d\S+)/).exec(

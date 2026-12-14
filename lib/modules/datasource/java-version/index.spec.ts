@@ -307,6 +307,25 @@ describe('modules/datasource/java-version/index', () => {
         expect(res?.releases.some((r) => r.releaseTimestamp)).toBeFalse();
       });
 
+      it('ignores created_at that is not a string', async () => {
+        httpMock
+          .scope(miseJavaRegistryUrl)
+          .get(graalvmBasePath)
+          .reply(
+            200,
+            oracleGraalvmJdkReleases.map((release) => ({
+              ...release,
+              created_at: 1743199472,
+            })),
+          );
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
+          registryUrls: [miseJavaRegistryUrl],
+        });
+        expect(res?.releases).toHaveLength(3);
+      });
+
       it('processes real data for JRE', async () => {
         httpMock
           .scope(miseJavaRegistryUrl)
