@@ -7,6 +7,7 @@ import {
   localPathExists,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
+import { ensureTrailingSlash } from '../../../../util/url.ts';
 import type { PackageFileContent } from '../../types.ts';
 import type { YarnCatalogs } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
@@ -76,7 +77,7 @@ export function getZeroInstallPaths(yarnrcYml: string): string[] {
     logger.warn({ err }, 'Error parsing .yarnrc.yml');
   }
   const paths = [
-    conf?.cacheFolder ?? './.yarn/cache',
+    ensureTrailingSlash(conf?.cacheFolder ?? './.yarn/cache'),
     '.pnp.cjs',
     '.pnp.js',
     '.pnp.loader.mjs',

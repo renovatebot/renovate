@@ -7,6 +7,7 @@ import type {
   RenovateRequiredOption,
 } from '../../lib/config/types.ts';
 import { pkg } from '../../lib/expose.ts';
+import { cacheTtlOverrideNamespaces } from '../../lib/util/cache/package/namespaces.ts';
 import {
   getSupportedToolNames,
   getToolConfig,
@@ -275,6 +276,20 @@ function createSingleConfig(
     }
   }
 
+  if (option.name === 'cacheTtlOverride') {
+    /* mirrors the namespace validation, so an editor flags a namespace which no longer exists */
+    temp.propertyNames = {
+      anyOf: [
+        {
+          enum: cacheTtlOverrideNamespaces.filter(
+            (ns) => ns !== '_test-namespace',
+          ),
+        },
+        { type: 'string', pattern: patternMatchRegex },
+      ],
+    };
+  }
+
   if (option.name === 'installTools') {
     temp.additionalProperties = false;
     temp.properties = {};
@@ -434,6 +449,7 @@ export async function buildSchema({
     $schema: 'http://json-schema.org/draft-07/schema#',
     'x-renovate-version': `${version}`,
     allowComments: true,
+    allowTrailingCommas: true,
     type: 'object',
     definitions: {} as Record<string, any>,
     properties: {},
