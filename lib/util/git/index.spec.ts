@@ -493,13 +493,18 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
 
-    describe('getFileFromCommit(filePath, commit)', () => {
-      it('reads files at the commit', async () => {
+    describe('getFileFromCommit(filePath, commit, options)', () => {
+      it('reads a file at the commit', async () => {
         const commit = git.getBranchCommit('renovate/past_branch')!;
 
         await expect(git.getFileFromCommit('past_file', commit)).resolves.toBe(
           'past',
         );
+      });
+
+      it('returns null for a missing file with throwOnError', async () => {
+        const commit = git.getBranchCommit('renovate/past_branch')!;
+
         await expect(
           git.getFileFromCommit('master_file', commit, { throwOnError: true }),
         ).resolves.toBeNull();
@@ -740,7 +745,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
 
-    describe('getFile(filePath, branchName)', () => {
+    describe('getFile(filePath, branchName, options)', () => {
       it('gets the file', async () => {
         const res = await git.getFile('master_file');
         expect(res).toBe(defaultBranch);
@@ -755,6 +760,12 @@ describe('util/git/index', { timeout: 30000 }, () => {
         await expect(
           git.getFile('some-path', 'some-branch'),
         ).resolves.toBeNull();
+      });
+
+      it('throws for a missing branch with throwOnError', async () => {
+        await expect(
+          git.getFile('master_file', 'not_found', { throwOnError: true }),
+        ).rejects.toThrow('origin/not_found');
       });
 
       it('confirms missing files when errors must propagate', async () => {
@@ -1540,12 +1551,13 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
 
-    it('reads the default branch when getFile is the first git operation', async () => {
-      await git.initRepo({ url: origin.path });
+    // The shared clone tests cannot call `initRepo()` again.
+    describe('getFile(filePath, branchName, options)', () => {
+      it('reads the default branch when getFile is the first git operation', async () => {
+        await git.initRepo({ url: origin.path });
 
-      await expect(
-        git.getFile('master_file', undefined, { throwOnError: true }),
-      ).resolves.toBe(defaultBranch);
+        await expect(git.getFile('master_file')).resolves.toBe(defaultBranch);
+      });
     });
 
     describe('getBranchFilesFromCommit(sha)', () => {

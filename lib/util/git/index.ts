@@ -1376,7 +1376,8 @@ async function getBranchFilesFromRef(
  * Reads `filePath` at `origin/<branchName>`, or at the remote ref of the
  * current branch. Returns `null` when the file is missing or `git show` fails,
  * but platform failures still throw. With `throwOnError`, a failed read throws
- * unless `git ls-tree` shows that the file is missing.
+ * unless `git ls-tree` confirms the file is missing. If the branch is missing,
+ * `throwOnError` propagates the `git ls-tree` error.
  */
 export async function getFile(
   filePath: string,
@@ -1391,6 +1392,10 @@ export async function getFile(
   );
 }
 
+/**
+ * Reads `filePath` at `commit` with the same error handling as `getFile`.
+ * With `throwOnError`, a missing commit throws and a missing file returns `null`.
+ */
 export async function getFileFromCommit(
   filePath: string,
   commit: LongCommitSha,
