@@ -354,7 +354,8 @@ function getBranchesListMd(
   result += getBranchList(uncategorized, listItemType, groupedBaseBranches);
 
   if (bulkComment && bulkMessage && filteredBranches.length > 1) {
-    if (hasCategorized) {
+    // otherwise the checkbox would be listed alongside the base branches
+    if (hasCategorized || groupedBaseBranches) {
       result = `${result.trimEnd()}\n\n`;
       result += '### All\n\n';
     }

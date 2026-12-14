@@ -1121,6 +1121,34 @@ describe('workers/repository/dependency-dashboard', () => {
         });
       });
 
+      it('lists the bulk checkbox separately from the base branches', async () => {
+        config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main', 'next'];
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches.filter((branch) => !branch.dependencyDashboardCategory),
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ## Pending Approval
+
+          The following branches are pending approval. To create them, click on a checkbox below.
+
+           - \`main\`
+             - [ ] <!-- approve-branch=branchName4 -->pr4
+           - \`next\`
+             - [ ] <!-- approve-branch=branchName3 -->pr3
+
+          ### All
+
+           - [ ] <!-- approve-all-pending-prs -->🔐 **Create all pending approval PRs at once** 🔐
+
+          ## Errored
+        `);
+      });
+
       it('does not group updates when there is only one base branch', async () => {
         config.dependencyDashboard!.groupByBaseBranch = true;
         config.baseBranches = ['main'];
