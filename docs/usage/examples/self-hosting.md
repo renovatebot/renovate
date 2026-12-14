@@ -458,7 +458,8 @@ In some cases, you may need to adjust the `NO_PROXY` variable if Renovate encoun
 Renovate uses the built-in proxy support of Node.js for its own HTTP requests:
 
 - `http` requests go through `HTTP_PROXY`, and `https` requests through `HTTPS_PROXY`, or through `HTTP_PROXY` if `HTTPS_PROXY` is not set
-- The proxy URL must start with `http://` or `https://`, and may contain credentials, which Renovate removes from its logs. If `HTTP_PROXY` or `HTTPS_PROXY` is set to anything else, such as `socks5://proxy:1080` or `proxy:8080`, Renovate stops at startup
+- The proxy URL must start with `http://` or `https://`, in any letter case, and may contain credentials, which Renovate removes from its logs. Renovate ignores whitespace around the URL
+- If `HTTP_PROXY` or `HTTPS_PROXY` is set to anything else, such as `socks5://proxy:1080` or `proxy:8080`, Renovate stops at startup with an error that names the variable
 - `NO_PROXY` is a list of hosts that Renovate accesses directly, separated by commas or whitespace
 
 Each `NO_PROXY` entry can be one of:

@@ -3,7 +3,7 @@ import https from 'node:https';
 import { isIPv4 } from 'node:net';
 import { isNonEmptyString, isUndefined } from '@sindresorhus/is';
 import { logger } from './logger/index.ts';
-import { validateProxyEnv } from './proxy-env.ts';
+import { normalizeProxyUrl, validateProxyEnv } from './proxy-env.ts';
 import { setKeepAliveProxyEnv } from './util/http/keep-alive.ts';
 import { regEx } from './util/regex.ts';
 import { addSecretForSanitizing } from './util/sanitize.ts';
@@ -47,7 +47,7 @@ function toAddressRange(entry: string): string {
 }
 
 /**
- * Builds the proxy settings for Node.js, keeping the conventions of `global-agent`, which Renovate used before: https requests fall back to `HTTP_PROXY`, and `NO_PROXY` may be separated by whitespace and contain IPv4 wildcards.
+ * Builds the proxy settings for Node.js, keeping the conventions of `global-agent`, which Renovate used before: https requests fall back to `HTTP_PROXY`, proxy URLs may have surrounding whitespace or an upper case scheme, and `NO_PROXY` may be separated by whitespace and contain IPv4 wildcards.
  */
 function getProxyEnv(): http.ProxyEnv {
   const noProxy = (process.env.NO_PROXY ?? '')
@@ -55,11 +55,12 @@ function getProxyEnv(): http.ProxyEnv {
     .filter(isNonEmptyString)
     .map(toAddressRange)
     .join(',');
+  // Node.js does not trim the proxy URLs or accept an upper case scheme
+  const httpProxy = normalizeProxyUrl(process.env.HTTP_PROXY ?? '');
+  const httpsProxy = normalizeProxyUrl(process.env.HTTPS_PROXY ?? '');
   return {
-    HTTP_PROXY: process.env.HTTP_PROXY,
-    HTTPS_PROXY: isNonEmptyString(process.env.HTTPS_PROXY)
-      ? process.env.HTTPS_PROXY
-      : process.env.HTTP_PROXY,
+    HTTP_PROXY: httpProxy,
+    HTTPS_PROXY: isNonEmptyString(httpsProxy) ? httpsProxy : httpProxy,
     NO_PROXY: noProxy,
   };
 }
