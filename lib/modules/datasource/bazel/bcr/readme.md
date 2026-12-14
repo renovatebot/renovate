@@ -26,5 +26,3 @@ protoc \
   --ts_proto_out=. \
   registry.proto
 ```
-
-The options match those of the [Hex V2 decoders](../../hex/v2/readme.md), except that `outputJsonMethods=false` also omits `fromJSON`, which neither the datasource nor the tests use.
