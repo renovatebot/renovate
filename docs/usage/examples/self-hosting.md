@@ -450,23 +450,46 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 ## Proxy Environment Variable Configuration
 
-If your environment uses an HTTP proxy configured via environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and their lowercase variants), Renovate inherits these settings and prefers the lowercase variant.
+If your environment uses an HTTP proxy configured via environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and their lowercase variants), Renovate inherits these settings.
+If both variants of a variable are set, Renovate uses the uppercase one, and passes it on to the tools it runs as both variants.
 
 In some cases, you may need to adjust the `NO_PROXY` variable if Renovate encounters network or TLS errors when accessing internal or excluded domains.
 
-If `HTTP_PROXY` or `HTTPS_PROXY` is set to a value that is not an `http://` or `https://` URL, such as `socks5://proxy:1080` or `proxy:8080`, Renovate logs a warning that names the variable.
-Renovate v46 will stop at startup on such a value instead.
+Renovate uses the built-in proxy support of Node.js for its own HTTP requests:
 
-Renovate uses the [global-agent](https://github.com/gajus/global-agent) library to manage proxy connections.
+- `http` requests go through `HTTP_PROXY`, and `https` requests through `HTTPS_PROXY`, or through `HTTP_PROXY` if `HTTPS_PROXY` is not set
+- The proxy URL must start with `http://` or `https://`, in any letter case, and may contain credentials, which Renovate removes from its logs. Renovate ignores whitespace around the URL
+- If `HTTP_PROXY` or `HTTPS_PROXY` is set to anything else, such as `socks5://proxy:1080` or `proxy:8080`, Renovate stops at startup with an error that names the variable
+- `NO_PROXY` is a list of hosts that Renovate accesses directly, separated by commas or whitespace
 
-To exclude a domain and all its subdomains, you must use a wildcard — for example:
+Each `NO_PROXY` entry can be one of:
+
+| Entry                 | Matches                                                       |
+| --------------------- | ------------------------------------------------------------- |
+| `*`                   | every host                                                    |
+| `example.org`         | only `example.org`                                            |
+| `example.org:8080`    | only `example.org` on port `8080`                             |
+| `.example.org`        | `example.org` and all its subdomains                          |
+| `*.example.org`       | all subdomains of `example.org`, but not `example.org` itself |
+| `10.*`, `192.168.1.*` | IPv4 addresses that start with these numbers                  |
+| `10.0.0.1-10.0.0.255` | IPv4 addresses in this range                                  |
+
+Other wildcards, such as `*example.org` or `example.*`, and CIDR notation, such as `10.0.0.0/8`, do not match anything.
+
+To exclude a domain and all its subdomains, use a leading dot — for example:
 
 ```
-NO_PROXY=*.example.org
+NO_PROXY=.example.org
 ```
 
 This configuration ensures that both `example.org` and `www.example.org` are accessed directly, bypassing the proxy for Renovate.
 
+Requests of the AWS SDK, which Renovate uses for Amazon S3, ECR, EC2, EKS, RDS and CodeCommit, and for AWS credentials, go through the same proxy.
+Requests for AWS container credentials (Amazon ECS and EKS Pod Identity) are an exception and do not use the proxy.
+Requests to the EC2 instance metadata service do use the proxy, unless `NO_PROXY` contains `169.254.169.254`.
+The Azure DevOps and Google Cloud libraries, and the OpenTelemetry HTTP exporters, read `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` themselves, and may interpret `NO_PROXY` differently.
+
 If a tool that Renovate runs (such as git) still has proxy-related issues, note that different tools interpret NO_PROXY formats differently. See [GitLab’s detailed explanation](https://about.gitlab.com/blog/we-need-to-talk-no-proxy/#no_proxy-format) for guidance on tool-specific behavior.
 
-To debug the proxy configuration behavior you can set the environment variable `ROARR_LOG=true` to enable log printing to stdout.
+To debug the proxy configuration behavior you can set the environment variable `NODE_DEBUG=http` to print which requests Node.js sends through the proxy to stderr.
+This output can contain the proxy credentials.

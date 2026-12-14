@@ -1,6 +1,7 @@
 import type { Filter, Image } from '@aws-sdk/client-ec2';
 import { DescribeImagesCommand, EC2Client } from '@aws-sdk/client-ec2';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import { getAwsProxyConfig } from '../../../proxy.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import * as hostRules from '../../../util/host-rules.ts';
@@ -52,7 +53,9 @@ export class AwsMachineImageDatasource extends Datasource {
     const { password, token, username } = hostRules.find({
       hostType: AwsMachineImageDatasource.id,
     });
+    const proxyConfig = getAwsProxyConfig();
     return new EC2Client({
+      ...proxyConfig,
       region,
       credentials:
         username && password
@@ -61,7 +64,7 @@ export class AwsMachineImageDatasource extends Datasource {
               secretAccessKey: password,
               sessionToken: token,
             }
-          : fromNodeProviderChain({ profile }),
+          : fromNodeProviderChain({ profile, clientConfig: proxyConfig }),
     });
   }
 

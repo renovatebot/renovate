@@ -51,6 +51,7 @@ import { isString } from '@sindresorhus/is';
 import aws4 from 'aws4';
 import { REPOSITORY_UNINITIATED } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
+import { getAwsProxyConfig } from '../../../proxy.ts';
 import { getEnv } from '../../../util/env.ts';
 import { regEx } from '../../../util/regex.ts';
 
@@ -58,7 +59,7 @@ let codeCommitClient: CodeCommitClient;
 
 export function buildCodeCommitClient(): void {
   if (!codeCommitClient) {
-    codeCommitClient = new CodeCommitClient({});
+    codeCommitClient = new CodeCommitClient(getAwsProxyConfig());
   }
 
   /* v8 ignore next -- unreachable: the client was just constructed above */

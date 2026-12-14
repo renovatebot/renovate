@@ -1,6 +1,7 @@
 import type { ECRClientConfig } from '@aws-sdk/client-ecr';
 import { ECR } from '@aws-sdk/client-ecr';
 import { logger } from '../../../logger/index.ts';
+import { getAwsProxyConfig } from '../../../proxy.ts';
 import type { HostRule } from '../../../types/index.ts';
 import type { HttpError } from '../../../util/http/index.ts';
 import { isMethodNotAllowed } from '../../../util/http/status.ts';
@@ -17,7 +18,7 @@ export async function getECRAuthToken(
   region: string,
   opts: HostRule,
 ): Promise<string | null> {
-  const config: ECRClientConfig = { region };
+  const config: ECRClientConfig = { region, ...getAwsProxyConfig() };
   if (opts.username === `AWS` && opts.password) {
     logger.trace(
       `AWS user specified, encoding basic auth credentials for ECR registry`,

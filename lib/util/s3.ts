@@ -3,6 +3,7 @@ import type { S3ClientConfig } from '@aws-sdk/client-s3';
 import { S3Client } from '@aws-sdk/client-s3';
 import { isString, isUndefined } from '@sindresorhus/is';
 import { GlobalConfig } from '../config/global.ts';
+import { getAwsProxyConfig } from '../proxy.ts';
 import { parseUrl } from './url.ts';
 
 let s3Instance: S3Client | undefined;
@@ -31,6 +32,7 @@ function newS3Client(
     ? !!GlobalConfig.get('s3PathStyle')
     : s3PathStyle;
   return new S3Client({
+    ...getAwsProxyConfig(),
     ...(endpoint && { endpoint }),
     ...(forcePathStyle && { forcePathStyle: true }),
     ...(credentials && { credentials }),
