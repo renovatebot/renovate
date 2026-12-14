@@ -6,10 +6,10 @@ import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import { HexDatasource } from '../../datasource/hex/index.ts';
 import type { LockFileMaintenanceSupport } from '../types.ts';
 
+export { getRangeStrategy } from '../mix/range.ts';
 export { updateArtifacts } from './artifacts.ts';
 export { knownDepTypes, supportsDynamicDepTypesNote } from './dep-types.ts';
 export { extractPackageFile } from './extract.ts';
-export { getRangeStrategy } from './range.ts';
 
 export const url = 'https://rebar3.org';
 export const categories: Category[] = ['erlang'];

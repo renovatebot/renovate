@@ -30,3 +30,18 @@ Renovate finds that lock file and runs `rebar3` in the root directory.
 `lockFileMaintenance=true` runs `rebar3 upgrade --all`, which refreshes every dependency in `rebar.lock`, indirect ones included, to the newest version its constraints allow.
 
 In an umbrella project, lock file maintenance only runs for the root `rebar.config`, because the apps share its `rebar.lock`.
+
+### Default `rangeStrategy=auto` behavior
+
+Renovate's default [`rangeStrategy`](../../../configuration-options.md#rangestrategy) is `"auto"`.
+Here is how `"auto"` works with the `rebar` manager:
+
+| Version type             | New version | Old range              | New range after update | What Renovate does                         |
+| :----------------------- | :---------- | :--------------------- | :--------------------- | :----------------------------------------- |
+| Complex range            | `2.1.0`     | `>= 1.0.0 and < 2.0.0` | `>= 1.0.0 and < 3.0.0` | Widen range to include the new version.    |
+| Simple range, in range   | `1.5.0`     | `~> 1.4`               | `~> 1.4`               | Update `rebar.lock` only.                  |
+| Simple range, outside it | `2.0.0`     | `~> 1.4`               | `~> 2.0`               | Replace the range and update `rebar.lock`. |
+| Exact version            | `2.2.0`     | `2.1.0`                | `== 2.2.0`             | Replace old version with new version.      |
+
+Only `default` profile dependencies are in `rebar.lock`.
+Dependencies in other profiles have no locked version, so Renovate updates them in `rebar.config` only.
