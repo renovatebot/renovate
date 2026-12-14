@@ -1,5 +1,6 @@
 import { isEmptyArray, isString } from '@sindresorhus/is';
 import { quote } from 'shlex';
+import upath from 'upath';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
@@ -44,6 +45,16 @@ export async function updateArtifacts({
     return null;
   }
 
+  if (
+    isLockFileMaintenance &&
+    upath.dirname(lockFileName) !== upath.dirname(packageFileName)
+  ) {
+    logger.debug(
+      `Skipping lock file maintenance for ${packageFileName}, ${lockFileName} belongs to the umbrella root`,
+    );
+    return null;
+  }
+
   const existingLockFileContent = await readLocalFile(lockFileName, 'utf8');
   if (!existingLockFileContent) {
     logger.debug(`No ${lockFileName} found`);
@@ -51,7 +62,7 @@ export async function updateArtifacts({
   }
 
   const execOptions: ExecOptions = {
-    cwdFile: packageFileName,
+    cwdFile: lockFileName,
     docker: {},
     toolConstraints: [
       {
@@ -63,7 +74,7 @@ export async function updateArtifacts({
 
   const command = isLockFileMaintenance
     ? 'rebar3 upgrade --all'
-    : ['rebar3 upgrade', ...lockedDeps.map(quote)].join(' ');
+    : `rebar3 upgrade ${quote(lockedDeps.join(','))}`;
 
   try {
     return await updateLockFile({

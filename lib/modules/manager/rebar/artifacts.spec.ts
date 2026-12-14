@@ -87,17 +87,17 @@ describe('modules/manager/rebar/artifacts', () => {
         '{deps, [cowboy]}.',
       );
       expect(execSnapshots).toMatchObject([
-        { cmd: 'rebar3 upgrade cowboy nova' },
+        { cmd: 'rebar3 upgrade cowboy,nova' },
       ]);
     });
 
-    it('uses a lock file in a parent directory', async () => {
+    it('runs rebar3 next to a lock file in a parent directory', async () => {
       updateArtifact.packageFileName = 'apps/my_app/rebar.config';
       updateArtifact.updatedDeps = [cowboy];
       fs.findLocalSiblingOrParent.mockResolvedValueOnce('rebar.lock');
       fs.readLocalFile.mockResolvedValueOnce('old');
       fs.readLocalFile.mockResolvedValueOnce('new');
-      mockExecAll();
+      const execSnapshots = mockExecAll();
       await expect(updateArtifacts(updateArtifact)).resolves.toEqual([
         { file: { type: 'addition', path: 'rebar.lock', contents: 'new' } },
       ]);
@@ -105,6 +105,19 @@ describe('modules/manager/rebar/artifacts', () => {
         'apps/my_app/rebar.config',
         'rebar.lock',
       );
+      expect(execSnapshots).toMatchObject([
+        { cmd: 'rebar3 upgrade cowboy', options: { cwd: '.' } },
+      ]);
+    });
+
+    it('skips lockFileMaintenance for an umbrella app', async () => {
+      updateArtifact.packageFileName = 'apps/my_app/rebar.config';
+      updateArtifact.config.isLockFileMaintenance = true;
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('rebar.lock');
+      const execSnapshots = mockExecAll();
+      await expect(updateArtifacts(updateArtifact)).resolves.toBeNull();
+      expect(fs.readLocalFile).not.toHaveBeenCalled();
+      expect(execSnapshots).toBeEmptyArray();
     });
 
     it('supports lockFileMaintenance', async () => {
