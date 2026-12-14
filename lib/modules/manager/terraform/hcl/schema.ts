@@ -224,7 +224,7 @@ const TerraformResources = z
 export type TerraformResources = z.infer<typeof TerraformResources>;
 
 export const TerraformDefinitionFile = z.object({
-  terraform: oneOrMany(TerraformBlock).optional(),
+  terraform: looseOneOrMany(TerraformBlock).optional(),
 
   module: LooseRecord(z.string(), looseOneOrMany(TerraformModule)).optional(),
 
@@ -232,7 +232,10 @@ export const TerraformDefinitionFile = z.object({
 
   data: z.record(z.string(), tfLiteral).optional(),
 
-  provider: z.record(z.string(), oneOrMany(TerraformProvider)).optional(),
+  provider: LooseRecord(
+    z.string(),
+    looseOneOrMany(TerraformProvider),
+  ).optional(),
 });
 
 export type TerraformDefinitionFile = z.infer<typeof TerraformDefinitionFile>;
