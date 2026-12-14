@@ -261,11 +261,11 @@ function generateLockFileTable(): string {
   const rows: { name: string; lockFiles: string[] }[] = [];
 
   for (const [name, definition] of allManagers) {
-    if (
-      definition.supportsLockFileMaintenance &&
-      definition.lockFileNames?.length
-    ) {
-      rows.push({ name, lockFiles: definition.lockFileNames });
+    if (definition.lockFileMaintenanceSupport) {
+      rows.push({
+        name,
+        lockFiles: definition.lockFileMaintenanceSupport.fileNames,
+      });
     }
   }
 

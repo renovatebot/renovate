@@ -54,6 +54,15 @@ export function substituteRegistryAliases(
   }
 }
 
+/**
+ * Marks the dependencies without a digest as not pinnable.
+ */
+export function markDigestPinningUnsupported(deps: PackageDependency[]): void {
+  for (const dep of deps.filter((dep) => !dep.currentDigest)) {
+    dep.digestPinningUnsupported = true;
+  }
+}
+
 export function isValidDependency({
   depName,
   currentValue,

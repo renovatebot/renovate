@@ -449,6 +449,7 @@ export async function buildSchema({
     $schema: 'http://json-schema.org/draft-07/schema#',
     'x-renovate-version': `${version}`,
     allowComments: true,
+    allowTrailingCommas: true,
     type: 'object',
     definitions: {} as Record<string, any>,
     properties: {},

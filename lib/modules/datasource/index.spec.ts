@@ -778,6 +778,28 @@ describe('modules/datasource/index', () => {
           expect(secondRegistry).toHaveBeenCalledTimes(1);
         },
       );
+
+      it('keeps releases separate for a Go package path', async () => {
+        class PackagePathDatasource extends DummyDatasource {
+          override getReleases({
+            isGoPackagePath,
+          }: GetReleasesConfig): Promise<ReleaseResult | null> {
+            return Promise.resolve({
+              releases: [{ version: isGoPackagePath ? '2.0.0' : '1.0.0' }],
+            });
+          }
+        }
+        datasources.set(datasource, new PackagePathDatasource());
+        const config = { datasource, packageName };
+
+        const [modulePath, packagePath] = await Promise.all([
+          getPkgReleases(config),
+          getPkgReleases({ ...config, isGoPackagePath: true }),
+        ]);
+
+        expect(modulePath?.releases).toEqual([{ version: '1.0.0' }]);
+        expect(packagePath?.releases).toEqual([{ version: '2.0.0' }]);
+      });
     });
 
     it('supports defaultRegistryUrls parameter', async () => {
