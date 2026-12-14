@@ -5,7 +5,7 @@ import { parseJson } from '../../../../util/common.ts';
 import { parse as parseToml } from '../../../../util/toml.ts';
 import { parseYaml } from '../../../../util/yaml.ts';
 import type { PackageFileContent } from '../../types.ts';
-import { validMatchFields } from '../utils.ts';
+import { markDigestPinningUnsupported, validMatchFields } from '../utils.ts';
 import type { JSONataManagerTemplates, JsonataExtractConfig } from './types.ts';
 import { handleMatching } from './utils.ts';
 
@@ -69,6 +69,7 @@ export async function extractPackageFile(
   if (config.autoReplaceStringTemplate) {
     res.autoReplaceStringTemplate = config.autoReplaceStringTemplate;
   }
+  markDigestPinningUnsupported(deps);
 
   return res;
 }
