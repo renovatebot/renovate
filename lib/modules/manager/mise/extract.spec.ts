@@ -3,7 +3,6 @@ import { Fixtures } from '~test/fixtures.ts';
 import { fs } from '~test/util.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { extractPackageFile } from './index.ts';
-import { temurinVersioning } from './upgradeable-tooling.ts';
 
 vi.mock('../../../util/fs/index.ts');
 
@@ -1245,7 +1244,7 @@ describe('modules/manager/mise/extract', () => {
             currentValue,
             datasource: 'java-version',
             packageName: 'temurin-jdk',
-            versioning: temurinVersioning,
+            versioning: 'loose',
           },
         ]);
       },

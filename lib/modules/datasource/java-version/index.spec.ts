@@ -303,6 +303,8 @@ describe('modules/datasource/java-version/index', () => {
         expect(versions).toContain('23.0.1');
         expect(versions).toContain('21.0.5');
         expect(versions).toContain('17.0.13');
+        // created_at is when mise-java recorded a GraalVM archive, not its release
+        expect(res?.releases.some((r) => r.releaseTimestamp)).toBeFalse();
       });
 
       it('processes real data for JRE', async () => {
@@ -584,7 +586,7 @@ describe('modules/datasource/java-version/index', () => {
 
       function temurinRelease(
         version: string,
-        createdAt: string,
+        createdAt: string | null,
         imageType = 'jdk',
         features: string[] = [],
       ) {
@@ -603,6 +605,7 @@ describe('modules/datasource/java-version/index', () => {
       }
 
       const temurinReleases = [
+        temurinRelease('21.0.12.1+1.0.LTS', null),
         temurinRelease('21.0.13+9.0.LTS', '2026-10-21T18:12:03'),
         // out-of-band release: mise appends the fourth version part, Adoptium encodes it as 21.0.13+100000002
         temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:30:41'),
@@ -629,6 +632,7 @@ describe('modules/datasource/java-version/index', () => {
           homepage: 'https://adoptium.net/',
           sourceUrl: 'https://github.com/adoptium/temurin-build',
           releases: [
+            { version: '21.0.12.1+1.0.LTS' },
             {
               version: '21.0.13+9.0.LTS',
               releaseTimestamp: '2026-10-21T18:12:03.000Z',

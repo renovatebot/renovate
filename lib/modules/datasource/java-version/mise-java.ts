@@ -11,17 +11,23 @@ import type { MiseJavaVendor, PackageConfig } from './types.ts';
 
 export const miseJavaRegistryUrl = 'https://mise-java.jdx.dev/';
 
-const vendorUrls: Record<
-  MiseJavaVendor,
-  { homepage: string; sourceUrl: string }
-> = {
+interface MiseJavaVendorInfo {
+  homepage: string;
+  sourceUrl: string;
+  /** created_at is the release time for this vendor, and the time mise-java recorded the archive only when that is unknown */
+  hasReleaseTimestamps: boolean;
+}
+
+const vendorInfo: Record<MiseJavaVendor, MiseJavaVendorInfo> = {
   'oracle-graalvm': {
     homepage: 'https://www.oracle.com/java/graalvm/',
     sourceUrl: 'https://github.com/oracle/graal',
+    hasReleaseTimestamps: false,
   },
   temurin: {
     homepage: 'https://adoptium.net/',
     sourceUrl: 'https://github.com/adoptium/temurin-build',
+    hasReleaseTimestamps: true,
   },
 };
 
@@ -56,8 +62,11 @@ export async function getMiseJavaReleases(
     `${pkgConfig.architecture}.json`,
   );
 
+  const { homepage, sourceUrl, hasReleaseTimestamps } =
+    vendorInfo[pkgConfig.vendor];
   const result: ReleaseResult = {
-    ...vendorUrls[pkgConfig.vendor],
+    homepage,
+    sourceUrl,
     registryUrl,
     releases: [],
   };
@@ -76,8 +85,10 @@ export async function getMiseJavaReleases(
         continue;
       }
       versions.add(release.version);
-      // created_at is when the catalog recorded the archive, in UTC without an offset
-      const releaseTimestamp = asTimestamp(release.created_at);
+      // created_at is in UTC without an offset
+      const releaseTimestamp = hasReleaseTimestamps
+        ? asTimestamp(release.created_at)
+        : null;
       result.releases.push({
         version: release.version,
         ...(releaseTimestamp && { releaseTimestamp }),

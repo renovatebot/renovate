@@ -9,6 +9,7 @@ import { NodeVersionDatasource } from '../../datasource/node-version/index.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
 import { RubyVersionDatasource } from '../../datasource/ruby-version/index.ts';
 import { RustVersionDatasource } from '../../datasource/rust-version/index.ts';
+import * as looseVersioning from '../../versioning/loose/index.ts';
 import * as regexVersioning from '../../versioning/regex/index.ts';
 import * as semverVersioning from '../../versioning/semver/index.ts';
 import * as semverPartialVersioning from '../../versioning/semver-partial/index.ts';
@@ -17,9 +18,6 @@ import { MiseRegistryJson } from './schema.ts';
 import type { MiseRegistryData, ToolingDefinition } from './types.ts';
 
 export const asdfTooling = upgradeableTooling;
-
-// Temurin versions as mise names them: `21.0.13+9.0.LTS`, out-of-band `21.0.13.1+2.0.LTS`, non-LTS `27.0.1+0`
-export const temurinVersioning = `${regexVersioning.id}:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?(?:\\+(?<revision>\\d+)(?:\\.0\\.LTS)?)?$`;
 
 function shortJavaVersioning(version: string): { versioning?: string } {
   if (semverPartialVersioning.isPartialVersion(version)) {
@@ -108,13 +106,14 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
         version,
       )?.groups;
       if (temurinJdkMatches) {
-        // Look up mise's own catalog: mise names out-of-band releases with a
-        // fourth version part (`21.0.13.1+2.0.LTS`), which Adoptium encodes in the build number
+        // Look up mise's own catalog: mise names out-of-band releases with more
+        // version parts (`21.0.13.1+2.0.LTS`), which Adoptium encodes in the build number.
+        // loose versioning compares those parts and the build after `+` as numbers
         return {
           datasource: JavaVersionDatasource.id,
           packageName: 'temurin-jdk',
           currentValue: temurinJdkMatches.version,
-          versioning: temurinVersioning,
+          versioning: looseVersioning.id,
           ...shortJavaVersioning(temurinJdkMatches.version),
         };
       }

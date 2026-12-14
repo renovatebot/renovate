@@ -468,56 +468,83 @@ describe('config/presets/internal/workarounds', () => {
     });
 
     describe('mise temurin versions', () => {
-      async function miseTemurinVersioning(
-        currentValue: string,
-      ): Promise<string | undefined> {
-        const res = await applyPackageRules<PackageRuleInputConfig>({
+      async function miseTemurin(currentValue: string, depName = 'java') {
+        return await applyPackageRules<
+          PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+        >({
           datasource: 'java-version',
-          depName: 'java',
+          depName,
           manager: 'mise',
           packageName: 'temurin-jdk',
           currentValue,
           packageRules,
         });
-        return res.versioning;
       }
+
+      it.each`
+        currentValue
+        ${'21.0.13+9.0.LTS'}
+        ${'temurin-21'}
+      `(
+        'uses loose versioning for $currentValue and keeps the LTS limit',
+        async ({ currentValue }) => {
+          const res = await miseTemurin(currentValue);
+
+          expect(res.versioning).toBe('loose');
+          expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+        },
+      );
+
+      it('keeps the LTS limit when the tool is written with its backend', async () => {
+        const res = await miseTemurin('21.0.13+9.0.LTS', 'core:java');
+
+        expect(res.versioning).toBe('loose');
+        expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+      });
+
+      it('keeps semver-partial versioning for partial versions', async () => {
+        const res = await miseTemurin('21');
+
+        expect(res.versioning).toBe('semver-partial');
+      });
 
       it.each`
         version
         ${'21.0.13+9.0.LTS'}
         ${'21.0.13.1+2.0.LTS'}
+        ${'21.0.1+12.1.LTS'}
+        ${'11.0.22+7.1'}
         ${'27.0.1+0'}
-        ${'27.0.1.1+4'}
-        ${'21.0.2'}
+        ${'27.0.1.0.2+1'}
       `('isVersion($version) == true', async ({ version }) => {
         const versioning = versionings.get(
-          await miseTemurinVersioning('21.0.13+9.0.LTS'),
+          (await miseTemurin('21.0.13+9.0.LTS')).versioning,
         );
 
         expect(versioning.isVersion(version)).toBeTrue();
+        expect(versioning.isStable(version)).toBeTrue();
       });
 
-      it('offers an out-of-band release as an update from a regular release', async () => {
+      it('orders regular, out-of-band and rebuilt releases', async () => {
         const versioning = versionings.get(
-          await miseTemurinVersioning('21.0.13+9.0.LTS'),
+          (await miseTemurin('21.0.13+9.0.LTS')).versioning,
         );
-
-        expect(
-          [
-            '21.0.13.1+2.0.LTS',
-            '21.0.13+9.0.LTS',
-            '21.0.12.1+1.0.LTS',
-            '25.0.5+8.0.LTS',
-          ].sort((a, b) => versioning.sortVersions(a, b)),
-        ).toEqual([
+        const ordered = [
+          '11.0.22+7',
+          '11.0.22+7.1',
           '21.0.12.1+1.0.LTS',
           '21.0.13+9.0.LTS',
+          '21.0.13+10.0.LTS',
           '21.0.13.1+2.0.LTS',
-          '25.0.5+8.0.LTS',
-        ]);
+          '21.0.14+7.0.LTS',
+          '27.0.1+0',
+          '27.0.1.0.2+1',
+          '27.0.1.1+4',
+        ];
+
         expect(
-          versioning.isGreaterThan('21.0.13.1+2.0.LTS', '21.0.13+9.0.LTS'),
-        ).toBeTrue();
+          [...ordered].reverse().sort((a, b) => versioning.sortVersions(a, b)),
+        ).toEqual(ordered);
         expect(
           versioning.getNewValue({
             currentValue: '21.0.13+9.0.LTS',
@@ -525,12 +552,6 @@ describe('config/presets/internal/workarounds', () => {
             newVersion: '21.0.13.1+2.0.LTS',
           }),
         ).toBe('21.0.13.1+2.0.LTS');
-      });
-
-      it('keeps semver-partial versioning for partial versions', async () => {
-        await expect(miseTemurinVersioning('21')).resolves.toBe(
-          'semver-partial',
-        );
       });
     });
 

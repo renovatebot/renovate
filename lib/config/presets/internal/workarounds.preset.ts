@@ -242,6 +242,8 @@ export const presets: Record<string, Preset> = {
           'java',
           'java-jdk',
           'java-jre',
+          'temurin-jdk',
+          'temurin-jre',
           'sapmachine',
           '/^azul/zulu-openjdk/',
           '/^bellsoft/liberica-openj(dk|re)-/',
@@ -339,13 +341,11 @@ export const presets: Record<string, Preset> = {
       },
       {
         description:
-          'Order the Temurin versions mise installs by all four version parts, so out-of-band releases (e.g. 21.0.13.1+2.0.LTS) are offered.',
-        matchCurrentValue: '/^\\d+\\.\\d+\\.\\d+/',
+          'Compare the Temurin versions mise installs (e.g. 21.0.13.1+2.0.LTS or 11.0.22+7.1) by all their parts, so out-of-band releases are offered. Partial versions keep semver-partial versioning.',
+        matchCurrentValue: '!/^\\d+(?:\\.\\d+)?$/',
         matchDatasources: ['java-version'],
-        matchManagers: ['mise'],
-        matchPackageNames: ['temurin-jdk'],
-        versioning:
-          'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:\\.(?<build>\\d+))?(?:\\+(?<revision>\\d+)(?:\\.0\\.LTS)?)?$',
+        matchPackageNames: ['temurin-jdk', 'temurin-jre'],
+        versioning: 'loose',
       },
     ],
   },

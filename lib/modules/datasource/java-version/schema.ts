@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { LooseArray } from '../../../util/schema-utils/index.ts';
+import { LooseArray, Nullish } from '../../../util/schema-utils/index.ts';
 
 export const AdoptiumJavaVersion = z.object({
   semver: z.string(),
@@ -12,7 +12,7 @@ export const AdoptiumJavaResponse = z.object({
 export type AdoptiumJavaResponse = z.infer<typeof AdoptiumJavaResponse>;
 
 export const MiseJavaRelease = z.object({
-  created_at: z.string().optional(),
+  created_at: Nullish(z.string()),
   image_type: z.string(),
   vendor: z.string(),
   version: z.string(),

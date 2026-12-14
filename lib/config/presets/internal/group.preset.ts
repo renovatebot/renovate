@@ -293,7 +293,13 @@ const staticGroups = {
       {
         groupName: 'Java',
         matchDatasources: ['java-version'],
-        matchPackageNames: ['java', 'java-jdk', 'java-jre'],
+        matchPackageNames: [
+          'java',
+          'java-jdk',
+          'java-jre',
+          'temurin-jdk',
+          'temurin-jre',
+        ],
       },
     ],
   },
