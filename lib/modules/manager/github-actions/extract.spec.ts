@@ -5866,7 +5866,7 @@ describe('modules/manager/github-actions/extract', () => {
       expect(res?.deps[1]).not.toHaveProperty('digestManagedExternally');
     });
 
-    it('marks a reusable workflow call, which the lockfile records too', async () => {
+    it('leaves a reusable workflow call alone, as actions.lock does not cover jobs.<id>.uses', async () => {
       fs.readLocalFile.mockResolvedValueOnce(lockfile);
 
       const res = await extractPackageFile(
@@ -5878,9 +5878,8 @@ describe('modules/manager/github-actions/extract', () => {
         '.github/workflows/ci.yml',
       );
 
-      expect(res?.deps).toMatchObject([
-        { depType: 'workflow', digestManagedExternally: true },
-      ]);
+      expect(res?.deps).toMatchObject([{ depType: 'workflow' }]);
+      expect(res?.deps[0]).not.toHaveProperty('digestManagedExternally');
     });
 
     it('leaves a workflow which is not onboarded alone', async () => {
