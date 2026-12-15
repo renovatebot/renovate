@@ -59,7 +59,11 @@ function compileSchema({
 }: { isGlobal?: boolean } = {}): Promise<ValidateFunction> {
   let compiled = compiledSchemas.get(isGlobal);
   if (!compiled) {
-    compiled = buildSchema({ isGlobal }).then((schema) => {
+    compiled = Promise.all([
+      buildSchema({ isGlobal }),
+      // the global schema references the repo schema
+      isGlobal ? buildSchema() : undefined,
+    ]).then(([schema, repoSchema]) => {
       const ajv = new Ajv({
         schemaId: '$id',
         strict: false,
@@ -67,6 +71,9 @@ function compileSchema({
         code: { optimize: false },
       });
       addFormats(ajv);
+      if (repoSchema) {
+        ajv.addSchema(repoSchema);
+      }
       return ajv.compile(schema);
     });
     compiledSchemas.set(isGlobal, compiled);
