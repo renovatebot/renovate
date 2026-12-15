@@ -4,19 +4,24 @@ import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
-import type { MinimumReleaseAgeSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
 import { updateArtifacts } from './artifacts.ts';
 import { extractPackageFile } from './extract.ts';
 import { minPublishAgeRustRange } from './minimum-release-age.ts';
 
+export { knownDepTypes } from './dep-types.ts';
 export { enforcesMinimumReleaseAge } from './minimum-release-age.ts';
 export { getRangeStrategy } from './range.ts';
 export { bumpPackageVersion } from './update.ts';
 export { updateLockedDependency } from './update-locked.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['Cargo.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['Cargo.lock'],
+  delegatedToPackageManager: true,
+};
 
 export { extractPackageFile, updateArtifacts };
 

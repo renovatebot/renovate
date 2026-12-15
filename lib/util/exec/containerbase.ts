@@ -96,7 +96,7 @@ export const allToolConfig: Partial<Record<ToolName, ToolConfig>> = {
   elixir: {
     datasource: 'github-releases',
     packageName: 'elixir-lang/elixir',
-    versioning: 'semver',
+    versioning: 'semver-extended',
   },
   flux: {
     datasource: 'github-releases',
@@ -147,6 +147,12 @@ export const allToolConfig: Partial<Record<ToolName, ToolConfig>> = {
     datasource: 'github-releases',
     packageName: 'containerbase/jb-prebuild',
     versioning: 'semver-extended',
+  },
+  julia: {
+    datasource: 'github-releases',
+    packageName: 'JuliaLang/julia',
+    extractVersion: '^v(?<version>.+)$',
+    versioning: 'julia',
   },
   kustomize: {
     datasource: 'github-releases',

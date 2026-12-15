@@ -3,6 +3,7 @@ import { glob } from 'glob';
 import type { DateTime } from 'luxon';
 import { logger } from '../../../logger/index.ts';
 import { rawExec } from '../../../util/exec/common.ts';
+import { getChildEnv } from '../../../util/exec/utils.ts';
 import type { CommitFilesConfig } from '../../../util/git/types.ts';
 import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
 import type { PlatformScm } from '../types.ts';
@@ -46,11 +47,16 @@ export class LocalFs implements PlatformScm {
     try {
       // fetch file list using git
       const maxBuffer = 10 * 1024 * 1024; // 10 MiB in bytes
-      const stdout = (await rawExec('git ls-files', { maxBuffer })).stdout;
+      const stdout = (
+        await rawExec('git ls-files', { maxBuffer, env: getChildEnv() })
+      ).stdout;
       logger.debug('Got file list using git');
       fileList = stdout.split('\n');
-    } catch {
-      logger.debug('Could not get file list using git, using glob instead');
+    } catch (err) {
+      logger.debug(
+        { err },
+        'Could not get file list using git, using glob instead',
+      );
       if (isNullOrUndefined(fileList)) {
         fileList = await glob('**', {
           dot: true,
