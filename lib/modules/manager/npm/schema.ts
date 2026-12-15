@@ -76,9 +76,15 @@ function scopeRoutesFromRegistries(
   return result;
 }
 
+// pnpm reads an unquoted number like `react: 19` as the version `19`
+const PnpmVersion = z.union([
+  z.string(),
+  z.number().transform((v) => v.toString()),
+]);
+
 export const PnpmCatalogs = z.object({
-  catalog: z.optional(z.record(z.string(), z.string())),
-  catalogs: z.optional(z.record(z.string(), z.record(z.string(), z.string()))),
+  catalog: z.optional(z.record(z.string(), PnpmVersion)),
+  catalogs: z.optional(z.record(z.string(), z.record(z.string(), PnpmVersion))),
 });
 export type PnpmCatalogs = z.infer<typeof PnpmCatalogs>;
 
@@ -113,7 +119,7 @@ export const PnpmWorkspaceFile = Yaml.pipe(
       packages: z.array(z.string()).optional(),
       minimumReleaseAge: Nullish(z.number()),
       minimumReleaseAgeExclude: z.array(z.string()).optional(),
-      overrides: z.record(z.string(), z.string()).optional(),
+      overrides: z.record(z.string(), PnpmVersion).optional(),
       registry: Nullish(z.string()),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.
       // The two shapes cannot be mixed, and an unparseable one is ignored so

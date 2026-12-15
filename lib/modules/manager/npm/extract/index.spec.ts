@@ -1822,6 +1822,46 @@ describe('modules/manager/npm/extract/index', () => {
       ]);
     });
 
+    it('extracts numeric versions from pnpm workspace yaml files', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        catalog:
+          is-positive: 1
+
+        catalogs:
+          legacy:
+            is-negative: 2
+
+        overrides:
+          is-odd: 3
+      `);
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toMatchObject([
+        {
+          deps: [
+            {
+              currentValue: '1',
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.default',
+            },
+            {
+              currentValue: '2',
+              depName: 'is-negative',
+              depType: 'pnpm.catalog.legacy',
+            },
+            {
+              currentValue: '3',
+              depName: 'is-odd',
+              depType: 'pnpm-workspace.overrides',
+            },
+          ],
+          packageFile: 'pnpm-workspace.yaml',
+        },
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
     it('warns for invalid pnpm workspace yaml files', async () => {
       fs.readLocalFile.mockResolvedValueOnce(codeBlock`
         **:

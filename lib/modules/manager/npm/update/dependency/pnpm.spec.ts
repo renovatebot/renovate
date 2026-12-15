@@ -108,6 +108,27 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     `);
   });
 
+  it('replaces a numeric catalog version', () => {
+    const upgrade = {
+      depType: 'pnpm.catalog.default',
+      depName: 'react',
+      newValue: '19.0.0',
+    };
+    const pnpmWorkspaceYaml = codeBlock`
+      catalog:
+        react: 18
+    `;
+    const testContent = npmUpdater.updateDependency({
+      fileContent: pnpmWorkspaceYaml,
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade,
+    });
+    expect(testContent).toEqual(codeBlock`
+      catalog:
+        react: 19.0.0
+    `);
+  });
+
   it('does nothing if the new and old values match', () => {
     const upgrade = {
       depType: 'pnpm.catalog.default',
