@@ -49,27 +49,28 @@ const k8sImageRegex = regEx(
   `^\\s*-?\\s*image:\\s*['"]?(${dockerImageRegexPattern})['"]?\\s*`,
 );
 
+// `image: >-` or `image: |`: a block scalar, the value is on the next line
+const k8sImageBlockScalarRegex = regEx(
+  /^\s*-?\s*image:\s*[>|][-+1-9]{0,2}\s*(?:#.*)?$/,
+);
+const blockScalarImageRegex = regEx(`^\\s*(${dockerImageRegexPattern})\\s*$`);
+
 function extractImages(
   content: string,
   config: ExtractConfig,
 ): PackageDependency[] {
   const deps: PackageDependency[] = [];
 
-  for (const line of content.split(newlineRegex)) {
-    const match = k8sImageRegex.exec(line);
+  const lines = content.split(newlineRegex);
+  for (const [index, line] of lines.entries()) {
+    const match = k8sImageBlockScalarRegex.test(line)
+      ? blockScalarImageRegex.exec(lines[index + 1] ?? '')
+      : k8sImageRegex.exec(line);
     if (match) {
       const currentFrom = match[1];
       const dep = getDep(currentFrom, {
         registryAliases: config.registryAliases,
       });
-      logger.debug(
-        {
-          depName: dep.depName,
-          currentValue: dep.currentValue,
-          currentDigest: dep.currentDigest,
-        },
-        'Kubernetes image',
-      );
       deps.push(dep);
     }
   }
@@ -88,14 +89,6 @@ function extractImageVolumes(
       const dep = getDep(currentFrom, {
         registryAliases: config.registryAliases,
       });
-      logger.debug(
-        {
-          depName: dep.depName,
-          currentValue: dep.currentValue,
-          currentDigest: dep.currentDigest,
-        },
-        'Kubernetes image volume',
-      );
       deps.push(dep);
     }
   }

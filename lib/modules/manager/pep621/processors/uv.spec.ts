@@ -153,6 +153,40 @@ describe('modules/manager/pep621/processors/uv', () => {
       ]);
     });
 
+    it('strips the git+ prefix from git sources', () => {
+      const pyproject = parsePyProject(codeBlock`
+        [tool.uv.sources]
+        dep1 = { git = "git+ssh://git@github.com/foo/dep1", rev = "1ca7d263f0f5038b53f74c5a757f18b8106c9390" }
+        dep2 = { git = "git+https://github.com/foo/dep2", rev = "1ca7d263f0f5038b53f74c5a757f18b8106c9390" }
+      `)!;
+
+      const dependencies = [
+        { depName: 'dep1', packageName: 'dep1' },
+        { depName: 'dep2', packageName: 'dep2' },
+      ];
+
+      const result = processor.process(pyproject, dependencies);
+
+      expect(result).toEqual([
+        {
+          depName: 'dep1',
+          depType: depTypes.uvSources,
+          datasource: GitRefsDatasource.id,
+          packageName: 'ssh://git@github.com/foo/dep1',
+          currentDigest: '1ca7d263f0f5038b53f74c5a757f18b8106c9390',
+          replaceString: '1ca7d263f0f5038b53f74c5a757f18b8106c9390',
+        },
+        {
+          depName: 'dep2',
+          depType: depTypes.uvSources,
+          datasource: GitRefsDatasource.id,
+          packageName: 'https://github.com/foo/dep2',
+          currentDigest: '1ca7d263f0f5038b53f74c5a757f18b8106c9390',
+          replaceString: '1ca7d263f0f5038b53f74c5a757f18b8106c9390',
+        },
+      ]);
+    });
+
     it('pinned to non-default index', () => {
       const pyproject = parsePyProject(codeBlock`
       [tool.uv.sources]
@@ -1011,6 +1045,148 @@ describe('modules/manager/pep621/processors/uv', () => {
         { packageName: 'dep1', newVersion: '3.15' },
         expect.stringContaining('vulnerabilityFixStrategy cannot be honoured'),
       );
+    });
+
+    it('pins the upgrade of a lock-file-only update to the new version', async () => {
+      const execSnapshots = mockExecAll();
+      GlobalConfig.set(adminConfig);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('uv.lock');
+      fs.readLocalFile.mockResolvedValueOnce('test content');
+      fs.readLocalFile.mockResolvedValueOnce('changed test content');
+
+      const updatedDeps = [
+        {
+          packageName: 'attrs',
+          depName: 'attrs',
+          depType: depTypes.dependencies,
+          datasource: PypiDatasource.id,
+          currentValue: '>=23.1.0',
+          newValue: '>=23.1.0',
+          newVersion: '23.2.0',
+          isLockfileUpdate: true,
+        },
+        {
+          packageName: 'dep2',
+          depName: 'Dep2',
+          depType: depTypes.optionalDependencies,
+          datasource: PypiDatasource.id,
+          newVersion: '2.0.0',
+          isLockfileUpdate: true,
+        },
+        {
+          packageName: 'dep3',
+          depName: 'Dep3',
+          depType: depTypes.uvDevDependencies,
+          datasource: PypiDatasource.id,
+          newVersion: '3.0.0',
+          isLockfileUpdate: true,
+        },
+        {
+          packageName: 'dep4',
+          depName: 'Dep4',
+          depType: depTypes.uvSources,
+          datasource: PypiDatasource.id,
+          newVersion: '4.0.0',
+          isLockfileUpdate: true,
+        },
+        // a git source has no version to pin
+        {
+          packageName: 'dep5',
+          depName: 'Dep5',
+          depType: depTypes.uvSources,
+          datasource: GitTagsDatasource.id,
+          newVersion: 'v5.0.0',
+          isLockfileUpdate: true,
+        },
+      ];
+      await processor.updateArtifacts(
+        {
+          packageFileName: 'pyproject.toml',
+          newPackageFileContent: '',
+          config: {},
+          updatedDeps,
+        },
+        parsePyProject('')!,
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'uv lock --upgrade-package attrs==23.2.0 --upgrade-package dep2==2.0.0 --upgrade-package dep3==3.0.0 --upgrade-package dep4==4.0.0 --upgrade-package Dep5',
+        },
+      ]);
+    });
+
+    it('does not pin the upgrade of a range update', async () => {
+      const execSnapshots = mockExecAll();
+      GlobalConfig.set(adminConfig);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('uv.lock');
+      fs.readLocalFile.mockResolvedValueOnce('test content');
+      fs.readLocalFile.mockResolvedValueOnce('changed test content');
+
+      // uv resolves the dependency within the new range
+      const updatedDeps = [
+        {
+          packageName: 'attrs',
+          depName: 'attrs',
+          depType: depTypes.dependencies,
+          datasource: PypiDatasource.id,
+          currentValue: '>=23.1.0',
+          newValue: '>=23.2.0',
+          newVersion: '23.2.0',
+        },
+      ];
+      await processor.updateArtifacts(
+        {
+          packageFileName: 'pyproject.toml',
+          newPackageFileContent: '',
+          config: {},
+          updatedDeps,
+        },
+        parsePyProject('')!,
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'uv lock --upgrade-package attrs',
+        },
+      ]);
+    });
+
+    it('does not pin the upgrade of a lock-file-only update locked at several versions', async () => {
+      const execSnapshots = mockExecAll();
+      GlobalConfig.set(adminConfig);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('uv.lock');
+      fs.readLocalFile.mockResolvedValueOnce('test content');
+      fs.readLocalFile.mockResolvedValueOnce('changed test content');
+
+      const updatedDeps = [
+        {
+          packageName: 'attrs',
+          depName: 'attrs',
+          depType: depTypes.dependencies,
+          datasource: PypiDatasource.id,
+          currentValue: '>=23.1.0',
+          newValue: '>=23.1.0',
+          newVersion: '23.2.0',
+          isLockfileUpdate: true,
+          managerData: { hasMultipleLockedEntries: true },
+        },
+      ];
+      await processor.updateArtifacts(
+        {
+          packageFileName: 'pyproject.toml',
+          newPackageFileContent: '',
+          config: {},
+          updatedDeps,
+        },
+        parsePyProject('')!,
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'uv lock --upgrade-package attrs',
+        },
+      ]);
     });
 
     it('does not run uv lock if only tool.uv.required-version is updated', async () => {
