@@ -6,7 +6,7 @@ export const newBlockRegEx = regEx(
   /^\s*-\s*(?:(?<key>\w+):\s*(?<value>"[^"]*"|'[^']*'|.*?))(?:\s+#.*)?\s*$/,
 );
 export const blockLineRegEx = regEx(
-  /^\s*(?:(?<key>\w+):\s*(?<value>\S+))(?:\s+#.*)?\s*$/,
+  /^\s*(?:(?<key>\w+):\s*(?<value>"[^"]*"|'[^']*'|\S+))(?:\s+#.*)?\s*$/,
 );
 export const galaxyDepRegex = regEx(/[\w-]+\.[\w-]+/);
 export const dependencyRegex = regEx(/^dependencies:/);

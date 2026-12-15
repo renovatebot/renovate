@@ -187,6 +187,23 @@ describe('modules/manager/ansible-galaxy/extract', () => {
       ]);
     });
 
+    it('keeps a quoted value with " #" on a following line', () => {
+      const yamlFile = codeBlock`
+        collections:
+          - name: community.general
+            version: ">=7.0.0, <8.0.0 # not a comment" # a comment
+      `;
+      const res = extractPackageFile(yamlFile, 'requirements.yml');
+      expect(res?.deps).toEqual([
+        {
+          currentValue: '>=7.0.0, <8.0.0 # not a comment',
+          datasource: 'galaxy-collection',
+          depName: 'community.general',
+          depType: 'galaxy-collection',
+        },
+      ]);
+    });
+
     it('extracts git@ dependencies', () => {
       const yamlFile = codeBlock`collections:
       - name: community.docker
