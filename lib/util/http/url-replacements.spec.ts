@@ -259,6 +259,8 @@ describe('util/http/url-replacements', () => {
         ${'authorization header'} | ${{ headers: { Authorization: 'Basic abc' } }}
         ${'private-token header'} | ${{ headers: { 'Private-Token': 'abc' } }}
         ${'cookie header'}        | ${{ headers: { cookie: 'session=1' } }}
+        ${'array authorization'}  | ${{ headers: { authorization: ['Basic abc'] } }}
+        ${'array cookie header'}  | ${{ headers: { cookie: ['', 'session=1'] } }}
       `('does not replace with an explicit $name', ({ options }) => {
         const url = parseUrl(artifactUrl)!;
 

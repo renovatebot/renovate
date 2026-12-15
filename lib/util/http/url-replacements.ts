@@ -46,7 +46,8 @@ function getActiveUrlReplacements(): readonly UrlPrefixRule[] {
 function hasCredentialHeader(headers: object | undefined): boolean {
   return Object.entries(coerceObject(headers)).some(
     ([name, value]) =>
-      credentialHeaders.includes(name.toLowerCase()) && isNonEmptyString(value),
+      credentialHeaders.includes(name.toLowerCase()) &&
+      [value].flat().some(isNonEmptyString),
   );
 }
 
