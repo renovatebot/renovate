@@ -4419,58 +4419,40 @@ describe('modules/platform/gitlab/index', () => {
         expect(timers.setTimeout.mock.calls).toMatchObject([[250]]);
       });
 
-      it('skips when the merge request never reaches the pushed commit and automerge is enabled', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
-        await initPlatform('18.0.0');
-        httpMock
-          .scope(gitlabApiHost)
-          .get('/api/v4/projects/undefined/merge_requests/12345')
-          .times(2)
-          .reply(200, {
-            sha: oldSha,
-            detailed_merge_status: 'mergeable',
-            merge_when_pipeline_succeeds: true,
-            pipeline: {
-              status: 'failed',
-            },
-          });
+      it.each`
+        mergeWhenPipelineSucceeds
+        ${true}
+        ${false}
+      `(
+        'skips automerge when the merge request never reaches the pushed commit (merge_when_pipeline_succeeds: $mergeWhenPipelineSucceeds)',
+        async ({ mergeWhenPipelineSucceeds }) => {
+          vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
+          await initPlatform('18.0.0');
+          httpMock
+            .scope(gitlabApiHost)
+            .get('/api/v4/projects/undefined/merge_requests/12345')
+            .times(2)
+            .reply(200, {
+              sha: oldSha,
+              detailed_merge_status: 'mergeable',
+              merge_when_pipeline_succeeds: mergeWhenPipelineSucceeds,
+              pipeline: {
+                status: 'success',
+                sha: oldSha,
+                ref: 'refs/merge-requests/12345/head',
+              },
+            });
 
-        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+          await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
 
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          `MR !12345 did not reach pushed commit ${pushedSha}`,
-        );
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
-        );
-      });
-
-      it('enables automerge without sha when the merge request never reaches the pushed commit', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
-        await initPlatform('18.0.0');
-        httpMock
-          .scope(gitlabApiHost)
-          .get('/api/v4/projects/undefined/merge_requests/12345')
-          .reply(200, {
-            sha: oldSha,
-            detailed_merge_status: 'mergeable',
-            merge_when_pipeline_succeeds: false,
-            pipeline: {
-              status: 'running',
-            },
-          })
-          .put('/api/v4/projects/undefined/merge_requests/12345/merge', {
-            should_remove_source_branch: true,
-            merge_when_pipeline_succeeds: true,
-          })
-          .reply(200);
-
-        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
-
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          `MR !12345 did not reach pushed commit ${pushedSha}`,
-        );
-      });
+          expect(logger.logger.debug).toHaveBeenCalledWith(
+            `MR !12345 not yet at pushed commit ${pushedSha}. Retrying 2`,
+          );
+          expect(logger.logger.debug).toHaveBeenCalledWith(
+            `Skipping platform automerge - MR !12345 did not reach pushed commit ${pushedSha}`,
+          );
+        },
+      );
     });
 
     it.each`

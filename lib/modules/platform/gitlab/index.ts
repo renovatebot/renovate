@@ -781,14 +781,13 @@ async function tryPrAutomerge(
         await setTimeout(mergeDelay * attempt ** 2); // exponential backoff
       }
 
+      // GitLab still sees the previous commit and its pipeline: enabling auto-merge now could merge
+      // immediately on that pipeline, taking the pushed commit along without any pipeline for it.
       if (sha && !mergeSha) {
-        logger.debug(`MR !${pr} did not reach pushed commit ${sha}`);
-        if (autoMergeEnabled) {
-          logger.debug(
-            'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
-          );
-          return;
-        }
+        logger.debug(
+          `Skipping platform automerge - MR !${pr} did not reach pushed commit ${sha}`,
+        );
+        return;
       }
 
       // Enabling auto-merge now could merge immediately without any pipeline for the latest commit.
