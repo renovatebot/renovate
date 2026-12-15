@@ -4691,12 +4691,47 @@ describe('config/validation', () => {
         expect(errors).toEqual([
           {
             message:
-              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps the `matchUrlPrefix` of another rule, but a rewritten URL cannot be rewritten again.',
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
             topic: 'Configuration Error',
           },
           {
             message:
               'Configuration option `urlReplacements[2].matchUrlPrefix` must be an absolute http or https URL ending with `/`.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for a rule whose replaceUrlPrefix overlaps its own matchUrlPrefix', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://nexus.example.com/',
+              replaceUrlPrefix:
+                'https://nexus.example.com/repository/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://repo.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[1].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
             topic: 'Configuration Error',
           },
         ]);
@@ -4771,7 +4806,7 @@ describe('config/validation', () => {
         expect(errors).toEqual([
           {
             message:
-              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps the `matchUrlPrefix` of another rule, but a rewritten URL cannot be rewritten again.',
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
             topic: 'Configuration Error',
           },
         ]);
@@ -4803,7 +4838,7 @@ describe('config/validation', () => {
         expect(errors).toEqual([
           {
             message:
-              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps the `matchUrlPrefix` of another rule, but a rewritten URL cannot be rewritten again.',
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
             topic: 'Configuration Error',
           },
         ]);

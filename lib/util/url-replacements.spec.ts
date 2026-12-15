@@ -79,20 +79,6 @@ describe('util/url-replacements', () => {
       },
     );
 
-    it('does not sort a rule as chained by its own matchUrlPrefix', () => {
-      const rule: UrlReplacement = {
-        matchUrlPrefix: 'https://repo.example.com/',
-        replaceUrlPrefix: 'https://repo.example.com/mirror/',
-      };
-
-      expect(classifyUrlReplacements([rule])).toEqual({
-        invalid: [],
-        chained: [],
-        shadowed: [],
-        active: [rule],
-      });
-    });
-
     it.each`
       earlierMatchUrlPrefix                  | shadowed
       ${'https://repo.example.com/'}         | ${true}
@@ -176,6 +162,37 @@ describe('util/url-replacements', () => {
       });
     });
 
+    it.each`
+      replaceUrlPrefix
+      ${'https://nexus.example.com/repository/maven-public/'}
+      ${'https://nexus.example.com/'}
+      ${'https://nexus.example.com/repository/'}
+    `(
+      'sorts a rule rewriting to $replaceUrlPrefix within its own matchUrlPrefix as chained',
+      ({ replaceUrlPrefix }) => {
+        const rule: UrlReplacement = {
+          matchUrlPrefix: 'https://nexus.example.com/repository/',
+          replaceUrlPrefix,
+        };
+
+        expect(classifyUrlReplacements([rule])).toEqual({
+          invalid: [],
+          chained: [rule],
+          shadowed: [],
+          active: [],
+        });
+      },
+    );
+
+    it('sorts a rule rewriting to its own matchUrlPrefix as chained', () => {
+      const rule: UrlReplacement = {
+        matchUrlPrefix: 'https://repo.example.com/',
+        replaceUrlPrefix: 'https://repo.example.com/',
+      };
+
+      expect(classifyUrlReplacements([rule]).chained).toEqual([rule]);
+    });
+
     it('sorts several rules', () => {
       const invalid = {
         matchUrlPrefix: 'https://dl.example.com',
@@ -249,7 +266,7 @@ describe('util/url-replacements', () => {
       );
       expect(logger.logger.once.warn).toHaveBeenCalledWith(
         { rule: central },
-        'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
+        'urlReplacements: ignoring a rule whose replaceUrlPrefix overlaps a matchUrlPrefix',
       );
       expect(logger.logger.once.warn).toHaveBeenCalledWith(
         { rule: shadowed },

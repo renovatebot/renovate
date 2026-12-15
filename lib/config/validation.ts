@@ -1476,7 +1476,7 @@ function validateUrlReplacementChains(
 ): ValidationMessage[] {
   return chained.map((rule) => ({
     topic: ConfigValidationTopic.Error,
-    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` overlaps the \`matchUrlPrefix\` of another rule, but a rewritten URL cannot be rewritten again.`,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` overlaps a \`matchUrlPrefix\`, but a rewritten URL cannot be rewritten again.`,
   }));
 }
 

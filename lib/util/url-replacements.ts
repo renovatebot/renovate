@@ -28,16 +28,14 @@ function prefixesOverlap(a: string, b: string): boolean {
 }
 
 /**
- * Returns whether the `replaceUrlPrefix` of `rule` and the `matchUrlPrefix` of another rule of `rules` overlap.
+ * Returns whether the `replaceUrlPrefix` of `rule` and the `matchUrlPrefix` of a rule of `rules` overlap, which includes `rule` itself.
  */
 function isChainedUrlReplacement(
   rule: UrlReplacement,
   rules: readonly UrlReplacement[],
 ): boolean {
-  return rules.some(
-    (other) =>
-      other !== rule &&
-      prefixesOverlap(rule.replaceUrlPrefix, other.matchUrlPrefix),
+  return rules.some((other) =>
+    prefixesOverlap(rule.replaceUrlPrefix, other.matchUrlPrefix),
   );
 }
 
@@ -56,7 +54,7 @@ function isShadowedUrlReplacement(
 export interface ClassifiedUrlReplacements {
   /** The entries which are no valid rule. */
   invalid: unknown[];
-  /** The valid rules whose `replaceUrlPrefix` overlaps the `matchUrlPrefix` of another valid rule. */
+  /** The valid rules whose `replaceUrlPrefix` overlaps the `matchUrlPrefix` of a valid rule, including their own. */
   chained: UrlReplacement[];
   /** The valid, unchained rules whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier valid, unchained rule. */
   shadowed: UrlReplacement[];
@@ -95,7 +93,7 @@ export function getUrlReplacements(
   for (const rule of chained) {
     logger.once.warn(
       { rule },
-      'urlReplacements: ignoring a rule whose replaceUrlPrefix another rule rewrites',
+      'urlReplacements: ignoring a rule whose replaceUrlPrefix overlaps a matchUrlPrefix',
     );
   }
   for (const rule of shadowed) {
