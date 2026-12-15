@@ -12,14 +12,12 @@ import { coerceNumber } from '../../../util/number.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
-import { isSubsetOf } from '../../versioning/common.ts';
-import { api as rustVersioning } from '../../versioning/rust-release-channel/index.ts';
 import type {
   ExtractedPackageRule,
   UpdateArtifactsConfig,
   Upgrade,
 } from '../types.ts';
-import { resolveToolConstraint } from '../util.ts';
+import { isToolVersionWithin, resolveToolConstraint } from '../util.ts';
 import type { CargoConfig } from './schema.ts';
 import type {
   CargoManagerData,
@@ -246,7 +244,7 @@ function toMinPublishAgeEnv(
 }
 
 /**
- * Returns the environment variables which pass the minimum release age of `calculatePackageManagerMinimumReleaseAgeMs`, raised to `registry.global-min-publish-age`, to cargo, lowered to the smaller `minimumReleaseAge` of exempted crates but not below `registry.global-min-publish-age`, and the notice for such a lowering if `rustConstraint` is within `minPublishAgeRustRange`. Returns nothing without `minimumReleaseAgePackageManagerSync`.
+ * Returns the environment variables which pass the minimum release age of `calculatePackageManagerMinimumReleaseAgeMs`, raised to `registry.global-min-publish-age`, to cargo, lowered to the smaller `minimumReleaseAge` of exempted crates but not below `registry.global-min-publish-age`, and the notice for such a lowering if the Rust version, `rustConstraint` or the one which Renovate installs, is within `minPublishAgeRustRange`. Returns nothing without `minimumReleaseAgePackageManagerSync`.
  */
 export async function getMinPublishAgeEnv(
   options: MinPublishAgeEnvOptions,
@@ -291,7 +289,12 @@ export async function getMinPublishAgeEnv(
   // cargo before Rust 1.100.0 ignores the environment variables, so it checks
   // nothing which the notice could name
   if (
-    !isSubsetOf(rustVersioning, options.rustConstraint, minPublishAgeRustRange)
+    !(await isToolVersionWithin(
+      { constraints: { rust: options.rustConstraint } },
+      'rust',
+      options.rustConstraint,
+      minPublishAgeRustRange,
+    ))
   ) {
     return { env };
   }
@@ -355,7 +358,7 @@ function getUserSetMinPublishAgeEnvKey(): string | undefined {
 }
 
 /**
- * Whether cargo enforces the minimum release age when it regenerates the lock file, which requires a Rust constraint of at least `minPublishAgeRustRange`, a lock file without git sources, no publish age variable set by the environment of Renovate, `customEnvVariables` or `env`, and no registry of the cargo config with a `min-publish-age` which is invalid, `"0"` or smaller than the `minimumReleaseAge` of lock file maintenance.
+ * Whether cargo enforces the minimum release age when it regenerates the lock file, which requires a Rust version of at least `minPublishAgeRustRange`, the constraint or, with `binarySource=install` or `docker`, the version which Renovate installs, a lock file without git sources, no publish age variable set by the environment of Renovate, `customEnvVariables` or `env`, and no registry of the cargo config with a `min-publish-age` which is invalid, `"0"` or smaller than the `minimumReleaseAge` of lock file maintenance.
  */
 export async function enforcesMinimumReleaseAge(
   config: CargoEnforcesMinimumReleaseAgeConfig,
@@ -377,5 +380,10 @@ export async function enforcesMinimumReleaseAge(
     return false;
   }
   const constraint = await resolveToolConstraint(config, 'rust');
-  return isSubsetOf(rustVersioning, constraint, minPublishAgeRustRange);
+  return isToolVersionWithin(
+    config,
+    'rust',
+    constraint,
+    minPublishAgeRustRange,
+  );
 }

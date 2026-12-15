@@ -1,7 +1,9 @@
 import { codeBlock } from 'common-tags';
 import { fs, logger } from '~test/util.ts';
+import { GlobalConfig } from '../../../config/global.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import { setCustomEnv, setUserEnv } from '../../../util/env.ts';
+import { resolveConstraint } from '../../../util/exec/containerbase.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
 import type { Upgrade } from '../types.ts';
@@ -15,6 +17,12 @@ import {
 import type { CargoManagerData, MinPublishAgeEnv } from './types.ts';
 
 vi.mock('../../../util/fs/index.ts');
+vi.mock('../../../util/exec/containerbase.ts', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../util/exec/containerbase.ts')
+  >()),
+  resolveConstraint: vi.fn(),
+}));
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -23,6 +31,10 @@ function daysAgo(days: number): Timestamp {
 }
 
 describe('modules/manager/cargo/minimum-release-age', () => {
+  beforeEach(() => {
+    GlobalConfig.reset();
+  });
+
   describe('getGlobalMinPublishAge()', () => {
     it.each`
       age           | expected
@@ -506,6 +518,28 @@ describe('modules/manager/cargo/minimum-release-age', () => {
       );
 
       it.each`
+        rustConstraint | installed    | notice
+        ${'stable'}    | ${'1.101.0'} | ${true}
+        ${'1.99'}      | ${'1.99.3'}  | ${false}
+      `(
+        'uses the installed Rust version $installed for $rustConstraint with binarySource=docker',
+        async ({ rustConstraint, installed, notice }) => {
+          GlobalConfig.set({ binarySource: 'docker' });
+          vi.mocked(resolveConstraint).mockResolvedValueOnce(installed);
+          const result = await run(
+            [{ ...crate, minimumReleaseAge: '3 days' }],
+            {},
+            rustConstraint,
+          );
+          expect(result.notice !== undefined).toBe(notice);
+          expect(resolveConstraint).toHaveBeenCalledWith(
+            { toolName: 'rust', constraint: rustConstraint },
+            {},
+          );
+        },
+      );
+
+      it.each`
         description            | releaseTimestamp
         ${'a younger release'} | ${daysAgo(1)}
         ${'no timestamp'}      | ${undefined}
@@ -713,6 +747,39 @@ describe('modules/manager/cargo/minimum-release-age', () => {
         ).resolves.toBe(expected);
       },
     );
+
+    describe('installed Rust version', () => {
+      const resolve = vi.mocked(resolveConstraint);
+
+      it.each`
+        binarySource | constraint              | installed               | expected
+        ${'docker'}  | ${undefined}            | ${'1.101.0'}            | ${true}
+        ${'docker'}  | ${undefined}            | ${'1.100.0'}            | ${true}
+        ${'docker'}  | ${undefined}            | ${'1.99.0'}             | ${false}
+        ${'docker'}  | ${'stable'}             | ${'1.101.2'}            | ${true}
+        ${'docker'}  | ${'1.99'}               | ${'1.99.3'}             | ${false}
+        ${'docker'}  | ${'nightly-2026-11-01'} | ${'nightly-2026-11-01'} | ${false}
+        ${'global'}  | ${undefined}            | ${'1.101.0'}            | ${false}
+      `(
+        'returns $expected with binarySource=$binarySource, constraint $constraint and installed $installed',
+        async ({ binarySource, constraint, installed, expected }) => {
+          GlobalConfig.set({ binarySource });
+          resolve.mockResolvedValueOnce(installed);
+          await expect(
+            enforcesMinimumReleaseAge({ constraints: { rust: constraint } }),
+          ).resolves.toBe(expected);
+          expect(resolve).toHaveBeenCalledTimes(
+            binarySource === 'global' ? 0 : 1,
+          );
+        },
+      );
+
+      it('returns false if the Rust version cannot be resolved', async () => {
+        GlobalConfig.set({ binarySource: 'docker' });
+        resolve.mockRejectedValueOnce(new Error('No tool releases found.'));
+        await expect(enforcesMinimumReleaseAge({})).resolves.toBe(false);
+      });
+    });
 
     it('returns false if the lock file has git sources', async () => {
       await expect(
