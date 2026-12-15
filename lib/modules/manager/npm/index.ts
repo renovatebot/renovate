@@ -40,7 +40,7 @@ export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
     passesMinimumReleaseAge: true,
     readsConfiguredAge: minReleaseAgeNpmRange,
     enforcedInLockFile: true,
-    note: 'Passes `--before`, unless `.npmrc` sets `min-release-age`. If `minimumReleaseAgePackageManagerSync` is enabled, reads `.npmrc`, see [npm](#npm).',
+    note: 'Passes `--before`, unless `.npmrc` sets `min-release-age`. If `minimumReleaseAgePackageManagerSync` is enabled, reads `.npmrc`, see [npm](#npm). With `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`, passes `--min-release-age-exclude` for security updates.',
   },
   pnpm: {
     passesMinimumReleaseAge: minimumReleaseAgePnpmRange,
