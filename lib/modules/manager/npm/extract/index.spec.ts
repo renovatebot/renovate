@@ -1878,7 +1878,33 @@ describe('modules/manager/npm/extract/index', () => {
       ]);
     });
 
-    it.each(['packages', 'minimumReleaseAgeExclude', 'overrides'])(
+    it('extracts pnpm workspace yaml files with an empty catalog key', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        catalog:
+          # only a comment
+
+        catalogs:
+          react17:
+            is-positive: 1.0.0
+      `);
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toMatchObject([
+        {
+          deps: [
+            {
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.react17',
+            },
+          ],
+          packageFile: 'pnpm-workspace.yaml',
+        },
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each(['packages', 'minimumReleaseAgeExclude', 'overrides', 'catalogs'])(
       'extracts pnpm workspace yaml files with an empty %s key',
       async (key) => {
         fs.readLocalFile.mockResolvedValueOnce(codeBlock`

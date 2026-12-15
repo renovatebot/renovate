@@ -77,8 +77,8 @@ function scopeRoutesFromRegistries(
 }
 
 export const PnpmCatalogs = z.object({
-  catalog: z.optional(z.record(z.string(), z.string())),
-  catalogs: z.optional(z.record(z.string(), z.record(z.string(), z.string()))),
+  catalog: Nullish(z.record(z.string(), z.string())),
+  catalogs: Nullish(z.record(z.string(), z.record(z.string(), z.string()))),
 });
 export type PnpmCatalogs = z.infer<typeof PnpmCatalogs>;
 
