@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import tmp from 'tmp-promise';
 import upath from 'upath';
 import { GlobalConfig } from '../../../../config/global.ts';
@@ -36,14 +36,16 @@ const packageFileNames = [
 async function detect(
   workspaceYaml: string,
   workspaceYamlPath = 'pnpm-workspace.yaml',
+  names = packageFileNames,
 ): Promise<Record<string, string | undefined>> {
   await createFiles(GlobalConfig.get('localDir'), {
     [workspaceYamlPath]: workspaceYaml,
     [upath.join(upath.dirname(workspaceYamlPath), 'pnpm-lock.yaml')]:
       'lockfileVersion: 9.0\n',
   });
-  const packageFiles: Partial<PackageFile<NpmManagerData>>[] =
-    packageFileNames.map((packageFile) => ({ packageFile }));
+  const packageFiles: Partial<PackageFile<NpmManagerData>>[] = names.map(
+    (packageFile) => ({ packageFile }),
+  );
   await detectPnpmWorkspaces(packageFiles);
   return Object.fromEntries(
     packageFiles.map((p) => [p.packageFile!, p.managerData?.pnpmLockFile]),
@@ -181,6 +183,41 @@ describe('modules/manager/npm/extract/pnpm-workspace-packages', () => {
       'sub/q/package.json': 'sub/pnpm-lock.yaml',
       'test/t/package.json': undefined,
       'tests/u/package.json': undefined,
+    });
+  });
+
+  it('matches packages in symlinked directories', async () => {
+    const root = GlobalConfig.get('localDir');
+    await createFiles(root, {
+      'shared/one/package.json': '{}',
+      'shared/two/package.json': '{}',
+    });
+    await mkdir(upath.join(root, 'deep'));
+    // Junctions need absolute targets and no privileges on Windows; other
+    // platforms create plain symlinks.
+    await symlink(
+      upath.join(root, 'shared/one'),
+      upath.join(root, 'sub/link'),
+      'junction',
+    );
+    await symlink(
+      upath.join(root, 'shared'),
+      upath.join(root, 'deep/shared'),
+      'junction',
+    );
+
+    await expect(
+      detect('packages:\n  - "sub/*"\n  - "deep/**"\n', undefined, [
+        'b/package.json',
+        'sub/p/package.json',
+        'sub/link/package.json',
+        'deep/shared/two/package.json',
+      ]),
+    ).resolves.toEqual({
+      'b/package.json': undefined,
+      'sub/p/package.json': 'pnpm-lock.yaml',
+      'sub/link/package.json': 'pnpm-lock.yaml',
+      'deep/shared/two/package.json': 'pnpm-lock.yaml',
     });
   });
 });
