@@ -1297,11 +1297,12 @@ describe('modules/manager/npm/post-update/yarn', () => {
       minimumReleaseAgeRepository: '3 days',
     };
 
-    function mockYarnFiles(yarnrc?: string): void {
+    function mockYarnFiles(yarnrc?: string, packageJson?: object): void {
       Fixtures.mock(
         {
           'yarn.lock': 'package-lock-contents',
           ...(yarnrc && { '.yarnrc.yml': yarnrc }),
+          ...(packageJson && { 'package.json': JSON.stringify(packageJson) }),
         },
         'some-dir',
       );
@@ -1401,6 +1402,24 @@ describe('modules/manager/npm/post-update/yarn', () => {
       expect(res).toEqual({ lockFile: 'package-lock-contents' });
       expect(env.YARN_NPM_MINIMAL_AGE_GATE).toBe('10080');
     });
+
+    it.each`
+      yarnrc                                          | packageJson                          | expected
+      ${'yarnPath: .yarn/releases/yarn-4.12.0.cjs\n'} | ${undefined}                         | ${true}
+      ${'yarnPath: .yarn/releases/yarn-4.5.1.cjs\n'}  | ${{ packageManager: 'yarn@4.12.0' }} | ${false}
+      ${'yarnPath: .yarn/releases/yarn-4.12.0.cjs\n'} | ${{ packageManager: 'yarn@4.5.1' }}  | ${true}
+      ${'nodeLinker: node-modules\n'}                 | ${{ packageManager: 'yarn@4.12.0' }} | ${true}
+      ${'nodeLinker: node-modules\n'}                 | ${{ packageManager: 'yarn@4.5.1' }}  | ${false}
+    `(
+      'reads the Yarn version of $yarnrc and $packageJson, constraint ^4: $expected',
+      async ({ yarnrc, packageJson, expected }) => {
+        mockYarnFiles(`npmMinimalAgeGate: 3d\n${yarnrc}`, packageJson);
+
+        const { env } = await generateLockFile([update], '^4');
+
+        expect('YARN_NPM_MINIMAL_AGE_GATE' in env).toBe(expected);
+      },
+    );
 
     it.each`
       yarn        | upgrade

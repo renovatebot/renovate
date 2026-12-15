@@ -41,9 +41,13 @@ import {
 import { MINUTE_MS } from '../constants.ts';
 import { isPackageManagerDepType } from '../dep-types.ts';
 import { hasPackageManager } from '../extract/common/package-file.ts';
-import type { YarnPreapprovedPackage } from '../extract/types.ts';
+import type {
+  YarnPreapprovedPackage,
+  YarnrcMinimalAgeGateSettings,
+} from '../extract/types.ts';
 import { getYarnLock, getYarnVersionFromLock } from '../extract/yarn.ts';
 import {
+  getRunningYarnVersion,
   getYarnMinimalAgeGateMinutes,
   getYarnScopeMinimalAgeGateMinutes,
   isYarnPreapproved,
@@ -168,18 +172,15 @@ function getPreapprovedUpdates(
 /**
  * Returns `YARN_NPM_MINIMAL_AGE_GATE` in whole minutes for the larger of `minimumReleaseAgeMs` and the global `npmMinimalAgeGate` of the `.yarnrc.yml` or the Yarn default, and except for lock file maintenance `YARN_NPM_PREAPPROVED_PACKAGES` with the `.yarnrc.yml` entries followed by the updated versions, or `null` without `minimumReleaseAgeMs`.
  */
-async function getMinimalAgeGateEnv(
-  lockFileDir: string,
+function getMinimalAgeGateEnv(
   minimumReleaseAgeMs: number,
   upgrades: Upgrade<NpmManagerData>[],
+  settings: YarnrcMinimalAgeGateSettings,
   yarnConstraint: string | undefined,
-): Promise<ExtraEnv<string> | null> {
+): ExtraEnv<string> | null {
   if (!minimumReleaseAgeMs) {
     return null;
   }
-  const settings = await readYarnrcMinimalAgeGate(
-    upath.join(lockFileDir, 'yarn.lock'),
-  );
   const yarnMinutes =
     getYarnMinimalAgeGateMinutes(
       settings,
@@ -367,23 +368,36 @@ export async function generateLockFile(
     // config, and Yarn before v4.10.0 aborts on the unknown settings. The
     // environment applies to `yarn set version` too, which runs the current
     // Yarn of a Yarn update.
-    const yarnConstraints = yarnUpdate
-      ? [yarnCompatibility, yarnUpdate.currentValue]
-      : [yarnCompatibility];
-    if (
-      syncAgeMs !== null &&
-      yarnConstraints.every((constraint) =>
-        isSubsetOf(npmVersioning, constraint, minimumReleaseAgeYarnRange),
-      )
-    ) {
-      const minimalAgeGateEnv = await getMinimalAgeGateEnv(
-        lockFileDir,
-        syncAgeMs,
-        upgrades,
-        yarnCompatibility,
-      );
-      if (minimalAgeGateEnv) {
-        Object.assign(extraEnv, minimalAgeGateEnv);
+    if (syncAgeMs !== null) {
+      const settings = await readYarnrcMinimalAgeGate(lockFileName);
+      // the Yarn version which runs, as in the status check: the yarnPath
+      // release or packageManager version, or else the constraint. A Yarn
+      // update changes both, so its versions apply.
+      let runningYarn = yarnCompatibility;
+      if (!yarnUpdate) {
+        runningYarn =
+          getRunningYarnVersion(
+            settings.yarnPathVersion,
+            await lazyPgkJson.getValue(),
+          ) ?? yarnCompatibility;
+      }
+      const yarnConstraints = yarnUpdate
+        ? [yarnCompatibility, yarnUpdate.currentValue]
+        : [runningYarn];
+      if (
+        yarnConstraints.every((constraint) =>
+          isSubsetOf(npmVersioning, constraint, minimumReleaseAgeYarnRange),
+        )
+      ) {
+        const minimalAgeGateEnv = getMinimalAgeGateEnv(
+          syncAgeMs,
+          upgrades,
+          settings,
+          runningYarn,
+        );
+        if (minimalAgeGateEnv) {
+          Object.assign(extraEnv, minimalAgeGateEnv);
+        }
       }
     }
     if (!GlobalConfig.get('allowScripts') || config.ignoreScripts) {
