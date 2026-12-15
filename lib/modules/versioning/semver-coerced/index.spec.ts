@@ -169,6 +169,12 @@ describe('modules/versioning/semver-coerced/index', () => {
       expect(semverCoerced.isSingleVersion('01.02.03-alpha.1')).toBeTrue();
     });
 
+    it('returns true if version has a prefix', () => {
+      expect(semverCoerced.isSingleVersion('v1.2.3')).toBeTrue();
+      expect(semverCoerced.isSingleVersion('V1.2.3')).toBeTrue();
+      expect(semverCoerced.isSingleVersion('V1.2.3-alpha.1')).toBeTrue();
+    });
+
     it('returns false if equals', () => {
       expect(semverCoerced.isSingleVersion('=1.2.3')).toBeFalse();
       expect(semverCoerced.isSingleVersion('= 1.2.3')).toBeFalse();
