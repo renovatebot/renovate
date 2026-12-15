@@ -1079,6 +1079,162 @@ describe('modules/manager/npm/post-update/npm', () => {
     });
   });
 
+  describe('--min-release-age-exclude for security updates', () => {
+    const base = 'npm install --package-lock-only --no-audit --ignore-scripts';
+    const toolSettings = { minimumReleaseAgeExcludeSecurityUpdates: true };
+    const security = {
+      packageName: '@scope/pkg',
+      newVersion: '1.0.1',
+      datasource: 'npm',
+      isVulnerabilityAlert: true,
+      isLockfileUpdate: false,
+    };
+    let execSnapshots: ReturnType<typeof mockExecAll>;
+
+    beforeEach(() => {
+      execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('{}');
+      const packageLockContents = JSON.stringify({
+        packages: {},
+        lockfileVersion: 3,
+      });
+      fs.readLocalFile
+        .mockResolvedValueOnce(packageLockContents)
+        .mockResolvedValueOnce(packageLockContents);
+    });
+
+    async function run(
+      config: Record<string, unknown>,
+      npmrc: string | null,
+      upgrades: Record<string, unknown>[] = [security],
+    ): Promise<void> {
+      await npmHelper.generateLockFile(
+        'some-dir',
+        {},
+        'package-lock.json',
+        { skipInstalls: true, ...config },
+        upgrades,
+        npmrc,
+      );
+    }
+
+    it('passes no flags when the setting is disabled', async () => {
+      await run({}, 'min-release-age=7\n');
+
+      expect(execSnapshots).toMatchObject([{ cmd: base }]);
+    });
+
+    it('passes the quoted names with the .npmrc entries first, without duplicates', async () => {
+      await run(
+        { toolSettings },
+        'min-release-age=7\nmin-release-age-exclude[]=@myorg/*\nmin-release-age-exclude[]=@scope/pkg\n',
+        [
+          security,
+          { ...security, packageName: 'other; rm -rf /' },
+          { ...security, packageName: '@scope/pkg' },
+        ],
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: `${base} --min-release-age-exclude='@myorg/*' --min-release-age-exclude=@scope/pkg --min-release-age-exclude='other; rm -rf /'`,
+        },
+      ]);
+    });
+
+    it('reads a single .npmrc entry', async () => {
+      await run(
+        { toolSettings },
+        'min-release-age=7\nmin-release-age-exclude=foo\n',
+      );
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: `${base} --min-release-age-exclude=foo --min-release-age-exclude=@scope/pkg`,
+        },
+      ]);
+    });
+
+    it('passes the flags when the .npmrc only sets before', async () => {
+      await run({ toolSettings }, 'before=2026-01-01\n');
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: `${base} --min-release-age-exclude=@scope/pkg` },
+      ]);
+    });
+
+    it.each(['min-release-age-exclude=foo\n', null])(
+      'passes no flags without a minimum release age in %j',
+      async (npmrc) => {
+        await run({ toolSettings }, npmrc);
+
+        expect(execSnapshots).toMatchObject([{ cmd: base }]);
+      },
+    );
+
+    it('passes the flags next to --before and keeps them in the retry', async () => {
+      const etargetError = new ExecError('npm error code ETARGET', {
+        cmd: base,
+        stdout: '',
+        stderr: 'npm error notarget No matching version with a date before x',
+        options: {},
+      });
+      execSnapshots = mockExecSequence([
+        etargetError,
+        { stdout: '', stderr: '' },
+      ]);
+
+      await run({ toolSettings, minimumReleaseAge: '3 days' }, null);
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: expect.stringMatching(
+            /--before=\S+ --min-release-age-exclude=@scope\/pkg$/,
+          ),
+        },
+        { cmd: `${base} --min-release-age-exclude=@scope/pkg` },
+      ]);
+    });
+
+    it('ignores updates which are not security updates of npm packages', async () => {
+      await run({ toolSettings }, 'min-release-age=7\n', [
+        { ...security, isVulnerabilityAlert: false },
+        { ...security, datasource: 'pypi' },
+      ]);
+
+      expect(execSnapshots).toMatchObject([{ cmd: base }]);
+    });
+
+    it('passes no flags for an npm older than v11.17.0', async () => {
+      await run(
+        { toolSettings, constraints: { npm: '^10.0.0' } },
+        'min-release-age=7\n',
+      );
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: expect.not.stringContaining('exclude') },
+      ]);
+    });
+
+    it.each(['>=11', '11.17.0'])(
+      'passes the flags for the npm constraint %s',
+      async (npm) => {
+        await run(
+          { toolSettings, constraints: { npm } },
+          'min-release-age=7\n',
+        );
+
+        expect(execSnapshots).toMatchObject([
+          {
+            cmd: expect.stringContaining(
+              '--min-release-age-exclude=@scope/pkg',
+            ),
+          },
+        ]);
+      },
+    );
+  });
+
   describe('--before with minimumReleaseAge', () => {
     let execSnapshots: ReturnType<typeof mockExecAll>;
 

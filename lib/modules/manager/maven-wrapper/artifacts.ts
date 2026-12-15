@@ -34,6 +34,20 @@ import { resolveToolConstraint } from '../util.ts';
 const http = new Http('maven-wrapper');
 const DEFAULT_MAVEN_REPO_URL = 'https://repo.maven.apache.org/maven2';
 
+export function isMavenWrapperExecutionAllowed(command: string): boolean {
+  const allowlist = GlobalConfig.get('allowedUnsafeExecutions');
+
+  if (!allowlist.includes('mavenWrapper')) {
+    logger.once.warn(
+      { command },
+      'Maven wrapper command was requested to run, but `mavenWrapper` is not permitted in the allowedUnsafeExecutions',
+    );
+    return false;
+  }
+
+  return true;
+}
+
 function getChecksumFromUrl(url: string): Promise<string> {
   return withCache(
     {
@@ -274,6 +288,13 @@ export async function updateArtifacts({
 
       if (!cmd) {
         logger.info('No mvnw found - skipping Artifacts update');
+        return null;
+      }
+
+      if (!isMavenWrapperExecutionAllowed(cmd)) {
+        logger.trace(
+          'Not allowed to execute mvnw due to allowedUnsafeExecutions - aborting update',
+        );
         return null;
       }
     }

@@ -284,9 +284,9 @@ export function getToolSettingsOptions(
     jvmMaxMemory,
     jvmMemory: globalConfig.jvmMemory ?? jvmMaxMemory,
     nodeMaxMemory: globalConfig.nodeMaxMemory,
-    pnpmMinimumReleaseAgeExcludeSecurityUpdates:
-      globalConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates ??
-      defaults.pnpmMinimumReleaseAgeExcludeSecurityUpdates,
+    minimumReleaseAgeExcludeSecurityUpdates:
+      globalConfig.minimumReleaseAgeExcludeSecurityUpdates ??
+      defaults.minimumReleaseAgeExcludeSecurityUpdates,
     pnpmMinimumReleaseAgeExcludePrune:
       globalConfig.pnpmMinimumReleaseAgeExcludePrune ??
       defaults.pnpmMinimumReleaseAgeExcludePrune,
@@ -323,17 +323,17 @@ export function getToolSettingsOptions(
       }
     }
 
-    if (isBoolean(repoConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates)) {
+    if (isBoolean(repoConfig.minimumReleaseAgeExcludeSecurityUpdates)) {
       if (
-        globalConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates === false &&
-        repoConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates
+        globalConfig.minimumReleaseAgeExcludeSecurityUpdates === false &&
+        repoConfig.minimumReleaseAgeExcludeSecurityUpdates
       ) {
         logger.once.debug(
-          'Enabling pnpmMinimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
+          'Enabling minimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
         );
       } else {
-        options.pnpmMinimumReleaseAgeExcludeSecurityUpdates =
-          repoConfig.pnpmMinimumReleaseAgeExcludeSecurityUpdates;
+        options.minimumReleaseAgeExcludeSecurityUpdates =
+          repoConfig.minimumReleaseAgeExcludeSecurityUpdates;
       }
     }
 

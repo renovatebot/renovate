@@ -93,6 +93,7 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   newVersion?: string;
   newMajor?: number;
   registryAliases?: Record<string, string>;
+  registryUrls?: string[] | null;
   skipArtifactsUpdate?: boolean;
   lockFiles?: string[];
   toolSettings?: RepoToolSettingsOptions;
@@ -324,6 +325,9 @@ export interface PackageDependency<
    */
   registryStrategy?: RegistryStrategy;
 
+  /** Whether `packageName` is a Go package path rather than a module path, so the `go` datasource looks it up in the module that provides it. */
+  isGoPackagePath?: boolean;
+
   mostRecentTimestamp?: Timestamp;
   isAbandoned?: boolean;
   extractedConstraints?: Partial<Record<ConstraintName, string>>;
@@ -536,6 +540,8 @@ export interface MinimumReleaseAgeToolSupport {
   readsConfiguredAge?: MinimumReleaseAgeToolCapability;
   /** The package manager enforces the minimum release age during lock file maintenance */
   enforcedInLockFile?: MinimumReleaseAgeToolCapability;
+  /** Renovate excludes the fixed versions of security updates from the package manager's minimum release age, with `toolSettings.minimumReleaseAgeExcludeSecurityUpdates` */
+  excludesSecurityUpdates?: MinimumReleaseAgeToolCapability;
   /** Markdown note */
   note?: string;
 }
