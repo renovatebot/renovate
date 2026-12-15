@@ -1878,6 +1878,34 @@ describe('modules/manager/npm/extract/index', () => {
       ]);
     });
 
+    it.each(['packages', 'overrides'])(
+      'extracts pnpm workspace yaml files with an empty %s key',
+      async (key) => {
+        fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+          ${key}:
+            # only a comment
+
+          catalog:
+            is-positive: 1.0.0
+        `);
+        const res = await extractAllPackageFiles(defaultExtractConfig, [
+          'pnpm-workspace.yaml',
+        ]);
+        expect(res).toMatchObject([
+          {
+            deps: [
+              {
+                depName: 'is-positive',
+                depType: 'pnpm.catalog.default',
+              },
+            ],
+            packageFile: 'pnpm-workspace.yaml',
+          },
+        ]);
+        expect(logger.warn).not.toHaveBeenCalled();
+      },
+    );
+
     it('extracts yarnrc.yml and adds it as packageFile', async () => {
       const yarnrc = codeBlock`
         nodeLinker: node-modules
