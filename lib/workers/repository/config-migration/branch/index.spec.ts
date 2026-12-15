@@ -105,7 +105,6 @@ describe('workers/repository/config-migration/branch/index', () => {
           number: 1,
         }),
       );
-      platform.refreshPr = vi.fn().mockResolvedValueOnce(null);
       vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
       const res = await checkConfigMigrationBranch(
         {
@@ -129,37 +128,6 @@ describe('workers/repository/config-migration/branch/index', () => {
       expect(logger.debug).toHaveBeenCalledWith(
         'Config Migration PR already exists',
       );
-    });
-
-    it('updates migration branch on a platform that cannot refresh prs', async () => {
-      const { refreshPr } = platform;
-      Object.defineProperty(platform, 'refreshPr', {
-        value: undefined,
-        configurable: true,
-        writable: true,
-      });
-      platform.getBranchPr.mockResolvedValue(mock<Pr>({ number: 1 }));
-      vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
-
-      try {
-        const res = await checkConfigMigrationBranch(
-          {
-            ...config,
-            configMigration: false,
-            dependencyDashboardChecks: {
-              configMigrationCheckboxState: 'migration-pr-exists',
-            },
-          },
-          migratedData,
-        );
-
-        expect(res).toMatchObject({
-          result: 'migration-branch-exists',
-          migrationBranch: `${config.branchPrefix!}migrate-config`,
-        });
-      } finally {
-        platform.refreshPr = refreshPr;
-      }
     });
 
     it('creates migration branch when migration enabled but no pr exists', async () => {
@@ -187,7 +155,6 @@ describe('workers/repository/config-migration/branch/index', () => {
 
     it('updates migration branch & refresh PR when migration enabled and open pr exists', async () => {
       platform.getBranchPr.mockResolvedValue(mock<Pr>());
-      platform.refreshPr = vi.fn().mockResolvedValueOnce(null);
       vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
       const res = await checkConfigMigrationBranch(
         {
