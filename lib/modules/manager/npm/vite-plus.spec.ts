@@ -344,6 +344,30 @@ describe('modules/manager/npm/vite-plus', () => {
     },
   );
 
+  it('rejects conflicting registries for the same installed wrapper version', async () => {
+    const files = packageFiles();
+    files.npm![0].deps = [
+      'https://one.example.com',
+      'https://two.example.com',
+    ].map((registry) => ({
+      depName: 'vite-plus',
+      lockedVersion: '1.10.0',
+      registryUrls: [registry],
+    }));
+    const proposed = packageJson('1.10.0', '5.1.3');
+    const updateConfig = config(proposed, '@vitest/coverage-v8', '5.1.3');
+
+    const results = await reconcile(updateConfig, files);
+
+    expect(results).toContainEqual({
+      artifactError: {
+        fileName: 'package.json',
+        stderr: 'Conflicting Vite+ registries in workspace .',
+      },
+    });
+    expect(execMock).not.toHaveBeenCalled();
+  });
+
   it('rejects matching Vitest pins from a different Vite+ release', async () => {
     const proposed = JSON.stringify({
       devDependencies: {

@@ -25,6 +25,7 @@ import { hash } from '../../../util/hash.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
+import { trimTrailingSlash } from '../../../util/url.ts';
 import { parseSingleYaml } from '../../../util/yaml.ts';
 import { getPkgReleases } from '../../datasource/index.ts';
 import * as npmVersioning from '../../versioning/npm/index.ts';
@@ -237,15 +238,14 @@ function plannerNotice(
 
 interface VitePlusRelease {
   version: string;
-  registryUrls?: string[] | null;
+  registryUrls?: string[];
 }
 
-function wrapperRegistries(
+function wrapperRegistry(
   dependency: PackageDependency & Pick<LookupUpdate, 'registryUrl'>,
-): string[] | null | undefined {
-  return dependency.registryUrl
-    ? [dependency.registryUrl]
-    : dependency.registryUrls;
+): string | undefined {
+  // npm uses the first configured registry unless lookup already resolved one.
+  return dependency.registryUrl ?? dependency.registryUrls?.[0];
 }
 
 function resolveVitePlusRelease(
@@ -258,7 +258,7 @@ function resolveVitePlusRelease(
     )
     .map((upgrade) => ({
       version: exactVersion(upgrade.newVersion),
-      registryUrls: wrapperRegistries(upgrade),
+      registry: wrapperRegistry(upgrade),
     }));
 
   const installed = workspace.packageFiles.flatMap((packageFile) =>
@@ -271,7 +271,7 @@ function resolveVitePlusRelease(
         version:
           exactVersion(dependency.lockedVersion) ??
           exactVersion(dependency.currentVersion),
-        registryUrls: wrapperRegistries(dependency),
+        registry: wrapperRegistry(dependency),
       })),
   );
 
@@ -287,13 +287,24 @@ function resolveVitePlusRelease(
     );
   }
   const [version] = versions;
-  const source = selected.find(
-    (release) => release.version === version && release.registryUrls,
+  const sources = selected.filter(
+    (release) => release.version === version && release.registry,
   );
-  const registryUrls =
-    source?.registryUrls ??
-    installed.find((release) => release.registryUrls)?.registryUrls;
-  return { version, registryUrls };
+  const registries = new Set(
+    (sources.length ? sources : installed)
+      .map(({ registry }) => registry)
+      .filter(isString)
+      .map(trimTrailingSlash),
+  );
+  if (registries.size > 1) {
+    throw new Error(
+      `Conflicting Vite+ registries in workspace ${workspace.root}`,
+    );
+  }
+  return {
+    version,
+    registryUrls: registries.size ? [...registries] : undefined,
+  };
 }
 
 async function readCachedManifest(
