@@ -30,6 +30,7 @@ import { getPkgReleases } from '../../datasource/index.ts';
 import * as npmVersioning from '../../versioning/npm/index.ts';
 import type {
   ArtifactNotice,
+  LookupUpdate,
   PackageDependency,
   PackageFile,
   UpdateArtifact,
@@ -133,10 +134,6 @@ function isManagedPackage(packageName: string | undefined): boolean {
   );
 }
 
-function isVitestPackage(packageName: string): boolean {
-  return packageName === 'vitest' || packageName.startsWith('@vitest/');
-}
-
 function effectivePackageName(
   dependency: Pick<PackageDependency, 'depName' | 'packageName'>,
 ): string | undefined {
@@ -238,40 +235,65 @@ function plannerNotice(
   };
 }
 
-function resolveVitePlusVersion(
+interface VitePlusRelease {
+  version: string;
+  registryUrls?: string[] | null;
+}
+
+function wrapperRegistries(
+  dependency: PackageDependency & Pick<LookupUpdate, 'registryUrl'>,
+): string[] | null | undefined {
+  return dependency.registryUrl
+    ? [dependency.registryUrl]
+    : dependency.registryUrls;
+}
+
+function resolveVitePlusRelease(
   workspace: WorkspacePackageFiles,
   upgrades: Upgrade<NpmManagerData>[],
-): string {
-  const upgradedVersions = upgrades
+): VitePlusRelease {
+  const upgraded = upgrades
     .filter(
       (upgrade) => effectivePackageName(upgrade) === VITE_PLUS_PACKAGE_NAME,
     )
-    .map((upgrade) => exactVersion(upgrade.newVersion))
-    .filter((version): version is string => version !== undefined);
+    .map((upgrade) => ({
+      version: exactVersion(upgrade.newVersion),
+      registryUrls: wrapperRegistries(upgrade),
+    }));
 
-  const installedVersions = workspace.packageFiles.flatMap((packageFile) =>
+  const installed = workspace.packageFiles.flatMap((packageFile) =>
     coerceArray(packageFile.deps)
       .filter(
         (dependency) =>
           effectivePackageName(dependency) === VITE_PLUS_PACKAGE_NAME,
       )
-      .map(
-        (dependency) =>
+      .map((dependency) => ({
+        version:
           exactVersion(dependency.lockedVersion) ??
           exactVersion(dependency.currentVersion),
-      )
-      .filter((version): version is string => version !== undefined),
+        registryUrls: wrapperRegistries(dependency),
+      })),
   );
 
+  const selected = upgraded.some(({ version }) => version)
+    ? upgraded
+    : installed;
   const versions = new Set(
-    upgradedVersions.length > 0 ? upgradedVersions : installedVersions,
+    selected.map(({ version }) => version).filter(isString),
   );
   if (versions.size !== 1) {
     throw new Error(
       `Vite+ version reconciliation requires one exact Vite+ version in workspace ${workspace.root}`,
     );
   }
-  return [...versions][0];
+  const [version] = versions;
+  const source = selected.find(
+    (release) => release.version === version && release.registryUrls,
+  );
+  const registryUrls =
+    source?.registryUrls ??
+    installed.find((release) => release.registryUrls)?.registryUrls;
+  return { version, registryUrls };
 }
 
 async function readCachedManifest(
@@ -661,7 +683,7 @@ function collectManifestDependencies(
 async function parseAndValidatePlan(
   stdout: string,
   snapshots: ManifestSnapshot[],
-  vitePlusVersion: string,
+  release: VitePlusRelease,
 ): Promise<ValidatedPlan> {
   let rawPlan: unknown;
   try {
@@ -674,7 +696,7 @@ async function parseAndValidatePlan(
     throw new Error('Vite+ returned an invalid sync plan');
   }
   const plan = result.data;
-  if (plan.tool.version !== vitePlusVersion) {
+  if (plan.tool.version !== release.version) {
     throw new Error(
       'Vite+ sync plan version does not match the selected release',
     );
@@ -728,13 +750,13 @@ async function parseAndValidatePlan(
       [],
     ),
   );
-  await validateReleaseVersions(dependencies, vitePlusVersion);
+  await validateReleaseVersions(dependencies, release);
   return { plan, dependencies };
 }
 
 async function validateReleaseVersions(
   dependencies: ManifestDependency[],
-  vitePlusVersion: string,
+  { version: vitePlusVersion, registryUrls }: VitePlusRelease,
 ): Promise<void> {
   const companions = dependencies.filter(
     ({ packageName }) => packageName !== VITE_PLUS_PACKAGE_NAME,
@@ -755,24 +777,28 @@ async function validateReleaseVersions(
   const releases = await getPkgReleases({
     datasource: 'npm',
     packageName: VITE_PLUS_PACKAGE_NAME,
+    registryUrls,
   });
   const bundled = releases?.releases.find(
     (release) => release.version === vitePlusVersion,
   )?.dependencies;
-  if (!bundled) {
-    throw new Error(
-      `Cannot verify bundled dependencies for Vite+ ${vitePlusVersion}`,
-    );
-  }
   for (const { packageName, version } of companions) {
-    if (
-      packageName === VITE_PLUS_CORE_PACKAGE_NAME &&
-      bundled.vite !== `npm:${VITE_PLUS_CORE_PACKAGE_NAME}@${version}`
-    ) {
-      throw new Error('Vite+ returned an unexpected Vite+ version');
+    const isCore = packageName === VITE_PLUS_CORE_PACKAGE_NAME;
+    const expected = isCore ? bundled?.vite : bundled?.vitest;
+    if (!expected) {
+      throw new Error(
+        `Cannot verify bundled dependencies for Vite+ ${vitePlusVersion}`,
+      );
     }
-    if (isVitestPackage(packageName) && version !== bundled.vitest) {
-      throw new Error('Vite+ returned inconsistent Vitest ecosystem versions');
+    const actual = isCore
+      ? `npm:${VITE_PLUS_CORE_PACKAGE_NAME}@${version}`
+      : version;
+    if (actual !== expected) {
+      throw new Error(
+        isCore
+          ? 'Vite+ returned an unexpected Vite+ version'
+          : 'Vite+ returned inconsistent Vitest ecosystem versions',
+      );
     }
   }
 }
@@ -859,8 +885,9 @@ function additionalAlignmentNotices(
 async function runPlanner(
   workspace: WorkspacePackageFiles,
   snapshots: ManifestSnapshot[],
-  vitePlusVersion: string,
+  release: VitePlusRelease,
 ): Promise<ValidatedPlan> {
+  const { version: vitePlusVersion } = release;
   const request = JSON.stringify({
     schemaVersion: 1,
     workspace: '.',
@@ -879,7 +906,7 @@ async function runPlanner(
   const cacheKey = buildCacheKey(
     'vite-plus',
     'plan',
-    hash(JSON.stringify({ vitePlusVersion, request })),
+    hash(JSON.stringify({ release, request })),
   );
   const cachedPlan = memory.get<ValidatedPlan | undefined>(cacheKey);
   if (cachedPlan) {
@@ -911,7 +938,7 @@ async function runPlanner(
         );
         throw new Error('Vite+ planner execution failed');
       });
-      return parseAndValidatePlan(result.stdout, snapshots, vitePlusVersion);
+      return parseAndValidatePlan(result.stdout, snapshots, release);
     },
   );
   memory.set(cacheKey, plan);
@@ -987,7 +1014,8 @@ async function reconcileWorkspace(
     );
     return [{ notice: plannerNotice(workspace, message) }];
   }
-  const vitePlusVersion = resolveVitePlusVersion(workspace, upgrades);
+  const release = resolveVitePlusRelease(workspace, upgrades);
+  const { version: vitePlusVersion } = release;
   if (
     npmVersioning.api.isGreaterThan(MINIMUM_VITE_PLUS_VERSION, vitePlusVersion)
   ) {
@@ -1023,7 +1051,7 @@ async function reconcileWorkspace(
   if (snapshots.length === 0) {
     throw new Error(`No Vite+ manifests found in workspace ${workspace.root}`);
   }
-  const validatedPlan = await runPlanner(workspace, snapshots, vitePlusVersion);
+  const validatedPlan = await runPlanner(workspace, snapshots, release);
   const { plan, dependencies } = validatedPlan;
   const replacements = new Map<string, FileAddition>();
   if (!config.reuseExistingBranch) {

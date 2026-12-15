@@ -208,6 +208,7 @@ describe('modules/manager/npm/vite-plus', () => {
               vitest: '4.2.0',
             },
           },
+          '1.8.0': { dependencies: {} },
           '1.10.0': {
             dependencies: {
               vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000',
@@ -288,6 +289,58 @@ describe('modules/manager/npm/vite-plus', () => {
       });
       expect(results.filter(({ artifactError }) => artifactError)).toEqual([]);
       expect(updateConfig.upgrades[0].newValue).toBe(expected);
+    },
+  );
+
+  it.each(['vite-plus', '@vitest/coverage-v8'])(
+    'uses the wrapper registry for a %s update and scopes validation to it',
+    async (depName) => {
+      const mirror = 'https://npm.example.com';
+      httpMock
+        .scope(mirror)
+        .get('/vite-plus')
+        .reply(200, {
+          name: 'vite-plus',
+          versions: { '1.7.0': { dependencies: { vitest: '5.1.0' } } },
+          'dist-tags': { latest: '1.7.0' },
+        });
+      const proposed = packageJson('1.7.0', '5.1.0');
+      const files = packageFiles();
+      const wrapper = files.npm![0].deps![0];
+      wrapper.lockedVersion = '1.7.0';
+      const updateConfig = config(
+        proposed,
+        depName,
+        depName === 'vite-plus' ? '1.7.0' : '5.1.0',
+      );
+      const source =
+        depName === 'vite-plus' ? updateConfig.upgrades[0] : wrapper;
+      if (depName === 'vite-plus') {
+        source.registryUrls = [mirror];
+      } else {
+        Object.assign(source, { registryUrl: mirror });
+      }
+      await mockFiles({ 'package.json': proposed });
+      mockPlan(() => ({
+        schemaVersion: 1,
+        tool: { name: 'vite-plus', version: '1.7.0' },
+        workspace: '.',
+        replacements: [],
+      }));
+
+      const first = await reconcile(updateConfig, files);
+      Object.assign(source, { registryUrl: defaultRegistryUrl });
+      const second = await reconcile(updateConfig, files);
+
+      expect(first).toEqual([
+        { file: expect.objectContaining({ contents: proposed }) },
+      ]);
+      expect(second).toContainEqual({
+        artifactError: {
+          fileName: 'package.json',
+          stderr: 'Cannot verify bundled dependencies for Vite+ 1.7.0',
+        },
+      });
     },
   );
 
@@ -1852,28 +1905,31 @@ describe('modules/manager/npm/vite-plus', () => {
     ]);
   });
 
-  it('rejects a plan if npm has no metadata for the selected release', async () => {
-    const proposed = packageJson('1.9.0', '5.1.0');
-    await mockFiles({ 'package.json': proposed });
-    mockPlan(() => ({
-      schemaVersion: 1,
-      tool: { name: 'vite-plus', version: '1.9.0' },
-      workspace: '.',
-      replacements: [],
-    }));
+  it.each(['1.8.0', '1.9.0'])(
+    'rejects a plan if npm lacks the required metadata for Vite+ %s',
+    async (version) => {
+      const proposed = packageJson(version, '5.1.0');
+      await mockFiles({ 'package.json': proposed });
+      mockPlan(() => ({
+        schemaVersion: 1,
+        tool: { name: 'vite-plus', version },
+        workspace: '.',
+        replacements: [],
+      }));
 
-    const results = await reconcile(
-      config(proposed, 'vite-plus', '1.9.0'),
-      packageFiles(),
-    );
+      const results = await reconcile(
+        config(proposed, 'vite-plus', version),
+        packageFiles(),
+      );
 
-    expect(results).toContainEqual({
-      artifactError: {
-        fileName: 'package.json',
-        stderr: 'Cannot verify bundled dependencies for Vite+ 1.9.0',
-      },
-    });
-  });
+      expect(results).toContainEqual({
+        artifactError: {
+          fileName: 'package.json',
+          stderr: `Cannot verify bundled dependencies for Vite+ ${version}`,
+        },
+      });
+    },
+  );
 
   it('rejects an unexpected version inside a managed npm alias', async () => {
     const base = aliasedPackageJson(
