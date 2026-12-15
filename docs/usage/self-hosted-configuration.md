@@ -1712,10 +1712,18 @@ Maven Central is available at both URLs, so each needs its own rule.
 
 When applying `urlReplacements`, Renovate will:
 
-1. Replace the `matchUrlPrefix` at the start of a request URL with the `replaceUrlPrefix`.
-1. Ignore rules whose prefixes do not meet the [`matchUrlPrefix`](#urlreplacementsmatchurlprefix) requirements, and log a warning for them.
-1. Not chain rules: a rewritten URL is never rewritten again. So the `replaceUrlPrefix` of a rule must not overlap the `matchUrlPrefix` of another rule, meaning neither may start with the other. Renovate ignores such rules and logs a warning, and config validation reports them as errors.
-1. Apply the first matching rule, in the order of the `urlReplacements` array in your config. Renovate does not sort the rules. So a rule whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule never applies: put longer prefixes first. Renovate ignores such rules and logs a warning, and config validation warns about them.
+1. Replace the `matchUrlPrefix` at the start of a request URL with the `replaceUrlPrefix`
+1. Ignore rules whose prefixes do not meet the [`matchUrlPrefix`](#urlreplacementsmatchurlprefix) requirements, and log a warning for them
+1. Not chain rules, so a rewritten URL is never rewritten again
+   - The `replaceUrlPrefix` of a rule must not overlap any `matchUrlPrefix`, including the `matchUrlPrefix` of the same rule
+   - Two prefixes overlap when one starts with the other
+   - Renovate ignores such rules and logs a warning
+   - Config validation reports them as errors
+1. Apply the first matching rule, in the order of the `urlReplacements` array in your config
+   - Renovate does not sort the rules
+   - A rule whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule never applies, so put longer prefixes first
+   - Renovate ignores such rules and logs a warning
+   - Config validation warns about them
 
 `urlReplacements` applies to all repositories, and cannot be set in a [`repositories`](#repositories) object entry.
 
