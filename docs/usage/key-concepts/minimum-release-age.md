@@ -711,7 +711,7 @@ If the fixed version is younger than that, the lock file update fails, and the P
 This keeps a fix which your package manager would reject visible, instead of holding it back without a PR.
 Set the minimum release age of your package manager to the smallest age which you want security updates to wait for.
 
-You can opt in to an exception for Cargo, npm and pnpm.
+You can opt in to an exception for the package managers which the [table of package managers](#my-package-manager-has-support-for-minimum-release-age-how-does-renovate-work-with-that-do-i-need-to-set-it-in-both) marks under "Excludes security updates".
 For Cargo, Renovate turns off the publish age check of Cargo for the `cargo update` command which updates the crate, so Cargo can install the fixed version straight away.
 For npm, if the `.npmrc` next to the lock file sets `min-release-age` or `before`, Renovate passes the package name with `--min-release-age-exclude` while it updates the lock file, so npm can install the fixed version straight away.
 For pnpm, if the `pnpm-workspace.yaml` next to the `pnpm-lock.yaml` sets `minimumReleaseAge`, Renovate can add the fixed version to its `minimumReleaseAgeExclude` list, so pnpm installs it straight away.

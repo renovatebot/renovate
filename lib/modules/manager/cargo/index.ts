@@ -33,7 +33,8 @@ export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
     passesMinimumReleaseAge: minPublishAgeRustRange,
     readsConfiguredAge: minPublishAgeRustRange,
     enforcedInLockFile: minPublishAgeRustRange,
-    note: 'If `minimumReleaseAgePackageManagerSync` is enabled, sets `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE` and reads `.cargo/config.toml`, see [Cargo](#cargo). With `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`, allows too new versions for security updates.',
+    excludesSecurityUpdates: minPublishAgeRustRange,
+    note: 'If `minimumReleaseAgePackageManagerSync` is enabled, sets `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE` and reads `.cargo/config.toml`, see [Cargo](#cargo).',
   },
 };
 

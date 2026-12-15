@@ -44,6 +44,7 @@ import type { PostUpdateConfig, Upgrade } from '../../types.ts';
 import { resolveToolConstraint } from '../../util.ts';
 import { parseNpmrcCooldown } from '../extract/npmrc.ts';
 import type { NpmrcCooldown } from '../extract/types.ts';
+import { npmMinReleaseAgeExcludeRange } from '../minimum-release-age.ts';
 import {
   NpmrcCooldown as NpmrcCooldownSchema,
   PackageLock,
@@ -201,10 +202,6 @@ function getBeforeAgeMs(
   }
   return ms;
 }
-
-// npm supports `min-release-age-exclude` since v11.17.0
-// https://github.com/npm/cli/releases/tag/v11.17.0
-const npmMinReleaseAgeExcludeRange = '>=11.17.0';
 
 /**
  * Returns the `--min-release-age-exclude` flags for the npm packages of security updates in `upgrades`, preceded by the `min-release-age-exclude` entries of the `.npmrc`, as a flag replaces that list. Returns an empty string if the `.npmrc` sets neither `min-release-age` nor `before` and Renovate passes no `--before`, if the npm constraint excludes npm v11.17.0 or later (an unknown or invalid constraint counts as the latest npm), or without such packages.
