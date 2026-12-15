@@ -617,6 +617,62 @@ describe('modules/platform/azure/azure-helper', () => {
       ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
     });
 
+    it('uses a strategy that every matching policy allows', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          settings: {
+            allowSquash: true,
+            allowRebase: true,
+            scope: [
+              { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+            ],
+          },
+        }),
+        policy('allowRebase', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('ignores disabled policies', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          isEnabled: false,
+          settings: {
+            allowRebase: true,
+            scope: [
+              { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+            ],
+          },
+        }),
+        policy('allowSquash', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
+    });
+
+    it('uses no fast-forward when the matching policy allows no strategy', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          settings: {
+            allowSquash: false,
+            scope: [{ matchKind: 'DefaultBranch', repositoryId: null }],
+          },
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.NoFastForward);
+    });
+
     it('ranks a policy by its most specific matching scope', async () => {
       mockPolicies([
         policy('allowSquash', {
