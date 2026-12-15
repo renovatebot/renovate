@@ -9,6 +9,8 @@ import { AllDatasourcesListLiteral } from '../../../datasource-list.generated.ts
 
 export const packageCacheNamespaces = [
   '_test-namespace',
+  'changelog-azure-release',
+  'changelog-azure-notes@v2',
   'changelog-bitbucket-notes@v2',
   'changelog-bitbucket-release',
   'changelog-bitbucket-server-notes@v2',
@@ -109,6 +111,7 @@ export const packageCacheNamespaces = [
   'datasource-typst:registry-releases',
   'datasource-unity3d',
   'datasource-unity3d-packages',
+  'datasource-unpkg',
   'github-branches-datasource-v1',
   'github-releases-datasource-v2',
   'github-tags-datasource-v2',

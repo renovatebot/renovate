@@ -2,6 +2,11 @@
 
 This directory contains hook scripts that Claude Code invokes automatically at key points in a session.
 
+Claude Code calls each hook through `run.ts <hook>`, for example `run.ts pretooluse`.
+`run.ts` only uses Node.js built-ins.
+It skips the hook when the session's working directory belongs to another repository.
+When the checkout has no `node_modules` yet, it runs `mise install` and `pnpm install` first, then it imports the hook script.
+
 ## Hooks
 
 ### `sessionstart-check.ts` — SessionStart
