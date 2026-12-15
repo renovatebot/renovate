@@ -130,6 +130,18 @@ describe('workers/repository/updates/generate', () => {
       expect(config.automerge).toBeTrue();
     });
 
+    it('drops stale branch digests when the manager clears them', () => {
+      config.newDigest = 'sha512-cHJvcG9zZWQ=';
+      config.newDigestShort = 'sha512-';
+      config.upgrades[0].newValue = '4.1.11';
+      config.upgrades[0].newVersion = '4.1.11';
+
+      refreshBranchConfig(config, previousTargets);
+
+      expect(config.newDigest).toBeUndefined();
+      expect(config.newDigestShort).toBeUndefined();
+    });
+
     it('refreshes pin classification without a new major', () => {
       Object.assign(config.upgrades[0], {
         newValue: '4.1.0',

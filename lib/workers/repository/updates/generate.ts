@@ -407,6 +407,8 @@ export function refreshBranchConfig(
     currentVersion: firstUpgrade.currentVersion,
     newValue: firstUpgrade.newValue,
     newVersion: firstUpgrade.newVersion,
+    newDigest: firstUpgrade.newDigest,
+    newDigestShort: firstUpgrade.newDigestShort,
     newMajor: firstUpgrade.newMajor,
     newMinor: firstUpgrade.newMinor,
     newPatch: firstUpgrade.newPatch,

@@ -1378,6 +1378,11 @@ describe('modules/manager/npm/vite-plus', () => {
     const base = packageJson('0.3.1', '4.1.11');
     const proposed = packageJson('0.3.1', '4.2.0');
     const updateConfig = config(proposed, '@vitest/coverage-v8', '4.2.0');
+    Object.assign(updateConfig.upgrades[0], {
+      datasource: 'npm',
+      newDigest: 'sha512-cHJvcG9zZWQ=',
+      newDigestShort: 'sha512-',
+    });
     updateConfig.upgrades[0].currentVersion = '4.1.11';
     updateConfig.upgrades[0].currentValue = '4.1.11';
     const files = packageFiles();
@@ -1397,6 +1402,39 @@ describe('modules/manager/npm/vite-plus', () => {
       newValue: '4.1.11',
       newVersion: '4.1.11',
     });
+    expect(updateConfig.upgrades[0]).not.toHaveProperty('newDigest');
+    expect(updateConfig.upgrades[0]).not.toHaveProperty('newDigestShort');
+  });
+
+  it.each`
+    scenario               | target      | fields
+    ${'unchanged version'} | ${'4.1.11'} | ${{}}
+    ${'pinned dependency'} | ${'4.2.0'}  | ${{ currentDigest: 'sha256:abc' }}
+    ${'digest update'}     | ${'4.2.0'}  | ${{ updateType: 'digest' }}
+    ${'digest pin'}        | ${'4.2.0'}  | ${{ updateType: 'pinDigest' }}
+  `('keeps digest metadata: $scenario', async ({ target, fields }) => {
+    const proposed = packageJson('0.3.1', target);
+    const updateConfig = config(proposed, '@vitest/coverage-v8', target);
+    const digest = {
+      newDigest: 'sha512-cHJvcG9zZWQ=',
+      newDigestShort: 'sha512-',
+    };
+    Object.assign(updateConfig.upgrades[0], {
+      datasource: 'npm',
+      ...digest,
+      ...fields,
+    });
+    const files = packageFiles();
+    files.npm![0].deps![0].lockedVersion = '0.3.1';
+    await mockFiles({ 'package.json': proposed });
+    mockPlan((request) => validPlan(request, packageJson('0.3.1', '4.1.11')));
+
+    await reconcile(updateConfig, files);
+
+    expect(updateConfig.upgrades[0]).toMatchObject({
+      ...digest,
+      newVersion: '4.1.11',
+    });
   });
 
   it('keeps a range-to-exact pin when the resolved version is unchanged', async () => {
@@ -1404,6 +1442,8 @@ describe('modules/manager/npm/vite-plus', () => {
     const proposed = packageJson('0.3.1', '4.2.0');
     const aligned = packageJson('0.3.1', '4.1.11');
     const updateConfig = config(proposed, '@vitest/coverage-v8', '4.2.0');
+    updateConfig.upgrades[0].datasource = 'npm';
+    updateConfig.upgrades[0].newDigest = 'sha512-cHJvcG9zZWQ=';
     updateConfig.upgrades[0].currentVersion = '4.1.11';
     updateConfig.upgrades[0].currentValue = '^4.1.0';
     const files = packageFiles();
@@ -1422,6 +1462,7 @@ describe('modules/manager/npm/vite-plus', () => {
       newValue: '4.1.11',
       newVersion: '4.1.11',
     });
+    expect(updateConfig.upgrades[0]).not.toHaveProperty('newDigest');
     await expect(
       readLocalFile(updateConfig.packageFileName, 'utf8'),
     ).resolves.toBe(aligned);

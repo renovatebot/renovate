@@ -825,6 +825,19 @@ function updateUpgradeTargets(
     if (!version) {
       continue;
     }
+    // npm's tarball integrity belongs to the lookup version, not the planner's target.
+    if (
+      upgrade.datasource === 'npm' &&
+      upgrade.newVersion !== version &&
+      upgrade.currentDigest === undefined &&
+      upgrade.updateType !== 'digest' &&
+      upgrade.updateType !== 'pinDigest'
+    ) {
+      delete upgrade.newDigest;
+      if ('newDigestShort' in upgrade) {
+        delete upgrade.newDigestShort;
+      }
+    }
     upgrade.newVersion = version;
     upgrade.newValue = version;
   }
