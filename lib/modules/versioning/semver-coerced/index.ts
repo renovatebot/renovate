@@ -3,7 +3,11 @@ import type { SemVer } from 'semver';
 import semver from 'semver';
 import stable from 'semver-stable';
 import { regEx } from '../../../util/regex.ts';
-import { coerceString, stripVersionPrefix } from '../../../util/string.ts';
+import {
+  coerceString,
+  hasVersionPrefix,
+  stripVersionPrefix,
+} from '../../../util/string.ts';
 import { isBreaking as semverIsBreaking } from '../semver/index.ts';
 import type { NewValueConfig, VersioningApi } from '../types.ts';
 
@@ -135,13 +139,14 @@ export { getSatisfyingVersion, isVersion as isValid };
 
 function getNewValue({
   currentValue,
-  currentVersion,
   newVersion,
+  isReplacement,
 }: NewValueConfig): string {
-  if (currentVersion === `v${currentValue}`) {
-    return stripVersionPrefix(newVersion);
+  if (isReplacement) {
+    return newVersion;
   }
-  return newVersion;
+  const prefix = hasVersionPrefix(currentValue) ? 'v' : '';
+  return `${prefix}${stripVersionPrefix(newVersion)}`;
 }
 
 function isBreaking(version: string, current: string): boolean {
