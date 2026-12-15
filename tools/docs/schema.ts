@@ -1,4 +1,10 @@
 import { isPlainObject } from '@sindresorhus/is';
+import {
+  getAdditionalConstraints,
+  getSupportedToolNames,
+  getToolConfig,
+  getToolDescription,
+} from '../../lib/config/modules-data.ts';
 import { getOptions } from '../../lib/config/options/index.ts';
 import { getAllowedParents } from '../../lib/config/options/scopes.ts';
 import type {
@@ -7,15 +13,7 @@ import type {
   RenovateRequiredOption,
 } from '../../lib/config/types.ts';
 import { pkg } from '../../lib/expose.ts';
-import {
-  getSupportedToolNames,
-  getToolConfig,
-} from '../../lib/util/exec/containerbase.ts';
-import type { ConstraintDefinition } from '../../lib/util/exec/types.ts';
-import {
-  additionalConstraintDefinitions,
-  toolDefinitionDocumentation,
-} from '../../lib/util/exec/types.ts';
+import { cacheTtlOverrideNamespaces } from '../../lib/util/cache/package/namespaces.ts';
 import { hasKey } from '../../lib/util/object.ts';
 import { updateFile } from '../utils/index.ts';
 import { readDocsHeadings } from './utils.ts';
@@ -87,6 +85,11 @@ export function getOptionDocsUrl(
 }
 
 /**
+ * A negation, regex or glob, as accepted by `patternMatch` options.
+ */
+const patternMatchRegex = String.raw`^!|^/.*/i?$|[*?[\]{}()]`;
+
+/**
  * Suggests values in an editor, while still accepting anything else matching `items`.
  */
 function suggestValues(
@@ -118,7 +121,13 @@ function createSingleConfig(
         temp.items.format = option.format;
       }
       if (option.allowedValues) {
-        if (option.allowString) {
+        if (option.patternMatch) {
+          /* anything other than an allowed value needs to be a pattern, which may match one */
+          temp.items.anyOf = [
+            { enum: option.allowedValues },
+            { type: 'string', pattern: patternMatchRegex },
+          ];
+        } else if (option.allowString) {
           temp.items.anyOf = [
             { enum: option.allowedValues },
             { type: 'string' },
@@ -226,8 +235,7 @@ function createSingleConfig(
         continue;
       }
 
-      const def = toolDefinitionDocumentation.find((t) => t.name === toolName);
-      const description = def?.description ?? '';
+      const description = getToolDescription(toolName) ?? '';
 
       const base = `A constraint for the \`${toolName}\` Containerbase tool`;
       temp.properties[toolName] = {
@@ -236,13 +244,10 @@ function createSingleConfig(
       };
     }
 
-    for (const {
-      name,
-      description,
-    } of additionalConstraintDefinitions as readonly ConstraintDefinition[]) {
+    for (const { name, description } of getAdditionalConstraints()) {
       temp.properties[name] = {
         type: 'string',
-        // prioritise contraint definitions, as they're more useful than the generated one
+        // prioritize contraint definitions, as they're more useful than the generated one
         description: description ?? `A constraint for \`${name}\``,
       };
     }
@@ -252,28 +257,43 @@ function createSingleConfig(
     temp.additionalProperties = false;
     temp.properties = {};
 
-    for (const {
-      name,
-      description,
-    } of additionalConstraintDefinitions as readonly ConstraintDefinition[]) {
+    for (const { name, description } of getAdditionalConstraints()) {
       temp.properties[name] = {
         type: 'string',
-        // prioritise contraint definitions, as they're more useful than the generated one
+        // prioritize contraint definitions, as they're more useful than the generated one
         description: description ?? `A constraint for \`${name}\``,
       };
     }
+  }
+
+  if (option.name === 'cacheTtlOverride') {
+    /* mirrors the namespace validation, so an editor flags a namespace which no longer exists */
+    temp.propertyNames = {
+      anyOf: [
+        {
+          enum: cacheTtlOverrideNamespaces.filter(
+            (ns) => ns !== '_test-namespace',
+          ),
+        },
+        { type: 'string', pattern: patternMatchRegex },
+      ],
+    };
   }
 
   if (option.name === 'installTools') {
     temp.additionalProperties = false;
     temp.properties = {};
 
-    for (const {
-      name,
-      description,
-    } of toolDefinitionDocumentation as readonly ConstraintDefinition[]) {
-      const base = `Install the \`${name}\` Containerbase tool`;
-      temp.properties[name] = {
+    for (const toolName of getSupportedToolNames()) {
+      const toolConfig = getToolConfig(toolName);
+      if (!toolConfig) {
+        continue;
+      }
+
+      const description = getToolDescription(toolName) ?? '';
+
+      const base = `Install the \`${toolName}\` Containerbase tool`;
+      temp.properties[toolName] = {
         type: 'object',
         description: description ? `${base}. ${description}` : base,
         additionalProperties: false,
@@ -418,6 +438,7 @@ export async function buildSchema({
     $schema: 'http://json-schema.org/draft-07/schema#',
     'x-renovate-version': `${version}`,
     allowComments: true,
+    allowTrailingCommas: true,
     type: 'object',
     definitions: {} as Record<string, any>,
     properties: {},

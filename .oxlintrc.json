@@ -57,6 +57,17 @@
             "name": "zod/v3",
             "message": "Use zod/v4 instead of the zod/v3 compatibility shim."
           }
+        ],
+        "patterns": [
+          {
+            "group": [
+              "jest-extended",
+              "jest-extended/**",
+              "expect-more-jest",
+              "expect-more-jest/**"
+            ],
+            "message": "Use the matchers on expect. Vitest loads these packages in its setup."
+          }
         ]
       }
     ],
@@ -79,6 +90,7 @@
 
     "renovate/cached-response-headers": "error",
     "renovate/enforce-ts-extension": "error",
+    "renovate/no-complex-conditional-expression": "error",
     "renovate/no-nested-logical-expressions": ["error", { "max": 1 }],
     "renovate/no-number-constructor": "error",
     "renovate/prefer-nullish-util": "error",
@@ -471,6 +483,69 @@
       }
     },
     {
+      "files": ["lib/config/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              "nock",
+              "parse-link-header",
+              "path",
+              {
+                "name": "simple-git",
+                "importNames": ["simpleGit"],
+                "message": "Use createSimpleGit instead of simpleGit."
+              },
+              {
+                "name": "zod",
+                "message": "Use zod/v4 instead of the bare zod package."
+              },
+              {
+                "name": "zod/v3",
+                "message": "Use zod/v4 instead of the zod/v3 compatibility shim."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/modules/**", "**/util/exec/containerbase.ts"],
+                "allowTypeImports": true,
+                "message": "Read the module data from `lib/config/modules-data.ts` instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["lib/config/presets/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              "nock",
+              "parse-link-header",
+              "path",
+              {
+                "name": "simple-git",
+                "importNames": ["simpleGit"],
+                "message": "Use createSimpleGit instead of simpleGit."
+              },
+              {
+                "name": "zod",
+                "message": "Use zod/v4 instead of the bare zod package."
+              },
+              {
+                "name": "zod/v3",
+                "message": "Use zod/v4 instead of the zod/v3 compatibility shim."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "lib/util/git/index.ts",
         "tools/**/*.mjs",
@@ -481,7 +556,18 @@
         "no-restricted-imports": [
           "error",
           {
-            "paths": ["nock", "parse-link-header", "path"]
+            "paths": ["nock", "parse-link-header", "path"],
+            "patterns": [
+              {
+                "group": [
+                  "jest-extended",
+                  "jest-extended/**",
+                  "expect-more-jest",
+                  "expect-more-jest/**"
+                ],
+                "message": "Use the matchers on expect. Vitest loads these packages in its setup."
+              }
+            ]
           }
         ]
       }

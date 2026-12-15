@@ -1,14 +1,16 @@
 import type { Category } from '../../../constants/index.ts';
 import { DockerDatasource } from '../../datasource/docker/index.ts';
 import { HelmDatasource } from '../../datasource/helm/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 export { bumpPackageVersion } from './update.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['Chart.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['Chart.lock'],
+  delegatedToPackageManager: true,
+};
 
 export const displayName = 'Helm v3';
 export const url = 'https://helm.sh/docs';
