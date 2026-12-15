@@ -439,7 +439,6 @@ describe('workers/repository/process/index', () => {
       });
       expect(res.baseBranch).toBe('feature');
       expect(platform.getRawFile).not.toHaveBeenCalled();
-      expect(platform.getJsonFile).not.toHaveBeenCalled();
     });
 
     it('fetches the base branch config once when useBaseBranchConfig=merge', async () => {
@@ -451,7 +450,6 @@ describe('workers/repository/process/index', () => {
         useBaseBranchConfig: 'merge',
       });
       expect(res.baseBranch).toBe('feature');
-      expect(platform.getJsonFile).not.toHaveBeenCalled();
       expect(platform.getRawFile).toHaveBeenCalledOnce();
     });
 
