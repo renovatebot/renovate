@@ -10,6 +10,7 @@ import {
   REPOSITORY_NO_PACKAGE_FILES,
 } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
+import { setPlatformCapabilities } from '../../../../modules/platform/capabilities.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
 import * as _cache from '../../../../util/cache/repository/index.ts';
@@ -354,38 +355,7 @@ describe('workers/repository/onboarding/branch/index', () => {
         onboarding: true,
         onboardingBranch: config.onboardingBranch,
       });
-      const dummyCache = {
-        onboardingBranchCache: {
-          defaultBranchSha: defaultSha,
-          onboardingBranchSha: onboardingSha,
-          isConflicted: false,
-          isModified: false,
-          configFileParsed: 'raw',
-          configFileName: 'renovate.json',
-        },
-      } satisfies RepoCacheData;
-      cache.getCache.mockReturnValue(dummyCache);
-      scm.getFileList.mockResolvedValue(['package.json']);
-      platform.findPr.mockResolvedValue(null); // finds closed onboarding pr
-      platform.getBranchPr.mockResolvedValueOnce(
-        mock<Pr>({ bodyStruct: { rebaseRequested: false } }),
-      ); // finds open onboarding pr
-      git.getBranchCommit
-        .mockReturnValueOnce(defaultSha)
-        .mockReturnValueOnce(defaultSha)
-        .mockReturnValueOnce(onboardingSha);
-      config.onboardingRebaseCheckbox = true;
-      await checkOnboardingBranch(config);
-      expect(scm.commitAndPush).not.toHaveBeenCalled();
-      expect(scm.mergeToLocal).not.toHaveBeenCalled();
-    });
-
-    it('skips processing onboarding branch on forgejo when main/onboarding SHAs have not changed', async () => {
-      GlobalConfig.set({
-        platform: 'forgejo',
-        onboarding: true,
-        onboardingBranch: config.onboardingBranch,
-      });
+      setPlatformCapabilities({ htmlComments: true });
       const dummyCache = {
         onboardingBranchCache: {
           defaultBranchSha: defaultSha,
@@ -495,6 +465,7 @@ describe('workers/repository/onboarding/branch/index', () => {
           onboarding: true,
           onboardingBranch: config.onboardingBranch,
         });
+        setPlatformCapabilities({ htmlComments: true });
         config.onboardingRebaseCheckbox = true;
         OnboardingState.prUpdateRequested = false;
         scm.getFileList.mockResolvedValueOnce(['package.json']);
@@ -509,6 +480,7 @@ describe('workers/repository/onboarding/branch/index', () => {
           onboarding: true,
           onboardingBranch: config.onboardingBranch,
         });
+        setPlatformCapabilities(undefined);
         platform.getBranchPr.mockResolvedValueOnce(mock<Pr>({}));
 
         await checkOnboardingBranch(config);
@@ -561,27 +533,6 @@ describe('workers/repository/onboarding/branch/index', () => {
 
         await checkOnboardingBranch(config);
 
-        expect(OnboardingState.prUpdateRequested).toBeFalse();
-        expect(scm.mergeToLocal).toHaveBeenCalledExactlyOnceWith(
-          config.onboardingBranch,
-        );
-        expect(scm.commitAndPush).toHaveBeenCalledTimes(0);
-      });
-
-      it('treats forgejo as supporting extended markdown', async () => {
-        GlobalConfig.set({
-          platform: 'forgejo',
-          onboarding: true,
-          onboardingBranch: config.onboardingBranch,
-        });
-        const pr = { bodyStruct: { rebaseRequested: false } };
-        platform.getBranchPr.mockResolvedValueOnce(mock<Pr>(pr));
-
-        await checkOnboardingBranch(config);
-
-        expect(logger.trace).not.toHaveBeenCalledWith(
-          `Platform 'forgejo' does not support extended markdown`,
-        );
         expect(OnboardingState.prUpdateRequested).toBeFalse();
         expect(scm.mergeToLocal).toHaveBeenCalledExactlyOnceWith(
           config.onboardingBranch,
