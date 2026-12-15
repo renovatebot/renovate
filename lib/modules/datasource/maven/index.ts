@@ -201,11 +201,16 @@ export class MavenDatasource extends Datasource {
       ...mirrorUrls,
       ...releaseKey,
     );
-    const cacheKey = mirrorUrls.length ? mirrorCacheKey : plainCacheKey;
-    const cachedResult = await packageCache.get<PostprocessReleaseResult>(
+    let cachedResult = await packageCache.get<PostprocessReleaseResult>(
       'datasource-maven:postprocess-reject',
-      cacheKey,
+      plainCacheKey,
     );
+    if (!cachedResult && mirrorUrls.length) {
+      cachedResult = await packageCache.get<PostprocessReleaseResult>(
+        'datasource-maven:postprocess-reject',
+        mirrorCacheKey,
+      );
+    }
 
     /* v8 ignore if: hard to test */
     if (cachedResult) {

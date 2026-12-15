@@ -1055,6 +1055,33 @@ describe('modules/datasource/maven/index', () => {
       it('reads the rejection under the mirror key', async () => {
         const getSpy = vi
           .spyOn(packageCache, 'get')
+          .mockResolvedValueOnce(undefined)
+          .mockResolvedValueOnce('reject');
+
+        const res = await postprocessRelease(
+          { datasource, packageName: 'foo:bar', registryUrl: MAVEN_REPO },
+          { version: '1.2.3' },
+        );
+
+        expect(res).toBeNull();
+        expect(getSpy).toHaveBeenCalledTimes(2);
+        expect(getSpy).toHaveBeenLastCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
+        );
+      });
+
+      it('reads the rejection of the original host under the plain key for a partly mirrored registry', async () => {
+        GlobalConfig.set({
+          urlReplacements: [
+            {
+              matchUrlPrefix: `${MAVEN_REPO}/org/apache/`,
+              replaceUrlPrefix: 'https://mirror.example.com/maven-apache/',
+            },
+          ],
+        });
+        const getSpy = vi
+          .spyOn(packageCache, 'get')
           .mockResolvedValueOnce('reject');
 
         const res = await postprocessRelease(
@@ -1065,7 +1092,7 @@ describe('modules/datasource/maven/index', () => {
         expect(res).toBeNull();
         expect(getSpy).toHaveBeenCalledExactlyOnceWith(
           'datasource-maven:postprocess-reject',
-          `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
+          `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
         );
       });
 
@@ -1164,6 +1191,10 @@ describe('modules/datasource/maven/index', () => {
         );
 
         expect(res).toBeNull();
+        expect(getSpy).toHaveBeenCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
+        );
         expect(getSpy).toHaveBeenCalledWith(
           'datasource-maven:postprocess-reject',
           `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
