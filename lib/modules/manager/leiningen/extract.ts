@@ -1,4 +1,3 @@
-import { coerceArray } from '../../../util/array.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
 import { CLOJARS_REPO } from '../../datasource/clojure/common.ts';
 import { ClojureDatasource } from '../../datasource/clojure/index.ts';
@@ -126,8 +125,15 @@ export function extractFromVectors(
   return result;
 }
 
+// `["name" "https://..."]` or `["name" {:url "https://..." ...}]`
+const leinRepoRegex = regEx(
+  /\[[\s,]*"(?<name>[^"]+)"[\s,]+(?:"(?<url>https?:\/\/[^"]*)"|\{[^}]*?:url[\s,]+"(?<mapUrl>https?:\/\/[^"]*)")/g,
+);
+
 function extractLeinRepos(content: string): string[] {
-  const result: string[] = [];
+  // Leiningen merges `:repositories` into its defaults by name, so a listed
+  // `central` or `clojars` replaces the default. `^:replace` drops the defaults.
+  const registryMap = new Map<string, string>();
 
   const repoContent = trimAtKey(
     content.replace(regEx(/;;.*(?<newline>[\r\n])/g), '$<newline>'), // get rid of comments
@@ -135,12 +141,11 @@ function extractLeinRepos(content: string): string[] {
   );
 
   if (repoContent) {
-    // Leiningen adds `:repositories` to its default ones (Clojars and Maven
-    // Central) unless the vector is marked with `^:replace`
     if (
       !regEx(/^\^(?::replace\b|\{[^}]*:replace\s+true\b)/).test(repoContent)
     ) {
-      result.push(CLOJARS_REPO, MAVEN_REPO);
+      registryMap.set('clojars', CLOJARS_REPO);
+      registryMap.set('central', MAVEN_REPO);
     }
 
     let balance = 0;
@@ -158,16 +163,13 @@ function extractLeinRepos(content: string): string[] {
       }
     }
     const repoSectionContent = repoContent.slice(0, endIdx);
-    const matches = coerceArray(
-      repoSectionContent.match(regEx(/"https?:\/\/[^"]*"/g)),
-    );
-    const urls = matches.map((x) =>
-      x.replace(regEx(/^"/), '').replace(regEx(/"$/), ''),
-    );
-    urls.forEach((url) => result.push(url));
+    for (const match of repoSectionContent.matchAll(leinRepoRegex)) {
+      const { name, url, mapUrl } = match.groups!;
+      registryMap.set(name, url ?? mapUrl);
+    }
   }
 
-  return result;
+  return [...registryMap.values()];
 }
 
 const defRegex = regEx(

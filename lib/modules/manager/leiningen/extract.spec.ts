@@ -322,6 +322,32 @@ describe('modules/manager/leiningen/extract', () => {
       },
     );
 
+    it.each`
+      repositories                                                                   | expected
+      ${'[["central" "https://nexus.example.com/maven2"]]'}                          | ${['https://clojars.org/repo', 'https://nexus.example.com/maven2']}
+      ${'[["clojars" {:url "https://nexus.example.com/clojars" :snapshots false}]]'} | ${['https://nexus.example.com/clojars', 'https://repo.maven.apache.org/maven2']}
+      ${'[["clojars" "https://clojars.org/repo"]]'}                                  | ${['https://clojars.org/repo', 'https://repo.maven.apache.org/maven2']}
+      ${'[["private" "https://a.example.com"] ["private" "https://b.example.com"]]'} | ${['https://clojars.org/repo', 'https://repo.maven.apache.org/maven2', 'https://b.example.com']}
+    `(
+      'merges repositories by name with $repositories',
+      ({
+        repositories,
+        expected,
+      }: {
+        repositories: string;
+        expected: string[];
+      }) => {
+        const content = codeBlock`
+          (defproject my-project "0.1.0"
+            :dependencies [[org.clojure/clojure "1.11.1"]]
+            :repositories ${repositories})
+        `;
+        expect(extractPackageFile(content).deps).toMatchObject([
+          { depName: 'org.clojure:clojure', registryUrls: expected },
+        ]);
+      },
+    );
+
     it('uses the datasource defaults when :repositories is not set', () => {
       const content = codeBlock`
         (defproject my-project "0.1.0"
