@@ -27,11 +27,11 @@ vitest.config.mts, test/{setup,to-migrate}.ts -> @config/migrations/custom/upgra
 **/*.{yml,yaml} -> /test/other/validate-workflows.spec.ts
 
 [data]
-debian-distro-info.json -> @versioning/debian/common.spec.ts
+debian-distro-info.json -> @versioning/debian/*.spec.ts, @versioning/distro.spec.ts
 julia/*.jl -> @manager/julia/artifacts.spec.ts
 kubernetes-api.json5 -> @datasource/kubernetes-api/index.spec.ts
 lambda-node-js-schedule.json -> @versioning/lambda-node/index.spec.ts
-ubuntu-distro-info.json -> @versioning/distro.spec.ts
+ubuntu-distro-info.json -> @versioning/ubuntu/index.spec.ts, @versioning/distro.spec.ts
 
 [docs/usage]
 configuration-options.md, self-hosted-configuration.md -> /tools/docs/test/schema.spec.ts
@@ -50,6 +50,7 @@ utils.ts -> index.spec.ts
 defaults.ts -> index.spec.ts
 decrypt.ts, __fixtures__/private-pgp.pem -> decrypt/*.spec.ts
 migrated-content.ts -> @repo/config-migration/branch/migrated-data.spec.ts
+migration.ts -> migrate-validate.spec.ts, options/index.spec.ts
 modules-data.ts -> index.spec.ts, validation.spec.ts, /tools/docs/test/schema.spec.ts
 schema.ts -> decrypt.spec.ts
 secrets.ts -> ../workers/global/config/parse/index.spec.ts, @repo/reconfigure/index.spec.ts
@@ -66,6 +67,7 @@ index.ts -> ../defaults.spec.ts, ../index.spec.ts, ../validation.spec.ts, @util/
 
 [@config/presets]
 common.ts -> ../migrations/custom/extends-migration.spec.ts
+parse.ts -> relative.spec.ts
 util.ts -> local/index.spec.ts
 __fixtures__/*.json -> index.spec.ts
 local/index.ts -> /lib/workers/global/config/parse/index.spec.ts
@@ -115,7 +117,7 @@ api.ts, */index.ts, !@manager/custom/index.ts, !@support -> /test/other/validate
 
 [@datasource]
 api.ts -> common.spec.ts
-datasource.ts -> buildpacks-registry/index.spec.ts
+datasource.ts -> index.spec.ts, buildpacks-registry/index.spec.ts
 git-host-tags.ts -> {azure,bitbucket,gitea}-tags/index.spec.ts, git-tags/platforms.spec.ts
 metadata-manual.ts -> metadata.spec.ts
 metadata.ts -> index.spec.ts
@@ -129,280 +131,217 @@ endoflife-date/**/*.ts, !@support -> python-version/index.spec.ts
 gitea-tags/**/*.ts, !@support -> forgejo-tags/**/*.spec.ts
 gitea-tags/**/*.ts, !gitea-tags/index.ts, !@support -> {gitea,forgejo}-releases/**/*.spec.ts
 gitea-releases/**/*.ts, !@support -> forgejo-releases/**/*.spec.ts
+git-refs/__fixtures__/*.txt -> git-tags/index.spec.ts
+github-digest/index.ts -> /test/other/sync-module-labels.spec.ts
 github-runners/**/*.ts, !@support -> @manager/github-actions/extract.spec.ts
 gitlab-packages/common.ts -> /lib/constants/platform.spec.ts
+go/env.ts -> @manager/gomod/artifacts.spec.ts
 julia/registry-url.ts -> @manager/julia/artifacts.spec.ts
 kubernetes-api/**/*.ts, !@support -> @manager/kubernetes/extract.spec.ts
-maven/**/*.ts, !@support -> {clojure,sbt-package}/index.spec.ts
-pypi/common.ts -> @manager/pep621/update-locked.spec.ts
+maven/**/*.ts, !@support -> {clojure,sbt-package,sbt-plugin}/index.spec.ts
+npm/{common,npmrc,schema}.ts -> @config/presets/npm/index.spec.ts
+pypi/common.ts -> @manager/pep621/update-locked.spec.ts, @manager/{pip_requirements,pip_setup,pipenv,poetry,setup-cfg}/extract.spec.ts
+pypi/host-rules.ts -> @manager/pep621/processors/uv.spec.ts, @manager/pip-compile/common.spec.ts, @manager/{pipenv,poetry}/artifacts.spec.ts
 sbt-package/util.ts -> sbt-plugin/index.spec.ts
 terraform-module/utils.ts -> terraform-provider/index.spec.ts
+terraform-provider/__fixtures__/service-discovery.json -> @manager/terraform/lockfile/hash.spec.ts
 
 [@datasource/*]
 index.ts -> ../index.spec.ts
+test/**/*.ts, !**/*.spec.ts -> *.spec.ts
 
-[@datasource/*, !@datasource/{deb,go,helm,maven}]
+[@datasource/*, !@datasource/{go,maven}]
 __fixtures__/**, !__fixtures__/**/readme.md -> index.spec.ts
 
-[@datasource/github-digest]
-index.ts -> /test/other/sync-module-labels.spec.ts
-
-[@datasource/bazel/__fixtures__]
-metadata-with-yanked-versions.json -> ../schema.spec.ts
+[@datasource/{bazel,helm}]
+__fixtures__/** -> schema.spec.ts
 
 [@datasource/deb]
 index.spec.ts -> packages.spec.ts
-
-[@datasource/deb/__fixtures__]
-*, !InRelease -> ../index.spec.ts
-InRelease -> ../checksum.spec.ts
-
-[@datasource/git-refs/__fixtures__]
-ls-remote-1.txt -> ../../git-tags/index.spec.ts
-
-[@datasource/github-release-attachments/test]
-index.ts -> ../digest.spec.ts
-
-[@datasource/go]
-env.ts -> @manager/gomod/artifacts.spec.ts
+__fixtures__/*.gz -> packages.spec.ts, utils.spec.ts
+__fixtures__/InRelease -> checksum.spec.ts
 
 [@datasource/go/__fixtures__]
-*.html, !go-get-digest.html, !go-get-git-digest.html -> ../base.spec.ts
-go-get-{git-digest,github}.html -> ../index.spec.ts
-go-kit.list.txt -> ../releases-goproxy.spec.ts
-
-[@datasource/helm/__fixtures__]
-*, !sample.yaml -> ../index.spec.ts
-sample.yaml -> ../schema.spec.ts
+*.html -> ../{base,index}.spec.ts
+*.list.txt -> ../releases-goproxy.spec.ts
 
 [@datasource/maven/__fixtures__]
-metadata*.xml, pom*.xml, */*.xml, !metadata-s3.xml -> ../index.spec.ts
-metadata-{extra,invalid}.xml, metadata.xml, pom.scm-prefix.xml -> ../../clojure/index.spec.ts
+**/*.xml, !metadata-s3.xml -> ../index.spec.ts
+metadata.xml, metadata-{extra,invalid}.xml, pom*.xml -> ../../clojure/index.spec.ts
 metadata-s3.xml -> ../s3.spec.ts
-metadata.xml -> ../schema.spec.ts
+metadata.xml, metadata-snapshot*.xml -> ../{cache,schema}.spec.ts
 pom.xml -> ../cache.spec.ts
-
-[@datasource/npm]
-schema.ts -> @config/presets/npm/index.spec.ts
 
 [@manager]
 {api,index}.ts,
   {cargo,conan,cpanfile,gemspec,gomod,julia,mix,npm,pep621,pep723,pipenv,poetry,setup-cfg}/{dep-types,index}.ts ->
   @config/presets/internal/default.preset.spec.ts
+{api,index}.ts -> fingerprint.spec.ts, range.spec.ts
 {bun,bundler,gradle,npm}/index.ts -> @repo/updates/flatten.spec.ts
 npmrc.ts -> @repo/process/extract-update.spec.ts
 util.ts -> rebar/extract.spec.ts
 ansible/index.ts -> @repo/extract/index.spec.ts
+ant/index.ts -> /tools/docs/test/schema.spec.ts
+bundler/locked-version.ts -> gemspec/extract.spec.ts
+dockerfile/extract.ts ->
+  {batect,bitbucket-pipelines,circleci,docker-compose,flux,github-actions,helm-values,kubernetes}/extract.spec.ts
+  gitlabci/utils.spec.ts
+  helmv3/oci.spec.ts
+git-submodules/update.ts -> @repo/update/branch/get-updated.spec.ts
 gitlabci-include/parse.ts -> gitlabci/{extract,integration}.spec.ts
-helm-values/**/*.ts, kubernetes/schema.ts, !@support -> flux/extract.spec.ts
-npm/extract/common/catalogs.ts -> bun/{extract,update}.spec.ts
-npm/update/dependency/{common,index}.ts -> bun/update.spec.ts
-pep621/utils.ts -> pep723/**/*.spec.ts
-pep621/schema.ts -> pixi/extract.spec.ts
+gradle/artifacts.ts -> gradle-wrapper/artifacts.spec.ts
+gradle/parser.ts, gradle/parser/**/*.ts, !@support -> gradle-wrapper/util.spec.ts
+gradle-wrapper/utils.ts -> gradle/artifacts.spec.ts
+helm-values/**/*.ts, kustomize/extract.ts, !@support -> flux/extract.spec.ts
+helmv3/common.ts -> {helmfile,kustomize}/artifacts.spec.ts
+helmv3/oci.ts -> {argocd,fleet,flux,helmfile,helmsman,kustomize,sveltos,terraform,vendir}/extract.spec.ts
+helmv3/utils.ts -> {fleet,flux,helm-requirements,helmfile,terraform}/extract.spec.ts
+kubernetes/schema.ts -> {flux,sveltos}/extract.spec.ts
+pep621/utils.ts -> pep723/**/*.spec.ts, {poetry,pre-commit}/extract.spec.ts
+pep621/schema.ts -> pixi/extract.spec.ts, poetry/schema.spec.ts
+{pep621,pip_requirements,pip_setup}/extract.ts, pip_setup/__fixtures__/setup.py -> pip-compile/extract.spec.ts
+pip_requirements/extract.ts -> @datasource/pypi/index.spec.ts
 pixi/lockfile.ts -> pep621/processors/pixi.spec.ts
 {ansible,azure-pipelines,batect,bazel-module,dockerfile,mix,nvm}/extract{.ts,/**/*.ts},
+  {gemspec,github-actions,html,mise,pep621,renovate-config}/extract.ts,
+  github-actions/{parse,known-actions/multiple}.ts,
   bazel-module/{parser/**/*.ts,rules*.ts}, {bitbucket-pipelines,custom/regex}/**/*.ts, !@support ->
   @repo/update/branch/auto-replace.spec.ts
-
-[@manager/*, !@manager/{bazel,bazel-module,cargo,git-submodules,gomod,gradle,gradle-wrapper},
-  !@manager/{helmv3,html,npm,nuget,paket,pip-compile,pip_setup,pipenv,poetry,swift,vendir}]
-__fixtures__/**, !__fixtures__/**/{readme.md,.gitignore} -> extract.spec.ts
 
 [@manager/*, @manager/custom/*, !@manager/custom, !@manager/__*, !@manager/custom/__*]
 index.ts -> @manager/index.spec.ts
 readme.md -> @manager/metadata.spec.ts
 
-[@manager/{cake,swift,custom/regex}]
-__fixtures__/* -> index.spec.ts
-
-[@manager/{gomod,homebrew}]
-__fixtures__/** -> update.spec.ts
-
-[@manager/ant]
-index.ts -> /tools/docs/test/schema.spec.ts
-
-[@manager/bazel/__fixtures__]
-*, !container_pull -> ../extract.spec.ts
-
-[@manager/bazel-module]
-__fixtures__/extract/** -> extract.spec.ts
-
-[@manager/bundler/__fixtures__]
-*.lock -> ../locked-version.spec.ts
-Gemfile.rubyci.lock -> ../update-locked.spec.ts
-
-[@manager/cargo/__fixtures__]
-*.toml, lockfile-update/* -> ../extract.spec.ts
-lockfile-*/*.lock -> ../locked-version.spec.ts
-lockfile-parsing/Cargo.v1.lock -> ../update-locked.spec.ts
-
-[@manager/composer/__fixtures__]
-composer5.lock -> ../update-locked.spec.ts
-
 [@manager/custom]
 utils.ts -> */index.spec.ts, regex/utils.spec.ts, /test/other/validate-templatable-fields.spec.ts
 api.ts -> index.spec.ts, ../index.spec.ts
 
-[@manager/deps-edn/__fixtures__]
-deps.edn -> ../parser.spec.ts
-
-[@manager/dockerfile]
-extract.ts -> ../{bitbucket-pipelines,circleci,flux}/extract.spec.ts
-
-[@manager/git-submodules]
-update.ts -> @repo/update/branch/get-updated.spec.ts
-
-[@manager/git-submodules/__fixtures__]
-*, !.gitmodules.5, !.gitmodules.6 -> ../extract.spec.ts
-
 [@manager/github-actions]
 artifacts.ts -> @repo/update/branch/index.spec.ts
-extract.ts, known-actions/multiple.ts -> @repo/update/branch/auto-replace.spec.ts
-parse.ts -> ../mise/extract.spec.ts, @repo/update/branch/auto-replace.spec.ts
-
-[@manager/gomod]
-__fixtures__/*/go-mod -> extract.spec.ts
-
-[@manager/gradle/__fixtures__]
-build.gradle.example1 -> ../parser.spec.ts
-libs.versions.toml -> ../extract.spec.ts
-
-[@manager/gradle-wrapper/__fixtures__]
-*, !gradle-wrapper-sum.properties -> ../extract.spec.ts
-
-[@manager/gradle-wrapper/__fixtures__/expectedFiles/gradle/wrapper]
-gradle-wrapper.properties -> ../../../../artifacts.spec.ts
-
-[@manager/helmv3]
-oci.ts ->
-  ../{argocd,fleet,flux,helmfile,helmsman,kustomize,sveltos,terraform}/extract.spec.ts
-  ../vendir/extract.spec.ts
-utils.ts -> ../helm-requirements/extract.spec.ts
-__fixtures__/* -> artifacts.spec.ts
-
-[@manager/html/__fixtures__]
-*.html -> ../extract.spec.ts
-
-[@manager/maven/__fixtures__]
-*.pom.xml -> ../{index,update}.spec.ts
+parse.ts -> ../mise/extract.spec.ts
 
 [@manager/npm]
-dep-types.ts -> ../index.spec.ts, extract/post/locked-versions.spec.ts, post-update/index.spec.ts
+dep-types.ts -> ../index.spec.ts
+extract/common/catalogs.ts -> ../bun/{extract,update}.spec.ts
+extract/common/package-file.ts -> ../bun/extract.spec.ts, ../deno/compat.spec.ts
+npmrc.ts -> ../bun/extract.spec.ts
+post-update/rules.ts, utils.ts -> ../{bun,deno}/artifacts.spec.ts
+update/index.ts, update/dependency/**/*.ts, !@support -> ../{bun,deno}/update.spec.ts
+
+[@manager/*, !@manager/{gradle-wrapper,helmv3,npm,paket}]
+__fixtures__/**, !__fixtures__/**/{readme.md,.gitignore,packages.lock.json} -> extract.spec.ts
+__fixtures__/**/*.lock -> {locked-version,update-locked}.spec.ts
+
+[@manager/{cake,swift,custom/regex,terraform/hcl}]
+__fixtures__/** -> index.spec.ts
+
+[@manager/{deps-edn,gradle}]
+__fixtures__/** -> parser.spec.ts
+
+[@manager/{gomod,homebrew}]
+__fixtures__/** -> update.spec.ts
+
+[@manager/{helmv3,pip-compile,pipenv,poetry}]
+__fixtures__/** -> artifacts.spec.ts
+
+[@manager]
+bundler/__fixtures__/*.lock -> bundler/{common,gemfile}.spec.ts
+bundler/__fixtures__/Gemfile.sourceGroup -> bundler/common.spec.ts
+gradle-wrapper/__fixtures__/*.properties -> gradle-wrapper/extract.spec.ts
+gradle-wrapper/__fixtures__/expectedFiles/** -> gradle-wrapper/artifacts.spec.ts
+html/__fixtures__/*.html -> @repo/update/branch/auto-replace.spec.ts
+kubernetes/__fixtures__/configmap.yaml -> fleet/extract.spec.ts
+maven/__fixtures__/*.pom.xml -> maven/{index,update}.spec.ts
+nuget/__fixtures__/**/*.{csproj,props} -> nuget/package-tree.spec.ts
+puppet/__fixtures__/Puppetfile* -> puppet/puppetfile-parser.spec.ts
+terraform/lockfile/__fixtures__/* -> terraform/lockfile/hash.spec.ts
+vendir/__fixtures__/{*.lock,vendir.yml} -> vendir/artifacts.spec.ts
 
 [@manager/npm/__fixtures__]
 *, inputs/*.json -> ../extract/index.spec.ts
 **/*.lock -> ../extract/yarn.spec.ts
 **/*.yaml -> ../extract/pnpm.spec.ts
+*/package-lock.json, !lockfile-parsing/* -> ../extract/npm.spec.ts
 lockfile-parsing/package-lock.json -> ../utils.spec.ts
 {inputs,outputs}/*.json -> ../update/dependency/index.spec.ts
-
-[@manager/npm/__fixtures__/*, !@manager/npm/__fixtures__/lockfile-parsing]
-package-lock.json -> ../../extract/npm.spec.ts
+inputs/01.json, outputs/011.json -> ../../deno/update.spec.ts
+plocktest1/{package.json,yarn.lock} -> ../post-update/yarn.spec.ts
 
 [@manager/npm/post-update/__fixtures__]
-{parent,manager-field}/package.json -> ../pnpm.spec.ts
+*/package.json -> ../pnpm.spec.ts
+*/package-lock.json -> ../{index,npm}.spec.ts
 
-[@manager/npm/post-update/__fixtures__/update-lockfile-massage-1]
-package-lock.json -> ../../npm.spec.ts
-
-[@manager/npm/update/locked-dependency/common/__fixtures__]
-express.json -> ../parent-version.spec.ts
-
-[@manager/npm/update/locked-dependency/package-lock/__fixtures__]
-*package-lock*.json -> ../get-locked.spec.ts
-*.json -> ../../index.spec.ts
-package.json -> ../dep-constraints.spec.ts
-
-[@manager/npm/update/locked-dependency/yarn-lock/__fixtures__]
-*.lock -> ../*.spec.ts
-
-[@manager/nuget/__fixtures__]
-*.{csproj,props,json}, **/*.[Cc]onfig, **/global*.json, {with*,single-project-file,multiple-package-files}/**/*.{csproj,props} ->
-  ../extract.spec.ts
-{single-project-file,two-no-reference,two-one-reference*,three-two-*,circular-reference}/**/*.{csproj,props} ->
-  ../package-tree.spec.ts
-
-[@manager/pip-compile/__fixtures__]
-*, !requirementsWithExploitingArguments.txt, !requirementsWithHashes.txt -> ../artifacts.spec.ts
-requirementsWithHashes.txt -> ../extract.spec.ts
-
-[@manager/pip_setup/__fixtures__]
-setup.py -> ../extract.spec.ts
-
-[@manager/pipenv/__fixtures__]
-Pipfile* -> ../{extract,artifacts}.spec.ts
-
-[@manager/poetry/__fixtures__]
-poetry12.lock, poetry142.lock, pyproject.10.toml -> ../artifacts.spec.ts
-pyproject.*, !pyproject.10.toml -> ../extract.spec.ts
-pyproject.11.toml.lock -> ../update-locked.spec.ts
-
-[@manager/puppet/__fixtures__]
-Puppetfile* -> ../puppetfile-parser.spec.ts
-
-[@manager/terraform/hcl/__fixtures__]
-* -> ../index.spec.ts
-
-[@manager/terraform/lockfile]
-__fixtures__/* -> hash.spec.ts
-
-[@manager/vendir/__fixtures__]
-*-contents.yaml -> ../extract.spec.ts
-*.lock, vendir.yml -> ../artifacts.spec.ts
+[@manager/npm/update/locked-dependency]
+*/__fixtures__/*.json -> index.spec.ts
+common/__fixtures__/*.json -> common/parent-version.spec.ts
+package-lock/__fixtures__/*package-lock*.json -> package-lock/*.spec.ts
+package-lock/__fixtures__/package.json -> package-lock/dep-constraints.spec.ts
+yarn-lock/__fixtures__/*.lock -> yarn-lock/*.spec.ts
 
 [@platform]
 index.ts -> @config/options/index.spec.ts
 pr-body.ts -> @repo/update/pr/index.spec.ts
 types.ts -> !types.spec.ts
-util.ts -> azure/index.spec.ts, github/index.spec.ts
+util.ts -> {azure,github}/index.spec.ts
 utils/pr-body.ts ->
   github/index.spec.ts
   @repo/onboarding/pr/index.spec.ts
   @repo/reconfigure/comment.spec.ts
   @repo/update/pr/body/index.spec.ts
-
-[@platform/azure]
-azure-got-wrapper.ts -> @repo/update/pr/changelog/azure/source.spec.ts
+azure/azure-got-wrapper.ts -> @repo/update/pr/changelog/azure/source.spec.ts
+gitlab/code-owners.ts -> @repo/update/pr/code-owners.spec.ts
+gitlab/files.ts -> @config/presets/gitlab/index.spec.ts
 
 [@platform/gitea, @config/presets/gitea, @repo/update/pr/changelog/gitea]
 **/*.ts, !@support -> ../forgejo/**/*.spec.ts
-
-[@platform/gitlab]
-code-owners.ts -> @repo/update/pr/code-owners.spec.ts
-files.ts -> @config/presets/gitlab/index.spec.ts
 
 [@platform/utils/__fixtures__]
 issue-body.txt -> ../read-only-issue-body.spec.ts
 pr-body.txt -> ../pr-body.spec.ts
 
 [@versioning]
-api.ts -> @util/exec/containerbase.spec.ts, @util/package-rules/current-version.spec.ts
-common.ts -> hashicorp/index.spec.ts
-distro.ts -> debian/index.spec.ts
-generic-range.ts -> regex/index.spec.ts
-generic.ts -> glasskube/index.spec.ts
+api.ts -> schema.spec.ts, @util/exec/containerbase.spec.ts, @util/package-rules/current-version.spec.ts
+common.ts -> hashicorp/index.spec.ts, versioning-metadata.spec.ts
+distro.ts -> {debian,ubuntu}/*.spec.ts
+generic-range.ts -> {regex,semver-extended}/index.spec.ts
+generic.ts -> {docker,glasskube,loose,regex,semver-extended}/index.spec.ts
 index.ts -> @repo/process/lookup/index.spec.ts
 schema.ts -> index.spec.ts
 apk/**/*.ts, !@support -> @manager/dockerfile/apk.spec.ts
 cargo/**/*.ts, !@support -> @manager/cargo/extract.spec.ts
 composer/**/*.ts, !@support -> @manager/composer/update-locked.spec.ts
 deb/**/*.ts, !@support -> @manager/dockerfile/deb.spec.ts
+debian/**/*.ts, !@support -> @manager/dockerfile/extract.spec.ts
 deno/**/*.ts, !@support -> @manager/deno/schema.spec.ts
 devbox/**/*.ts, !@support -> @manager/devbox/extract.spec.ts
 elm/**/*.ts, !@support -> @manager/elm/artifacts.spec.ts
-gomod/**/*.ts, !@support -> @manager/gomod/line-parser.spec.ts
-gradle/**/*.ts, !@support -> @manager/gradle/extract.spec.ts
+{go-mod-directive,gomod}/**/*.ts, !@support -> @datasource/go/releases-goproxy.spec.ts, @manager/gomod/integration.spec.ts
+gomod/**/*.ts, !@support -> @datasource/go/index.spec.ts, @manager/gomod/{line-parser,update}.spec.ts
+{gradle,loose,maven}/**/*.ts, !@support -> @repo/process/lookup/update-type.spec.ts
+gradle/**/*.ts, !@support -> @manager/gradle/extract.spec.ts, @manager/gradle-wrapper/util.spec.ts
 hex/**/*.{ts,mjs}, !@support -> @datasource/hex/**/*.spec.ts, @manager/mix/**/*.spec.ts, @manager/gleam/extract.spec.ts
 julia/**/*.ts, !@support -> @manager/julia/{artifacts,utils}.spec.ts
-loose/index.ts -> @repo/process/lookup/update-type.spec.ts
-pep440/**/*.ts, !@support -> poetry/**/*.spec.ts
-regex/**/*.ts, !@support -> @manager/circleci/extract.spec.ts
-same-major/index.ts -> @util/package-rules/current-version.spec.ts
-semver-partial/**/*.ts, !@support -> @repo/update/branch/bump-versions.spec.ts, @manager/{github-actions,gitlabci}/integration.spec.ts
-semver/common.ts -> npm/index.spec.ts
-semver-extended/**/*.ts, !semver-extended/update.ts, !@support -> @util/exec/containerbase.spec.ts, @manager/mix/{artifacts,extract}.spec.ts
-nuget/**/*.ts, !@support -> @datasource/nuget/common.spec.ts
+loose/**/*.ts, !@support -> {conan,vcpkg}/index.spec.ts
+maven/**/*.ts, !@support -> {gradle,ivy}/index.spec.ts, @datasource/{maven,sbt-package,sbt-plugin}/index.spec.ts
+node/**/*.ts, !@support -> lambda-node/index.spec.ts
+npm/**/*.ts, !@support ->
+  {cargo,composer,deno,go-mod-directive,hashicorp,helm,hex,julia,node,poetry,rez}/index.spec.ts
+  @manager/npm/extract/common/dependency.spec.ts
+  @manager/npm/update/locked-dependency/index.spec.ts
+nuget/**/*.ts, !@support -> paket/index.spec.ts, @datasource/nuget/common.spec.ts, @manager/nuget/integration.spec.ts
+pep440/**/*.ts, !@support ->
+  {conda,poetry,rez}/index.spec.ts
+  @datasource/pypi/index.spec.ts
+  @manager/{pep621,poetry}/extract.spec.ts
+poetry/**/*.ts, !@support -> python/index.spec.ts, @manager/poetry/{extract,schema}.spec.ts
+regex/**/*.ts, !@support -> {aws-eks-addon,hermit,kubernetes-api,nixpkgs}/index.spec.ts, @manager/circleci/extract.spec.ts
+ruby/**/*.ts, !@support -> @datasource/ruby-version/index.spec.ts, @manager/bundler/locked-version.spec.ts
 rust-release-channel/**/*.ts, !@support -> @manager/rust-toolchain/extract.spec.ts, @datasource/rust-version/index.spec.ts
+same-major/index.ts -> @util/package-rules/current-version.spec.ts
+semver/**/*.ts, !@support -> {gomod,npm,semver-coerced,vcpkg}/index.spec.ts
+semver-coerced/**/*.ts, !@support -> same-major/index.spec.ts
+semver-extended/**/*.ts, !semver-extended/update.ts, !@support -> @util/exec/containerbase.spec.ts, @manager/mix/{artifacts,extract}.spec.ts
+semver-partial/**/*.ts, !@support -> @repo/update/branch/bump-versions.spec.ts, @manager/{github-actions,gitlabci}/integration.spec.ts
 swift/**/*.ts, !@support -> @manager/swift/artifacts.spec.ts
 unity3d-packages/**/*.ts, !@support -> @datasource/unity3d-packages/**/*.spec.ts
 
@@ -436,12 +375,16 @@ fingerprint.ts -> @repo/process/write.spec.ts
 ignore.ts -> @manager/asdf/extract.spec.ts
 modules.ts -> @manager/index.spec.ts, @platform/index.spec.ts
 mutex.ts -> cache/package/with-cache.spec.ts
-stringify.ts -> clone.spec.ts
+stringify.ts -> clone.spec.ts, fingerprint.spec.ts
 fs/util.ts -> @manager/gomod/package-tree.spec.ts
 json-writer/index.ts -> @repo/onboarding/branch/config.spec.ts
+json-writer/__fixtures__/* -> json-writer/editor-config.spec.ts
+schema-utils/index.ts -> schema-utils/v4.spec.ts, /test/other/validate-schemas.spec.ts
 schema-utils/git.ts ->
   git/index.spec.ts
   @manager/{apm,github-actions,gitlabci,gitlabci-include,mise}/extract.spec.ts
+template/index.ts -> /test/docs/documentation.spec.ts, /test/other/validate-templatable-fields.spec.ts, @manager/flux/extract.spec.ts
+vulnerability/ecosystem.ts -> @repo/process/vulnerabilities.spec.ts
 
 [@util/cache]
 sanitize-key.ts -> ../http/cache/repository-http-cache-provider.spec.ts, package/index.spec.ts
@@ -461,9 +404,10 @@ init.ts, impl/null.ts -> index.spec.ts
 
 [@util/exec]
 *.ts, !containerbase.ts, !types.ts, !@support -> index.spec.ts
+common.ts, exec-error.ts -> common.integration.spec.ts
 containerbase.ts, types.ts -> @config/validation.spec.ts, /test/other/validate-modules-data.spec.ts
 containerbase.ts -> @manager/{julia,mix}/artifacts.spec.ts
-exec-error.ts -> common.spec.ts, common.integration.spec.ts
+exec-error.ts -> common.spec.ts
 index.ts -> index.integration.spec.ts, @manager/{cargo,npm}/artifacts.spec.ts, @manager/npm/post-update/{npm,pnpm}.spec.ts
 
 [@util/git]
@@ -472,11 +416,9 @@ author.ts, commit-trailers.ts, instrument.ts, types.ts -> index.spec.ts
 error.ts -> errors.spec.ts, index.spec.ts
 exec.ts -> @manager/{julia,mix}/artifacts.spec.ts
 
-[@util/github/graphql/cache-strategies]
-abstract-cache-strategy.ts -> *-cache-strategy.spec.ts
-
-[@util/github/graphql/query-adapters]
-*-adapter.ts -> ../index.spec.ts
+[@util/github/graphql]
+cache-strategies/abstract-cache-strategy.ts -> cache-strategies/*-cache-strategy.spec.ts
+query-adapters/*-adapter.ts -> index.spec.ts
 
 [@util/http]
 http.ts, legacy.ts -> index.spec.ts
@@ -489,14 +431,8 @@ persisted-headers.ts ->
   ../../cache/repository/http-cache.spec.ts
   /tools/lint/rules/cached-response-headers.spec.ts
 
-[@util/json-writer/__fixtures__]
-* -> ../editor-config.spec.ts
-
 [@util/package-rules]
 **/*.ts, !base.ts, !types.ts, !@support -> index.spec.ts
-
-[@util/vulnerability]
-ecosystem.ts -> @repo/process/vulnerabilities.spec.ts
 
 [lib/workers, @datasource/custom, @manager/custom, @util/package-rules]
 **/*.ts, !**/*.{spec,test}.* -> @config/options/index.spec.ts
@@ -508,57 +444,48 @@ util.ts -> file.spec.ts
 [lib/workers/global/config/parse/__fixtures__]
 .renovaterc, config*.{js,cjs,mjs,json5,yaml,js-invalid}, !config-cjs.js -> ../additional-config-file.spec.ts
 .renovaterc, config* -> ../file.spec.ts
-additional-config.js -> ../index.spec.ts
+additional-config.js, argv.ts, *.pem -> ../index.spec.ts
 argv.ts -> ../cli.spec.ts
 
 [@repo]
 package-files.ts, __fixtures__/* -> dependency-dashboard.spec.ts
+finalize/__fixtures__/* -> finalize/repository-statistics.spec.ts
+model/commit-message.ts -> model/*-commit-message.spec.ts
+onboarding/branch/commit-message.ts -> onboarding/branch/create.spec.ts
+onboarding/pr/base-branch.ts -> reconfigure/comment.spec.ts
+updates/flatten.ts -> update/branch/auto-replace.spec.ts
+update/branch/auto-replace.ts -> @manager/{gitlabci,gitlabci-include,nuget}/integration.spec.ts
 
 [@repo/{config-migration,onboarding}]
 common.ts -> branch/{create,index}.spec.ts, pr/index.spec.ts
 
 [@repo/config-migration/branch/__fixtures__]
 *, !renovate.json5 -> ../migrated-data.spec.ts
+renovate.json -> ../{create,rebase}.spec.ts
 migrated-data-formatted.json -> ../rebase.spec.ts
+migrated-data.json -> ../index.spec.ts, ../../index.spec.ts
 
 [@repo/config-migration/pr/__fixtures__]
-migrated-data.json -> ../index.spec.ts
-
-[@repo/finalize/__fixtures__]
-pr-list.json -> ../repository-statistics.spec.ts
-
-[@repo/model]
-commit-message.ts -> *-commit-message.spec.ts
-
-[@repo/onboarding/branch]
-commit-message.ts -> create.spec.ts
-
-[@repo/onboarding/pr]
-base-branch.ts -> @repo/reconfigure/comment.spec.ts
+* -> ../index.spec.ts
 
 [@repo/process]
-fetch.ts -> lockfile-only-vulnerability.integration.spec.ts
+{extract-update,fetch,vulnerabilities}.ts -> lockfile-only-vulnerability.integration.spec.ts
+fetch.ts -> @manager/gomod/integration.spec.ts
+lookup/index.ts -> @manager/*/integration.spec.ts
 
 [@repo/process/lookup]
-digest.ts -> index.spec.ts
+digest.ts, __fixtures__/* -> index.spec.ts
 filter-checks.ts -> /test/docs/documentation.spec.ts
-
-[@repo/process/lookup/__fixtures__]
-*, !vue-test-utils.json -> ../index.spec.ts
-
-[@repo/updates]
-flatten.ts -> ../update/branch/auto-replace.spec.ts
 
 [@repo/update/pr]
 ensure-config-pr.ts -> ../../config-migration/pr/index.spec.ts
 pr-fingerprint.ts -> index.spec.ts
 
 [@repo/update/pr/changelog]
-api.ts -> {bitbucket-server,forgejo,gitea,github,gitlab}/source.spec.ts, {index,release-notes}.spec.ts
+{api,index,releases,release-notes,source}.ts -> */source.spec.ts, release-notes.spec.ts
+api.ts -> index.spec.ts
 azure/source.ts -> {release-notes,source}.spec.ts
 common.ts -> azure/source.spec.ts
-{release-notes,source}.ts -> */source.spec.ts
-source.ts -> release-notes.spec.ts
 
 [@repo/update/pr/changelog/__fixtures__]
 * -> ../release-notes.spec.ts
@@ -567,32 +494,23 @@ jest.md -> ../{azure,bitbucket-server,bitbucket}/source.spec.ts
 [test]
 exec-util.ts -> @util/exec/docker/index.spec.ts
 fixtures.ts -> @manager/mise/extract.spec.ts
+host-rules.ts -> @datasource/pypi/host-rules.spec.ts
 jwt-util.ts -> @util/http/jwt.spec.ts
+s3.ts -> /lib/instrumentation/reporting.spec.ts
 util.ts -> @manager/terraform/lockfile/hash.spec.ts
 
-[tools/agents/hooks/utils]
-schemas.ts -> ../{cwdchanged,pretooluse}-check.spec.ts
-
 [tools]
+agents/hooks/utils/schemas.ts -> agents/hooks/{cwdchanged,pretooluse}-check.spec.ts
+docker/Dockerfile -> /test/other/validate-docker.spec.ts
+docs/schema.ts -> docs/test/schema.spec.ts
+docs/utils.ts -> docs/test/utils.spec.ts
 generate-imports.mjs -> /test/other/validate-templatable-fields.spec.ts
 generate-imports.mjs, utils/modules-data.ts, docs/utils.ts -> /test/other/validate-modules-data.spec.ts
-
-[tools/docker]
-Dockerfile -> /test/other/validate-docker.spec.ts
-
-[tools/docs]
-schema.ts -> test/schema.spec.ts
-utils.ts -> test/utils.spec.ts
+generate-imports.mjs, utils/hash.mjs -> @manager/fingerprint.spec.ts
+schemas/schema.ts, schemas/*.json -> /test/other/validate-schemas.spec.ts
+test/shards.ts -> test-shards.spec.ts
+utils/sync-module-labels.ts -> /test/other/sync-module-labels.spec.ts
 
 [tools/lint/utils]
 logger.ts -> ../rules/logger-static-message.spec.ts
 property-name.ts -> ../rules/require-cache-privacy.spec.ts
-
-[tools/schemas]
-schema.ts, *.json -> /test/other/validate-schemas.spec.ts
-
-[tools/utils]
-sync-module-labels.ts -> /test/other/sync-module-labels.spec.ts
-
-[@util/template]
-index.ts -> /test/docs/documentation.spec.ts, /test/other/validate-templatable-fields.spec.ts, @manager/flux/extract.spec.ts
