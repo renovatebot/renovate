@@ -4618,6 +4618,93 @@ describe('modules/platform/gitlab/index', () => {
         'Skipping platform automerge - MR pipeline is not for the latest commit',
       );
     });
+
+    describe('when pipeline is null', () => {
+      it('should not set automatic merge while the head pipeline belongs to a previous commit', async () => {
+        await initPlatform('13.3.6-ee');
+        const reply_body = {
+          merge_status: 'can_be_merged',
+          sha: 'new-sha',
+          pipeline: null,
+          head_pipeline: {
+            status: 'failed',
+            sha: 'old-sha',
+            ref: 'renovate/foo',
+            source: 'push',
+          },
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(2)
+          .reply(200, reply_body);
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          { mrSha: 'new-sha', pipelineSha: 'old-sha' },
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+      });
+
+      it('should set automatic merge on a head pipeline for the latest commit', async () => {
+        await initPlatform('13.3.6-ee');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            merge_status: 'can_be_merged',
+            sha: 'head-sha',
+            pipeline: null,
+            head_pipeline: {
+              status: 'running',
+              sha: 'head-sha',
+              ref: 'renovate/foo',
+              source: 'push',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).not.toHaveBeenCalledWith(
+          'PR not yet in mergeable state. Retrying 1',
+        );
+      });
+
+      it('should ignore an external head pipeline', async () => {
+        await initPlatform('13.3.6-ee');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            merge_status: 'can_be_merged',
+            sha: 'new-sha',
+            pipeline: null,
+            head_pipeline: {
+              status: 'success',
+              sha: 'old-sha',
+              ref: 'renovate/foo',
+              source: 'external',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200);
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          'PR not yet in mergeable state. Retrying 1',
+        );
+        expect(logger.logger.debug).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+      });
+    });
   });
 
   describe('isPrInMergeQueue', () => {
