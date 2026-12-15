@@ -583,7 +583,12 @@ export type MergeStrategy =
 
 // This list should be added to as any new unsafe execution commands should be permitted
 export type AllowedUnsafeExecution =
-  'bazelModDeps' | 'goGenerate' | 'gradleWrapper' | 'mise' | 'pixi';
+  | 'bazelModDeps'
+  | 'goGenerate'
+  | 'gradleWrapper'
+  | 'mavenWrapper'
+  | 'mise'
+  | 'pixi';
 
 // TODO: Proper typings
 export interface PackageRule
@@ -947,6 +952,7 @@ export interface DependencyDashboardConfig {
   title?: string;
   header?: string;
   footer?: string;
+  groupByBaseBranch?: boolean;
   labels?: string[];
   osvVulnerabilitySummary?: 'none' | 'all' | 'unresolved';
   reportAbandonment?: boolean;
@@ -974,6 +980,8 @@ export interface GlobalToolSettingsOptions {
   nodeMaxMemory?: number;
   /** Whether security updates add their versions to the `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml`. If `false`, repositories cannot enable it, otherwise repositories can override this value */
   pnpmMinimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Repositories can override this value */
+  pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }
 
 /**
@@ -988,6 +996,8 @@ export interface RepoToolSettingsOptions {
   nodeMaxMemory?: number;
   /** Whether security updates add their versions to the `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml`. Overrides the Global Self-Hosted configuration setting, unless that is `false` **/
   pnpmMinimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Overrides the Global Self-Hosted configuration setting **/
+  pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }
 
 /** All known `VulnerabilityAlertSource`s */

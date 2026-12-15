@@ -66,6 +66,24 @@ When that endpoint returns no key, Renovate reports an artifact error rather tha
   `matchHost` matches on hostname and ignores any port.
   To target a registry on a non-default port, give the full URL form, such as `http://localhost:8123`.
 
+### Private Git dependencies
+
+Before running `mix`, Renovate exports `git` [`insteadOf`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-urlltbasegtinsteadOf) directives in environment variables.
+This way `mix` can fetch Git dependencies (`git:` and `github:`) with `hostRules` credentials, also when `mix.exs` uses an SSH URL like `git@github.com:some-org/some-lib.git`.
+
+The token from the `hostRules` entry matching `hostType=github` and `matchHost=api.github.com` is added as the default authentication for `github.com`.
+For those running against `github.com`, this token will be the default platform token.
+
+Next, all `hostRules` with both a token or username/password and `matchHost` will be fetched, except for any `github.com` one from above.
+
+Rules from this list are converted to environment variable directives if they match _any_ of these characteristics:
+
+- No `hostType` is defined, or
+- `hostType` is `git-tags` or `github-tags`, or
+- `hostType` is a platform (`github`, `gitlab`, `azure`, etc.)
+
+Rules with `hostType=hex` are not converted, because Hex tokens are not Git credentials.
+
 ### `lockFileMaintenance`
 
 We recommend you use [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) for the `mix` manager.

@@ -826,7 +826,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:14.8.10',
+    default: 'ghcr.io/renovatebot/base-image:14.12.3',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -1048,6 +1048,7 @@ const options: Readonly<RenovateOptions>[] = [
       title: 'Dependency Dashboard',
       header:
         'This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.',
+      groupByBaseBranch: false,
       osvVulnerabilitySummary: 'none',
       reportAbandonment: true,
       pinned: false,
@@ -1094,6 +1095,16 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'string',
     parents: ['dependencyDashboard'],
     supportsTemplating: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'groupByBaseBranch',
+    description:
+      'Set to `true` to group updates by their base branch in the Dependency Dashboard issue.',
+    type: 'boolean',
+    parents: ['dependencyDashboard'],
+    default: false,
     cli: false,
     env: false,
   },
@@ -1324,7 +1335,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Set this to `false` if `allowScripts=true` and you wish to run scripts when updating lock files.',
     type: 'boolean',
     default: true,
-    supportedManagers: ['npm', 'bun', 'composer', 'copier'],
+    supportedManagers: ['npm', 'bun', 'composer', 'copier', 'julia'],
   },
   {
     name: 'platform',
@@ -3803,6 +3814,7 @@ const options: Readonly<RenovateOptions>[] = [
       'bazelModDeps',
       'goGenerate',
       'gradleWrapper',
+      'mavenWrapper',
       'mise',
       'pixi',
     ],
@@ -4094,6 +4106,17 @@ const options: Readonly<RenovateOptions>[] = [
       'Whether security updates add their versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. Repo configuration can change this value, unless the global configuration sets it to `false`.',
     type: 'boolean',
     default: false,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
     parents: ['toolSettings'],
     supportedManagers: ['npm'],
     cli: false,

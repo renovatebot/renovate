@@ -16,6 +16,7 @@ import type { PackageRule, RenovateConfig } from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
+import { GradleVersionDatasource } from '../../../modules/datasource/gradle-version/index.ts';
 import type {
   PackageDependency,
   PackageFile,
@@ -211,6 +212,9 @@ export class Vulnerabilities {
       }
       osvPackageName = 'stdlib';
       depType = dep.depType;
+    } else if (dep.datasource === GradleVersionDatasource.id) {
+      // Advisories for the Gradle distribution are recorded against its core artifact on Maven Central
+      osvPackageName = 'org.gradle:gradle-core';
     }
 
     try {
