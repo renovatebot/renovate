@@ -10,7 +10,7 @@ import { isString } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import type { RangeStrategy } from '../../../types/versioning.ts';
 import { regEx } from '../../../util/regex.ts';
-import { stripVersionPrefix } from '../../../util/string.ts';
+import { hasVersionPrefix, stripVersionPrefix } from '../../../util/string.ts';
 import type { NewValueConfig, VersioningApi } from '../types.ts';
 import { isSingleOperator, isValidOperator } from './operator.ts';
 import { ltr, parse as parseRange } from './range.ts';
@@ -119,7 +119,7 @@ function getNewValue({
   let newValue = null;
   if (isVersion(currentValue)) {
     newValue =
-      currentValue.startsWith('v') && !newVersion.startsWith('v')
+      hasVersionPrefix(currentValue) && !hasVersionPrefix(newVersion)
         ? `v${newVersion}`
         : newVersion;
   } else if (currentValue.replace(regEx(/^=\s*/), '') === currentVersion) {
