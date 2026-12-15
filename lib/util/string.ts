@@ -178,6 +178,13 @@ export function capitalize(input: string): string {
 }
 
 /**
+ * Returns true if the version has a leading `v` or `V`.
+ */
+export function hasVersionPrefix(version: string): boolean {
+  return versionPrefixPattern.test(version);
+}
+
+/**
  * Removes a leading `v` or `V` from the version.
  */
 export function stripVersionPrefix(version: string): string {
