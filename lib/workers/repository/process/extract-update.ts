@@ -175,6 +175,20 @@ function dropExtractedPackageRules(
   }
 }
 
+function needsCachedExtractCheckout(
+  config: RenovateConfig,
+  cachedPackageFiles: Record<string, PackageFile[]>,
+): boolean {
+  // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
+  if (needsNpmrcFromDisk(cachedPackageFiles)) {
+    return true;
+  }
+  const customDatasources = coerceObject(config.customDatasources);
+  return Object.values(customDatasources).some((ds) =>
+    ds.defaultRegistryUrlTemplate?.startsWith('file://'),
+  );
+}
+
 export async function extract(
   config: RenovateConfig,
   overwriteCache = true,
@@ -193,8 +207,7 @@ export async function extract(
     overwriteCache &&
     isCacheExtractValid(baseBranchSha!, configHash, cachedExtract)
   ) {
-    if (needsNpmrcFromDisk(cachedExtract.packageFiles)) {
-      // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
+    if (needsCachedExtractCheckout(config, cachedExtract.packageFiles)) {
       await instrument(
         'checkoutBranch',
         async () => await scm.checkoutBranch(baseBranch!),

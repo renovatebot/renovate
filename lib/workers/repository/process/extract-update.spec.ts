@@ -261,7 +261,7 @@ describe('workers/repository/process/extract-update', () => {
       expect(cache.scan).toEqual({});
     });
 
-    it('uses repository cache', async () => {
+    it('uses repository cache without checkout', async () => {
       const packageFiles: Record<string, PackageFile[]> = {};
       const config = {
         repoIsOnboarded: true,
@@ -279,9 +279,38 @@ describe('workers/repository/process/extract-update', () => {
         },
       });
       scm.getBranchCommit.mockResolvedValueOnce(branchSha);
+      const res = await extract(config);
+      expect(res).toEqual(packageFiles);
+      expect(scm.checkoutBranch).not.toHaveBeenCalled();
+    });
+
+    it('checks out base branch when cached extract has file:// datasources', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {};
+      const config = {
+        repoIsOnboarded: true,
+        baseBranch: 'master',
+        customDatasources: {
+          'local-versions': {
+            defaultRegistryUrlTemplate: 'file://versions.json',
+          },
+        },
+      };
+      repositoryCache.getCache.mockReturnValueOnce({
+        scan: {
+          master: {
+            revision: EXTRACT_CACHE_REVISION,
+            sha: branchSha,
+            configHash: fingerprint(generateFingerprintConfig(config)),
+            extractionFingerprints: {},
+            packageFiles,
+          },
+        },
+      });
+      scm.getBranchCommit.mockResolvedValueOnce(branchSha);
       scm.checkoutBranch.mockResolvedValueOnce(branchSha);
       const res = await extract(config);
       expect(res).toEqual(packageFiles);
+      expect(scm.checkoutBranch).toHaveBeenCalledWith('master');
     });
 
     it('extracts again when cached registry URLs hold credentials', async () => {
