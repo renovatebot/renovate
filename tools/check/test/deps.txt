@@ -28,6 +28,7 @@ vitest.config.mts, test/{setup,to-migrate}.ts -> @config/migrations/custom/upgra
 
 [data]
 debian-distro-info.json -> @versioning/debian/common.spec.ts
+julia/*.jl -> @manager/julia/artifacts.spec.ts
 kubernetes-api.json5 -> @datasource/kubernetes-api/index.spec.ts
 lambda-node-js-schedule.json -> @versioning/lambda-node/index.spec.ts
 ubuntu-distro-info.json -> @versioning/distro.spec.ts
@@ -49,6 +50,7 @@ utils.ts -> index.spec.ts
 defaults.ts -> index.spec.ts
 decrypt.ts, __fixtures__/private-pgp.pem -> decrypt/*.spec.ts
 migrated-content.ts -> @repo/config-migration/branch/migrated-data.spec.ts
+modules-data.ts -> index.spec.ts, validation.spec.ts, /tools/docs/test/schema.spec.ts
 schema.ts -> decrypt.spec.ts
 secrets.ts -> ../workers/global/config/parse/index.spec.ts, @repo/reconfigure/index.spec.ts
 types.ts, validation-helpers/*.ts, !validation-helpers/*.{spec,d}.ts -> validation.spec.ts
@@ -109,6 +111,7 @@ api.ts -> index.spec.ts
 
 [@manager, @manager/custom, @datasource]
 {api,index}.ts -> /test/other/sync-module-labels.spec.ts
+api.ts, */index.ts, !@manager/custom/index.ts, !@support -> /test/other/validate-modules-data.spec.ts
 
 [@datasource]
 api.ts -> common.spec.ts
@@ -119,6 +122,7 @@ metadata.ts -> index.spec.ts
 postprocess-release.ts -> @repo/process/lookup/filter-checks.spec.ts
 span-processor.ts -> /lib/instrumentation/index.spec.ts
 util.ts -> nuget/index.spec.ts, pypi/host-rules.spec.ts, utils.spec.ts
+elm-package/index.ts -> @manager/elm/artifacts.spec.ts
 endoflife-date/**/*.ts, !@support -> python-version/index.spec.ts
 {bitbucket,forgejo,gitea,github,gitlab}-tags/index.ts,
   gitea-tags/{base,util}.ts -> git-tags/platforms.spec.ts
@@ -127,8 +131,10 @@ gitea-tags/**/*.ts, !gitea-tags/index.ts, !@support -> {gitea,forgejo}-releases/
 gitea-releases/**/*.ts, !@support -> forgejo-releases/**/*.spec.ts
 github-runners/**/*.ts, !@support -> @manager/github-actions/extract.spec.ts
 gitlab-packages/common.ts -> /lib/constants/platform.spec.ts
+julia/registry-url.ts -> @manager/julia/artifacts.spec.ts
 kubernetes-api/**/*.ts, !@support -> @manager/kubernetes/extract.spec.ts
 maven/**/*.ts, !@support -> {clojure,sbt-package}/index.spec.ts
+pypi/common.ts -> @manager/pep621/update-locked.spec.ts
 sbt-package/util.ts -> sbt-plugin/index.spec.ts
 terraform-module/utils.ts -> terraform-provider/index.spec.ts
 
@@ -185,7 +191,9 @@ schema.ts -> @config/presets/npm/index.spec.ts
   @config/presets/internal/default.preset.spec.ts
 {bun,bundler,gradle,npm}/index.ts -> @repo/updates/flatten.spec.ts
 npmrc.ts -> @repo/process/extract-update.spec.ts
+util.ts -> rebar/extract.spec.ts
 ansible/index.ts -> @repo/extract/index.spec.ts
+gitlabci-include/parse.ts -> gitlabci/{extract,integration}.spec.ts
 helm-values/**/*.ts, kubernetes/schema.ts, !@support -> flux/extract.spec.ts
 npm/extract/common/catalogs.ts -> bun/{extract,update}.spec.ts
 npm/update/dependency/{common,index}.ts -> bun/update.spec.ts
@@ -381,15 +389,16 @@ composer/**/*.ts, !@support -> @manager/composer/update-locked.spec.ts
 deb/**/*.ts, !@support -> @manager/dockerfile/deb.spec.ts
 deno/**/*.ts, !@support -> @manager/deno/schema.spec.ts
 devbox/**/*.ts, !@support -> @manager/devbox/extract.spec.ts
+elm/**/*.ts, !@support -> @manager/elm/artifacts.spec.ts
 gomod/**/*.ts, !@support -> @manager/gomod/line-parser.spec.ts
 gradle/**/*.ts, !@support -> @manager/gradle/extract.spec.ts
 hex/**/*.{ts,mjs}, !@support -> @datasource/hex/**/*.spec.ts, @manager/mix/**/*.spec.ts, @manager/gleam/extract.spec.ts
-julia/**/*.ts, !@support -> @manager/julia/utils.spec.ts
+julia/**/*.ts, !@support -> @manager/julia/{artifacts,utils}.spec.ts
 loose/index.ts -> @repo/process/lookup/update-type.spec.ts
 pep440/**/*.ts, !@support -> poetry/**/*.spec.ts
 regex/**/*.ts, !@support -> @manager/circleci/extract.spec.ts
 same-major/index.ts -> @util/package-rules/current-version.spec.ts
-semver-partial/index.ts -> @repo/update/branch/bump-versions.spec.ts, @manager/github-actions/integration.spec.ts
+semver-partial/**/*.ts, !@support -> @repo/update/branch/bump-versions.spec.ts, @manager/{github-actions,gitlabci}/integration.spec.ts
 semver/common.ts -> npm/index.spec.ts
 semver-extended/**/*.ts, !semver-extended/update.ts, !@support -> @util/exec/containerbase.spec.ts, @manager/mix/{artifacts,extract}.spec.ts
 nuget/**/*.ts, !@support -> @datasource/nuget/common.spec.ts
@@ -430,6 +439,9 @@ mutex.ts -> cache/package/with-cache.spec.ts
 stringify.ts -> clone.spec.ts
 fs/util.ts -> @manager/gomod/package-tree.spec.ts
 json-writer/index.ts -> @repo/onboarding/branch/config.spec.ts
+schema-utils/git.ts ->
+  git/index.spec.ts
+  @manager/{apm,github-actions,gitlabci,gitlabci-include,mise}/extract.spec.ts
 
 [@util/cache]
 sanitize-key.ts -> ../http/cache/repository-http-cache-provider.spec.ts, package/index.spec.ts
@@ -449,15 +461,16 @@ init.ts, impl/null.ts -> index.spec.ts
 
 [@util/exec]
 *.ts, !containerbase.ts, !types.ts, !@support -> index.spec.ts
-containerbase.ts -> @manager/mix/artifacts.spec.ts
+containerbase.ts, types.ts -> @config/validation.spec.ts, /test/other/validate-modules-data.spec.ts
+containerbase.ts -> @manager/{julia,mix}/artifacts.spec.ts
 exec-error.ts -> common.spec.ts, common.integration.spec.ts
-index.ts -> index.integration.spec.ts, @manager/npm/artifacts.spec.ts, @manager/npm/post-update/pnpm.spec.ts
-types.ts -> @config/validation.spec.ts
+index.ts -> index.integration.spec.ts, @manager/{cargo,npm}/artifacts.spec.ts, @manager/npm/post-update/{npm,pnpm}.spec.ts
 
 [@util/git]
 author.ts -> @platform/github/index.spec.ts
 author.ts, commit-trailers.ts, instrument.ts, types.ts -> index.spec.ts
 error.ts -> errors.spec.ts, index.spec.ts
+exec.ts -> @manager/{julia,mix}/artifacts.spec.ts
 
 [@util/github/graphql/cache-strategies]
 abstract-cache-strategy.ts -> *-cache-strategy.spec.ts
@@ -562,6 +575,7 @@ schemas.ts -> ../{cwdchanged,pretooluse}-check.spec.ts
 
 [tools]
 generate-imports.mjs -> /test/other/validate-templatable-fields.spec.ts
+generate-imports.mjs, utils/modules-data.ts, docs/utils.ts -> /test/other/validate-modules-data.spec.ts
 
 [tools/docker]
 Dockerfile -> /test/other/validate-docker.spec.ts
