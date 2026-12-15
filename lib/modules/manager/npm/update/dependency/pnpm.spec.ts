@@ -129,6 +129,27 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     `);
   });
 
+  it('replaces a numeric override version', () => {
+    const upgrade = {
+      depType: 'pnpm-workspace.overrides',
+      depName: 'react',
+      newValue: '19.0.0',
+    };
+    const pnpmWorkspaceYaml = codeBlock`
+      overrides:
+        react: 18.10
+    `;
+    const testContent = npmUpdater.updateDependency({
+      fileContent: pnpmWorkspaceYaml,
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade,
+    });
+    expect(testContent).toEqual(codeBlock`
+      overrides:
+        react: 19.0.0
+    `);
+  });
+
   it('does nothing if the new and old values match', () => {
     const upgrade = {
       depType: 'pnpm.catalog.default',

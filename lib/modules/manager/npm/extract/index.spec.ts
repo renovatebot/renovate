@@ -1829,10 +1829,12 @@ describe('modules/manager/npm/extract/index', () => {
 
         catalogs:
           legacy:
-            is-negative: 2
+            is-negative: 1.10
 
         overrides:
-          is-odd: 3
+          is-odd: 010
+
+        minimumReleaseAge: 1440
       `);
       const res = await extractAllPackageFiles(defaultExtractConfig, [
         'pnpm-workspace.yaml',
@@ -1846,12 +1848,12 @@ describe('modules/manager/npm/extract/index', () => {
               depType: 'pnpm.catalog.default',
             },
             {
-              currentValue: '2',
+              currentValue: '1.10',
               depName: 'is-negative',
               depType: 'pnpm.catalog.legacy',
             },
             {
-              currentValue: '3',
+              currentValue: '010',
               depName: 'is-odd',
               depType: 'pnpm-workspace.overrides',
             },

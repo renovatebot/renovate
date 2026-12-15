@@ -1,3 +1,5 @@
+import { isNumber } from '@sindresorhus/is';
+import { isPair, isScalar, visit } from 'yaml';
 import { z } from 'zod/v4';
 import { coerceArray } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -9,6 +11,7 @@ import {
   Yaml,
 } from '../../../util/schema-utils/index.ts';
 import { parseUrl } from '../../../util/url.ts';
+import { parseSingleYamlDocument } from '../../../util/yaml.ts';
 
 // pnpm ignores registry URLs containing `${...}` env-var interpolation since v11.5.3
 function hasEnvVar(value: string): boolean {
@@ -76,15 +79,9 @@ function scopeRoutesFromRegistries(
   return result;
 }
 
-// pnpm reads an unquoted number like `react: 19` as the version `19`
-const PnpmVersion = z.union([
-  z.string(),
-  z.number().transform((v) => v.toString()),
-]);
-
 export const PnpmCatalogs = z.object({
-  catalog: z.optional(z.record(z.string(), PnpmVersion)),
-  catalogs: z.optional(z.record(z.string(), z.record(z.string(), PnpmVersion))),
+  catalog: z.optional(z.record(z.string(), z.string())),
+  catalogs: z.optional(z.record(z.string(), z.record(z.string(), z.string()))),
 });
 export type PnpmCatalogs = z.infer<typeof PnpmCatalogs>;
 
@@ -113,13 +110,42 @@ export const YarnConfig = Yaml.pipe(
 );
 export type YarnConfig = z.infer<typeof YarnConfig>;
 
-export const PnpmWorkspaceFile = Yaml.pipe(
+const pnpmVersionKeys = new Set(['catalog', 'catalogs', 'overrides']);
+
+/**
+ * Parses YAML like `Yaml`, but keeps an unquoted number below `catalog`, `catalogs` or `overrides` as written, because pnpm reads `1.10` as the version `1.10`.
+ */
+const PnpmWorkspaceYaml = z.string().transform((str, ctx): unknown => {
+  try {
+    const document = parseSingleYamlDocument(str);
+    visit(document, {
+      Scalar(key, node, path) {
+        const topLevelPair = path[2];
+        if (
+          key === 'value' &&
+          isNumber(node.value) &&
+          isPair(topLevelPair) &&
+          isScalar(topLevelPair.key) &&
+          pnpmVersionKeys.has(String(topLevelPair.key.value))
+        ) {
+          node.value = node.source;
+        }
+      },
+    });
+    return document.toJS({ maxAliasCount: 10000 });
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'Invalid YAML' });
+    return z.NEVER;
+  }
+});
+
+export const PnpmWorkspaceFile = PnpmWorkspaceYaml.pipe(
   z
     .object({
       packages: z.array(z.string()).optional(),
       minimumReleaseAge: Nullish(z.number()),
       minimumReleaseAgeExclude: z.array(z.string()).optional(),
-      overrides: z.record(z.string(), PnpmVersion).optional(),
+      overrides: z.record(z.string(), z.string()).optional(),
       registry: Nullish(z.string()),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.
       // The two shapes cannot be mixed, and an unparseable one is ignored so
