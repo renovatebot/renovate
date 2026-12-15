@@ -1,5 +1,7 @@
 import { inspect } from 'node:util';
+import { codeBlock } from 'common-tags';
 import { type DirectoryResult, dir } from 'tmp-promise';
+import * as httpMock from '~test/http-mock.ts';
 import { fakeSha, logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
@@ -16,6 +18,7 @@ import {
   getFileFromCommit,
   getMergeBase,
 } from '../../../util/git/index.ts';
+import { defaultRegistryUrl } from '../../datasource/npm/common.ts';
 import type {
   PackageFile,
   UpdateArtifactsConfig,
@@ -185,6 +188,34 @@ describe('modules/manager/npm/vite-plus', () => {
   let localDir: DirectoryResult;
   beforeEach(async () => {
     memory.init();
+    httpMock
+      .scope(defaultRegistryUrl)
+      .get('/vite-plus')
+      .optionally()
+      .reply(200, {
+        name: 'vite-plus',
+        'dist-tags': { latest: '1.10.0' },
+        versions: {
+          '0.3.1': {
+            dependencies: {
+              vite: 'npm:@voidzero-dev/vite-plus-core@0.3.1',
+              vitest: '4.1.11',
+            },
+          },
+          '0.4.0': {
+            dependencies: {
+              vite: 'npm:@voidzero-dev/vite-plus-core@0.4.0',
+              vitest: '4.2.0',
+            },
+          },
+          '1.10.0': {
+            dependencies: {
+              vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000',
+              vitest: '5.1.2',
+            },
+          },
+        },
+      });
     vi.mocked(getBranchCommit).mockReturnValue(fakeSha('base'));
     localDir = await dir({ unsafeCleanup: true });
     GlobalConfig.set({ binarySource: 'docker', localDir: localDir.path });
@@ -202,6 +233,92 @@ describe('modules/manager/npm/vite-plus', () => {
 
     expect(execMock).not.toHaveBeenCalled();
     expect(getFileMock).not.toHaveBeenCalled();
+  });
+
+  it.each`
+    scenario           | core          | runner     | provider   | depName                  | expected
+    ${'upgrade'}       | ${'8.3.8000'} | ${'5.1.0'} | ${'5.1.0'} | ${'vite-plus'}           | ${'1.10.0'}
+    ${'aligned'}       | ${'8.4.2000'} | ${'5.1.2'} | ${'5.1.2'} | ${'vite-plus'}           | ${'1.10.0'}
+    ${'provider-only'} | ${'8.4.2000'} | ${'5.1.2'} | ${'5.1.3'} | ${'@vitest/coverage-v8'} | ${'5.1.2'}
+  `(
+    'validates a pnpm catalog against the selected Vite+ release: $scenario',
+    async ({ core, runner, provider, depName, expected }) => {
+      const proposed = codeBlock`
+        catalog:
+          vite-plus: 1.10.0
+          vite: npm:@voidzero-dev/vite-plus-core@${core}
+          vitest: ${runner}
+          '@vitest/coverage-v8': ${provider}
+      `;
+      const aligned = codeBlock`
+        catalog:
+          vite-plus: 1.10.0
+          vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+          vitest: 5.1.2
+          '@vitest/coverage-v8': 5.1.2
+      `;
+      const path = 'pnpm-workspace.yaml';
+      const target = depName === 'vite-plus' ? '1.10.0' : provider;
+      const updateConfig = config(proposed, depName, target);
+      updateConfig.packageFileName = path;
+      updateConfig.upgrades[0].packageFile = path;
+      updateConfig.upgrades[0].depType = 'pnpm.catalog.default';
+      const files = packageFiles();
+      files.npm![0].packageFile = path;
+      files.npm![0].deps![0].lockedVersion =
+        depName === 'vite-plus' ? '1.7.0' : '1.10.0';
+      await mockFiles({ [path]: aligned });
+      const replacement = {
+        path,
+        kind: 'pnpmWorkspace',
+        before: proposed,
+        after: aligned,
+      };
+      mockPlan(() => ({
+        schemaVersion: 1,
+        tool: { name: 'vite-plus', version: '1.10.0' },
+        workspace: '.',
+        replacements: proposed === aligned ? [] : [replacement],
+      }));
+
+      const results = await reconcile(updateConfig, files);
+
+      expect(results).toContainEqual({
+        file: { type: 'addition', path, contents: aligned },
+      });
+      expect(results.filter(({ artifactError }) => artifactError)).toEqual([]);
+      expect(updateConfig.upgrades[0].newValue).toBe(expected);
+    },
+  );
+
+  it('rejects matching Vitest pins from a different Vite+ release', async () => {
+    const proposed = JSON.stringify({
+      devDependencies: {
+        'vite-plus': '1.10.0',
+        vite: 'npm:@voidzero-dev/vite-plus-core@8.4.2000',
+        vitest: '5.1.0',
+        '@vitest/coverage-v8': '5.1.0',
+      },
+    });
+    await mockFiles({ 'package.json': proposed });
+    mockPlan(() => ({
+      schemaVersion: 1,
+      tool: { name: 'vite-plus', version: '1.10.0' },
+      workspace: '.',
+      replacements: [],
+    }));
+
+    const results = await reconcile(
+      config(proposed, 'vite-plus', '1.10.0'),
+      packageFiles(),
+    );
+
+    expect(results).toContainEqual({
+      artifactError: {
+        fileName: 'package.json',
+        stderr: 'Vite+ returned inconsistent Vitest ecosystem versions',
+      },
+    });
   });
 
   it('uses the upgraded Vite+ binary to align its Vitest providers', async () => {
@@ -747,18 +864,18 @@ describe('modules/manager/npm/vite-plus', () => {
 
   it.each`
     forkPoint          | main                              | automerge
-    ${fakeSha('fork')} | ${packageJson('0.2.0', '4.1.11')} | ${true}
-    ${null}            | ${packageJson('0.2.0', '4.1.11')} | ${false}
-    ${null}            | ${packageJson('0.2.0', '4.0.0')}  | ${true}
+    ${fakeSha('fork')} | ${packageJson('0.2.0', '4.0.0')}  | ${true}
+    ${null}            | ${packageJson('0.2.0', '4.0.0')}  | ${false}
+    ${null}            | ${packageJson('0.2.0', '4.1.11')} | ${true}
   `(
     'compares a reused branch with its fork point $forkPoint',
     async ({ forkPoint, main, automerge }) => {
-      const branch = packageJson('0.3.1', '4.0.0');
+      const branch = packageJson('0.3.1', '4.1.11');
       vi.mocked(getBranchCommit).mockImplementation((ref) => fakeSha(ref));
       vi.mocked(getMergeBase).mockResolvedValue(forkPoint);
       vi.mocked(getFileFromCommit).mockImplementation((path) =>
         Promise.resolve(
-          path === 'package.json' ? packageJson('0.2.0', '4.0.0') : null,
+          path === 'package.json' ? packageJson('0.2.0', '4.1.11') : null,
         ),
       );
       const refFiles: Record<string, string> = {
@@ -779,8 +896,9 @@ describe('modules/manager/npm/vite-plus', () => {
       };
       updateConfig.upgrades[0].automerge = true;
 
-      await reconcile(updateConfig, packageFiles());
+      const results = await reconcile(updateConfig, packageFiles());
 
+      expect(results.filter(({ artifactError }) => artifactError)).toEqual([]);
       expect(updateConfig.upgrades[0].automerge).toBe(automerge);
     },
   );
@@ -1732,6 +1850,29 @@ describe('modules/manager/npm/vite-plus', () => {
         },
       },
     ]);
+  });
+
+  it('rejects a plan if npm has no metadata for the selected release', async () => {
+    const proposed = packageJson('1.9.0', '5.1.0');
+    await mockFiles({ 'package.json': proposed });
+    mockPlan(() => ({
+      schemaVersion: 1,
+      tool: { name: 'vite-plus', version: '1.9.0' },
+      workspace: '.',
+      replacements: [],
+    }));
+
+    const results = await reconcile(
+      config(proposed, 'vite-plus', '1.9.0'),
+      packageFiles(),
+    );
+
+    expect(results).toContainEqual({
+      artifactError: {
+        fileName: 'package.json',
+        stderr: 'Cannot verify bundled dependencies for Vite+ 1.9.0',
+      },
+    });
   });
 
   it('rejects an unexpected version inside a managed npm alias', async () => {

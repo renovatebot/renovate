@@ -26,6 +26,7 @@ import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
 import { parseSingleYaml } from '../../../util/yaml.ts';
+import { getPkgReleases } from '../../datasource/index.ts';
 import * as npmVersioning from '../../versioning/npm/index.ts';
 import type {
   ArtifactNotice,
@@ -99,12 +100,9 @@ interface NpmAlias {
   version: string;
 }
 
-interface DependencyVersionChange {
+interface ManifestDependency {
   packageName: string;
   version: string;
-}
-
-interface ManifestDependency extends DependencyVersionChange {
   file: string;
   depType: string;
   changed: boolean;
@@ -535,72 +533,39 @@ function parseNpmAlias(value: string): NpmAlias | undefined {
   };
 }
 
-function managedDependencyVersion(
+function isManagedVersionChange(
   kind: ManifestKind,
   path: readonly string[],
   before: unknown,
   after: unknown,
-): DependencyVersionChange | undefined {
+): boolean {
   if (!isString(before) || !isString(after)) {
-    return undefined;
+    return false;
   }
 
   const declaredPackageName = dependencyNameForPath(kind, path);
   if (!declaredPackageName) {
-    return undefined;
+    return false;
   }
 
   const beforeAlias = parseNpmAlias(before);
   const afterAlias = parseNpmAlias(after);
   if (beforeAlias || afterAlias) {
-    if (
-      !beforeAlias ||
-      !afterAlias ||
-      beforeAlias.packageName !== afterAlias.packageName ||
-      !isManagedPackage(afterAlias.packageName) ||
-      !npmVersioning.isValid(beforeAlias.version) ||
-      !npmVersioning.isVersion(afterAlias.version)
-    ) {
-      return undefined;
-    }
-    return {
-      packageName: afterAlias.packageName,
-      version: afterAlias.version,
-    };
+    return (
+      !!beforeAlias &&
+      !!afterAlias &&
+      beforeAlias.packageName === afterAlias.packageName &&
+      isManagedPackage(afterAlias.packageName) &&
+      npmVersioning.isValid(beforeAlias.version) &&
+      npmVersioning.isVersion(afterAlias.version)
+    );
   }
 
-  if (
-    !isManagedPackage(declaredPackageName) ||
-    !npmVersioning.isValid(before) ||
-    !npmVersioning.isVersion(after)
-  ) {
-    return undefined;
-  }
-  return { packageName: declaredPackageName, version: after };
-}
-
-function validateChangedValue(
-  kind: ManifestKind,
-  path: readonly string[],
-  before: unknown,
-  after: unknown,
-  vitePlusVersion: string,
-  state: ValidationState,
-): void {
-  const change = managedDependencyVersion(kind, path, before, after);
-  if (!change) {
-    throw new Error('Vite+ attempted an unsupported manifest change');
-  }
-  const { packageName, version } = change;
-
-  const isVitePlus =
-    packageName === VITE_PLUS_PACKAGE_NAME ||
-    packageName === VITE_PLUS_CORE_PACKAGE_NAME;
-  if (isVitePlus && version !== vitePlusVersion) {
-    throw new Error('Vite+ returned an unexpected Vite+ version');
-  }
-
-  state.changedValues += 1;
+  return (
+    isManagedPackage(declaredPackageName) &&
+    npmVersioning.isValid(before) &&
+    npmVersioning.isVersion(after)
+  );
 }
 
 function validateManifestTree(
@@ -608,7 +573,6 @@ function validateManifestTree(
   before: unknown,
   after: unknown,
   path: readonly string[],
-  vitePlusVersion: string,
   state: ValidationState,
 ): void {
   if (dequal(before, after)) {
@@ -627,14 +591,16 @@ function validateManifestTree(
         before[key],
         after[key],
         [...path, key],
-        vitePlusVersion,
         state,
       );
     }
     return;
   }
 
-  validateChangedValue(kind, path, before, after, vitePlusVersion, state);
+  if (!isManagedVersionChange(kind, path, before, after)) {
+    throw new Error('Vite+ attempted an unsupported manifest change');
+  }
+  state.changedValues += 1;
 }
 
 function dependencyTypeForPath(
@@ -692,11 +658,11 @@ function collectManifestDependencies(
   ];
 }
 
-function parseAndValidatePlan(
+async function parseAndValidatePlan(
   stdout: string,
   snapshots: ManifestSnapshot[],
   vitePlusVersion: string,
-): ValidatedPlan {
+): Promise<ValidatedPlan> {
   let rawPlan: unknown;
   try {
     rawPlan = JSON.parse(stdout);
@@ -739,7 +705,6 @@ function parseAndValidatePlan(
       parseManifest(replacement.kind, replacement.before),
       parseManifest(replacement.kind, replacement.after),
       [],
-      vitePlusVersion,
       state,
     );
     if (state.changedValues === changedValuesBefore) {
@@ -763,23 +728,53 @@ function parseAndValidatePlan(
       [],
     ),
   );
-  for (const { packageName, version } of dependencies) {
-    const isVitePlus =
-      packageName === VITE_PLUS_PACKAGE_NAME ||
-      packageName === VITE_PLUS_CORE_PACKAGE_NAME;
-    if (isVitePlus && version !== vitePlusVersion) {
+  await validateReleaseVersions(dependencies, vitePlusVersion);
+  return { plan, dependencies };
+}
+
+async function validateReleaseVersions(
+  dependencies: ManifestDependency[],
+  vitePlusVersion: string,
+): Promise<void> {
+  const companions = dependencies.filter(
+    ({ packageName }) => packageName !== VITE_PLUS_PACKAGE_NAME,
+  );
+  if (
+    dependencies.some(
+      ({ packageName, version }) =>
+        packageName === VITE_PLUS_PACKAGE_NAME && version !== vitePlusVersion,
+    )
+  ) {
+    throw new Error('Vite+ returned an unexpected Vite+ version');
+  }
+  if (!companions.length) {
+    return;
+  }
+
+  // The core alias tracks bundled Vite, not the wrapper's version.
+  const releases = await getPkgReleases({
+    datasource: 'npm',
+    packageName: VITE_PLUS_PACKAGE_NAME,
+  });
+  const bundled = releases?.releases.find(
+    (release) => release.version === vitePlusVersion,
+  )?.dependencies;
+  if (!bundled) {
+    throw new Error(
+      `Cannot verify bundled dependencies for Vite+ ${vitePlusVersion}`,
+    );
+  }
+  for (const { packageName, version } of companions) {
+    if (
+      packageName === VITE_PLUS_CORE_PACKAGE_NAME &&
+      bundled.vite !== `npm:${VITE_PLUS_CORE_PACKAGE_NAME}@${version}`
+    ) {
       throw new Error('Vite+ returned an unexpected Vite+ version');
     }
+    if (isVitestPackage(packageName) && version !== bundled.vitest) {
+      throw new Error('Vite+ returned inconsistent Vitest ecosystem versions');
+    }
   }
-  const vitestVersions = new Set(
-    dependencies
-      .filter(({ packageName }) => isVitestPackage(packageName))
-      .map(({ version }) => version),
-  );
-  if (vitestVersions.size > 1) {
-    throw new Error('Vite+ returned inconsistent Vitest ecosystem versions');
-  }
-  return { plan, dependencies };
 }
 
 function updateUpgradeTargets(
