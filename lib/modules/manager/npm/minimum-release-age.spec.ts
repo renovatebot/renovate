@@ -588,28 +588,5 @@ describe('modules/manager/npm/minimum-release-age', () => {
         }),
       ).resolves.toBeFalse();
     });
-
-    it('Yarn: uses the version which Renovate installs', async () => {
-      resolveTool('4.12.0');
-      await expect(
-        enforcesMinimumReleaseAge({
-          managerData: { yarnLock: 'some-dir/yarn.lock' },
-          minimumReleaseAgePackageManagerSync: true,
-          isLockFileMaintenance: true,
-          minimumReleaseAge: '3 days',
-          constraints: { yarn: '<5' },
-        }),
-      ).resolves.toBeTrue();
-      resolveTool('4.9.0');
-      await expect(
-        enforcesMinimumReleaseAge({
-          managerData: { yarnLock: 'some-dir/yarn.lock' },
-          minimumReleaseAgePackageManagerSync: true,
-          isLockFileMaintenance: true,
-          minimumReleaseAge: '3 days',
-          constraints: { yarn: '<4.10' },
-        }),
-      ).resolves.toBeFalse();
-    });
   });
 });

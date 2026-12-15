@@ -364,7 +364,7 @@ Yarn enforces the minimum release age during lock file maintenance of a `yarn.lo
 - `minimumReleaseAge` or the project's Yarn setting is set, and
 - no scope of `npmScopes` has an age which is `0` or smaller than the `minimumReleaseAge` of lock file maintenance, and
 - the `.yarnrc.yml` has no `npmPreapprovedPackages`, as Yarn applies no minimum release age to the packages it lists, and
-- the Yarn version used is v4.10.0 or later, or, with `binarySource=install` or `binarySource=docker`, the version which Renovate installs for the constraint is
+- the Yarn version used is v4.10.0 or later
 
 Renovate reads the Yarn version from the `constraints` config, the `package.json` (`devEngines`, `volta`, `packageManager` or `engines`), or the extracted constraints of tool managers.
 For the workspace packages and the `.yarnrc.yml`, Renovate uses the `constraints` config, or else the Yarn version of the `package.json` next to the `yarn.lock`.
