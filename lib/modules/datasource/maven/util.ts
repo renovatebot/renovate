@@ -217,14 +217,18 @@ export async function downloadHttpProtocol(
         return Result.err({ type: 'unknown', err });
       }
 
-      const failedUrl = url;
+      const failedUrlMeta = getFailedUrlMeta(err, url);
+      const { failedUrl } = failedUrlMeta;
+      const mirrorMarker = failedUrlMeta.mirror
+        ? ' (urlReplacements mirror)'
+        : '';
       if ([HOST_BLOCKED, HOST_DISABLED].includes(err.message)) {
-        logger.trace({ failedUrl }, refusedHostMessage(err));
+        logger.trace(failedUrlMeta, refusedHostMessage(err));
         return Result.err({ type: 'host-disabled' });
       }
 
       if (isNotFoundError(err)) {
-        logger.trace({ failedUrl }, `Url not found`);
+        logger.trace(failedUrlMeta, `Url not found`);
         const isMirror = isUrlReplacedError(err);
         if (notFoundCacheKey) {
           await packageCache.set(
@@ -240,17 +244,15 @@ export async function downloadHttpProtocol(
         return Result.err({ type: 'not-found' });
       }
 
-      const failedUrlMeta = getFailedUrlMeta(err, url);
       if (isHostError(err)) {
-        logger.debug(failedUrlMeta, 'Cannot connect to host');
+        logger.debug(`Cannot connect to host ${failedUrl}${mirrorMarker}`);
         return Result.err({ type: 'host-error' });
       }
 
       if (isPermissionsIssue(err)) {
         if (failedUrlMeta.mirror) {
           logger.debug(
-            failedUrlMeta,
-            'Dependency lookup unauthorized by the urlReplacements mirror',
+            `Dependency lookup unauthorized by the urlReplacements mirror ${failedUrl}`,
           );
         } else {
           logger.debug(
@@ -283,12 +285,14 @@ export async function downloadHttpProtocol(
       }
 
       if (isConnectionError(err)) {
-        logger.debug(failedUrlMeta, 'Connection refused to maven registry');
+        logger.debug(
+          `Connection refused to maven registry ${failedUrl}${mirrorMarker}`,
+        );
         return Result.err({ type: 'connection-error' });
       }
 
       if (isUnsupportedHostError(err)) {
-        logger.debug(failedUrlMeta, 'Unsupported host');
+        logger.debug(`Unsupported host ${failedUrl}${mirrorMarker}`);
         return Result.err({ type: 'unsupported-host' });
       }
 

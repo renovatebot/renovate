@@ -2,7 +2,10 @@ import { vi } from 'vitest';
 import * as httpMock from '~test/http-mock.ts';
 import { logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
-import { HOST_DISABLED } from '../../../constants/error-messages.ts';
+import {
+  HOST_BLOCKED,
+  HOST_DISABLED,
+} from '../../../constants/error-messages.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
@@ -276,8 +279,7 @@ describe('modules/datasource/maven/util', () => {
             err: { type: 'permission-issue' } satisfies MavenFetchError,
           });
           expect(logger.logger.debug).toHaveBeenCalledWith(
-            { failedUrl: mirrorPomUrl, mirror: true },
-            'Dependency lookup unauthorized by the urlReplacements mirror',
+            `Dependency lookup unauthorized by the urlReplacements mirror ${mirrorPomUrl}`,
           );
           expect(logger.logger.debug).not.toHaveBeenCalledWith(
             expect.stringContaining('Please add authentication'),
@@ -298,20 +300,18 @@ describe('modules/datasource/maven/util', () => {
           await downloadHttpProtocol(http, pomUrl);
 
           expect(logger.logger.debug).toHaveBeenCalledWith(
-            { failedUrl: pomUrl, mirror: true },
-            'Dependency lookup unauthorized by the urlReplacements mirror',
+            `Dependency lookup unauthorized by the urlReplacements mirror ${pomUrl}`,
           );
         });
 
         it.each`
-          name                     | code              | errorName                     | level      | message
-          ${'a timeout'}           | ${'ETIMEDOUT'}    | ${undefined}                  | ${'debug'} | ${'Cannot connect to host'}
-          ${'a connection error'}  | ${'ECONNREFUSED'} | ${undefined}                  | ${'debug'} | ${'Connection refused to maven registry'}
-          ${'an unsupported host'} | ${undefined}      | ${'UnsupportedProtocolError'} | ${'debug'} | ${'Unsupported host'}
-          ${'an unknown error'}    | ${undefined}      | ${undefined}                  | ${'info'}  | ${'Unknown HTTP download error'}
+          name                     | code              | errorName                     | message
+          ${'a timeout'}           | ${'ETIMEDOUT'}    | ${undefined}                  | ${'Cannot connect to host'}
+          ${'a connection error'}  | ${'ECONNREFUSED'} | ${undefined}                  | ${'Connection refused to maven registry'}
+          ${'an unsupported host'} | ${undefined}      | ${'UnsupportedProtocolError'} | ${'Unsupported host'}
         `(
           'logs the mirror url for $name of the mirror',
-          async ({ code, errorName, level, message }) => {
+          async ({ code, errorName, message }) => {
             const http = partial<Http>({
               getText: () =>
                 Promise.reject(
@@ -328,14 +328,63 @@ describe('modules/datasource/maven/util', () => {
 
             await downloadHttpProtocol(http, pomUrl);
 
-            expect(
-              logger.logger[level as 'debug' | 'info'],
-            ).toHaveBeenCalledWith(
-              expect.objectContaining({
-                failedUrl: mirrorPomUrl,
-                mirror: true,
-              }),
-              message,
+            expect(logger.logger.debug).toHaveBeenCalledWith(
+              `${message} ${mirrorPomUrl} (urlReplacements mirror)`,
+            );
+          },
+        );
+
+        it('logs the mirror url for an unknown error of the mirror', async () => {
+          const http = partial<Http>({
+            getText: () =>
+              Promise.reject(
+                httpError({
+                  request: {
+                    url: mirrorPomUrl,
+                    context: { urlReplaced: true },
+                  },
+                }),
+              ),
+          });
+
+          await downloadHttpProtocol(http, pomUrl);
+
+          expect(logger.logger.info).toHaveBeenCalledWith(
+            expect.objectContaining({
+              failedUrl: mirrorPomUrl,
+              mirror: true,
+            }),
+            'Unknown HTTP download error',
+          );
+        });
+
+        it.each`
+          name                 | message            | code
+          ${'a blocked host'}  | ${HOST_BLOCKED}    | ${undefined}
+          ${'a disabled host'} | ${HOST_DISABLED}   | ${undefined}
+          ${'a missing url'}   | ${'unknown error'} | ${'ENOTFOUND'}
+        `(
+          'traces the mirror url for $name of the mirror',
+          async ({ message, code }) => {
+            const http = partial<Http>({
+              getText: () =>
+                Promise.reject(
+                  httpError({
+                    message,
+                    code,
+                    request: {
+                      url: mirrorPomUrl,
+                      context: { urlReplaced: true },
+                    },
+                  }),
+                ),
+            });
+
+            await downloadHttpProtocol(http, pomUrl);
+
+            expect(logger.logger.trace).toHaveBeenCalledWith(
+              { failedUrl: mirrorPomUrl, mirror: true },
+              expect.any(String),
             );
           },
         );
