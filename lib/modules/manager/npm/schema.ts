@@ -112,7 +112,7 @@ export const PnpmWorkspaceFile = Yaml.pipe(
     .object({
       packages: Nullish(z.array(z.string())),
       minimumReleaseAge: Nullish(z.number()),
-      minimumReleaseAgeExclude: z.array(z.string()).optional(),
+      minimumReleaseAgeExclude: Nullish(z.array(z.string())),
       overrides: Nullish(z.record(z.string(), z.string())),
       registry: Nullish(z.string()),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.

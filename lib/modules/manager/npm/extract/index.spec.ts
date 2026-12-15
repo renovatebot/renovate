@@ -1878,7 +1878,7 @@ describe('modules/manager/npm/extract/index', () => {
       ]);
     });
 
-    it.each(['packages', 'overrides'])(
+    it.each(['packages', 'minimumReleaseAgeExclude', 'overrides'])(
       'extracts pnpm workspace yaml files with an empty %s key',
       async (key) => {
         fs.readLocalFile.mockResolvedValueOnce(codeBlock`
