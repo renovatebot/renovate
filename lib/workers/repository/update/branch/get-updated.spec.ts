@@ -1350,6 +1350,167 @@ describe('workers/repository/update/branch/get-updated', () => {
       });
     });
 
+    describe('lock file update without updateLockedDependency on reuse', () => {
+      beforeEach(() => {
+        config.reuseExistingBranch = true;
+        git.getFile.mockResolvedValue('existing content');
+      });
+
+      it('rebases and updates artifacts once', async () => {
+        config.upgrades.push({
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
+          branchName: '',
+          depName: 'requests',
+          isLockfileUpdate: true,
+        });
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          },
+        ]);
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: false,
+          updatedArtifacts: [
+            {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          ],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'requirements.in',
+              contents: 'existing content',
+            },
+          ],
+        });
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
+      });
+
+      it('rebases once for a lock file update after an unchanged upgrade', async () => {
+        config.upgrades.push(
+          {
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
+            branchName: '',
+            depName: 'django',
+          },
+          {
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
+            branchName: '',
+            depName: 'requests',
+            isLockfileUpdate: true,
+          },
+        );
+        autoReplace.doAutoReplace
+          .mockResolvedValueOnce('existing content')
+          .mockResolvedValueOnce('new content');
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          },
+        ]);
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toMatchObject({
+          reuseExistingBranch: false,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'requirements.in',
+              contents: 'new content',
+            },
+          ],
+        });
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
+      });
+
+      it('keeps the branch when the manager has no updateArtifacts', async () => {
+        config.upgrades.push({
+          packageFile: 'index.html',
+          manager: 'html',
+          branchName: '',
+          isLockfileUpdate: true,
+        });
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: true,
+          updatedArtifacts: [],
+          updatedPackageFiles: [],
+        });
+      });
+
+      it('keeps the branch when skipArtifactsUpdate is set', async () => {
+        config.skipArtifactsUpdate = true;
+        config.upgrades.push({
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
+          branchName: '',
+          isLockfileUpdate: true,
+        });
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: true,
+          updatedArtifacts: [],
+          updatedPackageFiles: [],
+        });
+        expect(pipCompile.updateArtifacts).not.toHaveBeenCalled();
+      });
+
+      it.each(['already-updated', 'unsupported'] as const)(
+        'keeps the branch for updateLockedDependency status %s',
+        async (status) => {
+          config.upgrades.push({
+            packageFile: 'package.json',
+            lockFile: 'package-lock.json',
+            manager: 'npm',
+            branchName: '',
+            isLockfileUpdate: true,
+          });
+          npm.updateLockedDependency.mockResolvedValueOnce({ status });
+
+          const res = await getUpdatedPackageFiles(config);
+
+          expect(res).toEqual({
+            artifactErrors: [],
+            artifactNotices: [],
+            reuseExistingBranch: true,
+            updatedArtifacts: [],
+            updatedPackageFiles: [],
+          });
+        },
+      );
+    });
+
     it('does not update artifacts when skipArtifactsUpdate=true', async () => {
       const branchName = 'renovate/wheel-0.x';
       const updateType = 'patch';
