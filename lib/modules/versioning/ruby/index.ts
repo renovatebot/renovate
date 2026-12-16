@@ -120,7 +120,7 @@ function getNewValue({
   if (isVersion(currentValue)) {
     newValue =
       hasVersionPrefix(currentValue) && !hasVersionPrefix(newVersion)
-        ? `v${newVersion}`
+        ? `${currentValue.charAt(0)}${newVersion}`
         : newVersion;
   } else if (currentValue.replace(regEx(/^=\s*/), '') === currentVersion) {
     newValue = currentValue.replace(currentVersion, newVersion);
