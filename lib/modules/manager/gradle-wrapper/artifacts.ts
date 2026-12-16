@@ -136,6 +136,39 @@ export async function updateLockFiles(
   });
 }
 
+async function runWrapperTask(
+  cmd: string,
+  gradlewFile: string,
+  config: UpdateArtifactsConfig,
+): Promise<void> {
+  logger.debug(`Updating gradle wrapper: "${cmd}"`);
+  const execOptions: ExecOptions = {
+    cwdFile: gradlewFile,
+    docker: {},
+    extraEnv,
+    toolConstraints: [
+      {
+        toolName: 'java',
+        constraint: await resolveToolConstraint(config, 'java', () =>
+          getJavaConstraint(config.currentValue, gradlewFile),
+        ),
+      },
+    ],
+  };
+  try {
+    await exec(cmd, execOptions);
+  } catch (err) {
+    // istanbul ignore if
+    if (err.message === TEMPORARY_ERROR) {
+      throw err;
+    }
+    logger.warn(
+      { err },
+      'Error executing gradle wrapper update command. This may not necessarily be a blocker to the update, so please verify with the gradle wrapper output logs.',
+    );
+  }
+}
+
 export async function updateArtifacts({
   packageFileName,
   newPackageFileContent,
@@ -150,14 +183,6 @@ export async function updateArtifacts({
     let cmd = await prepareGradleCommand(gradlewFile);
     if (!cmd) {
       logger.info('No gradlew found - skipping Artifacts update');
-      return null;
-    }
-
-    if (!isGradleExecutionAllowed(gradlewFile)) {
-      logger.trace(
-        'Not allowed to execute gradle due to allowedUnsafeExecutions - aborting update',
-      );
-
       return null;
     }
 
@@ -185,30 +210,11 @@ export async function updateArtifacts({
     } else {
       cmd += ` --gradle-version ${quote(config.newValue!)}`;
     }
-    logger.debug(`Updating gradle wrapper: "${cmd}"`);
-    const execOptions: ExecOptions = {
-      cwdFile: gradlewFile,
-      docker: {},
-      extraEnv,
-      toolConstraints: [
-        {
-          toolName: 'java',
-          constraint: await resolveToolConstraint(config, 'java', () =>
-            getJavaConstraint(config.currentValue, gradlewFile),
-          ),
-        },
-      ],
-    };
-    try {
-      await exec(cmd, execOptions);
-    } catch (err) {
-      // istanbul ignore if
-      if (err.message === TEMPORARY_ERROR) {
-        throw err;
-      }
-      logger.warn(
-        { err },
-        'Error executing gradle wrapper update command. This may not necessarily be a blocker to the update, so please verify with the gradle wrapper output logs.',
+    if (isGradleExecutionAllowed(gradlewFile)) {
+      await runWrapperTask(cmd, gradlewFile, config);
+    } else {
+      logger.trace(
+        'Not allowed to execute gradle due to allowedUnsafeExecutions - skipping the wrapper task',
       );
     }
 
