@@ -11,6 +11,7 @@ import type {
   PolicyEvaluationRecord,
 } from 'azure-devops-node-api/interfaces/PolicyInterfaces.js';
 import { logger } from '../../../logger/index.ts';
+import { isNotNullOrUndefined } from '../../../util/array.ts';
 import { streamToString } from '../../../util/streams.ts';
 import { getNewBranchName } from '../util.ts';
 import * as azureApi from './azure-got-wrapper.ts';
@@ -135,6 +136,39 @@ const policyKeyByStrategy: Record<
   [GitPullRequestMergeStrategy.RebaseMerge]: 'allowRebaseMerge',
 };
 
+/**
+ * How specific a policy scope is for this repository and branch, compared
+ * element by element: a repository-level scope wins over a project-wide one
+ * (`repositoryId: null`), then `Exact` wins over `Prefix` over
+ * `DefaultBranch`, then a longer prefix wins over a shorter one.
+ */
+type Specificity = [
+  repositoryMatch: number,
+  matchKindRank: number,
+  prefixLength: number,
+];
+
+const matchKindRank = { DefaultBranch: 0, Prefix: 1, Exact: 2 } as const;
+
+function compareSpecificity(a: Specificity, b: Specificity): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/**
+ * Returns the first strategy, in the order of GitPullRequestMergeStrategy,
+ * that every given policy allows.
+ */
+function findStrategyAllowedByAll(
+  policies: MergeStrategyPolicyConfiguration[],
+): GitPullRequestMergeStrategy | undefined {
+  for (const [key, policyKey] of Object.entries(policyKeyByStrategy)) {
+    if (policies.every((policy) => policy[policyKey] === true)) {
+      return parseInt(key, 10) satisfies GitPullRequestMergeStrategy;
+    }
+  }
+  return undefined;
+}
+
 export async function getMergeMethod(
   repoId: string,
   project: string,
@@ -149,43 +183,81 @@ export async function getMergeMethod(
     refName?: string;
     matchKind: 'Prefix' | 'Exact' | 'DefaultBranch';
   }
-  function isRelevantScope(scope: Scope): boolean {
+  /** Returns `null` when the scope does not apply to this repository and branch. */
+  function getScopeSpecificity(scope: Scope): Specificity | null {
+    const repositoryMatch = scope.repositoryId === repoId ? 1 : 0;
     // TODO: types (#22198)
     const isDefaultBranchRef =
       !branchRef || branchRef === `refs/heads/${defaultBranch!}`;
     if (scope.matchKind === 'DefaultBranch' && isDefaultBranchRef) {
-      return true;
+      return [repositoryMatch, matchKindRank.DefaultBranch, 0];
     }
     if (scope.repositoryId !== repoId && scope.repositoryId !== null) {
-      return false;
+      return null;
     }
     if (!branchRef) {
-      return true;
+      return [repositoryMatch, matchKindRank.DefaultBranch, 0];
     }
-    // TODO #22198
-    return scope.matchKind === 'Exact'
-      ? scope.refName === branchRef
-      : branchRef.startsWith(scope.refName!);
+    if (scope.matchKind === 'Exact') {
+      return scope.refName === branchRef
+        ? [repositoryMatch, matchKindRank.Exact, 0]
+        : null;
+    }
+    if (!scope.refName || !branchRef.startsWith(scope.refName)) {
+      return null;
+    }
+    return [repositoryMatch, matchKindRank.Prefix, scope.refName.length];
   }
 
+  function getPolicySpecificity(
+    policy: PolicyConfiguration,
+  ): Specificity | null {
+    return (policy.settings.scope as Scope[])
+      .map(getScopeSpecificity)
+      .filter(isNotNullOrUndefined)
+      .reduce<Specificity | null>(
+        (best, specificity) =>
+          !best || compareSpecificity(specificity, best) > 0
+            ? specificity
+            : best,
+        null,
+      );
+  }
+
+  // The API does not return the most specific policy first, so rank them
   const policyConfigurations = (
     await (
       await azureApi.policyApi()
     ).getPolicyConfigurations(project, undefined, mergePolicyGuid)
   )
-    .filter((p: PolicyConfiguration) => p.settings.scope.some(isRelevantScope))
-    .map((p: PolicyConfiguration) => p.settings)[0];
+    .filter((policy) => policy.isEnabled !== false)
+    .map((policy: PolicyConfiguration) => ({
+      policy,
+      specificity: getPolicySpecificity(policy),
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is { policy: PolicyConfiguration; specificity: Specificity } =>
+        entry.specificity !== null,
+    )
+    .sort((a, b) => compareSpecificity(b.specificity, a.specificity))
+    .map(({ policy }) => policy.settings as MergeStrategyPolicyConfiguration);
 
   logger.debug(
     { policyConfigurations },
     // TODO: types (#22198)
-    `getMergeMethod(branchRef=${branchRef!}) determining mergeMethod from matched policy`,
+    `getMergeMethod(branchRef=${branchRef!}) determining mergeMethod from matched policies`,
   );
 
-  // Note that this will iterate in the order of GitPullRequestMergeStrategy
-  for (const [key, policyKey] of Object.entries(policyKeyByStrategy)) {
-    if (policyConfigurations?.[policyKey] === true) {
-      const method = parseInt(key, 10) satisfies GitPullRequestMergeStrategy;
+  if (policyConfigurations.length) {
+    // Prefer a strategy that every matching policy allows, as it works
+    // whether Azure DevOps enforces all of them or only the most specific one.
+    // If there is none, follow the most specific policy.
+    const method =
+      findStrategyAllowedByAll(policyConfigurations) ??
+      findStrategyAllowedByAll(policyConfigurations.slice(0, 1));
+    if (method !== undefined) {
       logger.debug(
         { policyConfigurations },
         `getMergeMethod(branchRef=${branchRef!})=${GitPullRequestMergeStrategy[method]}`,
