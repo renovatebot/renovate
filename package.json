@@ -231,6 +231,7 @@
     "jsonata": "2.2.1",
     "jsonc-weaver": "0.3.1",
     "klona": "2.0.6",
+    "long": "5.3.2",
     "luxon": "3.7.2",
     "markdown-it": "15.0.3",
     "markdown-table": "3.1.0",
