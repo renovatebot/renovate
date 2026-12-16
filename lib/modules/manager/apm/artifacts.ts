@@ -1,10 +1,10 @@
 import { isNonEmptyArray } from '@sindresorhus/is';
+import semver from 'semver';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
-  deleteLocalFile,
   getSiblingFileName,
   readLocalFile,
   writeLocalFile,
@@ -41,23 +41,41 @@ export async function updateArtifacts({
 
   try {
     await writeLocalFile(packageFileName, newPackageFileContent);
-    if (isLockFileMaintenance) {
-      await deleteLocalFile(lockFileName);
-    }
 
+    const apmConstraint = await resolveToolConstraint(config, 'apm');
+    // Renovate runs commands with `CI=true`, which makes APM 0.37.0+ install
+    // as `--frozen`.
+    const supportsNoFrozen = apmConstraint
+      ? semver.intersects(apmConstraint, '>=0.37.0')
+      : true;
     const execOptions: ExecOptions = {
       cwdFile: packageFileName,
       docker: {},
       toolConstraints: [
         {
           toolName: 'apm',
-          constraint: await resolveToolConstraint(config, 'apm'),
+          constraint: apmConstraint,
         },
       ],
     };
-    await exec('apm install', execOptions);
+    // Plain `apm install` only syncs the lockfile to the manifest. For lock
+    // file maintenance, `--update` re-resolves each dependency to the latest
+    // ref `apm.yml` allows, without editing `apm.yml`. (`apm update` would also
+    // move full-SHA pins in `apm.yml`, which is for Renovate's own updates.)
+    //
+    // The lockfile stays in place. It is APM's record of which deployed files
+    // it owns, so without it `apm install` skips the committed files as
+    // unmanaged: the ownership ledger and file hashes are lost, and when a ref
+    // moves, the deployed files stay at the old version.
+    let cmd = 'apm install';
+    if (isLockFileMaintenance) {
+      cmd += ' --update';
+    } else if (supportsNoFrozen) {
+      cmd += ' --no-frozen';
+    }
+    await exec(cmd, execOptions);
 
-    // `apm install` regenerates the lockfile and re-deploys the harness
+    // The command regenerates the lockfile and re-deploys the harness
     // directories (`.github/`, `.claude/`, ...) that APM consumers commit, so
     // return every file it changed - not just the lockfile - or the committed
     // instruction files go stale after a bump. `apm_modules/` is the gitignored
