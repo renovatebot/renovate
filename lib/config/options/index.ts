@@ -1733,6 +1733,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'azureBypassPolicyTypeIds',
+    scopes: sharedScopes,
     description: 'A list of policy type IDs (UUID) allowed to be bypassed',
     type: 'array',
     subType: 'string',
@@ -1742,6 +1743,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'azureBypassPolicyReason',
+    scopes: sharedScopes,
     description: 'The `reason` to use when bypassing policies on Azure DevOps.',
     type: 'string',
     default: 'Auto-merge by Renovate',
