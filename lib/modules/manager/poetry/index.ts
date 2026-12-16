@@ -5,7 +5,11 @@ import { GithubReleasesDatasource } from '../../datasource/github-releases/index
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../../datasource/gitlab-tags/index.ts';
 import { PypiDatasource } from '../../datasource/pypi/index.ts';
-import type { MinimumReleaseAgeSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
+import { poetryMinReleaseAgeVersion } from './minimum-release-age.ts';
 
 export { bumpPackageVersion } from '../pep621/update.ts';
 export { updateArtifacts } from './artifacts.ts';
@@ -13,17 +17,20 @@ export { extractPackageFile } from './extract.ts';
 export { updateLockedDependency } from './update-locked.ts';
 
 export const supersedesManagers = ['pep621'];
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['poetry.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['poetry.lock'],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 
 export const url = 'https://python-poetry.org/docs';
 export const categories: Category[] = ['python'];
 
 export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
   poetry: {
-    passesMinimumReleaseAge: '>=2.4.0',
-    note: 'Sets `POETRY_SOLVER_MIN_RELEASE_AGE`, rounded up to whole days. Older Poetry versions ignore it.',
+    passesMinimumReleaseAge: `>=${poetryMinReleaseAgeVersion}`,
+    readsConfiguredAge: `>=${poetryMinReleaseAgeVersion}`,
+    note: 'Sets `POETRY_SOLVER_MIN_RELEASE_AGE`. If `minimumReleaseAgePackageManagerSync` is enabled, also reads `poetry.toml`, see [Poetry](#poetry).',
   },
 };
 

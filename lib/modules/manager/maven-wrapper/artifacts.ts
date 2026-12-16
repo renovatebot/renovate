@@ -34,6 +34,20 @@ import { resolveToolConstraint } from '../util.ts';
 const http = new Http('maven-wrapper');
 const DEFAULT_MAVEN_REPO_URL = 'https://repo.maven.apache.org/maven2';
 
+export function isMavenWrapperExecutionAllowed(command: string): boolean {
+  const allowlist = GlobalConfig.get('allowedUnsafeExecutions');
+
+  if (!allowlist.includes('mavenWrapper')) {
+    logger.once.warn(
+      { command },
+      'Maven wrapper command was requested to run, but `mavenWrapper` is not permitted in the allowedUnsafeExecutions',
+    );
+    return false;
+  }
+
+  return true;
+}
+
 function getChecksumFromUrl(url: string): Promise<string> {
   return withCache(
     {
@@ -253,6 +267,7 @@ export async function updateArtifacts({
     );
     const hadWrapperChecksum =
       newPackageFileContent.includes('wrapperSha256Sum=');
+    const hadAnyChecksum = hadWrapperChecksum || hadDistributionChecksum;
     const originalDistributionType = getDistributionType(newPackageFileContent);
 
     // Skip if no relevant updates
@@ -275,11 +290,18 @@ export async function updateArtifacts({
         logger.info('No mvnw found - skipping Artifacts update');
         return null;
       }
+
+      if (!isMavenWrapperExecutionAllowed(cmd)) {
+        logger.trace(
+          'Not allowed to execute mvnw due to allowedUnsafeExecutions - aborting update',
+        );
+        return null;
+      }
     }
 
     // Delete old maven-wrapper.jar if checksums exist and wrapper:wrapper will run
     // This prevents checksum validation failure when wrapper:wrapper runs
-    if (hasWrapperUpdate && (hadWrapperChecksum || hadDistributionChecksum)) {
+    if (hasWrapperUpdate && hadAnyChecksum) {
       const jarPath = packageFileName.replace(
         'maven-wrapper.properties',
         'maven-wrapper.jar',
@@ -297,7 +319,7 @@ export async function updateArtifacts({
     // Strip checksum lines before running wrapper:wrapper to avoid validation failure
     // (mvnw would try to validate NEW jar against OLD checksum)
     let contentToWrite = newPackageFileContent;
-    if (hasWrapperUpdate && (hadWrapperChecksum || hadDistributionChecksum)) {
+    if (hasWrapperUpdate && hadAnyChecksum) {
       contentToWrite = contentToWrite
         .replace(regEx(/^distributionSha256Sum=.*\n?/m), '')
         .replace(regEx(/^wrapperSha256Sum=.*\n?/m), '');
