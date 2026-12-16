@@ -5,6 +5,7 @@ import { DartDatasource } from '../../datasource/dart/index.ts';
 import { DartVersionDatasource } from '../../datasource/dart-version/index.ts';
 import { FlutterVersionDatasource } from '../../datasource/flutter-version/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
+import { id as npmVersioningId } from '../../versioning/npm/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import type { Pubspec } from './schema.ts';
 import { parsePubspec } from './utils.ts';
@@ -99,6 +100,7 @@ function extractDart(pubspec: Pubspec): PackageDependency[] {
       depName: 'dart',
       currentValue: pubspec.environment.sdk,
       datasource: DartVersionDatasource.id,
+      versioning: npmVersioningId,
     },
   ];
 }
@@ -114,6 +116,7 @@ function extractFlutter(pubspec: Pubspec): PackageDependency[] {
       depName: 'flutter',
       currentValue,
       datasource: FlutterVersionDatasource.id,
+      versioning: npmVersioningId,
     },
   ];
 }
