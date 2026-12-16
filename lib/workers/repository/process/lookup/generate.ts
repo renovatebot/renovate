@@ -75,9 +75,9 @@ export async function generateUpdate(
   update.newMajor = versioningApi.getMajor(newVersion)!;
   update.newMinor = versioningApi.getMinor(newVersion)!;
   update.newPatch = versioningApi.getPatch(newVersion)!;
-  // `getNewValue` needs the release-resolved version to preserve its prefix
-  // style, while update classification describes the upgrade from the locked
-  // version when one exists.
+  // `getNewValue` receives the release-resolved version for pinned values to
+  // preserve the published prefix style, while update classification describes
+  // the upgrade from the locked version when one exists.
   const updateFromVersion = config.lockedVersion ?? currentVersion;
   if (!update.updateType && !updateFromVersion) {
     logger.debug({ update }, 'Update has no currentVersion');

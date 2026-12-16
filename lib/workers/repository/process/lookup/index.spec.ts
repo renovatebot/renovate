@@ -2994,6 +2994,8 @@ describe('workers/repository/process/lookup/index', () => {
     it('keeps a bare current value bare when the locked version is bare', async () => {
       config.currentValue = '2.7.1';
       config.lockedVersion = '2.7.1';
+      config.manager = 'mise';
+      config.rangeStrategy = 'update-lockfile';
       config.packageName = 'jdx/jactionlint';
       config.datasource = GithubReleasesDatasource.id;
       config.versioning = semverCoercedVersioningId;
@@ -3059,6 +3061,28 @@ describe('workers/repository/process/lookup/index', () => {
       expect(updates[0]).toMatchObject({
         newValue: '2.7.2',
         newVersion: 'v2.7.2',
+      });
+    });
+
+    it('falls back to the locked version when no release matches a pinned value', async () => {
+      config.currentValue = '9.9.9';
+      config.lockedVersion = '9.9.9';
+      config.rangeStrategy = 'pin';
+      config.packageName = 'jdx/jactionlint';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverCoercedVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v9.9.10' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: 'v9.9.10',
+        newVersion: 'v9.9.10',
       });
     });
 

@@ -324,6 +324,27 @@ export async function lookupUpdates(
 
       res.currentVersion = currentVersion;
 
+      // `getNewValue` needs the version resolved from the release list for
+      // pinned values, so it can preserve the published version's prefix
+      // style. This matters under update-lockfile, where `currentVersion`
+      // above is the locked version.
+      let newValueCurrentVersion = config.lockedVersion ?? currentVersion;
+      if (
+        !isUndefined(config.lockedVersion) &&
+        compareValue &&
+        versioningApi.isSingleVersion(compareValue)
+      ) {
+        newValueCurrentVersion =
+          resolveCurrentVersion(
+            compareValue,
+            undefined,
+            versioningApi,
+            rangeStrategy,
+            latestVersion,
+            allVersions,
+          ) ?? newValueCurrentVersion;
+      }
+
       // Use lockedVersion for the timestamp lookup when available, because
       // res.currentVersion is later overwritten to lockedVersion (see below).
       // Without this, strategies like "replace" would compute the timestamp
@@ -465,7 +486,7 @@ export async function lookupUpdates(
           // TODO #22198
 
           rangeStrategy!,
-          currentVersion,
+          newValueCurrentVersion,
           bucket,
           release,
           allReleaseVersions,
