@@ -1,4 +1,4 @@
-import { isBoolean, isString } from '@sindresorhus/is';
+import { isString } from '@sindresorhus/is';
 import upath from 'upath';
 import { partial } from '~test/util.ts';
 import { getToolConfig } from '../../util/exec/containerbase.ts';
@@ -34,24 +34,12 @@ describe('modules/manager/index', () => {
     }
   });
 
-  describe('lockFileNames', () => {
+  describe('lockFileMaintenanceSupport', () => {
     for (const [name, mgr] of [...manager.getManagers()].filter(
-      ([_, mgr]) => mgr.supportsLockFileMaintenance,
+      ([_, mgr]) => mgr.lockFileMaintenanceSupport,
     )) {
-      it(`has lockFileNames for ${name}`, () => {
-        expect(mgr.lockFileNames).toBeNonEmptyArray();
-      });
-    }
-  });
-
-  describe('lockFileMaintenanceIsDelegatedToPackageManager', () => {
-    for (const [name, mgr] of [...manager.getManagers()].filter(
-      ([_, mgr]) => mgr.supportsLockFileMaintenance,
-    )) {
-      it(`has lockFileMaintenanceIsDelegatedToPackageManager for ${name}`, () => {
-        expect(mgr.lockFileMaintenanceIsDelegatedToPackageManager).toSatisfy(
-          (value) => isBoolean(value) || isString(value),
-        );
+      it(`has lock file names for ${name}`, () => {
+        expect(mgr.lockFileMaintenanceSupport?.fileNames).toBeNonEmptyArray();
       });
     }
   });
@@ -69,6 +57,7 @@ describe('modules/manager/index', () => {
             support.passesMinimumReleaseAge,
             support.readsConfiguredAge,
             support.enforcedInLockFile,
+            support.excludesSecurityUpdates,
           ].filter(isString);
           // a versioning like rust-release-channel accepts a range only as the super range of `subset()`, which returns `undefined` for one it cannot read
           function isValidRange(range: string): boolean {

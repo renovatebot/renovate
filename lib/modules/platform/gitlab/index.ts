@@ -3,6 +3,7 @@ import {
   isArray,
   isEmptyArray,
   isNonEmptyArray,
+  isNonEmptyString,
   isString,
 } from '@sindresorhus/is';
 import pMap from 'p-map';
@@ -626,9 +627,15 @@ async function ignoreApprovals(pr: number): Promise<void> {
   }
 }
 
+/**
+ * Enables platform automerge for the merge request.
+ * With `sha`, waits until the merge request is at that commit, then enables
+ * auto-merge bound to it, also when auto-merge is already enabled.
+ */
 async function tryPrAutomerge(
   pr: number,
   platformPrOptions: PlatformPrOptions | undefined,
+  sha?: string,
 ): Promise<void> {
   try {
     if (platformPrOptions?.gitLabIgnoreApprovals) {
@@ -648,9 +655,19 @@ async function tryPrAutomerge(
       ];
       const desiredStatus = 'can_be_merged';
       const env = getEnv();
+      // TODO: remove the misspelled RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS fallback in a future major release
+      if (
+        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS !== undefined &&
+        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS === undefined
+      ) {
+        logger.once.warn(
+          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
+        );
+      }
       // The default value of 5 attempts results in max. 13.75 seconds timeout if no pipeline created.
       const retryTimes = parseInteger(
-        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS,
+        env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS ??
+          env.RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS,
         5,
       );
 
@@ -659,21 +676,46 @@ async function tryPrAutomerge(
         250,
       );
 
+      // SHA to bind auto-merge to, set once GitLab reports the pushed commit
+      let mergeSha: string | undefined;
+      let autoMergeEnabled = false;
+      let isPipelineOutdated = false;
+      let mrSha: string | undefined;
+      let pipelineSha: string | undefined;
+      const mergedResultsRefs = [
+        `refs/merge-requests/${pr}/merge`,
+        `refs/merge-requests/${pr}/train`,
+      ];
+
       // Check for correct merge request status before setting `merge_when_pipeline_succeeds` to  `true`.
       for (let attempt = 1; attempt <= retryTimes; attempt += 1) {
         const { body } = await gitlabApi.getJsonUnchecked<{
+          sha?: string;
           merge_status?: string;
           detailed_merge_status?: string;
           merge_when_pipeline_succeeds?: boolean;
           pipeline: {
+            sha?: string;
+            ref: string;
             status: string;
-          };
+          } | null;
         }>(`projects/${config.repository}/merge_requests/${pr}`, {
           memCache: false,
         });
+        autoMergeEnabled = body.merge_when_pipeline_succeeds === true;
 
-        // Exit early if merge_when_pipeline_succeeds is already set
-        if (body.merge_when_pipeline_succeeds === true) {
+        if (sha) {
+          if (body.sha !== sha) {
+            logger.debug(
+              `MR !${pr} not yet at pushed commit ${sha}. Retrying ${attempt}`,
+            );
+            await setTimeout(mergeDelay * attempt ** 2); // exponential backoff
+            continue;
+          }
+          // Enabling auto-merge again binds it to the pushed commit
+          mergeSha = sha;
+        } else if (autoMergeEnabled) {
+          // Exit early if merge_when_pipeline_succeeds is already set
           logger.debug(
             'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
           );
@@ -688,18 +730,48 @@ async function tryPrAutomerge(
         const deprecated_merge_status_check =
           !use_detailed_merge_status && body.merge_status === desiredStatus;
 
-        // Only continue if the merge request can be merged and has a pipeline.
+        // Right after a push the MR can still point to the pipeline of the previous commit.
+        // Merged results and merge train pipelines run on a merge ref, so their sha legitimately differs.
+        mrSha = body.sha;
+        pipelineSha = body.pipeline?.sha;
+        isPipelineOutdated =
+          isNonEmptyString(body.sha) &&
+          isNonEmptyString(body.pipeline?.sha) &&
+          body.pipeline.sha !== body.sha &&
+          !mergedResultsRefs.includes(body.pipeline.ref);
+
+        // Only continue if the merge request can be merged and has a pipeline for its latest commit.
         const merge_status_check =
           detailed_merge_status_check || deprecated_merge_status_check;
         if (
           merge_status_check &&
           body.pipeline !== null &&
+          !isPipelineOutdated &&
           desiredPipelineStatus.includes(body.pipeline.status)
         ) {
           break;
         }
         logger.debug(`PR not yet in mergeable state. Retrying ${attempt}`);
         await setTimeout(mergeDelay * attempt ** 2); // exponential backoff
+      }
+
+      if (sha && !mergeSha) {
+        logger.debug(`MR !${pr} did not reach pushed commit ${sha}`);
+        if (autoMergeEnabled) {
+          logger.debug(
+            'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
+          );
+          return;
+        }
+      }
+
+      // Enabling auto-merge now could merge immediately without any pipeline for the latest commit.
+      if (isPipelineOutdated) {
+        logger.debug(
+          { mrSha, pipelineSha },
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+        return;
       }
 
       // The merge_trains endpoint's auto_merge parameter requires GitLab
@@ -725,6 +797,7 @@ async function tryPrAutomerge(
               {
                 body: {
                   auto_merge: true,
+                  ...(mergeSha && { sha: mergeSha }),
                 },
               },
             );
@@ -735,6 +808,7 @@ async function tryPrAutomerge(
                 body: {
                   should_remove_source_branch: true,
                   merge_when_pipeline_succeeds: true,
+                  ...(mergeSha && { sha: mergeSha }),
                 },
               },
             );
@@ -888,8 +962,9 @@ export async function updatePr({
 export async function reattemptPlatformAutomerge({
   number: iid,
   platformPrOptions,
+  sha,
 }: ReattemptPlatformAutomergeConfig): Promise<void> {
-  await tryPrAutomerge(iid, platformPrOptions);
+  await tryPrAutomerge(iid, platformPrOptions, sha);
 
   logger.debug(`PR platform automerge re-attempted...prNo: ${iid}`);
 }

@@ -25,6 +25,14 @@ import type { NpmManagerData } from './types.ts';
 // https://github.com/npm/cli/releases/tag/v11.10.0
 export const minReleaseAgeNpmRange = '>=11.10.0';
 
+// npm supports `min-release-age-exclude` since v11.17.0
+// https://github.com/npm/cli/releases/tag/v11.17.0
+export const npmMinReleaseAgeExcludeRange = '>=11.17.0';
+
+// pnpm supports exact versions in `minimumReleaseAgeExclude` since v10.19.0
+// https://github.com/pnpm/pnpm/releases/tag/v10.19.0
+export const pnpmExactVersionExcludeRange = '>=10.19.0';
+
 // pnpm supports `minimumReleaseAge` since v10.16.0
 // https://github.com/pnpm/pnpm/releases/tag/v10.16.0
 export const minimumReleaseAgePnpmRange = '>=10.16.0';
@@ -121,12 +129,6 @@ async function pnpmEnforcesMinimumReleaseAge(
   if (settings.minimumReleaseAgeStrict === false) {
     logger.debug(
       `${pnpmLockFile}: minimumReleaseAgeStrict=false lets pnpm install versions which are too new`,
-    );
-    return false;
-  }
-  if (settings.hasMinimumReleaseAgeExclude) {
-    logger.debug(
-      `${pnpmLockFile}: minimumReleaseAgeExclude lets pnpm install versions which are too new`,
     );
     return false;
   }

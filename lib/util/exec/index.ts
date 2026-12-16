@@ -1,7 +1,8 @@
-import { isNonEmptyString, isString } from '@sindresorhus/is';
+import { isBoolean, isNonEmptyString, isString } from '@sindresorhus/is';
 import upath from 'upath';
 import { GlobalConfig } from '../../config/global.ts';
 import type { RepoToolSettingsOptions } from '../../config/types.ts';
+import { configOptionDefaults } from '../../config-option-defaults.generated.ts';
 import { TEMPORARY_ERROR } from '../../constants/error-messages.ts';
 import { logger } from '../../logger/index.ts';
 import { coerceArray } from '../array.ts';
@@ -275,17 +276,20 @@ type ResolvedToolSettingsOptions = Required<
 export function getToolSettingsOptions(
   repoConfig?: RepoToolSettingsOptions,
 ): ResolvedToolSettingsOptions {
-  let defaults = GlobalConfig.get('toolSettings');
-  defaults ??= {
-    jvmMaxMemory: 512,
-    jvmMemory: 512,
-  };
+  const defaults = configOptionDefaults.repoConfig;
+  const globalConfig = coerceObject(GlobalConfig.get('toolSettings'));
 
-  const jvmMaxMemory = defaults?.jvmMaxMemory ?? 512;
+  const jvmMaxMemory = globalConfig.jvmMaxMemory ?? defaults.jvmMaxMemory;
   const options: ResolvedToolSettingsOptions = {
     jvmMaxMemory,
-    jvmMemory: defaults?.jvmMemory ?? jvmMaxMemory,
-    nodeMaxMemory: defaults?.nodeMaxMemory,
+    jvmMemory: globalConfig.jvmMemory ?? jvmMaxMemory,
+    nodeMaxMemory: globalConfig.nodeMaxMemory,
+    minimumReleaseAgeExcludeSecurityUpdates:
+      globalConfig.minimumReleaseAgeExcludeSecurityUpdates ??
+      defaults.minimumReleaseAgeExcludeSecurityUpdates,
+    pnpmMinimumReleaseAgeExcludePrune:
+      globalConfig.pnpmMinimumReleaseAgeExcludePrune ??
+      defaults.pnpmMinimumReleaseAgeExcludePrune,
   };
 
   if (repoConfig !== undefined) {
@@ -317,6 +321,25 @@ export function getToolSettingsOptions(
       } else {
         options.nodeMaxMemory = repoConfig.nodeMaxMemory;
       }
+    }
+
+    if (isBoolean(repoConfig.minimumReleaseAgeExcludeSecurityUpdates)) {
+      if (
+        globalConfig.minimumReleaseAgeExcludeSecurityUpdates === false &&
+        repoConfig.minimumReleaseAgeExcludeSecurityUpdates
+      ) {
+        logger.once.debug(
+          'Enabling minimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
+        );
+      } else {
+        options.minimumReleaseAgeExcludeSecurityUpdates =
+          repoConfig.minimumReleaseAgeExcludeSecurityUpdates;
+      }
+    }
+
+    if (isBoolean(repoConfig.pnpmMinimumReleaseAgeExcludePrune)) {
+      options.pnpmMinimumReleaseAgeExcludePrune =
+        repoConfig.pnpmMinimumReleaseAgeExcludePrune;
     }
   }
 
