@@ -3020,6 +3020,48 @@ describe('workers/repository/process/lookup/index', () => {
       ]);
     });
 
+    it('follows a tag style change with a lock file', async () => {
+      config.currentValue = 'v0.4.10';
+      config.lockedVersion = '0.4.10';
+      config.packageName = 'astral-sh/ruff';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverCoercedVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v0.4.10' }, { version: '0.5.0' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: '0.5.0',
+        newVersion: '0.5.0',
+      });
+    });
+
+    it('keeps a bare current value bare for semver with a lock file', async () => {
+      config.currentValue = '2.7.1';
+      config.lockedVersion = '2.7.1';
+      config.packageName = 'jdx/jactionlint';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v2.7.1' }, { version: 'v2.7.2' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: '2.7.2',
+        newVersion: 'v2.7.2',
+      });
+    });
+
     it('should allow unstable versions in same major for node', async () => {
       config.currentValue = '20.3.0';
       config.packageName = 'node';

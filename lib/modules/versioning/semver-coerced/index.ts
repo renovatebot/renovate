@@ -139,14 +139,13 @@ export { getSatisfyingVersion, isVersion as isValid };
 
 function getNewValue({
   currentValue,
+  currentVersion,
   newVersion,
-  isReplacement,
 }: NewValueConfig): string {
-  if (isReplacement) {
-    return newVersion;
+  if (currentVersion === `v${currentValue}`) {
+    return stripVersionPrefix(newVersion);
   }
-  const prefix = hasVersionPrefix(currentValue) ? 'v' : '';
-  return `${prefix}${stripVersionPrefix(newVersion)}`;
+  return newVersion;
 }
 
 function isBreaking(version: string, current: string): boolean {

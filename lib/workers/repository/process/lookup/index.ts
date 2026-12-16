@@ -465,7 +465,7 @@ export async function lookupUpdates(
           // TODO #22198
 
           rangeStrategy!,
-          config.lockedVersion ?? currentVersion,
+          currentVersion,
           bucket,
           release,
           allReleaseVersions,
