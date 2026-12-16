@@ -326,10 +326,10 @@ Yarn added `npmMinimalAgeGate` in v4.10.0, and older versions abort on the unkno
 Renovate takes the Yarn version which runs from the first of these sources, because Yarn hands off to the release of `yarnPath` even when corepack starts it:
 
 1. The version in the file name of the `yarnPath` release in the `.yarnrc.yml`, like `4.12.0` for `.yarn/releases/yarn-4.12.0.cjs`.
-2. The exact version of the `packageManager` field of the `package.json`.
+2. The exact version of the `packageManager` field of the `package.json`, or else of its `devEngines.packageManager` field.
 3. The Yarn constraint, like `constraints.yarn` or `engines.yarn`, which must then only allow v4.10.0 or later versions.
 
-For an update of Yarn itself, both the current and the new Yarn version must be v4.10.0 or later, as Renovate runs `yarn set version` with the current one.
+For an update of Yarn itself, both the current and the new Yarn version must be v4.10.0 or later, as Renovate runs `yarn set version` with the current one, which is the `yarnPath` release if there is one.
 Renovate does not set it for security updates, as they bypass `minimumReleaseAge`.
 
 Renovate passes the larger of `minimumReleaseAge`, rounded up to whole minutes, and the `npmMinimalAgeGate` of the project's `.yarnrc.yml`.

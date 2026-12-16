@@ -372,7 +372,8 @@ export async function generateLockFile(
       const settings = await readYarnrcMinimalAgeGate(lockFileName);
       // the Yarn version which runs, as in the status check: the yarnPath
       // release or packageManager version, or else the constraint. A Yarn
-      // update changes both, so its versions apply.
+      // update runs `yarn set version` with the yarnPath release or the
+      // current version, and then the new version.
       let runningYarn = yarnCompatibility;
       if (!yarnUpdate) {
         runningYarn =
@@ -382,7 +383,10 @@ export async function generateLockFile(
           ) ?? yarnCompatibility;
       }
       const yarnConstraints = yarnUpdate
-        ? [yarnCompatibility, yarnUpdate.currentValue]
+        ? [
+            yarnCompatibility,
+            settings.yarnPathVersion ?? yarnUpdate.currentValue,
+          ]
         : [runningYarn];
       if (
         yarnConstraints.every((constraint) =>
