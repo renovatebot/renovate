@@ -20,7 +20,7 @@ import { embedChangelogs } from '../../changelog/index.ts';
 import * as _statusChecks from '../branch/status-checks.ts';
 import * as _prBody from './body/index.ts';
 import type { ChangeLogChange, ChangeLogRelease } from './changelog/types.ts';
-import { ensurePr, updatePrDebugData } from './index.ts';
+import { ensurePr, getPlatformPrOptions, updatePrDebugData } from './index.ts';
 import * as _participants from './participants.ts';
 import * as _prCache from './pr-cache.ts';
 import { generatePrBodyFingerprintConfig } from './pr-fingerprint.ts';
@@ -46,6 +46,42 @@ vi.mock('./pr-cache.ts');
 const prCache = vi.mocked(_prCache);
 
 describe('workers/repository/update/pr/index', () => {
+  describe('getPlatformPrOptions', () => {
+    const automergeConfig = {
+      automerge: true,
+      automergeType: 'pr',
+      platformAutomerge: true,
+    } as const;
+
+    it('uses platform automerge for an automerge branch', () => {
+      expect(
+        getPlatformPrOptions(automergeConfig).usePlatformAutomerge,
+      ).toBeTrue();
+    });
+
+    it('does not use platform automerge when artifacts failed to update', () => {
+      expect(
+        getPlatformPrOptions({
+          ...automergeConfig,
+          artifactErrors: [{ fileName: 'package-lock.json', stderr: 'err' }],
+        }).usePlatformAutomerge,
+      ).toBeFalse();
+    });
+
+    it('uses platform automerge when the artifact error list is empty', () => {
+      expect(
+        getPlatformPrOptions({ ...automergeConfig, artifactErrors: [] })
+          .usePlatformAutomerge,
+      ).toBeTrue();
+    });
+
+    it('does not use platform automerge when the artifacts check failed', () => {
+      expect(
+        getPlatformPrOptions(automergeConfig, true).usePlatformAutomerge,
+      ).toBeFalse();
+    });
+  });
+
   describe('updatePrDebugData', () => {
     it('records labels for a new pr', () => {
       const res = updatePrDebugData('base', ['dep'], undefined);
@@ -95,6 +131,70 @@ describe('workers/repository/update/pr/index', () => {
     });
 
     describe('Create', () => {
+      describe('platform automerge', () => {
+        const automergeConfig: BranchConfig = {
+          ...config,
+          automerge: true,
+          automergeType: 'pr',
+          platformAutomerge: true,
+          statusCheckNames: partial<BranchConfig['statusCheckNames']>({
+            artifactError: 'renovate/artifacts',
+          }),
+        };
+
+        it('skips platform automerge when an earlier run failed the artifacts check', async () => {
+          platform.getBranchStatusCheck.mockResolvedValueOnce('red');
+          platform.createPr.mockResolvedValueOnce(pr);
+
+          await ensurePr(automergeConfig);
+
+          expect(platform.getBranchStatusCheck).toHaveBeenCalledExactlyOnceWith(
+            sourceBranch,
+            'renovate/artifacts',
+          );
+          expect(platform.createPr).toHaveBeenCalledWith(
+            expect.objectContaining({
+              platformPrOptions: expect.objectContaining({
+                usePlatformAutomerge: false,
+              }),
+            }),
+          );
+        });
+
+        it('uses platform automerge when the artifacts check is not red', async () => {
+          platform.getBranchStatusCheck.mockResolvedValueOnce('green');
+          platform.createPr.mockResolvedValueOnce(pr);
+
+          await ensurePr(automergeConfig);
+
+          expect(platform.createPr).toHaveBeenCalledWith(
+            expect.objectContaining({
+              platformPrOptions: expect.objectContaining({
+                usePlatformAutomerge: true,
+              }),
+            }),
+          );
+        });
+
+        it('does not read the artifacts check when this run has artifact errors', async () => {
+          platform.createPr.mockResolvedValueOnce(pr);
+
+          await ensurePr({
+            ...automergeConfig,
+            artifactErrors: [{ fileName: 'package-lock.json', stderr: 'err' }],
+          });
+
+          expect(platform.getBranchStatusCheck).not.toHaveBeenCalled();
+          expect(platform.createPr).toHaveBeenCalledWith(
+            expect.objectContaining({
+              platformPrOptions: expect.objectContaining({
+                usePlatformAutomerge: false,
+              }),
+            }),
+          );
+        });
+      });
+
       it('creates PR', async () => {
         platform.createPr.mockResolvedValueOnce(pr);
 
