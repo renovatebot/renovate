@@ -5,19 +5,19 @@ ARG BASE_IMAGE_TYPE=slim
 # --------------------------------------
 # slim image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:14.13.4@sha256:a2d561f430795b3b609267b4a304d205ffdd845091e2bfc43af38aac7c94952a AS slim-base
+FROM ghcr.io/renovatebot/base-image:14.14.1@sha256:3ab26db9ba5318ef0ac45f55885d27620a42ea9c746bcf407cbe2325675aa83d AS slim-base
 
 # --------------------------------------
 # full image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:14.13.4-full@sha256:af60cd8b0c745192bfbc785745ef085de5a9ad7c179406aa8a68e8dce83cf28b AS full-base
+FROM ghcr.io/renovatebot/base-image:14.14.1-full@sha256:aee64c7e9f0cc597b254b3c273646f97f663707f9f42f7275654d55578fb53f4 AS full-base
 
 ENV RENOVATE_BINARY_SOURCE=global
 
 # --------------------------------------
 # build image
 # --------------------------------------
-FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.13.4@sha256:a2d561f430795b3b609267b4a304d205ffdd845091e2bfc43af38aac7c94952a AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.14.1@sha256:3ab26db9ba5318ef0ac45f55885d27620a42ea9c746bcf407cbe2325675aa83d AS build
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
