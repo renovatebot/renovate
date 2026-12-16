@@ -1,5 +1,4 @@
 import { codeBlock } from 'common-tags';
-import { findPackages } from 'find-packages';
 import { fs } from '../../../../test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import * as compat from './compat.ts';
@@ -12,10 +11,6 @@ import {
 
 vi.mock('../../../util/fs/index.ts');
 vi.mock('./compat.ts');
-// used in detectNodeCompatWorkspaces()
-vi.mock('find-packages', () => ({
-  findPackages: vi.fn(),
-}));
 
 describe('modules/manager/deno/extract', () => {
   describe('getLockFiles()', () => {
@@ -375,13 +370,6 @@ describe('modules/manager/deno/extract', () => {
       });
 
       it('npm workspace compatible', async () => {
-        vi.mocked(findPackages).mockResolvedValue([
-          {
-            dir: 'sub',
-            manifest: { name: 'sub' },
-            writeProjectManifest: Promise.resolve,
-          },
-        ]);
         // Mock collectPackageJson to return the npm workspace package files
         vi.mocked(compat.collectPackageJson).mockImplementation((file) => {
           if (file === 'deno.lock') {
