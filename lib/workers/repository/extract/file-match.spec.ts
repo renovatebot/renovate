@@ -52,14 +52,53 @@ describe('workers/repository/extract/file-match', () => {
 
     it('returns npm files', () => {
       fileList.push('Dockerfile');
-      const res = fileMatch.getMatchingFiles(config, fileList);
+      const res = fileMatch.getMatchingFiles(config, fileList, {});
       expect(res).toEqual(['frontend/package.json', 'package.json']);
     });
 
     it('deduplicates', () => {
       config.managerFilePatterns?.push('package.json');
-      const res = fileMatch.getMatchingFiles(config, fileList);
+      const res = fileMatch.getMatchingFiles(config, fileList, {});
       expect(res).toEqual(['frontend/package.json', 'package.json']);
+    });
+
+    it('filters the file list once per includePaths and ignorePaths', () => {
+      const filteredFileLists: Record<string, string[]> = {};
+      const npmConfig: RenovateConfig = {
+        includePaths: [],
+        ignorePaths: ['frontend/**'],
+        manager: 'npm',
+        managerFilePatterns: ['/(^|/)package\\.json$/'],
+      };
+      const dockerConfig: RenovateConfig = {
+        ...npmConfig,
+        ignorePaths: ['frontend/**'],
+        manager: 'dockerfile',
+        managerFilePatterns: ['/(^|/)Dockerfile$/'],
+      };
+      const otherConfig: RenovateConfig = { ...npmConfig, ignorePaths: [] };
+
+      const npmFiles = fileMatch.getMatchingFiles(
+        npmConfig,
+        ['package.json', 'frontend/package.json'],
+        filteredFileLists,
+      );
+      // the list was already filtered for these paths, so the new one is not used
+      const dockerFiles = fileMatch.getMatchingFiles(
+        dockerConfig,
+        ['Dockerfile', 'frontend/Dockerfile'],
+        filteredFileLists,
+      );
+      const otherFiles = fileMatch.getMatchingFiles(
+        otherConfig,
+        ['package.json', 'frontend/package.json'],
+        filteredFileLists,
+      );
+
+      expect(npmFiles).toEqual(['package.json']);
+      expect(dockerFiles).toEqual([]);
+      expect(otherFiles).toEqual(['frontend/package.json', 'package.json']);
+      expect(Object.keys(filteredFileLists)).toHaveLength(2);
     });
   });
 });
