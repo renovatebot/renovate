@@ -598,6 +598,34 @@ describe('modules/manager/util', () => {
     );
   });
 
+  it('resolves the parent with the derived constraint, below the constraints', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    resolve.mockResolvedValue('20.0.0');
+    await isToolVersionWithin(
+      { extractedConstraints: { node: '^18' } },
+      'npm',
+      '<12',
+      '>=11.10.0',
+      () => '20',
+    );
+    expect(resolve).toHaveBeenNthCalledWith(1, {
+      toolName: 'node',
+      constraint: '20',
+    });
+    resolve.mockClear();
+    await isToolVersionWithin(
+      { constraints: { node: '^22' } },
+      'npm',
+      '<12',
+      '>=11.10.0',
+      () => '20',
+    );
+    expect(resolve).toHaveBeenNthCalledWith(1, {
+      toolName: 'node',
+      constraint: '^22',
+    });
+  });
+
   it('resolves a tool without a parent on its own', async () => {
     GlobalConfig.set({ binarySource: 'docker' });
     resolve.mockResolvedValueOnce('22.0.0');

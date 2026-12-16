@@ -165,6 +165,7 @@ function isWithin(
 
 /**
  * Whether the version of the tool which Renovate uses for `constraint` is within `range`.
+ * `deriveParentConstraint` derives the constraint of the parent tool, like Node for npm, as `resolveToolConstraint` does.
  * A `constraint` within `range` counts without a lookup. Otherwise, if Renovate installs the tool itself, the highest stable release matching `constraint` counts, as that is the one Renovate installs.
  */
 export async function isToolVersionWithin(
@@ -172,6 +173,7 @@ export async function isToolVersionWithin(
   toolName: ConstraintName,
   constraint: string | null | undefined,
   range: string,
+  deriveParentConstraint?: () => MaybePromise<string | null | undefined>,
 ): Promise<boolean> {
   if (!isToolName(toolName)) {
     return false;
@@ -195,15 +197,18 @@ export async function isToolVersionWithin(
   try {
     // Like the install, resolve the parent tool (e.g. Node for npm) first, as
     // the releases of the tool are filtered by the parent version. The status
-    // checks cannot see the `.nvmrc` or `.node-version` which the post-update
-    // also reads, so Node comes from `constraints`, the extracted constraints
-    // (`engines`, `volta`, `devEngines`) and shared constraints (e.g. mise).
+    // checks run before the checkout, so the caller passes the parent
+    // constraint which the extraction derived, like from the `.nvmrc`.
     const resolvedTools: Partial<Record<ConstraintName, string>> = {};
     const { parent }: ToolMetadata = tools[toolName];
     if (isToolName(parent)) {
       resolvedTools[parent] = await resolveConstraint({
         toolName: parent,
-        constraint: await resolveToolConstraint(config, parent),
+        constraint: await resolveToolConstraint(
+          config,
+          parent,
+          deriveParentConstraint,
+        ),
       });
     }
     const resolved = await resolveConstraint(
