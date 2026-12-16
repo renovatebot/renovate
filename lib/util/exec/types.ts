@@ -229,6 +229,8 @@ export interface ExecOptions {
   toolConstraints?: Opt<ToolConstraint[]>;
   preCommands?: Opt<string[]>;
   ignoreStdout?: boolean;
+  /** Let the caller handle command timeouts instead of aborting the repository. */
+  abortOnTimeout?: boolean;
   /** Omit output from executor logs; callers must protect returned output and errors. */
   redactOutput?: boolean;
   // Following are pass-through to child process
