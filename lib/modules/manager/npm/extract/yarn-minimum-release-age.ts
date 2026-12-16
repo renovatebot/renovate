@@ -163,11 +163,13 @@ export function getRunningYarnVersion(
   if (yarnPathVersion) {
     return yarnPathVersion;
   }
-  // only the fields which corepack reads, not `volta` or `engines`
-  const version = getPackageManagerVersion('yarn', {
-    devEngines: packageJson.devEngines,
-    packageManager: packageJson.packageManager,
-  });
+  // only the fields which corepack reads, not `volta` or `engines`, with
+  // `packageManager` before `devEngines` as in corepack
+  const version =
+    getPackageManagerVersion('yarn', {
+      packageManager: packageJson.packageManager,
+    }) ??
+    getPackageManagerVersion('yarn', { devEngines: packageJson.devEngines });
   return version && semver.valid(version) ? version : undefined;
 }
 

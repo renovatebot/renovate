@@ -104,14 +104,15 @@ describe('modules/manager/npm/extract/yarn-minimum-release-age', () => {
 
   describe('getRunningYarnVersion()', () => {
     it.each`
-      yarnPathVersion | packageJson                                                                | expected
-      ${'4.5.1'}      | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                 | ${'4.5.1'}
-      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                 | ${'4.12.0'}
-      ${undefined}    | ${{ devEngines: { packageManager: { name: 'yarn', version: '4.11.0' } } }} | ${'4.11.0'}
-      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '^4' } }}                     | ${undefined}
-      ${undefined}    | ${{ packageManager: { name: 'pnpm', version: '10.0.0' } }}                 | ${undefined}
-      ${undefined}    | ${{ volta: { yarn: '4.12.0' }, engines: { yarn: '4.12.0' } }}              | ${undefined}
-      ${undefined}    | ${{}}                                                                      | ${undefined}
+      yarnPathVersion | packageJson                                                                                                                     | expected
+      ${'4.5.1'}      | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                                                                      | ${'4.5.1'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                                                                      | ${'4.12.0'}
+      ${undefined}    | ${{ devEngines: { packageManager: { name: 'yarn', version: '4.11.0' } } }}                                                      | ${'4.11.0'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '4.12.0' }, devEngines: { packageManager: { name: 'yarn', version: '^4.0.0' } } }} | ${'4.12.0'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '^4' } }}                                                                          | ${undefined}
+      ${undefined}    | ${{ packageManager: { name: 'pnpm', version: '10.0.0' } }}                                                                      | ${undefined}
+      ${undefined}    | ${{ volta: { yarn: '4.12.0' }, engines: { yarn: '4.12.0' } }}                                                                   | ${undefined}
+      ${undefined}    | ${{}}                                                                                                                           | ${undefined}
     `(
       'returns $expected for yarnPathVersion=$yarnPathVersion and $packageJson',
       ({ yarnPathVersion, packageJson, expected }) => {

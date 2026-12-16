@@ -1444,14 +1444,16 @@ describe('modules/manager/npm/post-update/yarn', () => {
     );
 
     it.each`
-      currentValue | newValue    | expected
-      ${'4.9.4'}   | ${'4.10.0'} | ${undefined}
-      ${'4.10.0'}  | ${'4.11.0'} | ${'4320'}
-      ${undefined} | ${'4.11.0'} | ${undefined}
+      currentValue | newValue    | yarnrc                                          | expected
+      ${'4.9.4'}   | ${'4.10.0'} | ${undefined}                                    | ${undefined}
+      ${'4.10.0'}  | ${'4.11.0'} | ${undefined}                                    | ${'4320'}
+      ${undefined} | ${'4.11.0'} | ${undefined}                                    | ${undefined}
+      ${'4.10.0'}  | ${'4.11.0'} | ${'yarnPath: .yarn/releases/yarn-4.5.1.cjs\n'}  | ${undefined}
+      ${'4.9.4'}   | ${'4.11.0'} | ${'yarnPath: .yarn/releases/yarn-4.10.0.cjs\n'} | ${'4320'}
     `(
-      'passes $expected minutes for a Yarn update from $currentValue to $newValue',
-      async ({ currentValue, newValue, expected }) => {
-        mockYarnFiles();
+      'passes $expected minutes for a Yarn update from $currentValue to $newValue with yarnrc=$yarnrc',
+      async ({ currentValue, newValue, yarnrc, expected }) => {
+        mockYarnFiles(yarnrc);
 
         const { env } = await generateLockFile([
           update,
