@@ -203,15 +203,11 @@ describe('modules/manager/gradle-wrapper/artifacts', () => {
       const execSnapshots = mockExecAll();
       git.getRepoStatus.mockResolvedValue(
         partial<StatusResult>({
-          modified: [
-            'gradle/wrapper/gradle-wrapper.properties',
-            'gradlew',
-            'gradlew.bat',
-          ],
+          modified: ['gradle/wrapper/gradle-wrapper.properties'],
         }),
       );
 
-      await updateArtifacts({
+      const result = await updateArtifacts({
         packageFileName: 'gradle/wrapper/gradle-wrapper.properties',
         updatedDeps: [],
         newPackageFileContent: Fixtures.get(
@@ -220,10 +216,41 @@ describe('modules/manager/gradle-wrapper/artifacts', () => {
         config: { ...config, newValue: '6.3' },
       });
 
+      expect(result).toEqual([
+        {
+          file: {
+            type: 'addition',
+            path: 'gradle/wrapper/gradle-wrapper.properties',
+            contents: 'test',
+          },
+        },
+      ]);
       expect(execSnapshots).toBeEmptyArray();
-      expect(logger.logger.trace).toHaveBeenCalledWith(
-        'Not allowed to execute gradle due to allowedUnsafeExecutions - skipping the wrapper task',
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Not allowed to execute gradle due to allowedUnsafeExecutions - skipping the wrapper task, so `gradle-wrapper.jar`, `gradlew` and `gradlew.bat` may be outdated',
       );
+    });
+
+    it('does not make gradlew executable if allowedUnsafeExecutions does not include `gradleWrapper`', async () => {
+      GlobalConfig.set({ ...adminConfig, allowedUnsafeExecutions: [] });
+      fs.statLocalFile.mockResolvedValue(
+        partial<Stats>({
+          isFile: () => true,
+          mode: 0o644,
+        }),
+      );
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({ modified: [] }),
+      );
+
+      await updateArtifacts({
+        packageFileName: 'gradle/wrapper/gradle-wrapper.properties',
+        updatedDeps: [],
+        newPackageFileContent: '',
+        config,
+      });
+
+      expect(fs.chmodLocalFile).not.toHaveBeenCalled();
     });
 
     it('updates distributionSha256Sum and the build file if allowedUnsafeExecutions does not include `gradleWrapper`', async () => {
@@ -472,6 +499,33 @@ describe('modules/manager/gradle-wrapper/artifacts', () => {
           },
         },
       ]);
+      expect(execSnapshots).toBeEmptyArray();
+    });
+
+    it('returns an artifact error if the distributionSha256Sum response is not a checksum', async () => {
+      const execSnapshots = mockExecAll();
+      httpMock
+        .scope('https://services.gradle.org')
+        .get('/distributions/gradle-6.3-bin.zip.sha256')
+        .reply(200, '<html>Not a checksum</html>');
+
+      const result = await updateArtifacts({
+        packageFileName: 'gradle/wrapper/gradle-wrapper.properties',
+        updatedDeps: [],
+        newPackageFileContent: `distributionSha256Sum=336b6898b491f6334502d8074a6b8c2d73ed83b92123106bd4bf837f04111043\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-6.3-bin.zip`,
+        config,
+      });
+
+      expect(result).toEqual([
+        {
+          artifactError: {
+            fileName: 'gradle/wrapper/gradle-wrapper.properties',
+            stderr:
+              'Invalid SHA-256 checksum from https://services.gradle.org/distributions/gradle-6.3-bin.zip.sha256',
+          },
+        },
+      ]);
+      expect(fs.writeLocalFile).not.toHaveBeenCalled();
       expect(execSnapshots).toBeEmptyArray();
     });
 
