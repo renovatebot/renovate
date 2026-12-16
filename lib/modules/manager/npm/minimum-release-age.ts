@@ -1,4 +1,4 @@
-import { isTruthy } from '@sindresorhus/is';
+import { isNonEmptyString, isTruthy } from '@sindresorhus/is';
 import upath from 'upath';
 import { logger } from '../../../logger/index.ts';
 import {
@@ -96,6 +96,11 @@ async function npmEnforcesMinimumReleaseAge(
   // the status checks run before the base branch is checked out, so the
   // constraint is not derived from the package.json in the working tree
   const constraint = await resolveToolConstraint(config, 'npm');
+  // without an npm constraint, Renovate does not install npm and uses the npm
+  // which comes with Node
+  if (!isNonEmptyString(constraint)) {
+    return false;
+  }
   return await isToolVersionWithin(
     config,
     'npm',

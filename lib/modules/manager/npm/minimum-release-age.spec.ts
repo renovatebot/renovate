@@ -552,6 +552,21 @@ describe('modules/manager/npm/minimum-release-age', () => {
       expect(resolve).not.toHaveBeenCalled();
     });
 
+    it('npm: returns false without an npm constraint, as Renovate uses the npm of Node', async () => {
+      resolveTool('11.21.1');
+
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: npmLockManagerData,
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+          minimumReleaseAge: '3 days',
+          npmrc: 'min-release-age=3\n',
+        }),
+      ).resolves.toBeFalse();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
     it('npm: returns false if the version cannot be resolved', async () => {
       resolve.mockRejectedValueOnce(new Error('No tool releases found.'));
       await expect(
