@@ -104,5 +104,12 @@ export function isToolDepType(depType: string | undefined): boolean {
   );
 }
 
+/**
+ * Checks whether the dep type of `shape` is a tool dep type (see `isToolDepType`) or `volta`.
+ */
+export function isTool(shape: { depType?: string }): boolean {
+  return isToolDepType(shape.depType) || shape.depType === 'volta';
+}
+
 export const supportsDynamicDepTypesNote =
   'Additionally, catalog dependencies produce dynamic `depType` values: `pnpm.catalog.<name>` for [pnpm catalogs](https://pnpm.io/catalogs#defining-catalogs) and `yarn.catalog.<name>` for [yarn catalogs](https://yarnpkg.com/features/catalogs).';

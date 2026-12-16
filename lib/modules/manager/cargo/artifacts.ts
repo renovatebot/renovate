@@ -13,6 +13,7 @@ import { regEx } from '../../../util/regex.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
 import type {
   UpdateArtifact,
+  UpdateArtifactsConfig,
   UpdateArtifactsResult,
   Upgrade,
 } from '../types.ts';
@@ -23,7 +24,10 @@ import {
   updateLockFile,
 } from '../util.ts';
 import { extractLockFileContentVersions } from './locked-version.ts';
-import { getMinPublishAgeEnv } from './minimum-release-age.ts';
+import {
+  getMinPublishAgeEnv,
+  getSecurityUpdatePublishAgeFlag,
+} from './minimum-release-age.ts';
 import type { CargoManagerData, MinPublishAgeEnv } from './types.ts';
 
 const gitExec = withGitEnvironment(['cargo', CrateDatasource.id]);
@@ -33,8 +37,9 @@ async function cargoUpdate(
   isLockFileMaintenance: boolean,
   constraint: string | undefined,
   extraEnv: Record<string, string>,
+  publishAgeFlag = '',
 ): Promise<void> {
-  let cmd = `cargo update --config net.git-fetch-with-cli=true --manifest-path ${quote(
+  let cmd = `cargo update --config net.git-fetch-with-cli=true${publishAgeFlag} --manifest-path ${quote(
     manifestPath,
   )}`;
   // If we're updating a specific crate, `cargo-update` requires `--workspace`
@@ -56,8 +61,10 @@ async function cargoUpdatePrecise(
   updatedDeps: Upgrade[],
   constraint: string | undefined,
   extraEnv: Record<string, string>,
+  config: UpdateArtifactsConfig,
 ): Promise<void> {
   const cmds = [];
+  const bumpedDeps: Upgrade[] = [];
 
   // First update individual dependencies to their `newVersion`. Necessary when
   // using the `update-lockfile` rangeStrategy which doesn't touch Cargo.toml.
@@ -66,12 +73,16 @@ async function cargoUpdatePrecise(
     // exist in Cargo's dependency graph, so let the --workspace update at the
     // end re-resolve it instead.
     if (dep.currentValue && dep.newValue && dep.currentValue !== dep.newValue) {
+      bumpedDeps.push(dep);
       continue;
     }
 
+    // only the command of a security update lets cargo install a version younger than its min-publish-age
     cmds.push(
-      `cargo update --config net.git-fetch-with-cli=true` +
-        ` --manifest-path ${quote(manifestPath)}` +
+      `cargo update --config net.git-fetch-with-cli=true${getSecurityUpdatePublishAgeFlag(
+        config,
+        [dep],
+      )} --manifest-path ${quote(manifestPath)}` +
         ` --package ${quote(`${dep.packageName}@${dep.lockedVersion}`)}` +
         ` --precise ${quote(dep.newVersion!)}`,
     );
@@ -79,7 +90,7 @@ async function cargoUpdatePrecise(
 
   // Then update all dependencies that have been bumped in `Cargo.toml`.
   cmds.push(
-    `cargo update --config net.git-fetch-with-cli=true --manifest-path ${quote(manifestPath)} --workspace`,
+    `cargo update --config net.git-fetch-with-cli=true${getSecurityUpdatePublishAgeFlag(config, bumpedDeps)} --manifest-path ${quote(manifestPath)} --workspace`,
   );
 
   const execOptions: ExecOptions = {
@@ -199,7 +210,13 @@ async function updateArtifactsImpl(
               'Missing locked version for dependency',
             );
           }
-          await cargoUpdate(packageFileName, false, rustConstraint, extraEnv);
+          await cargoUpdate(
+            packageFileName,
+            false,
+            rustConstraint,
+            extraEnv,
+            getSecurityUpdatePublishAgeFlag(config, updatedDeps),
+          );
         } else {
           // If all dependencies have locked versions then update them precisely.
           await cargoUpdatePrecise(
@@ -207,6 +224,7 @@ async function updateArtifactsImpl(
             updatedDeps,
             rustConstraint,
             extraEnv,
+            config,
           );
         }
       },

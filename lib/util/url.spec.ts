@@ -55,7 +55,7 @@ describe('util/url', () => {
     ${'http://foo.io'}      | ${'/aaa?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
     ${'http://foo.io/'}     | ${'aaa?bbb=z'}          | ${'http://foo.io/aaa?bbb=z'}
     ${'http://foo.io/'}     | ${'/aaa?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
-    ${'http://foo.io'}      | ${'aaa/?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
+    ${'http://foo.io'}      | ${'aaa/?bbb=z'}         | ${'http://foo.io/aaa/?bbb=z'}
   `('$baseUrl + $x => $result', ({ baseUrl, x, result }) => {
     expect(resolveBaseUrl(baseUrl, x)).toBe(result);
   });
@@ -94,7 +94,7 @@ describe('util/url', () => {
     ${'http://foo.io'}      | ${'/aaa?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
     ${'http://foo.io/'}     | ${'aaa?bbb=z'}          | ${'http://foo.io/aaa?bbb=z'}
     ${'http://foo.io/'}     | ${'/aaa?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
-    ${'http://foo.io'}      | ${'aaa/?bbb=z'}         | ${'http://foo.io/aaa?bbb=z'}
+    ${'http://foo.io'}      | ${'aaa/?bbb=z'}         | ${'http://foo.io/aaa/?bbb=z'}
   `('replaceUrlPath("$baseUrl", "$x") => $result', ({ baseUrl, x, result }) => {
     expect(replaceUrlPath(baseUrl, x)).toBe(result);
     expect(replaceUrlPath(parseUrl(baseUrl)!, x)).toBe(result);
@@ -170,7 +170,7 @@ describe('util/url', () => {
   it('joinUrlParts', () => {
     const registryUrl = 'https://some.test';
     expect(joinUrlParts(registryUrl, 'foo')).toBe(`${registryUrl}/foo`);
-    expect(joinUrlParts(registryUrl, '/?foo')).toBe(`${registryUrl}?foo`);
+    expect(joinUrlParts(registryUrl, '/?foo')).toBe(`${registryUrl}/?foo`);
     expect(joinUrlParts(registryUrl, '/foo/bar/')).toBe(
       `${registryUrl}/foo/bar/`,
     );

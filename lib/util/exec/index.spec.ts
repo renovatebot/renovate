@@ -2029,37 +2029,57 @@ describe('util/exec/index', () => {
         ${true}      | ${true}      | ${true}
         ${true}      | ${false}     | ${false}
       `(
-        'resolves pnpmMinimumReleaseAgeExcludeSecurityUpdates to $expected with global $global and repo $repo',
+        'resolves minimumReleaseAgeExcludeSecurityUpdates to $expected with global $global and repo $repo',
         ({ global, repo, expected }) => {
           GlobalConfig.set({
             toolSettings: {
-              pnpmMinimumReleaseAgeExcludeSecurityUpdates: global,
+              minimumReleaseAgeExcludeSecurityUpdates: global,
             },
           });
 
           const res = getToolSettingsOptions({
-            pnpmMinimumReleaseAgeExcludeSecurityUpdates: repo,
+            minimumReleaseAgeExcludeSecurityUpdates: repo,
           });
 
-          expect(res.pnpmMinimumReleaseAgeExcludeSecurityUpdates).toBe(
-            expected,
-          );
+          expect(res.minimumReleaseAgeExcludeSecurityUpdates).toBe(expected);
         },
       );
 
-      it('when repo enables pnpmMinimumReleaseAgeExcludeSecurityUpdates but global disables it, a debug log is logged', () => {
+      it('when repo enables minimumReleaseAgeExcludeSecurityUpdates but global disables it, a debug log is logged', () => {
         GlobalConfig.set({
-          toolSettings: { pnpmMinimumReleaseAgeExcludeSecurityUpdates: false },
+          toolSettings: { minimumReleaseAgeExcludeSecurityUpdates: false },
         });
 
         getToolSettingsOptions({
-          pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
+          minimumReleaseAgeExcludeSecurityUpdates: true,
         });
 
         expect(logger.logger.once.debug).toHaveBeenCalledWith(
-          'Enabling pnpmMinimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
+          'Enabling minimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
         );
       });
+
+      it.each`
+        global       | repo         | expected
+        ${undefined} | ${undefined} | ${true}
+        ${undefined} | ${false}     | ${false}
+        ${false}     | ${undefined} | ${false}
+        ${false}     | ${true}      | ${true}
+        ${true}      | ${false}     | ${false}
+      `(
+        'resolves pnpmMinimumReleaseAgeExcludePrune to $expected with global $global and repo $repo',
+        ({ global, repo, expected }) => {
+          GlobalConfig.set({
+            toolSettings: { pnpmMinimumReleaseAgeExcludePrune: global },
+          });
+
+          const res = getToolSettingsOptions({
+            pnpmMinimumReleaseAgeExcludePrune: repo,
+          });
+
+          expect(res.pnpmMinimumReleaseAgeExcludePrune).toBe(expected);
+        },
+      );
     });
   });
 

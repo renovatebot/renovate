@@ -36,12 +36,12 @@ Follow these steps to see which version the Mend Renovate app used for a specifi
    ```
    INFO: Renovate started
    {
-     "renovateVersion": "45.1.1"
+     "renovateVersion": "45.17.0"
    }
    ...
    INFO: Repository started
    {
-     "renovateVersion": "45.1.1"
+     "renovateVersion": "45.17.0"
    }
    ```
 
