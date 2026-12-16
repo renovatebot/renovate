@@ -216,14 +216,14 @@ function mergeMatchers(packageRule: PackageRule): PackageRule {
     }
   }
 
-  if (migratedDepMatchers) {
+  if (migratedDepMatchers && newPackageRule.matchDepNames) {
     newPackageRule.matchDepNames = normalizeMigratedMatchers(
-      newPackageRule.matchDepNames!,
+      newPackageRule.matchDepNames,
     );
   }
-  if (migratedPackageMatchers) {
+  if (migratedPackageMatchers && newPackageRule.matchPackageNames) {
     newPackageRule.matchPackageNames = normalizeMigratedMatchers(
-      newPackageRule.matchPackageNames!,
+      newPackageRule.matchPackageNames,
     );
   }
 
