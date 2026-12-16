@@ -2,7 +2,6 @@ import fs from 'fs-extra';
 import { glob } from 'glob';
 import { minimatch } from 'minimatch';
 import upath from 'upath';
-import { quickStringify } from '../lib/util/stringify.ts';
 import { hashFile, hashFromArray } from './utils/hash.mjs';
 
 const newFiles = new Set();
@@ -14,6 +13,9 @@ if (!(await fs.pathExists('lib'))) {
 if (!(await fs.pathExists('data'))) {
   process.exit(0);
 }
+
+// imported dynamically, as `lib` is not available in the sparse checkout of the CI `setup` jobs, which is handled by the guards above
+const { quickStringify } = await import('../lib/util/stringify.ts');
 
 /**
  *
