@@ -618,13 +618,14 @@ describe('modules/manager/npm/minimum-release-age', () => {
     });
 
     it('npm: resolves Node from the constraint derived at extraction, like from the .nvmrc', async () => {
-      // Node 20 comes with npm 10, which ignores min-release-age
+      // npm 11 requires Node ^20.17.0 || >=22.9.0, so Node 18 gets npm 10,
+      // which ignores min-release-age
       resolve.mockImplementation(({ toolName, constraint }, resolved) => {
         if (toolName === 'node') {
-          return Promise.resolve(constraint === '20' ? '20.0.0' : '22.0.0');
+          return Promise.resolve(constraint === '18' ? '18.20.8' : '22.0.0');
         }
         return Promise.resolve(
-          resolved?.node === '20.0.0' ? '10.9.2' : '11.21.1',
+          resolved?.node === '18.20.8' ? '10.9.2' : '11.21.1',
         );
       });
       const config = {
@@ -638,12 +639,12 @@ describe('modules/manager/npm/minimum-release-age', () => {
       await expect(
         enforcesMinimumReleaseAge({
           ...config,
-          managerData: { ...npmLockManagerData, nodeConstraint: '20' },
+          managerData: { ...npmLockManagerData, nodeConstraint: '18' },
         }),
       ).resolves.toBeFalse();
       expect(resolve).toHaveBeenCalledWith({
         toolName: 'node',
-        constraint: '20',
+        constraint: '18',
       });
       await expect(enforcesMinimumReleaseAge(config)).resolves.toBeTrue();
     });
