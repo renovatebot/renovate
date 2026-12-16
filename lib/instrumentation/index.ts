@@ -1,4 +1,5 @@
 import { ClientRequest, ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
 import type { Context, Span, Tracer, TracerProvider } from '@opentelemetry/api';
 import * as api from '@opentelemetry/api';
 import { ProxyTracerProvider, SpanStatusCode } from '@opentelemetry/api';
@@ -8,7 +9,6 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-import { OTLPTraceExporter as OTLPTraceExporterGrpc } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { OTLPTraceExporter as OTLPTraceExporterHttp } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPTraceExporter as OTLPTraceExporterProto } from '@opentelemetry/exporter-trace-otlp-proto';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
@@ -52,10 +52,31 @@ import {
 
 let instrumentations: Instrumentation[] = [];
 
-function createOtlpExporter(): SpanExporter {
+const grpcExporterPackage = '@opentelemetry/exporter-trace-otlp-grpc';
+
+// The gRPC exporter is an optional package, as it pulls in `@grpc/grpc-js` and many more packages.
+// It is loaded synchronously, as `init()` has to run before any instrumented module is imported.
+function createGrpcExporter(): SpanExporter | undefined {
+  try {
+    const require = createRequire(import.meta.url);
+    const { OTLPTraceExporter } = require(grpcExporterPackage) as {
+      OTLPTraceExporter: new () => SpanExporter;
+    };
+    return new OTLPTraceExporter();
+  } catch {
+    // The logger can't be used here, as it must be imported after the instrumentation is initialized
+    // oxlint-disable-next-line no-console -- intentional: logger is not available yet
+    console.error(
+      `OpenTelemetry: the gRPC protocol is configured, but \`${grpcExporterPackage}\` could not be loaded. Install it next to Renovate (e.g. \`npm install -g ${grpcExporterPackage}\`) or use \`http/protobuf\` or \`http/json\` as protocol. No OTLP exporter is registered.`,
+    );
+    return undefined;
+  }
+}
+
+function createOtlpExporter(): SpanExporter | undefined {
   const protocol = getOtlpProtocol();
   if (protocol === 'grpc') {
-    return new OTLPTraceExporterGrpc();
+    return createGrpcExporter();
   }
   if (protocol === 'http/protobuf') {
     return new OTLPTraceExporterProto();
@@ -108,9 +129,10 @@ export function init(): void {
 
   // OTEL specification environment variable
   if (isTraceSendingEnabled()) {
-    spanProcessors.push(
-      new BatchSpanProcessor({ exporter: createOtlpExporter() }),
-    );
+    const otlpExporter = createOtlpExporter();
+    if (otlpExporter) {
+      spanProcessors.push(new BatchSpanProcessor({ exporter: otlpExporter }));
+    }
   }
 
   if (isFileExporterEnabled()) {
