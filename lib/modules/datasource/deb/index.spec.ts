@@ -10,6 +10,7 @@ import { GlobalConfig } from '../../../config/global.ts';
 import { hashStream, toSha256 } from '../../../util/hash.ts';
 import { getPkgReleases } from '../index.ts';
 import type { GetPkgReleasesConfig } from '../types.ts';
+import { ChecksumValidationError } from './checksum.ts';
 import { cacheSubDir } from './common.ts';
 import { DebDatasource } from './index.ts';
 import {
@@ -310,7 +311,7 @@ describe('modules/datasource/deb/index', () => {
         );
 
         await expect(debDatasource.getReleases(missingPackage)).rejects.toThrow(
-          'SHA256 checksum validation failed',
+          ChecksumValidationError,
         );
       });
 

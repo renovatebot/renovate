@@ -6,11 +6,8 @@ import { HttpError } from '../../../util/http/index.ts';
 import { isRateLimitedOrServerError } from '../../../util/http/status.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
-import {
-  checksumValidationFailed,
-  packageKeys,
-  requiredPackageKeys,
-} from './common.ts';
+import { ChecksumValidationError } from './checksum.ts';
+import { packageKeys, requiredPackageKeys } from './common.ts';
 import { downloadAndExtractPackage } from './packages.ts';
 import {
   formatReleaseResult,
@@ -30,7 +27,7 @@ function isTransientComponentError(err: Error): boolean {
     return !err.response || isRateLimitedOrServerError(err);
   }
 
-  return err.message === checksumValidationFailed;
+  return err instanceof ChecksumValidationError;
 }
 
 export class DebDatasource extends Datasource {
