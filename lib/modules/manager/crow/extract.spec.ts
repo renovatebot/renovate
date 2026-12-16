@@ -507,5 +507,31 @@ describe('modules/manager/crow/extract', () => {
         datasource: 'docker',
       });
     });
+
+    it('extracts images from array-based services and clone formats', () => {
+      const res = extractPackageFile(
+        codeBlock`
+          clone:
+            - name: git
+              image: woodpeckerci/plugin-git:2.0.3
+
+          steps:
+            - name: test
+              image: golang:1.22
+
+          services:
+            - name: database
+              image: postgres:16
+        `,
+        '',
+        {},
+      );
+
+      expect(res?.deps.map((dep) => dep.replaceString)).toEqual([
+        'golang:1.22',
+        'woodpeckerci/plugin-git:2.0.3',
+        'postgres:16',
+      ]);
+    });
   });
 });
