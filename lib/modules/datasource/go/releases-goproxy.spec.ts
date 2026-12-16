@@ -1240,10 +1240,13 @@ describe('modules/datasource/go/releases-goproxy', () => {
         vi.stubEnv('GOPROXY', goproxy);
         const isDirect = goproxy.endsWith(',direct');
         if (isDirect) {
-          // a direct lookup of the package path finds the repository, but none of its tags
-          githubGetTags.mockResolvedValueOnce({
-            releases: [{ version: 'tools/v1.0.0' }],
-          });
+          // a direct lookup of the package path finds the repository, but none of its tags:
+          // the query scoped to the package path finds nothing, and neither do all tags
+          githubGetTags
+            .mockResolvedValueOnce({ releases: [] })
+            .mockResolvedValueOnce({
+              releases: [{ version: 'tools/v1.0.0' }],
+            });
         }
 
         httpMock
@@ -1279,7 +1282,9 @@ describe('modules/datasource/go/releases-goproxy', () => {
           sourceUrl: 'https://github.com/foo/mono',
           tags: { latest: 'v1.0.0' },
         });
-        expect(githubGetTags).toHaveBeenCalledTimes(isDirect ? 1 : 0);
+        expect(
+          githubGetTags.mock.calls.map(([source]) => source.refQuery),
+        ).toEqual(isDirect ? ['tools/cmd/x/', undefined] : []);
       },
     );
 
