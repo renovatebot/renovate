@@ -11,7 +11,12 @@ import { GithubTagsDatasource } from '../github-tags/index.ts';
 import { GitlabTagsDatasource } from '../gitlab-tags/index.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { BaseGoDatasource } from './base.ts';
-import { getSourceUrl, isPublicGoPackage } from './common.ts';
+import {
+  getSourceUrl,
+  getSubmoduleTagPrefix,
+  isPublicGoPackage,
+  trimMajorVersionSuffix,
+} from './common.ts';
 
 /**
  * This function tries to select tags with longest prefix could be constructed from `packageName`.
@@ -26,10 +31,7 @@ import { getSourceUrl, isPublicGoPackage } from './common.ts';
  * If none of the following is found, it falls back to simply returning all tags like `vX.Y.Z`.
  */
 function filterByPrefix(packageName: string, releases: Release[]): Release[] {
-  const nameParts = packageName
-    .replace(regEx(/\/v\d+$/), '')
-    .split('/')
-    .slice(1);
+  const nameParts = trimMajorVersionSuffix(packageName).split('/').slice(1);
 
   const submoduleReleases: Release[] = [];
   while (nameParts.length) {
@@ -71,13 +73,7 @@ function getGithubSubmoduleRefQuery(
     return null;
   }
 
-  const modulePath = packageName.replace(regEx(/\/v\d+$/), '');
-  const repoPath = `${host}/${source.packageName}/`;
-  if (!modulePath.startsWith(repoPath)) {
-    return null;
-  }
-
-  return `${modulePath.slice(repoPath.length)}/`;
+  return getSubmoduleTagPrefix(packageName, `${host}/${source.packageName}`);
 }
 
 export class GoDirectDatasource extends Datasource {

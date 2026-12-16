@@ -33,7 +33,12 @@ import { Datasource } from '../datasource.ts';
 import { GithubReleasesDatasource } from '../github-releases/index.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { BaseGoDatasource } from './base.ts';
-import { getSourceUrl, isPublicGoPackage } from './common.ts';
+import {
+  getSourceUrl,
+  getSubmoduleTagPrefix,
+  isPublicGoPackage,
+  trimMajorVersionSuffix,
+} from './common.ts';
 import { getGoEnv, publicGoproxyUrl } from './env.ts';
 import { parseGoproxy, parseNoproxy } from './goproxy-parser.ts';
 import { GoDirectDatasource } from './releases-direct.ts';
@@ -75,10 +80,7 @@ export function pseudoVersionToRelease(pseudoVersion: string): Release | null {
  * Because we can't tell from the module path alone where the repository ends and the subdirectory begins, we try each candidate prefix - longest first - against the tags we actually found, in the same way as `filterByPrefix` does for direct lookups.
  */
 export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
-  const nameParts = goModule
-    .replace(regEx(/\/v\d+$/), '')
-    .split('/')
-    .slice(1);
+  const nameParts = trimMajorVersionSuffix(goModule).split('/').slice(1);
   const tagNames = [...tags];
 
   while (nameParts.length) {
@@ -254,18 +256,15 @@ export class GoProxyDatasource extends Datasource {
     // out with a 502 on monorepos such as aws-sdk-go-v2 (tens of thousands of
     // tags). The root
     // module has no sub-path, so no filter is set and the query is unchanged.
-    const modulePath = packageName.replace(regEx(/\/v\d+$/), '');
-    const repoHostPath = `${parsedUrl.host}${parsedUrl.pathname}`
-      .replace(regEx(/\.git$/), '')
-      .replace(regEx(/\/$/), '');
-    const subPath = modulePath.startsWith(`${repoHostPath}/`)
-      ? modulePath.slice(repoHostPath.length + 1)
-      : '';
+    const refQuery = getSubmoduleTagPrefix(
+      packageName,
+      `${parsedUrl.host}${parsedUrl.pathname}`,
+    );
 
     const githubConfig = {
       packageName: repository,
       registryUrl: parsedUrl.origin,
-      ...(subPath ? { refQuery: `${subPath}/` } : {}),
+      ...(refQuery ? { refQuery } : {}),
     };
 
     const [githubTags, githubReleases] = await Promise.all([
