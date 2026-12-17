@@ -52,6 +52,8 @@ describe('modules/versioning/docker/index', () => {
     ${'1.25.0-alpine3.10'}    | ${'1.25.0-alpine3.9'}     | ${true}
     ${'1.25.0-alpine3.24'}    | ${'1.26.0-alpine3.23'}    | ${false}
     ${'1.25-alpine3.24-slim'} | ${'1.25-alpine3.23-slim'} | ${true}
+    ${'1.25.0-alpine3.08'}    | ${'1.25.0-alpine3.8'}     | ${false}
+    ${'1.25.0-alpine3.8'}     | ${'1.25.0-alpine3.08'}    | ${false}
     ${'3.12-slim-trixie'}     | ${'3.12-slim-bookworm'}   | ${true}
     ${'3.12-slim-bookworm'}   | ${'3.12-slim-trixie'}     | ${false}
   `('isGreaterThan($a, $b) === $expected', ({ a, b, expected }) => {
