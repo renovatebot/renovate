@@ -8,6 +8,7 @@ import { DateTime } from 'luxon';
 import { Fixtures } from '~test/fixtures.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { id as versioning } from '../../versioning/maven/index.ts';
 import type { Release, ReleaseResult } from '../index.ts';
@@ -1025,6 +1026,66 @@ describe('modules/datasource/maven/index', () => {
       );
 
       expect(res).toBe(releaseOrig);
+    });
+
+    it('reuses a missing release POM from the metadata lookup', async () => {
+      memCache.init();
+      mockGenericPackage({ base: baseUrlCustom, pom: null });
+      httpMock
+        .scope(baseUrlCustom)
+        .get('/org/example/package/2.0.0/package-2.0.0.pom')
+        .reply(404);
+      const packageName = 'org.example:package';
+      const releases = await get(packageName, baseUrlCustom);
+      expect(releases?.releases).toContainEqual({ version: '2.0.0' });
+      await expect(
+        postprocessRelease(
+          { datasource, packageName, registryUrl: baseUrlCustom },
+          { version: '2.0.0' },
+        ),
+      ).resolves.toBeNull();
+      memCache.init();
+      httpMock
+        .scope(baseUrlCustom)
+        .get('/org/example/package/2.0.0/package-2.0.0.pom')
+        .reply(200, '<project/>');
+      await expect(
+        postprocessRelease(
+          { datasource, packageName, registryUrl: baseUrlCustom },
+          { version: '2.0.0' },
+        ),
+      ).resolves.toEqual({ version: '2.0.0' });
+    });
+
+    it('checks the POM again when the registry credentials change', async () => {
+      memCache.init();
+      const packageName = 'org.example:package';
+      const path = '/org/example/package/2.0.0/package-2.0.0.pom';
+      mockGenericPackage({ base: baseUrlCustom, pom: null });
+      httpMock
+        .scope(baseUrlCustom)
+        .get(path)
+        .matchHeader('authorization', 'Bearer 123test')
+        .reply(404);
+      await get(packageName, baseUrlCustom);
+
+      hostRules.clear();
+      hostRules.add({
+        hostType: datasource,
+        matchHost: baseUrlCustom,
+        token: 'different-test-token',
+      });
+      httpMock
+        .scope(baseUrlCustom)
+        .get(path)
+        .matchHeader('authorization', 'Bearer different-test-token')
+        .reply(200, '<project/>');
+      await expect(
+        postprocessRelease(
+          { datasource, packageName, registryUrl: baseUrlCustom },
+          { version: '2.0.0' },
+        ),
+      ).resolves.toEqual({ version: '2.0.0' });
     });
 
     it('returns original value for 200 response', async () => {

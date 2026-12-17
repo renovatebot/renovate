@@ -222,17 +222,18 @@ export class MavenDatasource extends Datasource {
     const { val, err } = fetchResult.unwrap();
 
     if (err) {
-      const result: PostprocessReleaseResult =
-        err.type === 'not-found' ? 'reject' : release;
-      if (result === 'reject') {
+      if (err.type !== 'not-found') {
+        return release;
+      }
+      if (!err.cached) {
         await packageCache.set(
           'datasource-maven:postprocess-reject',
           cacheKey,
-          result,
+          'reject',
           24 * 60,
         );
       }
-      return result;
+      return 'reject';
     }
 
     if (val.lastModified) {

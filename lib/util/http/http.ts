@@ -22,12 +22,13 @@ import { isHttpUrl, parseUrl, resolveBaseUrl } from '../url.ts';
 import { parseSingleYaml } from '../yaml.ts';
 import { applyAuthorization } from './auth.ts';
 import type { HttpCacheProvider } from './cache/types.ts';
+import { CachedNotFoundError } from './errors.ts';
 import { fetch, normalize, stream } from './got.ts';
 import { applyHostGuard } from './host-guard.ts';
 import { applyHostRule, findMatchingRule } from './host-rules.ts';
 import { getQueue } from './queue.ts';
 import { getRetryAfter, wrapWithRetry } from './retry-after.ts';
-import { isNotModified } from './status.ts';
+import { isNotFound, isNotModified } from './status.ts';
 import { getThrottle } from './throttle.ts';
 import type {
   GotOptions,
@@ -263,6 +264,11 @@ export abstract class HttpBase<
     // each Http subclass runs its own handleResponse, so it doesn't join another's request
     const inFlightKey = `${this.constructor.name}-${requestKey}`;
 
+    const notFoundKey =
+      isReadMethod && httpOptions.memCacheNotFound
+        ? `http-not-found:${inFlightKey}`
+        : null;
+
     let resPromise: Promise<HttpResponse<unknown>> | null = null;
     let sharedResponse = false;
 
@@ -297,6 +303,9 @@ export abstract class HttpBase<
 
       const { maxRetryAfter = 60 } = hostRule;
       function httpTask(): Promise<HttpResponse<unknown>> {
+        if (notFoundKey && memCache.get<boolean>(notFoundKey)) {
+          return Promise.reject(new CachedNotFoundError());
+        }
         return wrapWithRetry(queuedTask, url, getRetryAfter, maxRetryAfter);
       }
 
@@ -367,6 +376,9 @@ export abstract class HttpBase<
         return staleResponse;
       }
 
+      if (notFoundKey && isNotFound(err)) {
+        memCache.set(notFoundKey, true);
+      }
       this.handleError(requestUrl, httpOptions, err);
     }
   }
@@ -383,6 +395,7 @@ export abstract class HttpBase<
     return [
       'baseUrl',
       'cacheProvider',
+      'memCacheNotFound',
       'readOnly',
       'responseBecomesConfig',
     ] as (keyof HttpOptions)[];
