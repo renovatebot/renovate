@@ -355,7 +355,10 @@ function getNewValue({
     );
     newValue = newVersion;
   }
-  if (currentValue.split('.')[0].includes('v')) {
+  if (
+    currentValue.split('.')[0].includes('v') &&
+    !newValue.split('.')[0].includes('v')
+  ) {
     newValue = newValue.replace(regEx(/(?<digit>[0-9])/), 'v$<digit>');
   }
 

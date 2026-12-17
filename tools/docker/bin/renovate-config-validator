@@ -16,4 +16,4 @@ if [[ -x "/opt/containerbase/bin/renovate-config-validator" ]]; then
   exec /opt/containerbase/bin/renovate-config-validator "$@"
 fi
 
-exec /usr/local/renovate/node --use-openssl-ca /usr/local/renovate/dist/config-validator.js "$@"
+exec /usr/local/renovate/node --use-openssl-ca --disable-sigusr1 /usr/local/renovate/dist/config-validator.js "$@"

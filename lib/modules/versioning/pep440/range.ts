@@ -114,8 +114,16 @@ export function getNewValue({
   let updatedRange: (string | null)[];
 
   // no symbol: accept only that specific version specified
-  if (currentValue === currentVersion || isReplacement) {
+  if (currentValue === currentVersion) {
     return newVersion;
+  }
+
+  // the old range does not apply to the replacement, so pin the new version
+  // and keep the operator that the requirement needs to stay valid
+  if (isReplacement) {
+    return parseRange(currentValue)?.length && parseVersion(newVersion)
+      ? getPinnedValue(newVersion)
+      : newVersion;
   }
 
   // Handle bare versions (e.g., "v0.7.15") that don't strictly equal

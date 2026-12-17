@@ -42,8 +42,8 @@ function generateManagerTable(): string {
   const managers = getManagers();
 
   let tableContent =
-    '| Manager | Package manager | Passed to the package manager | Reads its setting | Enforced in lock file maintenance | Notes |\n';
-  tableContent += '| :-- | :-- | :-: | :-: | :-: | :-- |\n';
+    '| Manager | Package manager | Passed to the package manager | Reads its setting | Enforced in lock file maintenance | [Excludes security updates](../configuration-options.md#toolsettingsminimumreleaseageexcludesecurityupdates) | Notes |\n';
+  tableContent += '| :-- | :-- | :-: | :-: | :-: | :-: | :-- |\n';
 
   const sortedManagers = [...managers].sort(([a], [b]) => a.localeCompare(b));
   for (const [manager, definition] of sortedManagers) {
@@ -56,7 +56,7 @@ function generateManagerTable(): string {
       ([a], [b]) => a.localeCompare(b),
     );
     for (const [packageManager, support] of packageManagers) {
-      tableContent += `| [${displayName}](../modules/manager/${manager}/index.md) | ${packageManager} | ${mark(support.passesMinimumReleaseAge)} | ${mark(support.readsConfiguredAge)} | ${mark(support.enforcedInLockFile)} | ${support.note ?? ''} |\n`;
+      tableContent += `| [${displayName}](../modules/manager/${manager}/index.md) | ${packageManager} | ${mark(support.passesMinimumReleaseAge)} | ${mark(support.readsConfiguredAge)} | ${mark(support.enforcedInLockFile)} | ${mark(support.excludesSecurityUpdates)} | ${support.note ?? ''} |\n`;
     }
   }
 

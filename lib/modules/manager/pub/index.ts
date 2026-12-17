@@ -2,13 +2,15 @@ import type { Category } from '../../../constants/index.ts';
 import { DartDatasource } from '../../datasource/dart/index.ts';
 import { DartVersionDatasource } from '../../datasource/dart-version/index.ts';
 import { FlutterVersionDatasource } from '../../datasource/flutter-version/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['pubspec.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['pubspec.lock'],
+  delegatedToPackageManager: true,
+};
 
 export const displayName = 'pub';
 export const url = 'https://dart.dev/tools/pub/packages';

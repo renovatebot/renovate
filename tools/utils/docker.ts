@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout } from 'node:timers/promises';
 import type { SemVer } from 'semver';
 import { logger } from '../../lib/logger/index.ts';
 import { toMs } from '../../lib/util/pretty-time.ts';
-import { commandError, exec } from './exec.ts';
+import { run } from './exec.ts';
 
 const file = 'tools/docker/bake.hcl';
 const tmp = fs.mkdtemp(path.join(os.tmpdir(), 'renovate-docker-bake-'));
@@ -64,26 +63,8 @@ export async function bake(
 
   args.push(target);
 
-  for (let tries = opts.tries ?? 0; ; tries--) {
-    // the output goes straight to the log, so it is only shown once
-    const result = await exec('docker', args, {
-      reject: false,
-      stdio: 'inherit',
-    });
-    if (!result.failed) {
-      break;
-    }
-    const message = result.shortMessage ?? `docker bake ${target} failed`;
-    if (result.signal || tries <= 0) {
-      throw commandError(message);
-    }
-    logger.warn(message);
-    const delay = opts.delay ? toMs(opts.delay) : null;
-    if (delay) {
-      logger.info(`Retrying in ${opts.delay} ...`);
-      await setTimeout(delay);
-    }
-  }
+  const delay = opts.delay ? toMs(opts.delay) : null;
+  await run('docker', args, { tries: opts.tries, delay: delay ?? undefined });
 
   const meta = JSON.parse(await fs.readFile(metadataFile, 'utf8'));
   logger.debug({ meta }, 'metadata');
@@ -91,28 +72,10 @@ export async function bake(
   return meta;
 }
 
-const signAttempts = 3;
-const signDelay = 10_000;
-
 /**
  * Signs an image with cosign, retrying a failed signing a few times.
  */
 export async function sign(image: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    logger.info(`Signing ${image} ...`);
-    const result = await exec('cosign', ['sign', '--yes', image], {
-      reject: false,
-      stdio: 'inherit',
-    });
-    if (!result.failed) {
-      return;
-    }
-    const message = result.shortMessage ?? `Signing ${image} failed`;
-    if (attempt >= signAttempts) {
-      throw commandError(message);
-    }
-    logger.warn(message);
-    logger.info(`Retrying in ${signDelay / 1000}s ...`);
-    await setTimeout(signDelay);
-  }
+  logger.info(`Signing ${image} ...`);
+  await run('cosign', ['sign', '--yes', image], { tries: 2, delay: 10_000 });
 }
