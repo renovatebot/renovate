@@ -5,6 +5,7 @@ import type {
   EnsureCommentRemovalConfig,
 } from '../types.ts';
 import type { Account, CommentsConfig, PagedResult } from './types.ts';
+import { commentsFieldsFilter } from './utils.ts';
 
 export const REOPEN_PR_COMMENT_KEYWORD = 'reopen!';
 
@@ -26,7 +27,7 @@ async function getComments(
 ): Promise<Comment[]> {
   const comments = (
     await bitbucketHttp.getJsonUnchecked<PagedResult<Comment>>(
-      `/2.0/repositories/${config.repository}/pullrequests/${prNo}/comments`,
+      `/2.0/repositories/${config.repository}/pullrequests/${prNo}/comments?fields=${commentsFieldsFilter}`,
       {
         paginate: true,
       },

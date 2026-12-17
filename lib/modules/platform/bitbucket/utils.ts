@@ -62,18 +62,66 @@ export function prInfo(pr: PrResponse): Pr {
   };
 }
 
-export const prFieldsFilter = [
-  'values.id',
-  'values.title',
-  'values.state',
-  'values.links.commits.href',
-  'values.summary.raw',
-  'values.source.branch.name',
-  'values.destination.branch.name',
-  'values.reviewers.display_name',
-  'values.reviewers.uuid',
-  'values.reviewers.nickname',
-  'values.reviewers.account_status',
-  'values.created_on',
-  'values.updated_on',
-].join(',');
+/**
+ * Bitbucket Cloud returns large payloads by default, so we ask only for the fields we read.
+ *
+ * See https://developer.atlassian.com/cloud/bitbucket/rest/intro/#partial-response
+ */
+function fieldsFilter(fields: string[]): string {
+  return fields.join(',');
+}
+
+/**
+ * Fields filter for a paginated response.
+ *
+ * The filter is exclusive, so `next` must be requested explicitly, otherwise pagination stops after the first page.
+ */
+function pagedFieldsFilter(fields: string[]): string {
+  return fieldsFilter(['next', ...fields.map((field) => `values.${field}`)]);
+}
+
+const prFields = [
+  'id',
+  'title',
+  'state',
+  'links.commits.href',
+  'summary.raw',
+  'source.branch.name',
+  'destination.branch.name',
+  'reviewers.display_name',
+  'reviewers.uuid',
+  'reviewers.nickname',
+  'reviewers.account_status',
+  'created_on',
+  'updated_on',
+];
+
+/** Fields of a single pull request. */
+export const prFieldsFilter = fieldsFilter(prFields);
+
+/** Fields of a list of pull requests. */
+export const prListFieldsFilter = fieldsFilter(
+  prFields.map((field) => `values.${field}`),
+);
+
+export const branchFieldsFilter = fieldsFilter(['target.hash']);
+
+export const statusesFieldsFilter = pagedFieldsFilter(['key', 'state']);
+
+export const commentsFieldsFilter = pagedFieldsFilter([
+  'id',
+  'content.raw',
+  'user.uuid',
+  'user.display_name',
+]);
+
+export const tasksFieldsFilter = pagedFieldsFilter([
+  'id',
+  'state',
+  'content.raw',
+]);
+
+export const effectiveReviewersFieldsFilter = pagedFieldsFilter([
+  'user.uuid',
+  'user.display_name',
+]);

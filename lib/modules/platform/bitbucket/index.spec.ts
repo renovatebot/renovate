@@ -8,6 +8,15 @@ import { setBaseUrl } from '../../../util/http/bitbucket.ts';
 import type { PlatformResult, RepoParams } from '../types.ts';
 import * as bitbucket from './index.ts';
 import type { PrTask } from './schema.ts';
+import {
+  branchFieldsFilter,
+  commentsFieldsFilter,
+  effectiveReviewersFieldsFilter,
+  prFieldsFilter,
+  prListFieldsFilter,
+  statusesFieldsFilter,
+  tasksFieldsFilter,
+} from './utils.ts';
 
 const baseUrl = 'https://api.bitbucket.org';
 
@@ -384,7 +393,9 @@ describe('modules/platform/bitbucket/index', () => {
         .get(`/2.0/repositories/some/repo/pullrequests`)
         .query(true)
         .reply(200, { values: [pr] })
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, pr);
 
       await expect(bitbucket.getBranchPr('branch')).resolves.toMatchObject({
@@ -412,13 +423,15 @@ describe('modules/platform/bitbucket/index', () => {
     it('getBranchStatus 3', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/master')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/master?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'master',
           target: { hash: 'master_hash' },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/master_hash/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/master_hash/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -436,7 +449,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('getBranchStatus 4', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/branch')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/branch?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'branch',
           target: {
@@ -445,7 +460,7 @@ describe('modules/platform/bitbucket/index', () => {
           },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/branch_hash/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/branch_hash/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -463,7 +478,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('getBranchStatus 5', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/pending/branch')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/pending/branch?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'pending/branch',
           target: {
@@ -472,7 +489,7 @@ describe('modules/platform/bitbucket/index', () => {
           },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/pending/branch_hash/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/pending/branch_hash/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -491,7 +508,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/refs/branches/branch-with-empty-status',
+          `/2.0/repositories/some/repo/refs/branches/branch-with-empty-status?fields=${branchFieldsFilter}`,
         )
         .reply(200, {
           name: 'branch-with-empty-status',
@@ -501,7 +518,7 @@ describe('modules/platform/bitbucket/index', () => {
           },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/branch-with-empty-status/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/branch-with-empty-status/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [],
@@ -514,7 +531,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('getBranchStatus 7', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/branch')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/branch?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'branch',
           target: {
@@ -523,7 +542,7 @@ describe('modules/platform/bitbucket/index', () => {
           },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/branch_hash/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/branch_hash/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -543,13 +562,15 @@ describe('modules/platform/bitbucket/index', () => {
     beforeEach(async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/master')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/master?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'master',
           target: { hash: 'master_hash' },
         })
         .get(
-          '/2.0/repositories/some/repo/commit/master_hash/statuses?pagelen=100',
+          `/2.0/repositories/some/repo/commit/master_hash/statuses?pagelen=100&fields=${statusesFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -584,7 +605,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('posts status', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/branch')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/branch?fields=${branchFieldsFilter}`,
+        )
         .reply(200, {
           name: 'branch',
           target: {
@@ -657,7 +680,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('should add the given reviewers to the PR', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, pr)
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(200);
@@ -669,7 +694,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('should handle reviewers as username or UUID', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, pr)
         .put('/2.0/repositories/some/repo/pullrequests/5', {
           title: pr.title,
@@ -692,7 +719,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('does not throw', async () => {
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/undefined/pullrequests/3/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/undefined/pullrequests/3/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(500);
       await expect(
         bitbucket.ensureComment({
@@ -708,7 +737,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('does not throw', async () => {
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/undefined/pullrequests/3/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/undefined/pullrequests/3/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(500);
       await expect(
         bitbucket.ensureCommentRemoval({
@@ -806,7 +837,9 @@ describe('modules/platform/bitbucket/index', () => {
             },
           ],
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [prComment] });
 
       const pr = await bitbucket.findPr({
@@ -843,7 +876,9 @@ describe('modules/platform/bitbucket/index', () => {
             },
           ],
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [prComment] });
 
       const pr = await bitbucket.findPr({
@@ -882,7 +917,9 @@ describe('modules/platform/bitbucket/index', () => {
             },
           ],
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [prComment] })
         .get(
           '/2.0/workspaces/some/members/%7B90b6646d-1724-4a64-9fd9-539515fe94e9%7D',
@@ -925,7 +962,9 @@ describe('modules/platform/bitbucket/index', () => {
             },
           ],
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [prComment] })
         .get(
           '/2.0/workspaces/some/members/%7B90b6646d-1724-4a64-9fd9-539515fe94e9%7D',
@@ -943,7 +982,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/pullrequests?q=source.branch.name="branch"&state=open',
+          `/2.0/repositories/some/repo/pullrequests?q=source.branch.name="branch"&state=open&fields=${prListFieldsFilter}`,
         )
         .reply(200, { values: [pr] });
       await expect(
@@ -965,7 +1004,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/pullrequests?q=source.branch.name="branch"&state=open',
+          `/2.0/repositories/some/repo/pullrequests?q=source.branch.name="branch"&state=open&fields=${prListFieldsFilter}`,
         )
         .reply(200, {
           values: [],
@@ -1003,7 +1042,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [projectReviewer, repoReviewer],
@@ -1032,7 +1071,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [],
@@ -1082,7 +1121,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [
@@ -1158,7 +1197,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [memberReviewer, notMemberReviewer],
@@ -1214,7 +1253,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [reviewer],
@@ -1271,7 +1310,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: reviewers,
@@ -1317,7 +1356,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [reviewer],
@@ -1358,7 +1397,7 @@ describe('modules/platform/bitbucket/index', () => {
       const scope = await initRepoMock();
       scope
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [reviewer],
@@ -1435,6 +1474,7 @@ describe('modules/platform/bitbucket/index', () => {
         .get('/2.0/repositories/some/repo/pullrequests/5/tasks')
         .query({
           pagelen: 100,
+          fields: tasksFieldsFilter,
         })
         .reply(200, { values: [prTask1, prTask2, prTask3] });
       scope
@@ -1476,6 +1516,7 @@ describe('modules/platform/bitbucket/index', () => {
         .get('/2.0/repositories/some/repo/pullrequests/5/tasks')
         .query({
           pagelen: 100,
+          fields: tasksFieldsFilter,
         })
         .reply(500);
       const pr = await bitbucket.createPr({
@@ -1518,6 +1559,7 @@ describe('modules/platform/bitbucket/index', () => {
         .get('/2.0/repositories/some/repo/pullrequests/5/tasks')
         .query({
           pagelen: 100,
+          fields: tasksFieldsFilter,
         })
         .reply(200, { values: [prTask1] });
       scope
@@ -1543,7 +1585,11 @@ describe('modules/platform/bitbucket/index', () => {
   describe('getPr()', () => {
     it('exists', async () => {
       const scope = await initRepoMock();
-      scope.get('/2.0/repositories/some/repo/pullrequests/5').reply(200, pr);
+      scope
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
+        .reply(200, pr);
       await expect(bitbucket.getPr(5)).resolves.toMatchObject({
         number: 5,
         sourceBranch: 'branch',
@@ -1557,7 +1603,9 @@ describe('modules/platform/bitbucket/index', () => {
       expect.assertions(3);
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/3')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/3?fields=${prFieldsFilter}`,
+        )
         .reply(200, {
           id: 3,
           source: { branch: { name: 'branch' } },
@@ -1567,7 +1615,9 @@ describe('modules/platform/bitbucket/index', () => {
           state: 'OPEN',
           created_on: '2018-07-02T07:02:25.275030+00:00',
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, pr);
       const expectedPr5 = {
         number: 5,
@@ -1593,10 +1643,14 @@ describe('modules/platform/bitbucket/index', () => {
         account_id: '456',
       };
       const scope = await initRepoMock();
-      scope.get('/2.0/repositories/some/repo/pullrequests/5').reply(200, {
-        ...pr,
-        reviewers: [reviewer],
-      });
+      scope
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
+        .reply(200, {
+          ...pr,
+          reviewers: [reviewer],
+        });
       await expect(bitbucket.getPr(5)).resolves.toEqual({
         bodyStruct: {
           hash: '761b7ad8ad439b2855fcbb611331c646ef0870b0631247bba3f3025cb6df5a53',
@@ -1781,7 +1835,9 @@ describe('modules/platform/bitbucket/index', () => {
       };
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [reviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(200, { id: 5 })
@@ -1818,7 +1874,9 @@ describe('modules/platform/bitbucket/index', () => {
       };
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, {
           reviewers: [
             activeReviewerWithinWorkspace,
@@ -1881,7 +1939,9 @@ describe('modules/platform/bitbucket/index', () => {
       };
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [memberReviewer, notMemberReviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(400, {
@@ -1925,7 +1985,9 @@ describe('modules/platform/bitbucket/index', () => {
       };
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [reviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(400, {
@@ -1959,7 +2021,9 @@ describe('modules/platform/bitbucket/index', () => {
 
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [reviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(400, {
@@ -1986,7 +2050,9 @@ describe('modules/platform/bitbucket/index', () => {
 
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [reviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(400, {
@@ -2008,7 +2074,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('throws an error on failure to get current list of reviewers', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(500, undefined);
       await expect(() =>
         bitbucket.updatePr({ number: 5, prTitle: 'title', prBody: 'body' }),
@@ -2020,7 +2088,9 @@ describe('modules/platform/bitbucket/index', () => {
     it('closes PR', async () => {
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { values: [pr] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(200, { id: 5 })
@@ -2082,7 +2152,7 @@ describe('modules/platform/bitbucket/index', () => {
           ],
         })
         .get(
-          '/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100',
+          `/2.0/repositories/some/repo/effective-default-reviewers?pagelen=100&fields=${effectiveReviewersFieldsFilter}`,
         )
         .reply(200, {
           values: [projectReviewer, repoReviewer],
@@ -2130,7 +2200,9 @@ describe('modules/platform/bitbucket/index', () => {
             },
           ],
         })
-        .get('/2.0/repositories/some/repo/pullrequests/5')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5?fields=${prFieldsFilter}`,
+        )
         .reply(200, { reviewers: [reviewer] })
         .put('/2.0/repositories/some/repo/pullrequests/5')
         .reply(200, { id: 5, title: 'newTitle' });
@@ -2270,7 +2342,9 @@ describe('modules/platform/bitbucket/index', () => {
       const data = { foo: 'bar' };
       const scope = await initRepoMock();
       scope
-        .get('/2.0/repositories/some/repo/refs/branches/feat/123-test')
+        .get(
+          `/2.0/repositories/some/repo/refs/branches/feat/123-test?fields=${branchFieldsFilter}`,
+        )
         .reply(200, JSON.stringify({ target: { hash: '1234567890' } }));
       scope
         .get('/2.0/repositories/some/repo/src/1234567890/file.json')
