@@ -271,6 +271,57 @@ describe('modules/datasource/go/base', () => {
         });
       });
 
+      it('sends Basic auth on go-get requests for private GitLab subgroup with token', async () => {
+        const token = 'glpat-secret-token';
+        const expectedAuth = `Basic ${Buffer.from(`:${token}`).toString('base64')}`;
+        hostRules.add({ matchHost: 'gitlab.example.com', token });
+        httpMock
+          .scope('https://gitlab.example.com')
+          .get('/group/subgroup/repository1/gosubmodule?go-get=1', undefined, {
+            reqheaders: { authorization: expectedAuth },
+          })
+          .reply(
+            200,
+            '<meta name="go-import" content="gitlab.example.com/group/subgroup/repository1 git https://gitlab.example.com/group/subgroup/repository1.git" />',
+          );
+
+        const res = await BaseGoDatasource.getDatasource(
+          'gitlab.example.com/group/subgroup/repository1/gosubmodule',
+        );
+
+        expect(res).toEqual({
+          datasource: GitlabTagsDatasource.id,
+          packageName: 'group/subgroup/repository1',
+          registryUrl: 'https://gitlab.example.com',
+        });
+      });
+
+      it('sends Basic auth on go-get requests for custom GitLab hostType rule with token', async () => {
+        const token = 'glpat-secret-token';
+        const expectedAuth = `Basic ${Buffer.from(`:${token}`).toString('base64')}`;
+        hostRules.add({
+          matchHost: 'my.custom.domain',
+          hostType: 'gitlab',
+          token,
+        });
+        httpMock
+          .scope('https://my.custom.domain')
+          .get('/golang/subgroup/myrepo?go-get=1', undefined, {
+            reqheaders: { authorization: expectedAuth },
+          })
+          .reply(200, Fixtures.get('go-get-gitlab-ee-subgroup.html'));
+
+        const res = await BaseGoDatasource.getDatasource(
+          'my.custom.domain/golang/subgroup/myrepo',
+        );
+
+        expect(res).toEqual({
+          datasource: GitlabTagsDatasource.id,
+          packageName: 'golang/subgroup/myrepo',
+          registryUrl: 'https://my.custom.domain',
+        });
+      });
+
       it('supports GitLab EE deps in private subgroup with api/ as part of packageName and api/v4 as part of endpoint', async () => {
         GlobalConfig.set({ endpoint: 'https://my.custom.domain/api/v4' });
 
