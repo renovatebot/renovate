@@ -1,5 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { logger } from '~test/util.ts';
+import { GlobalConfig } from '../../../config/global.ts';
 import { presetSources } from '../../../config/presets/index.ts';
 import { extractPackageFile } from './index.ts';
 
@@ -55,9 +56,7 @@ describe('modules/manager/renovate-config/extract', () => {
             {
               "extends": [
                 "fastcore",
-                "http://my.server/users/me/repos/renovate-presets/raw/default.json",
-                "local>renovate/presets",
-                "local>renovate/presets2#1.2.3"
+                "http://my.server/users/me/repos/renovate-presets/raw/default.json"
               ]
             }
           `,
@@ -72,14 +71,6 @@ describe('modules/manager/renovate-config/extract', () => {
             {
               depName:
                 'http://my.server/users/me/repos/renovate-presets/raw/default.json',
-              skipReason: 'unsupported-datasource',
-            },
-            {
-              depName: 'renovate/presets',
-              skipReason: 'unsupported-datasource',
-            },
-            {
-              depName: 'renovate/presets2',
               skipReason: 'unsupported-datasource',
             },
           ],
@@ -240,6 +231,133 @@ describe('modules/manager/renovate-config/extract', () => {
               currentValue: '1.2.3',
             },
           ],
+        });
+      });
+
+      describe('local> presets', () => {
+        beforeEach(() => {
+          GlobalConfig.reset();
+        });
+
+        it.each`
+          platform     | datasource
+          ${'github'}  | ${'github-tags'}
+          ${'gitlab'}  | ${'gitlab-tags'}
+          ${'gitea'}   | ${'gitea-tags'}
+          ${'forgejo'} | ${'forgejo-tags'}
+        `(
+          'derives $datasource for local> presets on $platform',
+          ({
+            platform,
+            datasource,
+          }: {
+            platform: string;
+            datasource: string;
+          }) => {
+            GlobalConfig.set({ platform });
+
+            expect(
+              extractPackageFile(
+                codeBlock`
+                {
+                  "extends": [
+                    "local>project-blue/components/renovate//src/renovate.json5#0.10.6",
+                    "local>abc/foo#1.2.3",
+                    "local>abc/bar:xyz#1.2.3",
+                    "local>cde/bar:xyz/sub#1.2.3"
+                  ]
+                }
+              `,
+                'renovate.json',
+              ),
+            ).toEqual({
+              deps: [
+                {
+                  datasource,
+                  depName: 'project-blue/components/renovate',
+                  currentValue: '0.10.6',
+                },
+                {
+                  datasource,
+                  depName: 'abc/foo',
+                  currentValue: '1.2.3',
+                },
+                {
+                  datasource,
+                  depName: 'abc/bar',
+                  currentValue: '1.2.3',
+                },
+                {
+                  datasource,
+                  depName: 'cde/bar',
+                  currentValue: '1.2.3',
+                },
+              ],
+            });
+          },
+        );
+
+        it('provides unspecified-version for unversioned local> presets on a supported platform', () => {
+          GlobalConfig.set({ platform: 'github' });
+
+          expect(
+            extractPackageFile(
+              codeBlock`
+              {
+                "extends": [
+                  "local>renovate/presets",
+                  "local>renovate/presets//path/xyz",
+                  "local>renovate/presets:sub"
+                ]
+              }
+            `,
+              'renovate.json',
+            ),
+          ).toEqual({
+            deps: [
+              {
+                depName: 'renovate/presets',
+                skipReason: 'unspecified-version',
+              },
+              {
+                depName: 'renovate/presets',
+                skipReason: 'unspecified-version',
+              },
+              {
+                depName: 'renovate/presets',
+                skipReason: 'unspecified-version',
+              },
+            ],
+          });
+        });
+
+        it('provides unsupported-datasource for local> presets on an unsupported platform', () => {
+          GlobalConfig.set({ platform: 'bitbucket' });
+
+          expect(
+            extractPackageFile(
+              codeBlock`
+              {
+                "extends": [
+                  "local>renovate/presets",
+                  "local>renovate/presets2#1.2.3"
+                ]
+              }
+            `,
+              'renovate.json',
+            ),
+          ).toEqual({
+            deps: [
+              {
+                depName: 'renovate/presets',
+                skipReason: 'unsupported-datasource',
+              },
+              {
+                depName: 'renovate/presets2',
+                skipReason: 'unsupported-datasource',
+              },
+            ],
+          });
         });
       });
 
