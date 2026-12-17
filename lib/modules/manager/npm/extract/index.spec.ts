@@ -1878,6 +1878,226 @@ describe('modules/manager/npm/extract/index', () => {
       ]);
     });
 
+    it('extracts catalogs from pnpm include files', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            packages:
+              - pkg-a
+
+            include:
+              ./config/catalog.yaml: [catalog]
+              '@acme/pnpm-policy': [minimumReleaseAge]
+
+            catalogs:
+              react18:
+                react: ^18.0.0
+          `);
+        }
+        if (fileName === 'config/catalog.yaml') {
+          return Promise.resolve('catalog:\n  is-positive: 1.0.0\n');
+        }
+        return Promise.resolve(null);
+      });
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toEqual([
+        {
+          deps: [
+            {
+              currentValue: '^18.0.0',
+              datasource: 'npm',
+              depName: 'react',
+              depType: 'pnpm.catalog.react18',
+              prettyDepType: 'pnpm.catalog.react18',
+            },
+          ],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'pnpm-workspace.yaml',
+        },
+        {
+          deps: [
+            {
+              currentValue: '1.0.0',
+              datasource: 'npm',
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.default',
+              prettyDepType: 'pnpm.catalog.default',
+            },
+          ],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'config/catalog.yaml',
+        },
+      ]);
+    });
+
+    it('associates the lock file of the root workspace with include files', async () => {
+      fs.getSiblingFileName.mockReturnValue('pnpm-lock.yaml');
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./config/catalog.yaml: [catalog]
+
+            catalogs:
+              react18:
+                react: ^18.0.0
+          `);
+        }
+        if (fileName === 'config/catalog.yaml') {
+          return Promise.resolve('catalog:\n  is-positive: 1.0.0\n');
+        }
+        if (fileName === 'pnpm-lock.yaml') {
+          return Promise.resolve('lockfileVersion: 9.0\n');
+        }
+        return Promise.resolve(null);
+      });
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toHaveLength(2);
+      expect(res[0]).toMatchObject({
+        packageFile: 'pnpm-workspace.yaml',
+        managerData: { pnpmLockFile: 'pnpm-lock.yaml' },
+      });
+      expect(res[0].deps).toEqual([
+        {
+          currentValue: '^18.0.0',
+          datasource: 'npm',
+          depName: 'react',
+          depType: 'pnpm.catalog.react18',
+          prettyDepType: 'pnpm.catalog.react18',
+        },
+      ]);
+      expect(res[1]).toMatchObject({
+        packageFile: 'config/catalog.yaml',
+        managerData: { pnpmLockFile: 'pnpm-lock.yaml' },
+      });
+      expect(res[1].deps).toEqual([
+        {
+          currentValue: '1.0.0',
+          datasource: 'npm',
+          depName: 'is-positive',
+          depType: 'pnpm.catalog.default',
+          prettyDepType: 'pnpm.catalog.default',
+        },
+      ]);
+    });
+
+    it('skips include files without catalogs or overrides', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./config/workspace.yaml: [packages]
+
+            packages:
+              - pkg-a
+          `);
+        }
+        if (fileName === 'config/workspace.yaml') {
+          return Promise.resolve("packages:\n  - 'packages/*'\n");
+        }
+        return Promise.resolve(null);
+      });
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toHaveLength(1);
+      expect(res[0].deps).toEqual([]);
+    });
+
+    it('skips an include file which is extracted as a workspace file itself', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./sub/pnpm-workspace.yaml: [catalog]
+          `);
+        }
+        if (fileName === 'sub/pnpm-workspace.yaml') {
+          return Promise.resolve('catalog:\n  is-positive: 1.0.0\n');
+        }
+        return Promise.resolve(null);
+      });
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'sub/pnpm-workspace.yaml',
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toEqual([
+        {
+          deps: [
+            {
+              currentValue: '1.0.0',
+              datasource: 'npm',
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.default',
+              prettyDepType: 'pnpm.catalog.default',
+            },
+          ],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'sub/pnpm-workspace.yaml',
+        },
+        {
+          deps: [],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'pnpm-workspace.yaml',
+        },
+      ]);
+    });
+
+    it('skips a workspace file which was already extracted as an include file', async () => {
+      fs.readLocalFile.mockImplementation((fileName: string) => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            include:
+              ./sub/pnpm-workspace.yaml: [catalog]
+          `);
+        }
+        if (fileName === 'sub/pnpm-workspace.yaml') {
+          return Promise.resolve('catalog:\n  is-positive: 1.0.0\n');
+        }
+        return Promise.resolve(null);
+      });
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+        'sub/pnpm-workspace.yaml',
+      ]);
+      expect(res).toEqual([
+        {
+          deps: [],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'pnpm-workspace.yaml',
+        },
+        {
+          deps: [
+            {
+              currentValue: '1.0.0',
+              datasource: 'npm',
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.default',
+              prettyDepType: 'pnpm.catalog.default',
+            },
+          ],
+          managerData: {
+            pnpmLockFile: undefined,
+          },
+          packageFile: 'sub/pnpm-workspace.yaml',
+        },
+      ]);
+    });
+
     it('extracts yarnrc.yml and adds it as packageFile', async () => {
       const yarnrc = codeBlock`
         nodeLinker: node-modules
