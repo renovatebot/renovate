@@ -633,6 +633,30 @@ describe('modules/manager/nuget/extract', () => {
       });
     });
 
+    it('extracts dependencies from global.json with a UTF-8 BOM', async () => {
+      const contents = `\uFEFF${Fixtures.get('msbuild-sdk-files/global.json')}`;
+
+      await expect(
+        extractPackageFile(contents, 'global.json', config),
+      ).resolves.toEqual({
+        deps: [
+          {
+            currentValue: '5.0.302',
+            depName: 'dotnet-sdk',
+            depType: 'dotnet-sdk',
+            datasource: DotnetVersionDatasource.id,
+          },
+          {
+            currentValue: '0.2.0',
+            datasource: 'nuget',
+            depName: 'YoloDev.Sdk',
+            depType: 'msbuild-sdk',
+          },
+        ],
+        extractedConstraints: { 'dotnet-sdk': '5.0.302' },
+      });
+    });
+
     it('extracts dotnet-sdk from global.json', async () => {
       const packageFile = 'msbuild-sdk-files/global.1.json';
       const contents = Fixtures.get(packageFile);
