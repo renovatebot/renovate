@@ -300,7 +300,6 @@ describe('modules/manager/rebar/extract', () => {
           datasource: 'hex',
           depName: 'meck',
           depType: 'test',
-          lockedVersion: '0.9.2',
           packageName: 'meck',
         },
         {
@@ -308,7 +307,6 @@ describe('modules/manager/rebar/extract', () => {
           datasource: 'hex',
           depName: 'proper',
           depType: 'test',
-          lockedVersion: '1.4.0',
           packageName: 'proper',
         },
       ]);
@@ -632,7 +630,7 @@ describe('modules/manager/rebar/extract', () => {
       ]);
     });
 
-    it('sets lockedVersion on every entry of a dep', async () => {
+    it('sets lockedVersion only on default profile deps', async () => {
       fs.findLocalSiblingOrParent.mockResolvedValueOnce('rebar.lock');
       fs.readLocalFile.mockResolvedValueOnce(rebarLock);
       const config = codeBlock`
@@ -654,7 +652,6 @@ describe('modules/manager/rebar/extract', () => {
           datasource: 'hex',
           depName: 'cowboy',
           depType: 'test',
-          lockedVersion: '2.13.0',
           packageName: 'cowboy',
         },
       ]);
