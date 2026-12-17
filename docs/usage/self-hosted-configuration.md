@@ -1754,7 +1754,7 @@ If the mirror is on an internal host, add a host rule to your global config whic
 }
 ```
 
-This rule permits only the requests which Renovate rewrites to the mirror.
+This rule permits only `maven` requests to URLs below that path.
 The rule must not carry credentials or headers, or Renovate skips the mirror.
 A rule which names only the host, like `artifactory.example.com`, permits every host type and every path on that host.
 
