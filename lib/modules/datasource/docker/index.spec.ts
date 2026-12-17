@@ -3,6 +3,8 @@ import { ECRClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-ecr';
 import { mockClient } from 'aws-sdk-client-mock';
 import { codeBlock } from 'common-tags';
 import * as _googleAuth from 'google-auth-library';
+import type { DurationLike } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import { dir as tmpDir } from 'tmp-promise';
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
@@ -12,6 +14,7 @@ import { GlobalConfig } from '../../../config/global.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import { getDigest, getPkgReleases } from '../index.ts';
+import type { ReleaseResult } from '../types.ts';
 import { DOCKER_HUB } from './common.ts';
 import { DockerHubCache } from './dockerhub-cache.ts';
 import { DockerDatasource } from './index.ts';
@@ -2614,6 +2617,8 @@ describe('modules/datasource/docker/index', () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           count: 2,
@@ -2662,6 +2667,8 @@ describe('modules/datasource/docker/index', () => {
       GlobalConfig.set({ dockerMaxPages: 2 });
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           count: 5,
@@ -2737,6 +2744,10 @@ describe('modules/datasource/docker/index', () => {
       it('lists every registry tag with the Docker Hub timestamps already fetched', async () => {
         const saveSpy = vi.spyOn(DockerHubCache.prototype, 'save');
         httpMock
+          .scope(dockerHubUrl)
+          .get('/library/node/')
+          .reply(200, { status: 1, status_description: 'active' });
+        httpMock
           .scope(baseUrl)
           .get('/library/node/tags/list?n=10000')
           .reply(401, '', {
@@ -2785,11 +2796,127 @@ describe('modules/datasource/docker/index', () => {
       });
     });
 
+    describe('when the tags come from Docker Hub', () => {
+      let dirResult: Awaited<ReturnType<typeof tmpDir>>;
+
+      beforeEach(async () => {
+        dirResult = await tmpDir({ unsafeCleanup: true });
+        await packageCache.init({ cacheDir: dirResult.path });
+        vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
+      });
+
+      afterEach(async () => {
+        Settings.now = () => Date.now();
+        await packageCache.cleanup({});
+        await dirResult.cleanup();
+      });
+
+      function mockDockerHubTags(): httpMock.Scope {
+        return httpMock
+          .scope(dockerHubUrl)
+          .get('/some/image/tags?page_size=1000&ordering=last_updated')
+          .reply(200, {
+            count: 1,
+            results: [
+              {
+                id: 1,
+                last_updated: '2021-01-01T00:00:00.000Z',
+                name: '1.0.0',
+                tag_last_pushed: '2021-01-01T00:00:00.000Z',
+              },
+            ],
+          });
+      }
+
+      function lookup(): Promise<ReleaseResult | null> {
+        return getPkgReleases({
+          datasource: DockerDatasource.id,
+          packageName: 'some/image',
+        });
+      }
+
+      function advanceTime(duration: DurationLike): void {
+        const now = DateTime.now().plus(duration).toMillis();
+        Settings.now = () => now;
+      }
+
+      it('returns a deprecation message for an archived repository', async () => {
+        mockDockerHubTags()
+          .get('/some/image/')
+          .reply(200, { status: 6, status_description: 'archived' });
+
+        const res = await lookup();
+
+        expect(res).toMatchObject({
+          deprecationMessage:
+            'The Docker Hub repository `some/image` is archived, so it no longer receives updates.',
+          releases: [{ version: '1.0.0' }],
+        });
+      });
+
+      it.each`
+        body
+        ${{ status: 1, status_description: 'active' }}
+        ${{ status: 1 }}
+      `(
+        'returns no deprecation message for repository status $body',
+        async ({ body }) => {
+          mockDockerHubTags().get('/some/image/').reply(200, body);
+
+          const res = await lookup();
+
+          expect(res?.releases).toMatchObject([{ version: '1.0.0' }]);
+          expect(res).not.toHaveProperty('deprecationMessage');
+        },
+      );
+
+      it('returns the releases if the repository status is not available', async () => {
+        mockDockerHubTags().get('/some/image/').reply(429);
+
+        const res = await lookup();
+
+        expect(res?.releases).toMatchObject([{ version: '1.0.0' }]);
+        expect(res).not.toHaveProperty('deprecationMessage');
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          { err: expect.any(Error) },
+          'Docker: error fetching the Docker Hub repository status for some/image',
+        );
+      });
+
+      it('caches the repository status for longer than the tags', async () => {
+        mockDockerHubTags()
+          .get('/some/image/')
+          .reply(200, { status: 6, status_description: 'archived' });
+        await lookup();
+
+        advanceTime({ hours: 23 });
+        mockDockerHubTags();
+        const res = await lookup();
+
+        expect(res?.deprecationMessage).toBeString();
+      });
+
+      it('uses the last known repository status if refreshing it fails', async () => {
+        mockDockerHubTags()
+          .get('/some/image/')
+          .reply(200, { status: 6, status_description: 'archived' });
+        await lookup();
+
+        advanceTime({ hours: 25 });
+        mockDockerHubTags().get('/some/image/').reply(429);
+        const res = await lookup();
+
+        expect(res?.deprecationMessage).toBeString();
+      });
+    });
+
     // as this could lead to a Server-Side Request Forgery (SSRF), but could also be misconfiguration
     it('does not follow Docker Hub tags pagination to a different origin', async () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           count: 5,
@@ -2831,6 +2958,8 @@ describe('modules/datasource/docker/index', () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           count: 2,
@@ -2905,6 +3034,8 @@ describe('modules/datasource/docker/index', () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           next: `${dockerHubUrl}/library/node/tags?page=2&page_size=1000&ordering=last_updated`,
@@ -2952,6 +3083,8 @@ describe('modules/datasource/docker/index', () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       httpMock
         .scope(dockerHubUrl)
+        .get('/library/node/')
+        .reply(200, { status: 1, status_description: 'active' })
         .get('/library/node/tags?page_size=1000&ordering=last_updated')
         .reply(200, {
           next: `${dockerHubUrl}/library/node/tags?page=2&page_size=1000&ordering=last_updated`,
