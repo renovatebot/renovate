@@ -4,7 +4,10 @@ import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
-import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
+import {
+  findLocalSiblingOrParent,
+  readLocalFile,
+} from '../../../util/fs/index.ts';
 import type {
   UpdateArtifact,
   UpdateArtifactsResult,
@@ -34,9 +37,15 @@ export async function updateArtifacts({
     return null;
   }
 
-  const lockFileName = getSiblingFileName(packageFileName, 'pubspec.lock');
-  const oldLockFileContent = await readLocalFile(lockFileName, 'utf8');
-  if (!oldLockFileContent) {
+  const lockFileName = await findLocalSiblingOrParent(
+    packageFileName,
+    'pubspec.lock',
+  );
+  let oldLockFileContent: string | null = null;
+  if (lockFileName) {
+    oldLockFileContent = await readLocalFile(lockFileName, 'utf8');
+  }
+  if (!oldLockFileContent || !lockFileName) {
     logger.debug('No pubspec.lock found');
     return null;
   }

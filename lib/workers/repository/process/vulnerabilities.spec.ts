@@ -2499,6 +2499,63 @@ describe('workers/repository/process/vulnerabilities', () => {
       ]);
     });
 
+    it('creates packageRule for Pub vulnerability using lockedVersion', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        pub: [
+          {
+            deps: [
+              {
+                depName: 'archive',
+                packageName: 'archive',
+                currentValue: '^3.3.0',
+                lockedVersion: '3.3.0',
+                datasource: 'dart',
+              },
+            ],
+            packageFile: 'pubspec.yaml',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          id: 'GHSA-9v85-q87q-g4vg',
+          summary: 'archive path traversal vulnerability',
+          modified: '2023-08-01T00:00:00Z',
+          affected: [
+            {
+              package: {
+                ecosystem: 'Pub',
+                name: 'archive',
+              },
+              ranges: [
+                {
+                  type: 'ECOSYSTEM',
+                  events: [{ introduced: '0' }, { fixed: '3.3.8' }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith('Pub', 'archive');
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['dart'],
+          matchPackageNames: ['archive'],
+          matchCurrentVersion: '/^\\x33\\.3\\.0$/',
+          allowedVersions: '>= 3.3.8',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
     it('filters not applicable vulnerability based on last_affected version', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         poetry: [

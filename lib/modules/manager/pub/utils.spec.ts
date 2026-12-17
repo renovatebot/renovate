@@ -43,6 +43,26 @@ describe('modules/manager/pub/utils', () => {
   describe('parsePubspeckLock', () => {
     it('load and parse successfully', () => {
       const pubspecLock = codeBlock`
+        packages:
+          http:
+            dependency: "direct main"
+            source: hosted
+            version: "1.2.1"
+        sdks:
+          dart: ">=3.0.0 <4.0.0"
+          flutter: ">=3.10.0"
+      `;
+      const actual = parsePubspecLock(fileName, pubspecLock);
+      expect(actual).toMatchObject({
+        packages: {
+          http: { source: 'hosted', version: '1.2.1' },
+        },
+        sdks: { dart: '>=3.0.0 <4.0.0', flutter: '>=3.10.0' },
+      });
+    });
+
+    it('load and parse successfully without packages', () => {
+      const pubspecLock = codeBlock`
         sdks:
           dart: ">=3.0.0 <4.0.0"
           flutter: ">=3.10.0"

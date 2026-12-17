@@ -35,8 +35,14 @@ export const Pubspec = Yaml.pipe(
 
 export type Pubspec = z.infer<typeof Pubspec>;
 
+const PubspecLockPackage = z.object({
+  source: z.string().optional(),
+  version: z.string().optional(),
+});
+
 export const PubspecLock = Yaml.pipe(
   z.object({
+    packages: LooseRecord(z.string(), PubspecLockPackage).optional(),
     sdks: z.object({
       dart: z.string(),
       flutter: z.string().optional(),

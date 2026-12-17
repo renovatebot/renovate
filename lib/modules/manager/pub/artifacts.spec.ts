@@ -74,7 +74,7 @@ describe('modules/manager/pub/artifacts', () => {
 
   it(`runs flutter pub get if only dart and flutter sdks are updated`, async () => {
     const execSnapshots = mockExecAll();
-    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
     fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
     fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
     await expect(
@@ -109,6 +109,7 @@ describe('modules/manager/pub/artifacts', () => {
   ])('validates pub tools', (params) => {
     it(`returns null for ${params.sdk} if unchanged`, async () => {
       const execSnapshots = mockExecAll();
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       await expect(
@@ -126,7 +127,7 @@ describe('modules/manager/pub/artifacts', () => {
 
     it(`returns updated ${params.sdk} pubspec.lock`, async () => {
       const execSnapshots = mockExecAll();
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       await expect(
@@ -152,7 +153,7 @@ describe('modules/manager/pub/artifacts', () => {
 
     it(`runs ${params.sdk} pub get if only the sdk is updated`, async () => {
       const execSnapshots = mockExecAll();
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       await expect(
@@ -179,7 +180,7 @@ describe('modules/manager/pub/artifacts', () => {
 
     it(`returns updated ${params.sdk} pubspec.lock for lockfile maintenance`, async () => {
       const execSnapshots = mockExecAll();
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       await expect(
@@ -211,7 +212,7 @@ describe('modules/manager/pub/artifacts', () => {
         dockerSidecarImage: 'ghcr.io/renovatebot/base-image',
       });
       const execSnapshots = mockExecAll();
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       await expect(
@@ -256,7 +257,7 @@ describe('modules/manager/pub/artifacts', () => {
     it(`supports ${params.sdk} install mode`, async () => {
       GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
       const execSnapshots = mockExecAll();
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       await expect(
@@ -282,7 +283,7 @@ describe('modules/manager/pub/artifacts', () => {
 
     it(`catches errors for ${params.sdk}`, async () => {
       const stderr = 'not found';
-      fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
       fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
       fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
       fs.writeLocalFile.mockImplementationOnce(() => {
@@ -309,7 +310,7 @@ describe('modules/manager/pub/artifacts', () => {
         flutter:
           sdk: flutter
     `;
-    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
     fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
     fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
     await expect(
@@ -340,7 +341,7 @@ describe('modules/manager/pub/artifacts', () => {
       environment:
         sdk: ${dartVersion}
     `;
-    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
     fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
     fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
     await expect(
@@ -366,7 +367,7 @@ describe('modules/manager/pub/artifacts', () => {
   it('falls back to the extracted dart constraint', async () => {
     GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
     const execSnapshots = mockExecAll();
-    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
     fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
     fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
 
@@ -388,7 +389,7 @@ describe('modules/manager/pub/artifacts', () => {
   it('prefers the pubspec constraint over the extracted one', async () => {
     GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
     const execSnapshots = mockExecAll();
-    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce(lockFile);
     fs.readLocalFile.mockResolvedValueOnce(oldLockFileContent);
     fs.readLocalFile.mockResolvedValueOnce(newLockFileContent);
 
