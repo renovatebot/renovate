@@ -1055,7 +1055,6 @@ describe('modules/datasource/maven/index', () => {
       it('reads the rejection under the mirror key', async () => {
         const getSpy = vi
           .spyOn(packageCache, 'get')
-          .mockResolvedValueOnce(undefined)
           .mockResolvedValueOnce('reject');
 
         const res = await postprocessRelease(
@@ -1064,14 +1063,13 @@ describe('modules/datasource/maven/index', () => {
         );
 
         expect(res).toBeNull();
-        expect(getSpy).toHaveBeenCalledTimes(2);
-        expect(getSpy).toHaveBeenLastCalledWith(
+        expect(getSpy).toHaveBeenCalledExactlyOnceWith(
           'datasource-maven:postprocess-reject',
           `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
         );
       });
 
-      it('reads the rejection of the original host under the plain key for a partly mirrored registry', async () => {
+      it('reads the rejection under the plain key for a package outside the rule of a partly mirrored registry', async () => {
         GlobalConfig.set({
           urlReplacements: [
             {
@@ -1128,18 +1126,26 @@ describe('modules/datasource/maven/index', () => {
         });
         const getSpy = vi.spyOn(packageCache, 'get');
         httpMock
-          .scope(MAVEN_REPO)
-          .get('/foo/bar/1.2.3/bar-1.2.3.pom')
+          .scope('https://mirror.example.com')
+          .get('/maven-apache/foo/bar/1.2.3/bar-1.2.3.pom')
           .reply(404);
 
         await postprocessRelease(
-          { datasource, packageName: 'foo:bar', registryUrl: MAVEN_REPO },
+          {
+            datasource,
+            packageName: 'org.apache.foo:bar',
+            registryUrl: MAVEN_REPO,
+          },
           { version: '1.2.3' },
         );
 
         expect(getSpy).toHaveBeenCalledWith(
           'datasource-maven:postprocess-reject',
-          `postprocessRelease:mirror:https://mirror.example.com/maven-apache/:${MAVEN_REPO}:foo:bar::1.2.3`,
+          `postprocessRelease:mirror:https://mirror.example.com/maven-apache/:${MAVEN_REPO}:org.apache.foo:bar::1.2.3`,
+        );
+        expect(getSpy).not.toHaveBeenCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:${MAVEN_REPO}:org.apache.foo:bar::1.2.3`,
         );
       });
 
@@ -1195,7 +1201,7 @@ describe('modules/datasource/maven/index', () => {
           'datasource-maven:postprocess-reject',
           `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
         );
-        expect(getSpy).toHaveBeenCalledWith(
+        expect(getSpy).not.toHaveBeenCalledWith(
           'datasource-maven:postprocess-reject',
           `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
         );

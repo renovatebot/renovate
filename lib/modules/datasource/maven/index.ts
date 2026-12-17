@@ -3,7 +3,10 @@ import { logger } from '../../../logger/index.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import type { Http } from '../../../util/http/index.ts';
-import { getRegistryUrlReplacements } from '../../../util/http/url-replacements.ts';
+import {
+  getRegistryUrlReplacements,
+  getUrlReplacement,
+} from '../../../util/http/url-replacements.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import { ensureTrailingSlash } from '../../../util/url.ts';
 import { compare } from '../../versioning/maven/compare.ts';
@@ -189,33 +192,6 @@ export class MavenDatasource extends Datasource {
     release: Release,
   ): Promise<PostprocessReleaseResult> {
     const { version, versionOrig } = release;
-    // results of a mirror are cached apart from those of the original registry
-    const mirrorUrls = registryUrl
-      ? getRegistryUrlReplacements(registryUrl, this.http.hostType)
-      : [];
-    const releaseKey = [registryUrl, packageName, versionOrig, version];
-    const plainCacheKey = buildCacheKey('postprocessRelease', ...releaseKey);
-    const mirrorCacheKey = buildCacheKey(
-      'postprocessRelease',
-      'mirror',
-      ...mirrorUrls,
-      ...releaseKey,
-    );
-    let cachedResult = await packageCache.get<PostprocessReleaseResult>(
-      'datasource-maven:postprocess-reject',
-      plainCacheKey,
-    );
-    if (!cachedResult && mirrorUrls.length) {
-      cachedResult = await packageCache.get<PostprocessReleaseResult>(
-        'datasource-maven:postprocess-reject',
-        mirrorCacheKey,
-      );
-    }
-
-    /* v8 ignore if: hard to test */
-    if (cachedResult) {
-      return cachedResult;
-    }
 
     if (!packageName || !registryUrl) {
       return release;
@@ -231,6 +207,32 @@ export class MavenDatasource extends Datasource {
     );
 
     const artifactUrl = getMavenUrl(dependency, registryUrl, pomUrl);
+
+    // results of a mirror are cached apart from those of the original registry, chosen by the rewrite of the pom url
+    const releaseKey = [registryUrl, packageName, versionOrig, version];
+    const plainCacheKey = buildCacheKey('postprocessRelease', ...releaseKey);
+    const mirrorCacheKey = buildCacheKey(
+      'postprocessRelease',
+      'mirror',
+      ...getRegistryUrlReplacements(registryUrl, this.http.hostType),
+      ...releaseKey,
+    );
+    const cacheKey = getUrlReplacement(
+      artifactUrl.toString(),
+      this.http.hostType,
+    )
+      ? mirrorCacheKey
+      : plainCacheKey;
+    const cachedResult = await packageCache.get<PostprocessReleaseResult>(
+      'datasource-maven:postprocess-reject',
+      cacheKey,
+    );
+
+    /* v8 ignore if: hard to test */
+    if (cachedResult) {
+      return cachedResult;
+    }
+
     const fetchResult = await downloadMaven(this.http, artifactUrl);
     const { val, err } = fetchResult.unwrap();
 
