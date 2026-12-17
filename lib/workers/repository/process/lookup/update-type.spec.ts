@@ -45,6 +45,24 @@ describe('workers/repository/process/lookup/update-type', () => {
       },
     );
 
+    it.each`
+      currentVersion         | newVersion             | expected
+      ${'1.25.0-alpine3.23'} | ${'1.25.0-alpine3.24'} | ${'os'}
+      ${'1.25.0-alpine3.23'} | ${'1.25.1-alpine3.23'} | ${'patch'}
+      ${'1.25.0-alpine3.23'} | ${'1.26.0-alpine3.24'} | ${'minor'}
+    `(
+      'classifies $currentVersion -> $newVersion as $expected with docker versioning',
+      ({ currentVersion, newVersion, expected }) => {
+        expect(
+          classifyRelease(
+            allVersioning.get('docker'),
+            currentVersion,
+            newVersion,
+          ),
+        ).toBe(expected);
+      },
+    );
+
     it('does not fall back to the numbers when isSame() is implemented', () => {
       // `pvp` squashes its first two components into a float, so the numbers say these versions share a major
       expect(pvpVersioning.getMajor('1.1.0.0')).toBe(

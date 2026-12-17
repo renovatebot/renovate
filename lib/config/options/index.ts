@@ -2071,6 +2071,7 @@ const options: Readonly<RenovateOptions>[] = [
       'major',
       'minor',
       'patch',
+      'os',
       'pin',
       'pinDigest',
       'digest',
@@ -2186,6 +2187,14 @@ const options: Readonly<RenovateOptions>[] = [
       'If set to `true`, Renovate will separate `minor` and `patch` updates into separate branches.',
     type: 'boolean',
     default: false,
+  },
+  {
+    name: 'separateOsUpdates',
+    scopes: lookupScopes,
+    description:
+      'If set to `true`, Renovate updates either the release or the operating system of a version (e.g. `alpine3.23` in Docker tags), and raises `os` updates in separate branches. If set to `false`, Renovate also updates both at once.',
+    type: 'boolean',
+    default: true,
   },
   {
     name: 'ignoreUnstable',
@@ -2852,7 +2861,7 @@ const options: Readonly<RenovateOptions>[] = [
     description: 'Branch topic.',
     type: 'string',
     default:
-      '{{{depNameSanitized}}}-{{{newMajor}}}{{#if separateMinorPatch}}{{#if isPatch}}.{{{newMinor}}}{{/if}}{{/if}}{{#if separateMultipleMinor}}{{#if isMinor}}.{{{newMinor}}}{{/if}}{{/if}}.x{{#if isLockfileUpdate}}-lockfile{{/if}}',
+      '{{{depNameSanitized}}}-{{{newMajor}}}{{#if separateMinorPatch}}{{#if isPatch}}.{{{newMinor}}}{{/if}}{{/if}}{{#if separateMultipleMinor}}{{#if isMinor}}.{{{newMinor}}}{{/if}}{{/if}}.x{{#if separateOsUpdates}}{{#if isOs}}-os{{/if}}{{/if}}{{#if isLockfileUpdate}}-lockfile{{/if}}',
     cli: false,
     supportsTemplating: true,
   },

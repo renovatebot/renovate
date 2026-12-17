@@ -171,6 +171,10 @@ function compilePrTitle(
           upgrade.updateType === 'patch' && upgrade.separateMinorPatch
             ? ' (patch)'
             : '';
+        upgrade.prTitle +=
+          upgrade.updateType === 'os' && upgrade.separateOsUpdates
+            ? ' (os)'
+            : '';
       }
     }
   }

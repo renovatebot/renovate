@@ -77,6 +77,7 @@ export interface BranchUpgradeConfig
   isMajor?: boolean;
   isMinor?: boolean;
   isPatch?: boolean;
+  isOs?: boolean;
   isRemediation?: boolean;
 
   manager: string;

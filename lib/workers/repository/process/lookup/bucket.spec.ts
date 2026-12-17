@@ -85,6 +85,33 @@ describe('workers/repository/process/lookup/bucket', () => {
         ),
       ).toBe('major');
     });
+
+    describe('OS updates', () => {
+      const dockerVersioning = allVersioning.get('docker');
+
+      it.each`
+        config                                                    | newVersion             | expected
+        ${{ separateMajorMinor: true, separateOsUpdates: true }}  | ${'1.25.0-alpine3.24'} | ${'os'}
+        ${{ separateOsUpdates: true }}                            | ${'1.25.0-alpine3.24'} | ${'os'}
+        ${{ separateMajorMinor: true, separateOsUpdates: true }}  | ${'1.26.0-alpine3.24'} | ${null}
+        ${{ separateMajorMinor: true, separateOsUpdates: true }}  | ${'1.26.0-alpine3.23'} | ${'non-major'}
+        ${{ separateMajorMinor: true }}                           | ${'1.25.0-alpine3.24'} | ${'non-major'}
+        ${{ separateMajorMinor: true }}                           | ${'1.26.0-alpine3.24'} | ${'non-major'}
+        ${{ separateMajorMinor: true, separateMinorPatch: true }} | ${'1.25.0-alpine3.24'} | ${'patch'}
+      `(
+        'puts 1.25.0-alpine3.23 -> $newVersion into $expected with $config',
+        ({ config, newVersion, expected }) => {
+          expect(
+            getBucket(
+              config,
+              '1.25.0-alpine3.23',
+              newVersion,
+              dockerVersioning,
+            ),
+          ).toBe(expected);
+        },
+      );
+    });
   });
 
   describe('groupReleasesIntoBuckets()', () => {
@@ -112,6 +139,24 @@ describe('workers/repository/process/lookup/bucket', () => {
       expect(res).toEqual({
         'non-major': [{ version: '1.1.0' }, { version: '1.2.0' }],
         major: [{ version: '2.0.0' }],
+      });
+    });
+
+    it('drops releases which change both the release and the OS', () => {
+      const res = groupReleasesIntoBuckets(
+        { separateMajorMinor: true, separateOsUpdates: true },
+        '1.25.0-alpine3.23',
+        [
+          { version: '1.25.0-alpine3.24' },
+          { version: '1.26.0-alpine3.23' },
+          { version: '1.26.0-alpine3.24' },
+        ],
+        allVersioning.get('docker'),
+      );
+
+      expect(res).toEqual({
+        os: [{ version: '1.25.0-alpine3.24' }],
+        'non-major': [{ version: '1.26.0-alpine3.23' }],
       });
     });
   });

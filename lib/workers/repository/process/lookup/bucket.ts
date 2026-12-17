@@ -8,6 +8,7 @@ export interface BucketConfig {
   separateMultipleMajor?: boolean;
   separateMultipleMinor?: boolean;
   separateMinorPatch?: boolean;
+  separateOsUpdates?: boolean;
 }
 
 export function getBucket(
@@ -21,7 +22,20 @@ export function getBucket(
     separateMultipleMajor,
     separateMultipleMinor,
     separateMinorPatch,
+    separateOsUpdates,
   } = config;
+  if (separateOsUpdates) {
+    const osChange = versioningApi.classifyOsChange?.(
+      newVersion,
+      currentVersion,
+    );
+    if (osChange === 'both') {
+      return null;
+    }
+    if (osChange === 'os') {
+      return 'os';
+    }
+  }
   if (!separateMajorMinor) {
     return 'latest';
   }
@@ -88,7 +102,7 @@ export function getBucket(
 /**
  * Group candidate releases by the bucket their update would land in.
  *
- * Releases which have no bucket are dropped.
+ * Releases which have no bucket are dropped, e.g. ones changing both the release and the OS while `separateOsUpdates` is enabled.
  */
 export function groupReleasesIntoBuckets(
   config: BucketConfig,
@@ -104,11 +118,6 @@ export function groupReleasesIntoBuckets(
       release.version,
       versioningApi,
     );
-    // `getBucket()` only returns null when the versioning api cannot
-    // determine a major, but every release reaching it has already passed
-    // `isVersion()`, so a null major contradicts that and the else looks
-    // unreachable rather than merely untested
-    // v8 ignore else -- see #40625
     if (isString(bucket)) {
       buckets[bucket] ??= [];
       buckets[bucket].push(release);

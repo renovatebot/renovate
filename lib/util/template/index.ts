@@ -150,6 +150,7 @@ export const exposedConfigOptions = [
   'separateMajorMinor',
   'separateMinorPatch',
   'separateMultipleMinor',
+  'separateOsUpdates',
   'sourceDirectory',
 ];
 
@@ -191,6 +192,7 @@ export const allowedFields = {
   isMajor: 'true if the upgrade is major',
   isMinor: 'true if the upgrade is minor',
   isPatch: 'true if the upgrade is a patch upgrade',
+  isOs: 'true if the upgrade only changes the operating system of a version',
   isPin: 'true if the upgrade is pinning dependencies',
   isPinDigest: 'true if the upgrade is pinning digests',
   isRollback: 'true if the upgrade is a rollback PR',

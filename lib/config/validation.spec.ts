@@ -3595,6 +3595,23 @@ describe('config/validation', () => {
       ]);
     });
 
+    it('configures os updates through packageRules, not a top-level object', async () => {
+      const config: Record<string, unknown> = {
+        packageRules: [{ matchUpdateTypes: ['os'], automerge: false }],
+        os: { automerge: false },
+      };
+      const { errors, warnings } = await configValidation.validateConfig(
+        'repo',
+        config,
+      );
+      expect(warnings).toBeEmptyArray();
+      expect(errors).toMatchObject([
+        {
+          message: expect.stringContaining('Invalid configuration option: os'),
+        },
+      ]);
+    });
+
     it('errors for unknown managers in matchManagers', async () => {
       const config: Record<string, unknown> = {
         packageRules: [

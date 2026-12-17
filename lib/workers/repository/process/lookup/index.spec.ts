@@ -4705,6 +4705,65 @@ describe('workers/repository/process/lookup/index', () => {
       });
     });
 
+    describe('docker OS updates', () => {
+      beforeEach(() => {
+        config.currentValue = '1.25.0-alpine3.23';
+        config.packageName = 'nginx';
+        config.versioning = dockerVersioningId;
+        config.datasource = DockerDatasource.id;
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [
+            { version: '1.25.0-alpine3.23' },
+            { version: '1.25.0-alpine3.24' },
+            { version: '1.26.0-alpine3.23' },
+            { version: '1.26.0-alpine3.24' },
+            { version: '2.0.0-alpine3.24' },
+          ],
+        });
+      });
+
+      it('updates either the release or the OS by default', async () => {
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.updates).toEqual([
+          expect.objectContaining({
+            bucket: 'os',
+            newValue: '1.25.0-alpine3.24',
+            updateType: 'os',
+            isBreaking: false,
+          }),
+          expect.objectContaining({
+            bucket: 'non-major',
+            newValue: '1.26.0-alpine3.23',
+            updateType: 'minor',
+          }),
+        ]);
+      });
+
+      it('updates the release and the OS together with separateOsUpdates=false', async () => {
+        config.separateOsUpdates = false;
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.updates).toEqual([
+          expect.objectContaining({
+            bucket: 'non-major',
+            newValue: '1.26.0-alpine3.24',
+            updateType: 'minor',
+          }),
+          expect.objectContaining({
+            bucket: 'major',
+            newValue: '2.0.0-alpine3.24',
+            updateType: 'major',
+          }),
+        ]);
+      });
+    });
+
     it('skips uncompatible versions for 8.1', async () => {
       config.currentValue = '8.1';
       config.packageName = 'node';

@@ -101,6 +101,9 @@ export function generateBranchName(update: BranchUpgradeConfig): void {
       if (update.updateType === 'patch' && update.separateMinorPatch) {
         update.groupSlug = `patch-${update.groupSlug}`;
       }
+      if (update.updateType === 'os' && update.separateOsUpdates) {
+        update.groupSlug = `os-${update.groupSlug}`;
+      }
       if (update.updateType === 'lockFileMaintenance') {
         update.groupSlug = `lock-file-maintenance-${update.groupSlug}`;
       }

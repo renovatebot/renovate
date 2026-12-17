@@ -653,6 +653,7 @@ export async function validateConfig(
                         'rollbackPrs',
                         'separateMajorMinor',
                         'separateMinorPatch',
+                        'separateOsUpdates',
                         'separateMultipleMajor',
                         'separateMultipleMinor',
                         'versioning',

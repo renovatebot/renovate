@@ -41,12 +41,19 @@ describe('modules/versioning/docker/index', () => {
   );
 
   it.each`
-    a          | b           | expected
-    ${'1.2.3'} | ${'1.2'}    | ${false}
-    ${'18.04'} | ${'18.1'}   | ${true}
-    ${'10.1'}  | ${'10.1.2'} | ${true}
-    ${'3'}     | ${'2'}      | ${true}
-    ${'1.2.3'} | ${'1.2.3'}  | ${false}
+    a                         | b                         | expected
+    ${'1.2.3'}                | ${'1.2'}                  | ${false}
+    ${'18.04'}                | ${'18.1'}                 | ${true}
+    ${'10.1'}                 | ${'10.1.2'}               | ${true}
+    ${'3'}                    | ${'2'}                    | ${true}
+    ${'1.2.3'}                | ${'1.2.3'}                | ${false}
+    ${'1.25.0-alpine3.24'}    | ${'1.25.0-alpine3.23'}    | ${true}
+    ${'1.25.0-alpine3.23'}    | ${'1.25.0-alpine3.24'}    | ${false}
+    ${'1.25.0-alpine3.10'}    | ${'1.25.0-alpine3.9'}     | ${true}
+    ${'1.25.0-alpine3.24'}    | ${'1.26.0-alpine3.23'}    | ${false}
+    ${'1.25-alpine3.24-slim'} | ${'1.25-alpine3.23-slim'} | ${true}
+    ${'3.12-slim-trixie'}     | ${'3.12-slim-bookworm'}   | ${true}
+    ${'3.12-slim-bookworm'}   | ${'3.12-slim-trixie'}     | ${false}
   `('isGreaterThan($a, $b) === $expected', ({ a, b, expected }) => {
     expect(docker.isGreaterThan(a, b)).toBe(expected);
   });
@@ -143,6 +150,22 @@ describe('modules/versioning/docker/index', () => {
         '3.8.2',
       ]);
     });
+
+    it('sorts trailing suffix versions numerically', () => {
+      const versions = [
+        '1.25.0-alpine3.10',
+        '1.26.0-alpine3.9',
+        '1.25.0-alpine3.9',
+        '1.25.0-alpine3.23',
+      ];
+
+      expect(versions.sort((x, y) => docker.sortVersions(x, y))).toEqual([
+        '1.25.0-alpine3.9',
+        '1.25.0-alpine3.10',
+        '1.25.0-alpine3.23',
+        '1.26.0-alpine3.9',
+      ]);
+    });
   });
 
   it.each`
@@ -175,19 +198,43 @@ describe('modules/versioning/docker/index', () => {
   });
 
   it.each`
-    version             | range             | expected
-    ${'3.7.0'}          | ${'3.7.0'}        | ${true}
-    ${'3.7.0b1'}        | ${'3.7.0'}        | ${true}
-    ${'3.7-alpine'}     | ${'3.7.0'}        | ${false}
-    ${'3.8.0-alpine'}   | ${'3.7.0'}        | ${false}
-    ${'3.8.0b1-alpine'} | ${'3.7.0'}        | ${false}
-    ${'3.8.2'}          | ${'3.7.0'}        | ${true}
-    ${'3.7.0'}          | ${'3.7.0-alpine'} | ${false}
-    ${'3.7.0b1'}        | ${'3.7.0-alpine'} | ${false}
-    ${'3.7-alpine'}     | ${'3.7.0-alpine'} | ${false}
-    ${'3.8.0-alpine'}   | ${'3.7.0-alpine'} | ${true}
-    ${'3.8.0b1-alpine'} | ${'3.7.0-alpine'} | ${true}
-    ${'3.8.2'}          | ${'3.7.0-alpine'} | ${false}
+    version                         | range                           | expected
+    ${'3.7.0'}                      | ${'3.7.0'}                      | ${true}
+    ${'3.7.0b1'}                    | ${'3.7.0'}                      | ${true}
+    ${'3.7-alpine'}                 | ${'3.7.0'}                      | ${false}
+    ${'3.8.0-alpine'}               | ${'3.7.0'}                      | ${false}
+    ${'3.8.0b1-alpine'}             | ${'3.7.0'}                      | ${false}
+    ${'3.8.2'}                      | ${'3.7.0'}                      | ${true}
+    ${'3.7.0'}                      | ${'3.7.0-alpine'}               | ${false}
+    ${'3.7.0b1'}                    | ${'3.7.0-alpine'}               | ${false}
+    ${'3.7-alpine'}                 | ${'3.7.0-alpine'}               | ${false}
+    ${'3.8.0-alpine'}               | ${'3.7.0-alpine'}               | ${true}
+    ${'3.8.0b1-alpine'}             | ${'3.7.0-alpine'}               | ${true}
+    ${'3.8.2'}                      | ${'3.7.0-alpine'}               | ${false}
+    ${'1.26.0-alpine3.24'}          | ${'1.25.0-alpine3.23'}          | ${true}
+    ${'1.25.0-alpine3.24'}          | ${'1.25.0-alpine3.23'}          | ${true}
+    ${'1.26.0-alpine3.23'}          | ${'1.25.0-alpine3.23'}          | ${true}
+    ${'1.26.0-alpine3.22'}          | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'1.26.0-alpine3.24.1'}        | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'1.26.0-alpine3'}             | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'1.26.0-alpine'}              | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'1.26.0-slim3.24'}            | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'1.26-alpine3.24'}            | ${'1.25.0-alpine3.23'}          | ${false}
+    ${'3.13-python3.13-alpine3.24'} | ${'3.12-python3.12-alpine3.23'} | ${false}
+    ${'3.13-python3.12-alpine3.24'} | ${'3.12-python3.12-alpine3.23'} | ${true}
+    ${'1.26-alpine3.24-slim'}       | ${'1.25-alpine3.23-slim'}       | ${true}
+    ${'1.26-alpine3.22-slim'}       | ${'1.25-alpine3.23-slim'}       | ${false}
+    ${'1.26-alpine3.24-perl'}       | ${'1.25-alpine3.23-slim'}       | ${false}
+    ${'12.4.0-base-ubuntu24.04'}    | ${'12.3.1-base-ubuntu22.04'}    | ${true}
+    ${'9.5-ubi10'}                  | ${'9.4-ubi9'}                   | ${true}
+    ${'0.6-python3.13-bookworm'}    | ${'0.5-python3.12-bookworm'}    | ${false}
+    ${'8.0-nanoserver-ltsc2025'}    | ${'8.0-nanoserver-ltsc2022'}    | ${false}
+    ${'3.13-slim-trixie'}           | ${'3.12-slim-bookworm'}         | ${true}
+    ${'3.13-slim-bullseye'}         | ${'3.12-slim-bookworm'}         | ${false}
+    ${'3.13-trixie'}                | ${'3.12-slim-bookworm'}         | ${false}
+    ${'21-jdk-noble'}               | ${'21-jdk-jammy'}               | ${true}
+    ${'21-jdk-ubuntu24.04'}         | ${'21-jdk-jammy'}               | ${false}
+    ${'21-jdk-bookworm'}            | ${'21-jdk-jammy'}               | ${false}
   `(
     'isCompatible("$version") === $expected',
     ({ version, range, expected }) => {
@@ -195,6 +242,35 @@ describe('modules/versioning/docker/index', () => {
       expect(!!res).toBe(expected);
     },
   );
+
+  it.each`
+    version                  | current                 | expected
+    ${'1.26.0-alpine3.23'}   | ${'1.25.0-alpine3.23'}  | ${'release'}
+    ${'1.26.0'}              | ${'1.25.0'}             | ${'release'}
+    ${'1.25.0-alpine3.24'}   | ${'1.25.0-alpine3.23'}  | ${'os'}
+    ${'3.12-slim-trixie'}    | ${'3.12-slim-bookworm'} | ${'os'}
+    ${'1.26.0-alpine3.24'}   | ${'1.25.0-alpine3.23'}  | ${'both'}
+    ${'1.25.0b1-alpine3.24'} | ${'1.25.0-alpine3.23'}  | ${'both'}
+    ${'foo'}                 | ${'1.25.0-alpine3.23'}  | ${'release'}
+    ${'1.2.1'}               | ${'1.2.1-alpine'}       | ${'release'}
+    ${'1.26.0-alpine3.24'}   | ${'1.25.0-slim3.23'}    | ${'release'}
+  `(
+    'classifyOsChange("$version", "$current") === $expected',
+    ({ version, current, expected }) => {
+      expect(docker.classifyOsChange?.(version, current)).toBe(expected);
+    },
+  );
+
+  it('does not update to an unreleased distro codename', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01'));
+
+    expect(docker.isCompatible('3.13-slim-forky', '3.12-slim-trixie')).toBe(
+      false,
+    );
+
+    vi.useRealTimers();
+  });
 
   it.each`
     value               | expected

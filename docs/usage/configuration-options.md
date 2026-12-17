@@ -5223,6 +5223,37 @@ By default, Renovate skips versions in between, like `python@v3.10.x`.
 
 But if you set `separateMultipleMinor=true` then you get separate PRs for each minor stream, like `python@3.9.x`, `python@v3.10.x` and `python@v3.11.x`, etc.
 
+## `separateOsUpdates`
+
+Some versions carry an operating system release, like the `alpine3.23` in the Docker tag `1.25.0-alpine3.23`.
+Only the `docker` versioning supports this, see its [documentation](./modules/versioning/docker/index.md) for which tags qualify.
+
+By default, Renovate updates either the release or the operating system, but not both at once.
+For example, you are running `1.25.0-alpine3.23`, and these tags exist:
+
+- `1.25.0-alpine3.24`, an `os` type update
+- `1.26.0-alpine3.23`, a `minor` type update
+- `1.26.0-alpine3.24`, which changes both
+
+By default, Renovate creates one PR for `1.25.0-alpine3.24` and one for `1.26.0-alpine3.23`.
+
+If you set `separateOsUpdates` to `false`, Renovate also proposes tags which change both, and treats `os` updates like `patch` updates when grouping them into branches.
+In the example above, you get a single PR for `1.26.0-alpine3.24`.
+
+Use `matchUpdateTypes` to configure `os` updates, for example to label them and stop them from being automerged:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["os"],
+      "labels": ["base-image"],
+      "automerge": false
+    }
+  ]
+}
+```
+
 ## `skipArtifactsUpdate`
 
 Use this option when automatic artifact updating fails, is incorrect, or not needed.

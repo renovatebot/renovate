@@ -1,7 +1,7 @@
 import type { VersioningApi } from '../../../../modules/versioning/index.ts';
 
 /** The subset of `UpdateType` which follows from comparing two versions. */
-export type ReleaseUpdateType = 'major' | 'minor' | 'patch';
+export type ReleaseUpdateType = 'major' | 'minor' | 'patch' | 'os';
 
 /**
  * Classify the step from `currentVersion` to `newVersion`.
@@ -13,6 +13,10 @@ export function classifyRelease(
   currentVersion: string,
   newVersion: string,
 ): ReleaseUpdateType {
+  if (versioningApi.classifyOsChange?.(newVersion, currentVersion) === 'os') {
+    return 'os';
+  }
+
   if (versioningApi.isSame) {
     if (!versioningApi.isSame('major', newVersion, currentVersion)) {
       return 'major';

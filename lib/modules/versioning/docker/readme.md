@@ -9,6 +9,19 @@ The official `node` Docker image has tags like `12.15.0-alpine` which is _not_ c
 Users on `-alpine` do not want updates to `12.16.0` or `12.16.0-stretch`.
 Those users only want upgrades to `12.16.0-alpine` and not `12.16.0` or `12.16.0-stretch`.
 
+Renovate also updates the operating system release inside the suffix, but never downgrades it.
+For example, `1.25.0-alpine3.23` can be upgraded to `1.26.0-alpine3.24` or `1.25.0-alpine3.24`, but not to `1.26.0-alpine3.22`.
+This works for these parts of the suffix (separated by hyphens):
+
+- versioned OS names: `alpine`, `almalinux`, `amazonlinux`, `centos`, `debian`, `fedora`, `rockylinux`, `ubi` and `ubuntu`, like `alpine3.23-slim` or `ubuntu22.04`; the version must keep its number of parts
+- released Debian and Ubuntu codenames, like `slim-bookworm` to `slim-trixie` or `jdk-jammy` to `jdk-noble`
+
+All other parts of the suffix must stay the same, so versioned tokens like `python3.12` or `ltsc2022` are never changed.
+
+Updates which only change the operating system get the `os` update type, which `packageRules` can match with `"matchUpdateTypes": ["os"]`.
+By default, Renovate updates either the release or the operating system, in separate PRs.
+Set [`separateOsUpdates`](../../../configuration-options.md#separateosupdates) to `false` to also get updates that change both.
+
 Similarly, a user on `12.14` expects to be upgraded to `12.15` and not `12.15.0`.
 
 **What type of versioning is used?**

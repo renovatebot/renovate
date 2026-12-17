@@ -163,6 +163,7 @@ export interface RenovateSharedConfig {
   semanticCommits?: 'auto' | 'enabled' | 'disabled';
   separateMajorMinor?: boolean;
   separateMinorPatch?: boolean;
+  separateOsUpdates?: boolean;
   separateMultipleMajor?: boolean;
   separateMultipleMinor?: boolean;
   skipArtifactsUpdate?: boolean;
@@ -545,6 +546,7 @@ export type UpdateType =
   | 'major'
   | 'minor'
   | 'patch'
+  | 'os'
   | 'pin'
   | 'digest'
   | 'pinDigest'

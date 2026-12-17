@@ -1670,6 +1670,24 @@ describe('workers/repository/updates/generate', () => {
       expect(generateBranchConfig(separatePatchUpdates)).toMatchObject({
         prTitle: 'some-title (patch)',
       });
+      const separateOsUpdates = [
+        {
+          ...requiredDefaultOptions,
+          commitMessageExtra: '',
+          manager: 'some-manager',
+          depName: 'some-dep',
+          branchName: 'some-branch',
+          prTitle: 'some-title',
+          newValue: '0.6.0-alpine3.24',
+          isGroup: true,
+          separateOsUpdates: true,
+          updateType: 'os' as UpdateType,
+          fileReplacePosition: 0,
+        },
+      ];
+      expect(generateBranchConfig(separateOsUpdates)).toMatchObject({
+        prTitle: 'some-title (os)',
+      });
       const branch = [
         ...baseBranchesUpdates,
         ...separateMinorUpdates,

@@ -93,6 +93,16 @@ export interface VersioningApi {
    */
   isCompatible(version: string, current?: string): boolean;
 
+  /**
+   * For versions which carry an operating system release, e.g. the `alpine3.23`
+   * in Docker's `1.25.0-alpine3.23`: does going from `current` to a compatible
+   * `version` change the release, the operating system, or both?
+   */
+  classifyOsChange?(
+    version: string,
+    current: string,
+  ): 'release' | 'os' | 'both';
+
   isBreaking?(current: string, version: string): boolean;
 
   // digestion of version

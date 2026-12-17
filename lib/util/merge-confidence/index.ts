@@ -81,6 +81,7 @@ const updateTypeConfidenceMapping: Record<UpdateType, MergeConfidence | null> =
     lockfileUpdate: 'neutral',
     rollback: 'neutral',
     replacement: 'neutral',
+    os: 'neutral',
     major: null,
     minor: null,
     patch: null,

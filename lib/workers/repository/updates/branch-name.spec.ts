@@ -1,4 +1,5 @@
 import { logger, partial } from '~test/util.ts';
+import { getOptions } from '../../../config/options/index.ts';
 import type { BranchUpgradeConfig } from '../../types.ts';
 import { generateBranchName } from './branch-name.ts';
 import { sanitizeDepName } from './flatten.ts';
@@ -215,6 +216,50 @@ describe('workers/repository/updates/branch-name', () => {
         'update-branch-patch-some-group-slug-update-topic',
       );
     });
+
+    it('separates OS groups when separateOsUpdates=true', () => {
+      const upgrade = partial<BranchUpgradeConfig>({
+        branchName: 'update-branch-{{groupSlug}}-{{branchTopic}}',
+        branchTopic: 'update-topic',
+        groupName: 'some group name',
+        groupSlug: 'some group slug',
+        updateType: 'os',
+        separateOsUpdates: true,
+        newMajor: 2,
+        group: {},
+      });
+      generateBranchName(upgrade);
+      expect(upgrade.branchName).toBe(
+        'update-branch-os-some-group-slug-update-topic',
+      );
+    });
+
+    it.each`
+      separateOsUpdates | isOs     | expected
+      ${true}           | ${true}  | ${'renovate/nginx-1.x-os'}
+      ${false}          | ${true}  | ${'renovate/nginx-1.x'}
+      ${true}           | ${false} | ${'renovate/nginx-1.x'}
+    `(
+      'uses $expected for isOs=$isOs and separateOsUpdates=$separateOsUpdates',
+      ({ separateOsUpdates, isOs, expected }) => {
+        const upgrade = partial<BranchUpgradeConfig>({
+          branchName:
+            '{{{branchPrefix}}}{{{additionalBranchPrefix}}}{{{branchTopic}}}',
+          branchPrefix: 'renovate/',
+          additionalBranchPrefix: '',
+          depNameSanitized: 'nginx',
+          newMajor: 1,
+          separateOsUpdates,
+          isOs,
+          branchTopic: getOptions().find(({ name }) => name === 'branchTopic')!
+            .default as string,
+          depName: 'nginx',
+          group: {},
+        });
+        generateBranchName(upgrade);
+        expect(upgrade.branchName).toBe(expected);
+      },
+    );
 
     it('compiles multiple times', () => {
       const upgrade = partial<BranchUpgradeConfig>({
