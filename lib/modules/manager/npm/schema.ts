@@ -113,7 +113,8 @@ export type YarnConfig = z.infer<typeof YarnConfig>;
 const pnpmVersionKeys = new Set(['catalog', 'catalogs', 'overrides']);
 
 /**
- * Parses YAML like `Yaml`, but keeps an unquoted number below `catalog`, `catalogs` or `overrides` as written, because pnpm 12 and later read `1.10` as the version `1.10`. pnpm 9 to 11 reject such a number.
+ * Parses YAML like `Yaml`, but keeps an unquoted number below `catalog`, `catalogs` or `overrides` as written, as pnpm 12 and later do: `1.10` stays the version `1.10`.
+ * Earlier pnpm versions reject a number in a catalog, so such a file needs pnpm 12.
  */
 const PnpmWorkspaceYaml = z.string().transform((str, ctx): unknown => {
   try {
