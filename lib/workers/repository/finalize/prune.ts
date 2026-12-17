@@ -12,6 +12,7 @@ import { uniqueStrings } from '../../../util/string.ts';
 import { PackageFiles } from '../package-files.ts';
 import { isMultiBaseBranch } from '../process/index.ts';
 import { getReconfigureBranchName } from '../reconfigure/utils.ts';
+import { autocloseResolvedBranch, refreshPrForPruning } from './autoclose.ts';
 
 async function cleanUpBranches(
   config: RenovateConfig,
@@ -47,27 +48,13 @@ async function cleanUpBranches(
         branchName,
         baseBranch,
       );
-      if (pr && !GlobalConfig.get('dryRun')) {
-        const freshPr = await platform.getPr(pr.number, true);
-        if (!freshPr) {
-          logger.debug(
-            { branchName, prNo: pr.number },
-            'Could not refresh PR - skipping branch pruning',
-          );
-          continue;
-        }
-        if (freshPr.state === 'open') {
-          pr = freshPr;
-        } else {
-          logger.debug(
-            { branchName, prNo: pr.number, prState: freshPr.state },
-            'PR is no longer open - skipping PR update',
-          );
-          pr = null;
-        }
+      const refreshed = await refreshPrForPruning(branchName, pr);
+      if (refreshed.skip) {
+        continue;
       }
-      if (pr) {
-        if (branchIsModified) {
+      pr = refreshed.pr;
+      if (branchIsModified) {
+        if (pr) {
           logger.debug(
             { prNo: pr.number, prTitle: pr.title },
             'Branch is modified - skipping PR autoclosing',
@@ -91,37 +78,14 @@ async function cleanUpBranches(
                 'This PR has been flagged for autoclosing. However, it is being skipped due to the branch being already modified. Please close/delete it manually or report a bug if you think this is in error.',
             });
           }
-        } else if (GlobalConfig.get('dryRun')) {
-          logger.info(
-            { prNo: pr.number, prTitle: pr.title },
-            `DRY-RUN: Would autoclose PR`,
-          );
         } else {
-          logger.info(
-            { branchName, prNo: pr.number, prTitle: pr.title },
-            'Autoclosing PR',
+          logger.debug(
+            { branch: branchName },
+            'Orphan Branch is modified - skipping branch deletion',
           );
-          let newPrTitle = pr.title;
-          if (!pr.title.endsWith('- autoclosed')) {
-            newPrTitle += ' - autoclosed';
-          }
-          await platform.updatePr({
-            number: pr.number,
-            prTitle: newPrTitle,
-            state: 'closed',
-          });
-          await scm.deleteBranch(branchName);
         }
-      } else if (branchIsModified) {
-        logger.debug(
-          { branch: branchName },
-          'Orphan Branch is modified - skipping branch deletion',
-        );
-      } else if (GlobalConfig.get('dryRun')) {
-        logger.info(`DRY-RUN: Would delete orphan branch ${branchName}`);
       } else {
-        logger.info({ branch: branchName }, `Deleting orphan branch`);
-        await scm.deleteBranch(branchName);
+        await autocloseResolvedBranch(branchName, pr);
       }
     } catch (err) /* istanbul ignore next */ {
       if (err.message === 'config-validation') {
