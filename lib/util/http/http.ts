@@ -37,7 +37,10 @@ import type {
   HttpResponse,
   SafeJsonError,
 } from './types.ts';
-import { applyUrlReplacements } from './url-replacements.ts';
+import {
+  type UrlReplacementResult,
+  applyUrlReplacements,
+} from './url-replacements.ts';
 import { copyResponse } from './util.ts';
 
 export interface InternalJsonUnsafeOptions<
@@ -165,8 +168,13 @@ export abstract class HttpBase<
       options.readOnly = true;
     }
 
+    // only read requests are rewritten
+    const replacement: UrlReplacementResult = ['head', 'get'].includes(
+      options.method.toLowerCase(),
+    )
+      ? applyUrlReplacements(resolvedUrl, options)
+      : { fetchUrl: resolvedUrl };
     // everything below acts on the URL which is actually requested
-    const replacement = applyUrlReplacements(resolvedUrl, options);
     const { fetchUrl } = replacement;
     const url = fetchUrl.toString();
     if (url !== resolvedUrl.toString()) {

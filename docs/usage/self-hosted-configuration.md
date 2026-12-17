@@ -1728,6 +1728,7 @@ When applying `urlReplacements`, Renovate will:
 `urlReplacements` applies to all repositories, and cannot be set in a [`repositories`](#repositories) object entry.
 
 The rewrite only applies to the HTTP requests Renovate makes itself, not to package manager commands.
+Renovate only rewrites `GET` and `HEAD` requests, and keeps the original URL for all other methods.
 
 Registry URLs and lookup results keep the original URL.
 Cached HTTP responses are stored under the mirror URL, so responses of the mirror and of the original host are never mixed up.

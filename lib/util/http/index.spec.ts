@@ -1145,6 +1145,35 @@ describe('util/http/index', () => {
       ]);
     });
 
+    it('requests the replaced url for a head request', async () => {
+      GlobalConfig.set({ urlReplacements });
+      httpMock
+        .scope('https://mirror.example.com')
+        .head('/maven-public/foo')
+        .reply(200);
+
+      const res = await http.head('https://repo.example.com/maven2/foo');
+
+      expect(res.statusCode).toBe(200);
+    });
+
+    it.each(['post', 'put', 'patch', 'delete'] as const)(
+      'requests the original url for a %s request',
+      async (method) => {
+        GlobalConfig.set({ urlReplacements });
+        httpMock
+          .scope('https://repo.example.com')
+          [method]('/maven2/foo')
+          .reply(200, {});
+
+        const res = await http[`${method}Json`](
+          'https://repo.example.com/maven2/foo',
+        );
+
+        expect(res.statusCode).toBe(200);
+      },
+    );
+
     it('marks errors of a replaced url', async () => {
       GlobalConfig.set({ urlReplacements });
       httpMock
@@ -1438,7 +1467,7 @@ describe('util/http/index', () => {
       const internalReplacements = [
         {
           matchUrlPrefix: 'https://repo.example.com/maven2/',
-          replaceUrlPrefix: 'http://10.1.2.3/maven-public/',
+          replaceUrlPrefix: 'https://10.1.2.3/maven-public/',
         },
       ];
 
@@ -1470,11 +1499,11 @@ describe('util/http/index', () => {
           urlReplacements: internalReplacements,
         });
         hostRules.add(
-          { matchHost: 'http://10.1.2.3/maven-public/', allowInternal: true },
+          { matchHost: 'https://10.1.2.3/maven-public/', allowInternal: true },
           { trusted: true },
         );
         httpMock
-          .scope('http://10.1.2.3')
+          .scope('https://10.1.2.3')
           .get('/maven-public/foo')
           .reply(200, 'mirrored');
 
