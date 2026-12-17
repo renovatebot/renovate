@@ -146,6 +146,20 @@ describe('util/http/url-replacements', () => {
       );
     });
 
+    it('does not rewrite with a rule which downgrades https to http', () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          {
+            matchUrlPrefix: mavenCentral,
+            replaceUrlPrefix: 'http://mirror.example.com/maven-public/',
+          },
+        ],
+      });
+
+      expect(rewrite(artifactUrl)).toBe(artifactUrl);
+      expect(logger.logger.once.warn).not.toHaveBeenCalled();
+    });
+
     it('returns the url unchanged without rules', () => {
       const url = parseUrl(artifactUrl)!;
 

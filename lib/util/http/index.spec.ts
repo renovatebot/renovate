@@ -1145,6 +1145,26 @@ describe('util/http/index', () => {
       ]);
     });
 
+    it('requests the original url with a rule which downgrades https to http', async () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          {
+            matchUrlPrefix: 'https://repo.example.com/maven2/',
+            replaceUrlPrefix: 'http://mirror.example.com/maven-public/',
+          },
+        ],
+      });
+      // the mirror has no mock, so a request to it fails the test
+      httpMock
+        .scope('https://repo.example.com')
+        .get('/maven2/foo')
+        .reply(200, 'original');
+
+      const res = await http.getText('https://repo.example.com/maven2/foo');
+
+      expect(res.body).toBe('original');
+    });
+
     it('requests the replaced url for a head request', async () => {
       GlobalConfig.set({ urlReplacements });
       httpMock
