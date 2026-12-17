@@ -4455,7 +4455,15 @@ describe('config/validation', () => {
           urlReplacements: [
             {
               matchUrlPrefix: 'https://repo.example.com/maven2/',
-              replaceUrlPrefix: 'http://mirror.example.com/maven-public/',
+              replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'http://legacy.example.com/maven2/',
+              replaceUrlPrefix: 'http://mirror.example.com/legacy/',
+            },
+            {
+              matchUrlPrefix: 'http://old.example.com/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/old/',
             },
           ],
         };
@@ -4467,6 +4475,31 @@ describe('config/validation', () => {
 
         expect(warnings).toBeEmptyArray();
         expect(errors).toBeEmptyArray();
+      });
+
+      it('errors for a rule which rewrites an https URL to an http URL', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/maven2/',
+              replaceUrlPrefix: 'http://mirror.example.com/maven-public/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` must not be an http URL when the `matchUrlPrefix` is an https URL.',
+            topic: 'Configuration Error',
+          },
+        ]);
       });
 
       it.each`

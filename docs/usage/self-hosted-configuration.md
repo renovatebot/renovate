@@ -1778,7 +1778,11 @@ Config validation skips such values, and Renovate ignores the rule with a warnin
 ### `urlReplacements.replaceUrlPrefix`
 
 The URL prefix to use instead of `matchUrlPrefix`.
-It has the same requirements as `matchUrlPrefix`.
+It has the same requirements as `matchUrlPrefix`, and one more:
+
+- it must not be an `http://` URL when `matchUrlPrefix` is an `https://` URL, so a rule cannot downgrade the connection
+
+Renovate ignores such a rule and logs a warning, and config validation reports an error.
 
 ### Maven datasource specifics
 

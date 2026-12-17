@@ -1279,8 +1279,11 @@ async function validateGlobalConfig(
           }
         }
         if (key === 'urlReplacements') {
-          const { chained, shadowed } = classifyUrlReplacements(val);
+          const { downgraded, chained, shadowed } =
+            classifyUrlReplacements(val);
           errors.push(
+            ...validateDowngradedUrlReplacements(val, downgraded, currentPath!),
+
             ...validateUrlReplacementChains(val, chained, currentPath!),
           );
           warnings.push(
@@ -1464,6 +1467,20 @@ function getUrlPrefixMessage(
     return `Configuration option \`${currentPath}\` must be normalized, use \`${normalized}\` instead.`;
   }
   return `Configuration option \`${currentPath}\` must be an absolute http or https URL ending with \`/\`.`;
+}
+
+/**
+ * Returns an error for each `urlReplacements` entry of `val` which rewrites an https URL to an http URL.
+ */
+function validateDowngradedUrlReplacements(
+  val: unknown[],
+  downgraded: UrlReplacement[],
+  currentPath: string,
+): ValidationMessage[] {
+  return downgraded.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` must not be an http URL when the \`matchUrlPrefix\` is an https URL.`,
+  }));
 }
 
 /**

@@ -15,6 +15,7 @@ describe('util/url-replacements', () => {
     `('returns no rules for $rules', ({ rules }) => {
       expect(classifyUrlReplacements(rules)).toEqual({
         invalid: [],
+        downgraded: [],
         chained: [],
         shadowed: [],
         active: [],
@@ -34,6 +35,7 @@ describe('util/url-replacements', () => {
 
         expect(classifyUrlReplacements([rule])).toEqual({
           invalid: valid ? [] : [rule],
+          downgraded: [],
           chained: [],
           shadowed: [],
           active: valid ? [rule] : [],
@@ -116,6 +118,7 @@ describe('util/url-replacements', () => {
 
       expect(classifyUrlReplacements([first, second])).toEqual({
         invalid: [],
+        downgraded: [],
         chained: [],
         shadowed: [],
         active: [first, second],
@@ -138,6 +141,7 @@ describe('util/url-replacements', () => {
 
       expect(classifyUrlReplacements([a, b, c])).toEqual({
         invalid: [],
+        downgraded: [],
         chained: [a],
         shadowed: [],
         active: [b, c],
@@ -156,6 +160,7 @@ describe('util/url-replacements', () => {
 
       expect(classifyUrlReplacements([central, mirror])).toEqual({
         invalid: [],
+        downgraded: [],
         chained: [central],
         shadowed: [],
         active: [mirror],
@@ -177,6 +182,7 @@ describe('util/url-replacements', () => {
 
         expect(classifyUrlReplacements([rule])).toEqual({
           invalid: [],
+          downgraded: [],
           chained: [rule],
           shadowed: [],
           active: [],
@@ -192,6 +198,27 @@ describe('util/url-replacements', () => {
 
       expect(classifyUrlReplacements([rule]).chained).toEqual([rule]);
     });
+
+    it.each`
+      matchUrlPrefix                 | replaceUrlPrefix                 | downgraded
+      ${'https://repo.example.com/'} | ${'http://mirror.example.com/'}  | ${true}
+      ${'https://repo.example.com/'} | ${'https://mirror.example.com/'} | ${false}
+      ${'http://repo.example.com/'}  | ${'http://mirror.example.com/'}  | ${false}
+      ${'http://repo.example.com/'}  | ${'https://mirror.example.com/'} | ${false}
+    `(
+      'sorts $matchUrlPrefix -> $replaceUrlPrefix as downgraded=$downgraded',
+      ({ matchUrlPrefix, replaceUrlPrefix, downgraded }) => {
+        const rule: UrlReplacement = { matchUrlPrefix, replaceUrlPrefix };
+
+        expect(classifyUrlReplacements([rule])).toEqual({
+          invalid: [],
+          downgraded: downgraded ? [rule] : [],
+          chained: [],
+          shadowed: [],
+          active: downgraded ? [] : [rule],
+        });
+      },
+    );
 
     it('sorts several rules', () => {
       const invalid = {
@@ -225,6 +252,7 @@ describe('util/url-replacements', () => {
         ]),
       ).toEqual({
         invalid: [invalid],
+        downgraded: [],
         chained: [chained],
         shadowed: [centralApache],
         active: [central, central1],
@@ -256,10 +284,19 @@ describe('util/url-replacements', () => {
         replaceUrlPrefix: 'https://mirror3.example.com/',
       };
 
-      expect(getUrlReplacements([invalid, central, mirror, shadowed])).toEqual([
-        mirror,
-      ]);
-      expect(logger.logger.once.warn).toHaveBeenCalledTimes(3);
+      const downgraded: UrlReplacement = {
+        matchUrlPrefix: 'https://repo.example.com/',
+        replaceUrlPrefix: 'http://mirror4.example.com/',
+      };
+
+      expect(
+        getUrlReplacements([invalid, downgraded, central, mirror, shadowed]),
+      ).toEqual([mirror]);
+      expect(logger.logger.once.warn).toHaveBeenCalledTimes(4);
+      expect(logger.logger.once.warn).toHaveBeenCalledWith(
+        { rule: downgraded },
+        'urlReplacements: ignoring a rule which rewrites an https URL to an http URL',
+      );
       expect(logger.logger.once.warn).toHaveBeenCalledWith(
         { rule: invalid },
         'urlReplacements: ignoring an invalid rule',

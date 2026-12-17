@@ -21,6 +21,16 @@ function isValidUrlReplacement(rule: unknown): rule is UrlReplacement {
 }
 
 /**
+ * Returns whether `rule` rewrites an `https:` prefix to an `http:` prefix.
+ */
+function isDowngradingUrlReplacement(rule: UrlReplacement): boolean {
+  return (
+    rule.matchUrlPrefix.startsWith('https:') &&
+    rule.replaceUrlPrefix.startsWith('http:')
+  );
+}
+
+/**
  * Returns whether one of the url prefixes `a` and `b` starts with the other.
  */
 function prefixesOverlap(a: string, b: string): boolean {
@@ -54,16 +64,18 @@ function isShadowedUrlReplacement(
 export interface ClassifiedUrlReplacements {
   /** The entries which are no valid rule. */
   invalid: unknown[];
-  /** The valid rules whose `replaceUrlPrefix` overlaps the `matchUrlPrefix` of a valid rule, including their own. */
+  /** The valid rules whose `matchUrlPrefix` is an `https:` prefix and whose `replaceUrlPrefix` is an `http:` prefix. */
+  downgraded: UrlReplacement[];
+  /** The other valid rules whose `replaceUrlPrefix` overlaps the `matchUrlPrefix` of a valid rule, including their own. */
   chained: UrlReplacement[];
-  /** The valid, unchained rules whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier valid, unchained rule. */
+  /** The valid, other, unchained rules whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier valid, other, unchained rule. */
   shadowed: UrlReplacement[];
   /** The rules which apply, in config order. */
   active: UrlReplacement[];
 }
 
 /**
- * Sorts the `urlReplacements` entries into invalid, chained, shadowed and active rules, keeping their order.
+ * Sorts the `urlReplacements` entries into invalid, downgraded, chained, shadowed and active rules, keeping their order.
  */
 export function classifyUrlReplacements(
   rules: unknown[] | null | undefined,
@@ -71,13 +83,15 @@ export function classifyUrlReplacements(
   const entries = coerceArray(rules);
   const invalid = entries.filter((rule) => !isValidUrlReplacement(rule));
   const valid = entries.filter(isValidUrlReplacement);
-  const chained = valid.filter((rule) => isChainedUrlReplacement(rule, valid));
-  const unchained = valid.filter((rule) => !chained.includes(rule));
+  const downgraded = valid.filter(isDowngradingUrlReplacement);
+  const kept = valid.filter((rule) => !downgraded.includes(rule));
+  const chained = kept.filter((rule) => isChainedUrlReplacement(rule, kept));
+  const unchained = kept.filter((rule) => !chained.includes(rule));
   const shadowed = unchained.filter((rule, index) =>
     isShadowedUrlReplacement(rule, unchained.slice(0, index)),
   );
   const active = unchained.filter((rule) => !shadowed.includes(rule));
-  return { invalid, chained, shadowed, active };
+  return { invalid, downgraded, chained, shadowed, active };
 }
 
 /**
@@ -86,9 +100,16 @@ export function classifyUrlReplacements(
 export function getUrlReplacements(
   rules: UrlReplacement[] | undefined,
 ): UrlReplacement[] {
-  const { invalid, chained, shadowed, active } = classifyUrlReplacements(rules);
+  const { invalid, downgraded, chained, shadowed, active } =
+    classifyUrlReplacements(rules);
   for (const rule of invalid) {
     logger.once.warn({ rule }, 'urlReplacements: ignoring an invalid rule');
+  }
+  for (const rule of downgraded) {
+    logger.once.warn(
+      { rule },
+      'urlReplacements: ignoring a rule which rewrites an https URL to an http URL',
+    );
   }
   for (const rule of chained) {
     logger.once.warn(
