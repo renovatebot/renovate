@@ -869,12 +869,74 @@ describe('modules/platform/gitlab/index', () => {
           head_pipeline: {
             status: 'success',
             sha: 'abcd',
+            ref: 'refs/merge-requests/91/merge',
           },
           sha: 'defg',
         });
       const res = await gitlab.getBranchStatus('some-branch', true);
       expect(res).toBe('green');
     });
+
+    it.each`
+      ref                               | statuses                                                    | expected
+      ${'refs/merge-requests/91/train'} | ${[]}                                                       | ${'green'}
+      ${'some-branch'}                  | ${[]}                                                       | ${'yellow'}
+      ${'refs/merge-requests/91/head'}  | ${[]}                                                       | ${'yellow'}
+      ${'refs/merge-requests/12/merge'} | ${[]}                                                       | ${'yellow'}
+      ${undefined}                      | ${[]}                                                       | ${'yellow'}
+      ${'some-branch'}                  | ${[{ name: 'renovate/stability-days', status: 'success' }]} | ${'yellow'}
+      ${'some-branch'}                  | ${[{ name: 'test', status: 'success' }]}                    | ${'green'}
+    `(
+      'returns $expected for a head pipeline on another sha with ref $ref and statuses $statuses',
+      async ({ ref, statuses, expected }) => {
+        const scope = await initRepo();
+        scope
+          .get(
+            `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
+          )
+          .reply(200, statuses)
+          .get(
+            '/api/v4/projects/some%2Frepo/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+          )
+          .reply(200, [
+            {
+              iid: 91,
+              title: 'some change',
+              source_branch: 'some-branch',
+              target_branch: 'master',
+              state: 'opened',
+              description: 'a merge request',
+              detailed_merge_status: 'mergeable',
+              created_at: '2025-05-19T12:00:00.000Z',
+              updated_at: '2025-05-19T12:00:00.000Z',
+            },
+          ])
+          .get(
+            '/api/v4/projects/some%2Frepo/merge_requests/91?include_diverged_commits_count=1',
+          )
+          .reply(200, {
+            iid: 91,
+            title: 'some change',
+            state: 'opened',
+            additions: 1,
+            deletions: 1,
+            commits: 1,
+            source_branch: 'some-branch',
+            target_branch: 'master',
+            base: {
+              sha: '1234',
+            },
+            head_pipeline: {
+              status: 'success',
+              sha: 'abcd',
+              ref,
+            },
+            sha: 'defg',
+          });
+        const res = await gitlab.getBranchStatus('some-branch', false);
+        expect(res).toBe(expected);
+      },
+    );
 
     it('returns success if all are success', async () => {
       const scope = await initRepo();
@@ -1051,6 +1113,7 @@ describe('modules/platform/gitlab/index', () => {
           head_pipeline: {
             status: 'success',
             sha: 'defg',
+            ref: 'refs/merge-requests/91/merge',
           },
           sha: 'abcd',
         });

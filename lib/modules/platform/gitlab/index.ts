@@ -490,6 +490,13 @@ const gitlabToRenovateStatusMapping: Record<BranchState, BranchStatus> = {
 };
 
 // Returns the combined status for a branch.
+function isMergedResultsRef(ref: string | undefined, iid: number): boolean {
+  return (
+    ref === `refs/merge-requests/${iid}/merge` ||
+    ref === `refs/merge-requests/${iid}/train`
+  );
+}
+
 export async function getBranchStatus(
   branchName: string,
   internalChecksAsSuccess: boolean,
@@ -513,13 +520,23 @@ export async function getBranchStatus(
 
   const mr = await getBranchPr(branchName);
   if (mr && mr.sha !== mr.headPipelineSha && mr.headPipelineStatus) {
-    logger.debug(
-      'Merge request head pipeline has different sha to commit, assuming merged results pipeline',
-    );
-    branchStatuses.push({
-      status: mr.headPipelineStatus as BranchState,
-      name: 'head_pipeline',
-    });
+    // A merged results or merge train pipeline runs on a merge ref commit, so its jobs are
+    // not statuses of the branch commit. Any other head pipeline with a different sha ran on
+    // a previous commit of the branch and says nothing about the current one.
+    if (isMergedResultsRef(mr.headPipelineRef, mr.number)) {
+      logger.debug(
+        'Merge request head pipeline runs on a merge ref, using it as merged results pipeline',
+      );
+      branchStatuses.push({
+        status: mr.headPipelineStatus as BranchState,
+        name: 'head_pipeline',
+      });
+    } else {
+      logger.debug(
+        { headPipelineRef: mr.headPipelineRef },
+        'Merge request head pipeline is for a previous commit, ignoring it',
+      );
+    }
   }
   // ignore all skipped jobs
   const res = branchStatuses.filter((check) => check.status !== 'skipped');
