@@ -14,6 +14,9 @@ if (!(await fs.pathExists('data'))) {
   process.exit(0);
 }
 
+// imported dynamically, as `lib` is not available in the sparse checkout of the CI `setup` jobs, which is handled by the guards above
+const { quickStringify } = await import('../lib/util/stringify.ts');
+
 /**
  *
  * @param {string} file
@@ -125,7 +128,7 @@ async function generateData() {
     const key = file.replace(/\\/g, '/');
 
     const rawFileContent = await fs.readFile(file, 'utf8');
-    const value = JSON.stringify(rawFileContent);
+    const value = quickStringify(rawFileContent);
 
     contentMapAssignments.push(`data.set('${key}', ${value});`);
   }
@@ -193,7 +196,7 @@ async function generateManagerDefaultConfigs() {
   }
 
   const content = `
-export const managerDefaultConfigs: Record<string, { displayName: string; defaultConfig: Record<string, unknown> }> = ${JSON.stringify(managerDefaultConfigs, null, 2)};
+export const managerDefaultConfigs: Record<string, { displayName: string; defaultConfig: Record<string, unknown> }> = ${quickStringify(managerDefaultConfigs, null, 2)};
 `;
 
   await updateFile('lib/manager-default-configs.generated.ts', content);
@@ -204,7 +207,7 @@ async function generateModulesData() {
 
   await updateFile(
     'lib/config/modules.generated.json',
-    `${JSON.stringify(await getModulesData(), null, 2)}\n`,
+    `${quickStringify(await getModulesData(), null, 2)}\n`,
   );
 }
 
@@ -272,7 +275,7 @@ async function generateConfigOptionDefaults() {
  * - \`inheritConfig\`: \`globalOnly\` options which inherited config can also set
  * - \`globalConfig\`: all \`globalOnly\` options
  */
-export const configOptionDefaults = ${JSON.stringify(defaults, null, 2)} as const;
+export const configOptionDefaults = ${quickStringify(defaults, null, 2)} as const;
 `;
 
   await updateFile('lib/config-option-defaults.generated.ts', content);
