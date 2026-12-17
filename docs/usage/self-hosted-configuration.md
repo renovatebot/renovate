@@ -1737,9 +1737,26 @@ Lookup results and not-found responses are cached separately for a mirror too, s
 Renovate applies only the host rules that match the mirror URL to a rewritten request.
 Host rules for the original URL do not apply to it, including credentials, `abortOnError`, `abortIgnoreStatusCodes`, timeouts and concurrency limits.
 Add a host rule for the mirror with the options you need, such as `timeout` or `concurrentRequestLimit`.
-Any host rule which matches the mirror URL applies, including rules with a broad `matchHost` domain.
+Any host rule which matches the mirror URL applies, including rules with a broad `matchHost` domain and host rules from repository config.
 [`internalHostAccess`](#internalhostaccess) is also resolved for the mirror URL only.
-If the mirror is on an internal host, a host rule in your global config which names it with `matchHost` grants access to it, see [`hostRules.allowInternal`](#hostrulesallowinternal) and [`internalHostAccess`](#internalhostaccess).
+
+If the mirror is on an internal host, add a host rule to your global config which grants access to it with [`hostRules.allowInternal`](#hostrulesallowinternal), see also [`internalHostAccess`](#internalhostaccess):
+
+```json {configType=global}
+{
+  "hostRules": [
+    {
+      "hostType": "maven",
+      "matchHost": "https://artifactory.example.com/maven-public/",
+      "allowInternal": true
+    }
+  ]
+}
+```
+
+This rule permits only the requests which Renovate rewrites to the mirror.
+The rule must not carry credentials or headers, or Renovate skips the mirror.
+A rule which names only the host, like `artifactory.example.com`, permits every host type and every path on that host.
 
 ### Mirror authentication
 
@@ -1763,6 +1780,8 @@ Renovate rejects such rewritten requests, and does not fall back to the original
 !!! warning
   `urlReplacements` is not a security or egress control.
   Requests of other datasources, requests with credentials, URLs which do not match a `matchUrlPrefix`, and redirects to other hosts still go to the original or redirected host.
+  Repository config can also keep a request off the mirror, for example with a host rule with credentials for the original host, or with a registry URL which is spelled differently from the `matchUrlPrefix`.
+  If every request must go through the mirror, enforce this with egress rules on your network.
 
 ### `urlReplacements.matchUrlPrefix`
 
