@@ -406,8 +406,8 @@ export async function extractPackageFile(
   if (await isManagedByLockfile(packageFile)) {
     // Deliberately no `lockFiles`: nothing here goes through `updateArtifacts`, and `matchFileNames` also tests `lockFiles`, so declaring it would make a negated rule such as `!.github/workflows/release.yml` match every workflow through the lock file path.
     for (const dep of deps) {
-      // The lock file only records `OWNER/REPO@REF` pins, so a `docker://` image in a `uses:` is still ours to pin.
-      if (dep.depType === 'action' || dep.depType === 'workflow') {
+      // The lock file only records step-level `OWNER/REPO@REF` action pins, so `docker://` images and reusable workflow calls (`depType: 'workflow'`) are still ours to pin.
+      if (dep.depType === 'action') {
         dep.digestManagedExternally = true;
       }
     }

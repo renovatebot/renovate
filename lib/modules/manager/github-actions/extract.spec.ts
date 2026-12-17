@@ -5866,21 +5866,29 @@ describe('modules/manager/github-actions/extract', () => {
       expect(res?.deps[1]).not.toHaveProperty('digestManagedExternally');
     });
 
-    it('marks a reusable workflow call, which the lockfile records too', async () => {
+    it('leaves a reusable workflow call alone, as the lockfile does not cover it', async () => {
       fs.readLocalFile.mockResolvedValueOnce(lockfile);
 
       const res = await extractPackageFile(
         codeBlock`
           jobs:
-            release:
+            build:
               uses: some-org/some-repo/.github/workflows/release.yml@v1
+            test:
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v4
         `,
         '.github/workflows/ci.yml',
       );
 
       expect(res?.deps).toMatchObject([
-        { depType: 'workflow', digestManagedExternally: true },
+        { depType: 'workflow' },
+        { depType: 'action', digestManagedExternally: true },
+        { depType: 'github-runner' },
       ]);
+      expect(res?.deps[0]).not.toHaveProperty('digestManagedExternally');
+      expect(res?.deps[2]).not.toHaveProperty('digestManagedExternally');
     });
 
     it('leaves a workflow which is not onboarded alone', async () => {
