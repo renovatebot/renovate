@@ -94,6 +94,7 @@ type UrlReplacementDecision =
       type: 'replaced';
       replacedUrl: string;
       hostRule: CombinedHostRuleWithTrustedHeaders;
+      matchUrlPrefix: string;
     }
   | {
       type: keyof typeof skipReasons;
@@ -151,7 +152,12 @@ function decideUrlReplacement(
     return { type: 'mirror-has-credentials', hostRule, matchUrlPrefix };
   }
 
-  return { type: 'replaced', replacedUrl, hostRule: mirrorHostRule };
+  return {
+    type: 'replaced',
+    replacedUrl,
+    hostRule: mirrorHostRule,
+    matchUrlPrefix,
+  };
 }
 
 /**
@@ -211,17 +217,20 @@ export function getUrlReplacement(
 }
 
 /**
- * Returns whether a read-only request of `hostType` to `url` keeps `url`, while a request to the `matchUrlPrefix` of the matching global `urlReplacements` rule is rewritten.
+ * Returns whether a read-only request of `hostType` to `url` is rewritten differently from a request to the `matchUrlPrefix` of the matching global `urlReplacements` rule: one is rewritten and the other keeps its URL.
  */
-export function isUrlReplacementSkipped(
+export function isUrlReplacementInconsistent(
   url: string,
   hostType: string | null | undefined,
 ): boolean {
   const decision = decideReadOnlyUrlReplacement(url, hostType);
-  if (!decision || decision.type === 'replaced') {
+  if (!decision) {
     return false;
   }
-  return getUrlReplacement(decision.matchUrlPrefix, hostType) !== undefined;
+  const isReplaced = decision.type === 'replaced';
+  const isPrefixReplaced =
+    getUrlReplacement(decision.matchUrlPrefix, hostType) !== undefined;
+  return isReplaced !== isPrefixReplaced;
 }
 
 /**

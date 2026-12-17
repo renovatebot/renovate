@@ -1644,6 +1644,27 @@ describe('modules/datasource/maven/index', () => {
       );
     });
 
+    it('does not cache a lookup of a mirror below a registry whose prefix is not mirrored', async () => {
+      GlobalConfig.set({ urlReplacements });
+      hostRules.add({ matchHost: `${baseUrl}/`, enabled: false });
+      hostRules.add({
+        matchHost: `${baseUrl}/org/example/package/`,
+        enabled: true,
+      });
+      const setSpy = vi.spyOn(packageCache, 'set');
+      mockGenericPackage({ base: 'https://mirror.example.com/maven-public' });
+
+      const res = await get();
+
+      expect(res).toMatchObject({ registryUrl: baseUrl, isPrivate: true });
+      expect(setSpy).not.toHaveBeenCalledWith(
+        'datasource-releases-maven',
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
     it('keeps the cache keys when the original host has credentials', async () => {
       GlobalConfig.set({ urlReplacements });
       hostRules.add({ matchHost: 'repo.maven.apache.org', token: 'secret' });
