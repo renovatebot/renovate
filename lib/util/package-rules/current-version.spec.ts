@@ -14,6 +14,10 @@ describe('util/package-rules/current-version', () => {
       ${'semver-coerced'} | ${'v1.29.1'}     | ${'>=1.29.2'}       | ${false}
       ${'semver-coerced'} | ${'v1.2.3'}      | ${'v1.2.3'}         | ${true}
       ${'semver-coerced'} | ${'1.2.4'}       | ${'1.2.3'}          | ${false}
+      ${'semver-coerced'} | ${'1.5.0'}       | ${'1.x'}            | ${true}
+      ${'semver-coerced'} | ${'3.0.0'}       | ${'1.x'}            | ${false}
+      ${'semver-coerced'} | ${'1.5.0'}       | ${'1 || 2'}         | ${true}
+      ${'semver-coerced'} | ${'3.0.0'}       | ${'1 || 2'}         | ${false}
       ${undefined}        | ${'1.29.1'}      | ${'<1.29.2'}        | ${true}
       ${undefined}        | ${'1.29.2'}      | ${'<1.29.2'}        | ${false}
       ${undefined}        | ${'1.2.3'}       | ${'1.2.3'}          | ${true}

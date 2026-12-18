@@ -126,12 +126,17 @@ function isSingleVersion(version: string): boolean {
   return !!semver.valid(coerce(version));
 }
 
-// If this is left as an alias, inputs like "17.04.0" throw errors
+// Matches range syntax: comparator/caret/tilde prefixes, `||`, hyphen ranges and x-ranges/wildcards
+const rangeRegex = regEx(/^\s*[<>=~^]|\|\||\s-\s|(?:^|\.)[xX*](?:\.|$)/);
+
+// Not a plain alias of `isValid`: coercion accepts ranges (e.g. "<1.2.3" coerces
+// to "1.2.3"), but a range must not count as a version. Also, if this is left
+// as an alias, inputs like "17.04.0" throw errors.
 export function isVersion(input: string): boolean {
-  return isValid(input);
+  return isValid(input) && !rangeRegex.test(input);
 }
 
-export { getSatisfyingVersion, isVersion as isValid };
+export { getSatisfyingVersion, isValid };
 
 function getNewValue({
   currentValue,

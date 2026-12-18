@@ -5,7 +5,6 @@ import type {
 } from '../../config/types.ts';
 import { logger } from '../../logger/index.ts';
 import * as allVersioning from '../../modules/versioning/index.ts';
-import * as semverCoerced from '../../modules/versioning/semver-coerced/index.ts';
 import type { VersioningApi } from '../../modules/versioning/types.ts';
 import { getRegexPredicate } from '../string-match.ts';
 import { Matcher } from './base.ts';
@@ -20,21 +19,6 @@ function matchesCurrentValue(
     versioningApi.isValid(currentValue) &&
     versioningApi.matches(matchCurrentVersionStr, currentValue)
   );
-}
-
-function isExactVersion(
-  versioning: string | undefined,
-  versioningApi: VersioningApi,
-  input: string,
-): boolean {
-  if (!versioningApi.isVersion(input)) {
-    return false;
-  }
-  // semver-coerced coerces a range such as `<1.2.3` into the version `1.2.3`
-  if ((versioning ?? allVersioning.defaultVersioning.id) === semverCoerced.id) {
-    return versioningApi.isSingleVersion(input);
-  }
-  return true;
 }
 
 export class CurrentVersionMatcher extends Matcher {
@@ -63,7 +47,7 @@ export class CurrentVersionMatcher extends Matcher {
         matchCurrentVersionPred(compareVersion)
       );
     }
-    if (isExactVersion(versioning, versioningApi, matchCurrentVersionStr)) {
+    if (versioningApi.isVersion(matchCurrentVersionStr)) {
       try {
         return (
           isUnconstrainedValue ||
