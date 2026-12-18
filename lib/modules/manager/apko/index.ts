@@ -12,6 +12,7 @@ export const categories: Category[] = ['docker'];
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['apko.lock.json'],
   delegatedToPackageManager: true,
+  extractListsLockFiles: true,
 };
 
 export const supportedDatasources = [ApkDatasource.id];

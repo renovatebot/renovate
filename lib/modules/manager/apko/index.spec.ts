@@ -26,6 +26,7 @@ describe('modules/manager/apko/index', () => {
     expect(lockFileMaintenanceSupport).toEqual({
       fileNames: ['apko.lock.json'],
       delegatedToPackageManager: true,
+      extractListsLockFiles: true,
     });
   });
 });
