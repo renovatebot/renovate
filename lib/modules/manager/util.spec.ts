@@ -598,6 +598,67 @@ describe('modules/manager/util', () => {
     );
   });
 
+  it('resolves the shared Node version if it is within the extracted constraint', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    resolve.mockImplementation(({ toolName }) =>
+      Promise.resolve(toolName === 'node' ? '22.1.0' : '11.12.0'),
+    );
+    await expect(
+      isToolVersionWithin(
+        {
+          extractedConstraints: { node: '>=20' },
+          sharedConstraints: { node: '22.1.0' },
+        },
+        'npm',
+        '<12',
+        '>=11.10.0',
+      ),
+    ).resolves.toBeTrue();
+    expect(resolve).toHaveBeenNthCalledWith(1, {
+      toolName: 'node',
+      constraint: '22.1.0',
+    });
+  });
+
+  it('returns false if the shared Node version is outside the extracted constraint', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    await expect(
+      isToolVersionWithin(
+        {
+          extractedConstraints: { node: '>=20' },
+          sharedConstraints: { node: '18' },
+        },
+        'npm',
+        '<12',
+        '>=11.10.0',
+      ),
+    ).resolves.toBeFalse();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('does not check for a conflict if constraints sets the Node version', async () => {
+    GlobalConfig.set({ binarySource: 'docker' });
+    resolve.mockImplementation(({ toolName }) =>
+      Promise.resolve(toolName === 'node' ? '22.1.0' : '11.12.0'),
+    );
+    await expect(
+      isToolVersionWithin(
+        {
+          constraints: { node: '22' },
+          extractedConstraints: { node: '>=20' },
+          sharedConstraints: { node: '18' },
+        },
+        'npm',
+        '<12',
+        '>=11.10.0',
+      ),
+    ).resolves.toBeTrue();
+    expect(resolve).toHaveBeenNthCalledWith(1, {
+      toolName: 'node',
+      constraint: '22',
+    });
+  });
+
   it('resolves a tool without a parent on its own', async () => {
     GlobalConfig.set({ binarySource: 'docker' });
     resolve.mockResolvedValueOnce('22.0.0');

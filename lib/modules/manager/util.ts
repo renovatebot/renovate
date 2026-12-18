@@ -190,6 +190,24 @@ function isWithin(
 }
 
 /**
+ * Whether a shared constraint of the tool, like the Node version of a `.nvmrc` file, is outside the constraint which the package files extracted, while `constraints` sets none.
+ * The install may derive the version from a file which extraction does not read, like the `.nvmrc`, and use that over the extracted constraint, so a check which resolves the extracted constraint cannot know the installed version.
+ */
+function hasConflictingSharedConstraint(
+  config: ToolConstraintsConfig,
+  toolName: ConstraintName,
+): boolean {
+  const shared = config.sharedConstraints?.[toolName];
+  const required = config.extractedConstraints?.[toolName];
+  return (
+    !isNonEmptyString(config.constraints?.[toolName]) &&
+    isNonEmptyString(shared) &&
+    isNonEmptyString(required) &&
+    !isWithin(toolName, shared, required)
+  );
+}
+
+/**
  * Whether the version of the tool which Renovate uses for `constraint` is within `range`.
  * A `constraint` within `range` counts without a lookup. Otherwise, if Renovate installs the tool itself, the highest stable release matching `constraint` counts, as that is the one Renovate installs.
  */
@@ -227,6 +245,13 @@ export async function isToolVersionWithin(
     const resolvedTools: Partial<Record<ConstraintName, string>> = {};
     const { parent }: ToolMetadata = tools[toolName];
     if (isToolName(parent)) {
+      if (hasConflictingSharedConstraint(config, parent)) {
+        logger.debug(
+          { toolName, parent },
+          'The shared version of the parent tool is outside the extracted constraint, so the install may use another version than the status check',
+        );
+        return false;
+      }
       resolvedTools[parent] = await resolveConstraint({
         toolName: parent,
         constraint: await resolveToolConstraint(config, parent),
