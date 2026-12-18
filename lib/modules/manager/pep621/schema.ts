@@ -181,7 +181,15 @@ const UvConfig = z.object({
       }),
     )
     .optional(),
+  workspace: z
+    .object({
+      members: LooseArray(z.string()).catch([]),
+      exclude: LooseArray(z.string()).catch([]),
+    })
+    .optional()
+    .catch(undefined),
 });
+export type UvConfig = z.infer<typeof UvConfig>;
 
 export const ProjectSection = z.object({
   version: z.string().optional().catch(undefined),
