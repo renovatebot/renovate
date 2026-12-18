@@ -113,13 +113,17 @@ function getNewValue({
         : currentValue;
     }
 
-    // Outside the range: keep the lower bound and raise the cap so that the
-    // new version is included. `..<` excludes its cap, so it must go above.
+    // Outside the range: raise the cap so that the new version is included.
+    // `..<` excludes its cap, so it must go above. `bump` also moves the lower
+    // bound, other strategies keep it.
     const newUpperBound =
       op === '..<'
         ? raiseExclusiveCap(upperBound, cleanNewVersion)
         : cleanNewVersion;
-    return replaceBound(currentValue, 'upper', newUpperBound);
+    const newValue = replaceBound(currentValue, 'upper', newUpperBound);
+    return binaryRangeMatch && rangeStrategy === 'bump'
+      ? replaceBound(newValue, 'lower', cleanNewVersion)
+      : newValue;
   }
 
   return cleanNewVersion;
