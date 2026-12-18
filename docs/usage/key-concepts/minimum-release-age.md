@@ -177,6 +177,7 @@ npm enforces the minimum release age during lock file maintenance of a `package-
 With `binarySource=install` or `binarySource=docker`, the version which Renovate installs for the constraint also counts, so `<12` works if the highest stable npm release below v12 is v11.10.0 or later.
 Renovate uses the version it would install, which depends on the Node version from `constraints`, the `package.json` or shared constraints like mise.
 The Node version of a `.nvmrc` or `.node-version` file is a shared constraint too, but only if the `nvm` or `nodenv` manager is enabled.
+If a shared Node version is outside the Node range of the `engines`, `volta` or `devEngines` field, and `constraints` sets no Node version, Renovate cannot know which Node version the install uses, so it does not skip the check.
 
 A `package.json` without a lock file does not hold back the lock file maintenance branch, as lock file maintenance changes nothing for it.
 
