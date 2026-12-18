@@ -64,45 +64,6 @@ const includeChildYaml = codeBlock`
       - bash=5.2.37-r2
 `;
 
-function yaml(options: {
-  include?: string;
-  repositories?: string[];
-  buildRepositories?: string[];
-  runtimeRepositories?: string[];
-  packages?: string[];
-  archs?: string[];
-}): string {
-  const lines: string[] = [];
-  if (options.include) {
-    lines.push(`include: ${options.include}`);
-  }
-  lines.push('contents:');
-  function list(key: string, values: string[] | undefined): void {
-    if (!values) {
-      return;
-    }
-    if (values.length === 0) {
-      lines.push(`  ${key}: []`);
-      return;
-    }
-    lines.push(`  ${key}:`);
-    for (const value of values) {
-      lines.push(`    - '${value}'`);
-    }
-  }
-  list('repositories', options.repositories);
-  list('build_repositories', options.buildRepositories);
-  list('runtime_repositories', options.runtimeRepositories);
-  list('packages', options.packages);
-  if (options.archs) {
-    lines.push('archs:');
-    for (const arch of options.archs) {
-      lines.push(`  - '${arch}'`);
-    }
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 function pin(
   spec: string,
   depName: string,
@@ -148,13 +109,14 @@ describe('modules/manager/apko/extract', () => {
   it('returns null when packages is null', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-    - ${wolfi}
-  packages:
-archs:
-  - amd64
-`,
+        codeBlock`
+          contents:
+            repositories:
+              - ${wolfi}
+            packages:
+          archs:
+            - amd64
+        `,
         'apko.yaml',
       ),
     ).resolves.toBeNull();
@@ -163,10 +125,13 @@ archs:
   it('returns null when the file has no packages', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toBeNull();
@@ -175,11 +140,14 @@ archs:
   it('returns null for an empty package list', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: [],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages: []
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toBeNull();
@@ -188,19 +156,21 @@ archs:
   it('returns null when every package spec is ignored', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: [
-            '!conflicting',
-            '.build-deps',
-            './bash-5.2.37-r2.apk',
-            'https://example.com/bash-5.2.37-r2.apk',
-            'so:libc.musl-x86_64.so.1',
-            'cmd:node',
-            '$PACKAGE',
-          ],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - '!conflicting'
+              - '.build-deps'
+              - './bash-5.2.37-r2.apk'
+              - 'https://example.com/bash-5.2.37-r2.apk'
+              - 'so:libc.musl-x86_64.so.1'
+              - 'cmd:node'
+              - '$PACKAGE'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toBeNull();
@@ -209,11 +179,15 @@ archs:
   it('extracts a Wolfi pin for amd64', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -224,11 +198,16 @@ archs:
   it('keeps an Alpine repository path and appends each arch', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [alpineMain],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64', 'arm64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${alpineMain}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+            - 'arm64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -274,13 +253,14 @@ archs:
   it('uses AllArchs order when archs is an empty list', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-    - ${wolfi}
-  packages:
-    - bash=5.2.37-r2
-archs: []
-`,
+        codeBlock`
+          contents:
+            repositories:
+              - ${wolfi}
+            packages:
+              - bash=5.2.37-r2
+          archs: []
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -331,13 +311,14 @@ archs: []
   it('maps an unquoted 386 arch to x86', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-    - ${wolfi}
-  packages:
-    - bash=5.2.37-r2
-archs: [386]
-`,
+        codeBlock`
+          contents:
+            repositories:
+              - ${wolfi}
+            packages:
+              - bash=5.2.37-r2
+          archs: [386]
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -350,13 +331,14 @@ archs: [386]
   it('maps a mixed list of an unquoted 386 and x86_64', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-    - ${wolfi}
-  packages:
-    - bash=5.2.37-r2
-archs: [386, x86_64]
-`,
+        codeBlock`
+          contents:
+            repositories:
+              - ${wolfi}
+            packages:
+              - bash=5.2.37-r2
+          archs: [386, x86_64]
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -372,13 +354,14 @@ archs: [386, x86_64]
   it('uses AllArchs order when archs is null', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-    - ${wolfi}
-  packages:
-    - bash=5.2.37-r2
-archs:
-`,
+        codeBlock`
+          contents:
+            repositories:
+              - ${wolfi}
+            packages:
+              - bash=5.2.37-r2
+          archs:
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -391,15 +374,16 @@ archs:
   it('uses build repositories when repositories is null', async () => {
     await expect(
       extractPackageFile(
-        `contents:
-  repositories:
-  build_repositories:
-    - ${wolfi}
-  packages:
-    - bash=5.2.37-r2
-archs:
-  - amd64
-`,
+        codeBlock`
+          contents:
+            repositories:
+            build_repositories:
+              - ${wolfi}
+            packages:
+              - bash=5.2.37-r2
+          archs:
+            - amd64
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -408,22 +392,6 @@ archs:
   });
 
   it('translates apko arch names and keeps apk arch names', async () => {
-    const archs = [
-      '386',
-      'x86',
-      'amd64',
-      'x86_64',
-      'arm64',
-      'aarch64',
-      'arm/v6',
-      'armhf',
-      'arm/v7',
-      'loong64',
-      'loongarch64',
-      'ppc64le',
-      'riscv64',
-      's390x',
-    ];
     const apkArchs = [
       'x86',
       'x86',
@@ -443,11 +411,28 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs,
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - '386'
+            - 'x86'
+            - 'amd64'
+            - 'x86_64'
+            - 'arm64'
+            - 'aarch64'
+            - 'arm/v6'
+            - 'armhf'
+            - 'arm/v7'
+            - 'loong64'
+            - 'loongarch64'
+            - 'ppc64le'
+            - 'riscv64'
+            - 's390x'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -485,11 +470,15 @@ archs:
   it('skips a versioned package when every repository URL has a query', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: ['https://mirror.example.com/os?token=secret'],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - 'https://mirror.example.com/os?token=secret'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -509,10 +498,12 @@ archs:
   it('skips a versioned package when repositories is empty and archs is omitted', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [],
-          packages: ['bash=5.2.37-r2'],
-        }),
+        codeBlock`
+          contents:
+            repositories: []
+            packages:
+              - 'bash=5.2.37-r2'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -532,10 +523,13 @@ archs:
   it('skips a versioned package when the file has no repositories and archs is set', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -555,9 +549,11 @@ archs:
   it('skips a versioned package when the file has no repositories', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          packages: ['bash=5.2.37-r2'],
-        }),
+        codeBlock`
+          contents:
+            packages:
+              - 'bash=5.2.37-r2'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -577,11 +573,17 @@ archs:
   it('drops file repositories and keeps http repositories', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: ['./packages', '@local /packages', wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - './packages'
+              - '@local /packages'
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -592,11 +594,17 @@ archs:
   it('extracts unversioned names and a pin in file order', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['wolfi-base', 'python-3.14', 'bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'wolfi-base'
+              - 'python-3.14'
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -619,11 +627,16 @@ archs:
   it('extracts hyphenated names and pins without a revision', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['ca-certificates-bundle=20241121-r0', 'nginx=1.24.0'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'ca-certificates-bundle=20241121-r0'
+              - 'nginx=1.24.0'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -678,11 +691,15 @@ archs:
     async ({ spec, currentValue }: { spec: string; currentValue: string }) => {
       await expect(
         extractPackageFile(
-          yaml({
-            repositories: [wolfi],
-            packages: [spec],
-            archs: ['amd64'],
-          }),
+          codeBlock`
+            contents:
+              repositories:
+                - '${wolfi}'
+              packages:
+                - '${spec}'
+            archs:
+              - 'amd64'
+          `,
           'apko.yaml',
         ),
       ).resolves.toEqual({
@@ -710,11 +727,15 @@ archs:
     async ({ spec, skipReason }: { spec: string; skipReason: string }) => {
       await expect(
         extractPackageFile(
-          yaml({
-            repositories: [wolfi],
-            packages: [spec],
-            archs: ['amd64'],
-          }),
+          codeBlock`
+            contents:
+              repositories:
+                - '${wolfi}'
+              packages:
+                - '${spec}'
+            archs:
+              - 'amd64'
+          `,
           'apko.yaml',
         ),
       ).resolves.toEqual({
@@ -732,20 +753,22 @@ archs:
   it('drops ignored specs and keeps the pin', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: [
-            '!conflicting',
-            '.build-deps',
-            './bash-5.2.37-r2.apk',
-            'https://example.com/bash-5.2.37-r2.apk',
-            'so:libc.musl-x86_64.so.1',
-            'cmd:node',
-            '$PACKAGE',
-            'bash=5.2.37-r2',
-          ],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - '!conflicting'
+              - '.build-deps'
+              - './bash-5.2.37-r2.apk'
+              - 'https://example.com/bash-5.2.37-r2.apk'
+              - 'so:libc.musl-x86_64.so.1'
+              - 'cmd:node'
+              - '$PACKAGE'
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -809,11 +832,16 @@ archs:
   it('keeps a repository tag that follows the version', async () => {
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi, `@edge ${edgeMain}`],
-          packages: ['curl=8.12.1-r0@edge'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+              - '@edge ${edgeMain}'
+            packages:
+              - 'curl=8.12.1-r0@edge'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -834,11 +862,16 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64', 'arm64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+            - 'arm64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -884,11 +917,16 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64', 'arm64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+            - 'arm64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -931,11 +969,15 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -954,11 +996,15 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
@@ -976,11 +1022,15 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['bash=5.2.37-r2'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
         'dir/image.yml',
       ),
     ).resolves.toEqual({
@@ -999,11 +1049,15 @@ archs:
 
     await expect(
       extractPackageFile(
-        yaml({
-          repositories: [wolfi],
-          packages: ['wolfi-base'],
-          archs: ['amd64'],
-        }),
+        codeBlock`
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'wolfi-base'
+          archs:
+            - 'amd64'
+        `,
         'apko.yaml',
       ),
     ).resolves.toEqual({
