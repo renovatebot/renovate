@@ -5,19 +5,19 @@ ARG BASE_IMAGE_TYPE=slim
 # --------------------------------------
 # slim image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:14.16.2@sha256:2b205079440daa911fd2e0426b9eb4897dcfc40dbe2971a9cb35076c4cd1b47e AS slim-base
+FROM ghcr.io/renovatebot/base-image:14.16.3@sha256:706f6b50e619540a9c6a1d7b3f6af519762e104f60cd71b7e6b39b19af6191c2 AS slim-base
 
 # --------------------------------------
 # full image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:14.16.2-full@sha256:0839803e40c69128037703737ef66e7eb742a1c144350414453d019258e2de21 AS full-base
+FROM ghcr.io/renovatebot/base-image:14.16.3-full@sha256:7356cbef0f8ed72f1967044eb79d8a9855bd6d40c0003cafb3730f16ad1464d0 AS full-base
 
 ENV RENOVATE_BINARY_SOURCE=global
 
 # --------------------------------------
 # build image
 # --------------------------------------
-FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.16.2@sha256:2b205079440daa911fd2e0426b9eb4897dcfc40dbe2971a9cb35076c4cd1b47e AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.16.3@sha256:706f6b50e619540a9c6a1d7b3f6af519762e104f60cd71b7e6b39b19af6191c2 AS build
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
