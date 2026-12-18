@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>

@@ -85,6 +85,28 @@ describe('modules/manager/nuget/extract', () => {
       expect(res?.lockFiles).toEqual(['packages.lock.json']);
     });
 
+    describe('central lock files via NuGetLockFilePath', () => {
+      it.each([
+        [
+          'central-lock-files/src/ProjectA/ProjectA.csproj',
+          ['central-lock-files/_packageslockfiles/ProjectA.packages.lock.json'],
+        ],
+        [
+          'central-lock-files/src/nested/deep/ProjectB/ProjectB.csproj',
+          ['central-lock-files/_packageslockfiles/ProjectB.packages.lock.json'],
+        ],
+        // lock file configured but not present yet
+        ['central-lock-files/src/ProjectC/ProjectC.csproj', undefined],
+      ])('detects lock file of %s', async (packageFile, lockFiles) => {
+        const res = await extractPackageFile(
+          Fixtures.get(packageFile),
+          packageFile,
+          config,
+        );
+        expect(res?.lockFiles).toEqual(lockFiles);
+      });
+    });
+
     it('does not fail on package file without version', async () => {
       const packageFile = 'single-project-file/single.csproj';
       const sample = Fixtures.get(packageFile);

@@ -9,7 +9,6 @@ import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
   ensureDir,
   getLocalFiles,
-  getSiblingFileName,
   outputCacheFile,
   privateCacheDir,
   writeLocalFile,
@@ -28,6 +27,7 @@ import {
   resolveToolConstraint,
 } from '../util.ts';
 import { createNuGetConfigXml } from './config-formatter.ts';
+import { getLockFileName } from './lock-file.ts';
 import {
   DIRECTORY_BUILD_PROPS,
   GLOBAL_JSON,
@@ -165,9 +165,9 @@ export async function updateArtifacts({
     `Found ${packageFiles.length} dependent package files`,
   );
 
-  const lockFileNames = deps.map((f) =>
-    getSiblingFileName(f.name, 'packages.lock.json'),
-  );
+  const lockFileNames = [
+    ...new Set(await Promise.all(deps.map((f) => getLockFileName(f.name)))),
+  ];
 
   const existingLockFileContentMap = await getFiles(lockFileNames);
 
