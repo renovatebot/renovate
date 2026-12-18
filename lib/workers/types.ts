@@ -19,7 +19,10 @@ import type {
   PackageDependency,
   PackageFile,
 } from '../modules/manager/types.ts';
-import type { PlatformPrOptions } from '../modules/platform/types.ts';
+import type {
+  PlatformPrOptions,
+  PrDebugData,
+} from '../modules/platform/types.ts';
 import type { BranchStatus } from '../types/index.ts';
 import type { ConstraintName, ToolName } from '../util/exec/types.ts';
 import type { FileChange } from '../util/git/types.ts';
@@ -212,6 +215,7 @@ export interface BranchConfig
   isConflicted?: boolean;
   commitFingerprint?: string;
   cacheFingerprintMatch?: CacheFingerprintMatchResult;
+  groupFingerprint?: PrDebugData['groupFingerprint'];
   prNotPendingHours?: number;
 }
 
