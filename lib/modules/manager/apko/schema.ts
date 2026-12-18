@@ -20,14 +20,24 @@ const optionalArchs = z.preprocess(
 );
 
 export const ApkoConfig = Yaml.pipe(
-  z.object({
-    contents: z.object({
-      repositories: optionalStrings,
-      build_repositories: optionalStrings,
-      packages: z.array(z.string()),
-    }),
-    archs: optionalArchs,
-  }),
+  z
+    .object({
+      contents: z.preprocess(
+        unspecifiedIfNull,
+        z
+          .object({
+            repositories: optionalStrings,
+            build_repositories: optionalStrings,
+            packages: optionalStrings,
+          })
+          .optional(),
+      ),
+      include: z.string().optional(),
+      archs: optionalArchs,
+    })
+    .refine(
+      (config) => config.contents !== undefined || config.include !== undefined,
+    ),
 );
 
 export type ApkoConfig = z.infer<typeof ApkoConfig>;

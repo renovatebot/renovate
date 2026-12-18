@@ -193,27 +193,30 @@ export async function extractPackageFile(
 
   const { contents, archs } = parsed.data;
   const repositoryEntries = [
-    ...coerceArray(contents.repositories),
-    ...coerceArray(contents.build_repositories),
+    ...coerceArray(contents?.repositories),
+    ...coerceArray(contents?.build_repositories),
   ];
   const repositories = indexRepositories(repositoryEntries);
-  const specs = contents.packages.flatMap((spec) => {
+  const specs = coerceArray(contents?.packages).flatMap((spec) => {
     const parsed = parseApkPackageSpecWithSuffixTag(
       spec,
       repositories.localRepositoryTags,
     );
     return parsed ? [parsed] : [];
   });
+  const lockFileName = getLockFileName(packageFile);
+  const lockPackages = await readLockPackages(lockFileName, packageFile);
   if (!specs.length) {
-    logger.debug(`No apk packages found in ${packageFile}`);
-    return null;
+    if (!lockPackages) {
+      logger.debug(`No apk packages found in ${packageFile}`);
+      return null;
+    }
+    return { deps: [], lockFiles: [lockFileName] };
   }
 
   const apkArchs = requestedArchs(archs).map(
     (arch) => apkArchByApkoArch.get(arch) ?? arch,
   );
-  const lockFileName = getLockFileName(packageFile);
-  const lockPackages = await readLockPackages(lockFileName, packageFile);
   const deps = specs.map((spec) =>
     toDependency(spec, repositories, apkArchs, coerceArray(lockPackages)),
   );
