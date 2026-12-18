@@ -13,6 +13,7 @@ import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
   localPathExists,
   readLocalFile,
+  statLocalFile,
   writeLocalFile,
 } from '../../../util/fs/index.ts';
 import { getRepoStatus } from '../../../util/git/index.ts';
@@ -37,6 +38,7 @@ import {
 
 const http = new Http('gradle-wrapper');
 const groovy = lang.createLang('groovy');
+const sha256Regex = regEx(/^[a-f0-9]{64}$/);
 
 type Ctx = string[];
 
@@ -69,7 +71,11 @@ function getDistributionUrl(newPackageFileContent: string): string | null {
 }
 
 async function getDistributionChecksum(url: string): Promise<string> {
-  const { body } = await http.getText(`${url}.sha256`);
+  const checksumUrl = `${url}.sha256`;
+  const { body } = await http.getText(checksumUrl);
+  if (!sha256Regex.test(body)) {
+    throw new Error(`Invalid SHA-256 checksum from ${checksumUrl}`);
+  }
   return body;
 }
 
@@ -136,6 +142,54 @@ export async function updateLockFiles(
   });
 }
 
+async function runWrapperTask(
+  gradlewFile: string,
+  config: UpdateArtifactsConfig,
+  distributionUrl: string | null,
+  checksum: string | null,
+): Promise<void> {
+  await prepareGradleCommand(gradlewFile);
+
+  // Limit the Gradle daemon Java heap memory size to prevent OOM errors
+  // leading to Renovate kernel-OOMs and timeouts. See #39558
+  let cmd = `${gradleWrapperFileName()}${gradleJvmArg(getToolSettingsOptions(config.toolSettings))} :wrapper`;
+  if (distributionUrl) {
+    cmd += ` --gradle-distribution-url ${quote(distributionUrl)}`;
+    if (checksum) {
+      cmd += ` --gradle-distribution-sha256-sum ${quote(checksum)}`;
+    }
+  } else {
+    cmd += ` --gradle-version ${quote(config.newValue!)}`;
+  }
+
+  logger.debug(`Updating gradle wrapper: "${cmd}"`);
+  const execOptions: ExecOptions = {
+    cwdFile: gradlewFile,
+    docker: {},
+    extraEnv,
+    toolConstraints: [
+      {
+        toolName: 'java',
+        constraint: await resolveToolConstraint(config, 'java', () =>
+          getJavaConstraint(config.currentValue, gradlewFile),
+        ),
+      },
+    ],
+  };
+  try {
+    await exec(cmd, execOptions);
+  } catch (err) {
+    // istanbul ignore if
+    if (err.message === TEMPORARY_ERROR) {
+      throw err;
+    }
+    logger.warn(
+      { err },
+      'Error executing gradle wrapper update command. This may not necessarily be a blocker to the update, so please verify with the gradle wrapper output logs.',
+    );
+  }
+}
+
 export async function updateArtifacts({
   packageFileName,
   newPackageFileContent,
@@ -147,68 +201,32 @@ export async function updateArtifacts({
     const localGradleDir = upath.join(upath.dirname(packageFileName), '../../');
     const gradlewFile = upath.join(localGradleDir, gradleWrapperFileName());
 
-    let cmd = await prepareGradleCommand(gradlewFile);
-    if (!cmd) {
+    if ((await statLocalFile(gradlewFile))?.isFile() !== true) {
       logger.info('No gradlew found - skipping Artifacts update');
       return null;
     }
 
-    if (!isGradleExecutionAllowed(gradlewFile)) {
-      logger.trace(
-        'Not allowed to execute gradle due to allowedUnsafeExecutions - aborting update',
-      );
-
-      return null;
-    }
-
-    // Limit the Gradle daemon Java heap memory size to prevent OOM errors
-    // leading to Renovate kernel-OOMs and timeouts. See #39558
-    cmd += gradleJvmArg(getToolSettingsOptions(config.toolSettings));
-    cmd += ' :wrapper';
-
     let checksum: string | null = null;
     const distributionUrl = getDistributionUrl(newPackageFileContent);
-    if (distributionUrl) {
-      cmd += ` --gradle-distribution-url ${quote(distributionUrl)}`;
-      if (newPackageFileContent.includes('distributionSha256Sum=')) {
-        //update checksum in case of distributionSha256Sum in properties then run wrapper
-        checksum = await getDistributionChecksum(distributionUrl);
-        await writeLocalFile(
-          packageFileName,
-          newPackageFileContent.replace(
-            regEx(/distributionSha256Sum=.*/),
-            `distributionSha256Sum=${checksum}`,
-          ),
-        );
-        cmd += ` --gradle-distribution-sha256-sum ${quote(checksum)}`;
-      }
-    } else {
-      cmd += ` --gradle-version ${quote(config.newValue!)}`;
+    if (
+      distributionUrl &&
+      newPackageFileContent.includes('distributionSha256Sum=')
+    ) {
+      //update checksum in case of distributionSha256Sum in properties then run wrapper
+      checksum = await getDistributionChecksum(distributionUrl);
+      await writeLocalFile(
+        packageFileName,
+        newPackageFileContent.replace(
+          regEx(/distributionSha256Sum=.*/),
+          `distributionSha256Sum=${checksum}`,
+        ),
+      );
     }
-    logger.debug(`Updating gradle wrapper: "${cmd}"`);
-    const execOptions: ExecOptions = {
-      cwdFile: gradlewFile,
-      docker: {},
-      extraEnv,
-      toolConstraints: [
-        {
-          toolName: 'java',
-          constraint: await resolveToolConstraint(config, 'java', () =>
-            getJavaConstraint(config.currentValue, gradlewFile),
-          ),
-        },
-      ],
-    };
-    try {
-      await exec(cmd, execOptions);
-    } catch (err) {
-      // istanbul ignore if
-      if (err.message === TEMPORARY_ERROR) {
-        throw err;
-      }
-      logger.warn(
-        { err },
-        'Error executing gradle wrapper update command. This may not necessarily be a blocker to the update, so please verify with the gradle wrapper output logs.',
+    if (isGradleExecutionAllowed(gradlewFile)) {
+      await runWrapperTask(gradlewFile, config, distributionUrl, checksum);
+    } else {
+      logger.debug(
+        'Not allowed to execute gradle due to allowedUnsafeExecutions - skipping the wrapper task, so `gradle-wrapper.jar`, `gradlew` and `gradlew.bat` may be outdated',
       );
     }
 
