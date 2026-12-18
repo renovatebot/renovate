@@ -24,7 +24,7 @@ export const presets: Record<string, Preset> = {
         datasourceTemplate: 'npm',
         depNameTemplate: '@biomejs/biome',
         fileFormat: 'json',
-        managerFilePatterns: ['**/biome.{json,jsonc}'],
+        managerFilePatterns: ['**/{,.}biome.{json,jsonc}'],
         matchStrings: ['{"currentValue": $split($."$schema",("/"))[-2]}'],
       },
     ],

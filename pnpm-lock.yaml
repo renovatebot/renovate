@@ -14,7 +14,7 @@ catalogs:
 overrides:
   esbuild: 0.28.2
   katex@>=0.11.0 <0.18.2: 0.19.1
-  re2js@>=2.2.0 <2.8.7: 2.10.0
+  re2js@>=2.2.0 <2.8.7: 2.11.0
   vite: 8.4.2
 
 importers:
@@ -115,8 +115,8 @@ importers:
         specifier: 6.4.0
         version: 6.4.0(@opentelemetry/api@1.10.0)
       '@renovatebot/base-image':
-        specifier: 14.16.0
-        version: 14.16.0(zod@4.6.7)
+        specifier: 14.16.4
+        version: 14.16.4(zod@4.6.7)
       '@renovatebot/detect-tools':
         specifier: 5.0.0
         version: 5.0.0
@@ -295,8 +295,8 @@ importers:
         specifier: 1.0.2
         version: 1.0.2
       node-html-parser:
-        specifier: 9.0.17
-        version: 9.0.17
+        specifier: 9.0.18
+        version: 9.0.18
       p-all:
         specifier: 5.0.1
         version: 5.0.1
@@ -395,8 +395,8 @@ importers:
         specifier: 15.1.0
         version: 15.1.0(commander@15.1.0)
       '@containerbase/istanbul-reports-html':
-        specifier: 2.0.30
-        version: 2.0.30
+        specifier: 2.0.32
+        version: 2.0.32
       '@containerbase/semantic-release-pnpm':
         specifier: 1.4.6
         version: 1.4.6(semantic-release@25.0.9)
@@ -894,8 +894,8 @@ packages:
     peerDependencies:
       commander: ~15.1.0
 
-  '@containerbase/base@15.1.41':
-    resolution: {integrity: sha512-7SoT8Gf/UFoGK0PDoIj69J3WE6JY+nHVoT792AWDsr8OmpN7BHKMZIrVrlmP/ZjtJCmyXLbgZaXVwkkMOcG9YA==}
+  '@containerbase/base@15.1.45':
+    resolution: {integrity: sha512-fjSMRcMp9r76i2mmN6aOtYh8k6cFWe720HSq+ApQU4ru09NzbLq3Z4IPiXDElpX47ls32j3nAhxWzJvPOdKCSQ==}
     engines: {node: '>=24.10.0'}
     peerDependencies:
       zod: ^4.0.0
@@ -903,8 +903,8 @@ packages:
       zod:
         optional: true
 
-  '@containerbase/istanbul-reports-html@2.0.30':
-    resolution: {integrity: sha512-D2hfCFCvFsDGoeBFd+6M3jlzHWDZx2Nv1P1Giyxr0R6Oy182i6oLnDp3qpYoV8n4ybB7BIJwZHXEvwNj/C72gA==}
+  '@containerbase/istanbul-reports-html@2.0.32':
+    resolution: {integrity: sha512-ESBRUldxHl3pJOnIJnRzTXuZcGqO53vPJDwUKeWNZL5SCt5IZfpuLEGYtUUkVS/8rSZ8yZcUmI/9/2U5S1gkIw==}
     engines: {node: ^22.11.0 || >=24.0.0, pnpm: '>=10.0.0'}
 
   '@containerbase/semantic-release-pnpm@1.4.6':
@@ -2031,8 +2031,8 @@ packages:
       '@opentelemetry/api':
         optional: true
 
-  '@renovatebot/base-image@14.16.0':
-    resolution: {integrity: sha512-fjtP/4YpekfUhgVju2m+BufRw8v/xNR4TtNpqwfNjsQhhxzdUd43L+c4nj97rufMLCCfLPkuBwdFWuF3eS89zA==}
+  '@renovatebot/base-image@14.16.4':
+    resolution: {integrity: sha512-UMneguNk/dykISM0nFuiRyoaHhF3qcUax9iZVJpq2bUsDEOybx/2CwqcYGOVtygwSh1+Lkv4QGg8gzfCVKCrUw==}
     engines: {node: '>=24.10.0'}
     peerDependencies:
       zod: ^4.0.0
@@ -4711,8 +4711,8 @@ packages:
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
     hasBin: true
 
-  node-html-parser@9.0.17:
-    resolution: {integrity: sha512-cFVm8xfv2VCXmrlFY1zXx0Sr1ccR1DkA2O0UUfEMA5MTCt7LNqgyzN8WhhzScyyRbh1gRXzdojbiJAT1VbHFCw==}
+  node-html-parser@9.0.18:
+    resolution: {integrity: sha512-pfgxMNUo88MSfUxHmqvxJx9CU0CumtXbWIJyPwQj+/ooyMMX93jps5j5A8kofTTLbN9X231SQHz9nqPaYPBliQ==}
 
   node-preload@0.2.1:
     resolution: {integrity: sha512-RM5oyBy45cLEoHqCeh+MNuFAxO0vTFBLskvQbOKnEE7YTTSN4tbN8QWDIPQ6L+WvKsB/qLEGpYe2ZZ9d4W9OIQ==}
@@ -6631,13 +6631,13 @@ snapshots:
     dependencies:
       commander: 15.1.0
 
-  '@containerbase/base@15.1.41(zod@4.6.7)':
+  '@containerbase/base@15.1.45(zod@4.6.7)':
     dependencies:
       semver: 7.8.6
     optionalDependencies:
       zod: 4.6.7
 
-  '@containerbase/istanbul-reports-html@2.0.30':
+  '@containerbase/istanbul-reports-html@2.0.32':
     dependencies:
       istanbul-reports: 3.2.0
 
@@ -7538,9 +7538,9 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@renovatebot/base-image@14.16.0(zod@4.6.7)':
+  '@renovatebot/base-image@14.16.4(zod@4.6.7)':
     dependencies:
-      '@containerbase/base': 15.1.41(zod@4.6.7)
+      '@containerbase/base': 15.1.45(zod@4.6.7)
     optionalDependencies:
       zod: 4.6.7
 
@@ -7560,7 +7560,7 @@ snapshots:
 
   '@renovatebot/osv-offline-db@4.5.13(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
-      '@containerbase/base': 15.1.41(zod@4.6.7)
+      '@containerbase/base': 15.1.45(zod@4.6.7)
       debug: 4.4.3(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
@@ -10314,7 +10314,7 @@ snapshots:
       which: 7.0.0
     optional: true
 
-  node-html-parser@9.0.17:
+  node-html-parser@9.0.18:
     dependencies:
       css-select: 5.2.2
       entities: 8.1.0
