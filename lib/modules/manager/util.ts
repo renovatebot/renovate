@@ -47,7 +47,8 @@ export function getNodeVersionFileScope(
   const version = stripVersionPrefix(content.split(newlineRegex)[0]);
   return {
     directory: getParentDir(packageFile),
-    precedence: 0,
+    // the npm post-update prefers the `.nvmrc` over the `.node-version` file of the same directory
+    precedence: packageFile.endsWith('.nvmrc') ? 1 : 0,
     constraints: {
       node: {
         depName: 'node',

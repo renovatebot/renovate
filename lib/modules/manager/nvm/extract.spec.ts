@@ -66,7 +66,7 @@ describe('modules/manager/nvm/extract', () => {
             extractPackageFile(content, packageFile).sharedConstraintsScope,
           ).toEqual({
             directory,
-            precedence: 0,
+            precedence: 1,
             constraints: { node: { depName: 'node', value } },
           });
         },
