@@ -617,60 +617,6 @@ describe('modules/manager/npm/minimum-release-age', () => {
       ).resolves.toBeFalse();
     });
 
-    it('npm: resolves Node from the constraint derived at extraction, like from the .nvmrc', async () => {
-      // npm 11 requires Node ^20.17.0 || >=22.9.0, so Node 18 gets npm 10,
-      // which ignores min-release-age
-      resolve.mockImplementation(({ toolName, constraint }, resolved) => {
-        if (toolName === 'node') {
-          return Promise.resolve(constraint === '18' ? '18.20.8' : '22.0.0');
-        }
-        return Promise.resolve(
-          resolved?.node === '18.20.8' ? '10.9.2' : '11.21.1',
-        );
-      });
-      const config = {
-        managerData: npmLockManagerData,
-        minimumReleaseAgePackageManagerSync: true,
-        isLockFileMaintenance: true,
-        minimumReleaseAge: '3 days',
-        npmrc: 'min-release-age=3\n',
-        constraints: { npm: '<12' },
-      };
-      await expect(
-        enforcesMinimumReleaseAge({
-          ...config,
-          managerData: { ...npmLockManagerData, nodeConstraint: '18' },
-        }),
-      ).resolves.toBeFalse();
-      expect(resolve).toHaveBeenCalledWith({
-        toolName: 'node',
-        constraint: '18',
-      });
-      await expect(enforcesMinimumReleaseAge(config)).resolves.toBeTrue();
-    });
-
-    it('pnpm: resolves Node from the constraint derived at extraction', async () => {
-      resolve.mockImplementation(({ toolName }) =>
-        Promise.resolve(toolName === 'node' ? '20.0.0' : '11.28.0'),
-      );
-      await expect(
-        enforcesMinimumReleaseAge({
-          managerData: {
-            pnpmLockFile: 'some-dir/pnpm-lock.yaml',
-            nodeConstraint: '20',
-          },
-          minimumReleaseAgePackageManagerSync: true,
-          isLockFileMaintenance: true,
-          minimumReleaseAge: '3 days',
-          constraints: { pnpm: '<12' },
-        }),
-      ).resolves.toBeTrue();
-      expect(resolve).toHaveBeenCalledWith({
-        toolName: 'node',
-        constraint: '20',
-      });
-    });
-
     it('pnpm: uses the version which Renovate installs', async () => {
       resolveTool('11.28.0');
       await expect(

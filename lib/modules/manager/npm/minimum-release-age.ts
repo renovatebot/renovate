@@ -106,7 +106,6 @@ async function npmEnforcesMinimumReleaseAge(
     'npm',
     constraint,
     minReleaseAgeNpmRange,
-    () => config.managerData?.nodeConstraint,
   );
 }
 
@@ -129,7 +128,6 @@ async function pnpmEnforcesMinimumReleaseAge(
       'pnpm',
       constraint,
       minimumReleaseAgeEnforcedPnpmRange,
-      () => config.managerData?.nodeConstraint,
     ))
   ) {
     return false;

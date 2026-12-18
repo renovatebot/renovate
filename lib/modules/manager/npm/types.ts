@@ -100,8 +100,6 @@ export interface NpmManagerData extends NpmLockFiles {
   repoNpmrc?: SanitizedRepoNpmrc;
   /** the file name of the repository `.npmrc`, set instead of `repoNpmrc` when it carries credentials, so that it is read from disk again when the cached package file is used */
   uncachedNpmrcFileName?: string;
-  /** the Node constraint which the post-update derives for `npmLock` or `pnpmLockFile` from `devEngines`, `.nvmrc`, `.node-version`, `volta` and `engines`, as the status checks run before the base branch is checked out */
-  nodeConstraint?: string;
   /** the minimum release age settings of `pnpmLockFile`, kept from the extraction for every package file of the lock file, as the status checks run before the base branch is checked out */
   pnpmMinimumReleaseAge?: PnpmManagerDataMinimumReleaseAge;
   /** the minimum release age settings of `yarnLock`, kept from the extraction for every package file of the lock file, as the status checks run before the base branch is checked out */
