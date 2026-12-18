@@ -118,6 +118,28 @@ describe('workers/repository/extract/shared-constraints', () => {
         shared('mise.toml', { rust: '1.80.0' }, '', 0, 'mise'),
       ]);
     });
+
+    it('orders .nvmrc after .node-version of the same directory, as the npm post-update prefers it', () => {
+      const packageFiles = {
+        nvm: [packageFile('.nvmrc', scope({ node: '20.0.0' }))],
+        mise: [packageFile('mise.toml', scope({ node: '22.0.0' }))],
+        nodenv: [packageFile('.node-version', scope({ node: '18.0.0' }))],
+      };
+
+      const sources = collectSharedConstraints(packageFiles);
+
+      expect(sources.map((source) => source.manager)).toEqual([
+        'nodenv',
+        'nvm',
+        'mise',
+      ]);
+      expect(getSharedConstraints(sources, 'npm', 'package.json')).toEqual({
+        node: '22.0.0',
+      });
+      expect(
+        getSharedConstraints(sources.slice(0, 2), 'npm', 'package.json'),
+      ).toEqual({ node: '20.0.0' });
+    });
   });
 
   describe('getSharedConstraints()', () => {

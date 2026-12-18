@@ -1,5 +1,6 @@
 import { type ToolMetadata, tools } from '@renovatebot/base-image';
 import { isNonEmptyString } from '@sindresorhus/is';
+import semver from 'semver';
 import { GlobalConfig } from '../../config/global.ts';
 import { logger } from '../../logger/index.ts';
 import type { MaybePromise } from '../../types/index.ts';
@@ -13,11 +14,14 @@ import type { ExecError } from '../../util/exec/exec-error.ts';
 import { type ConstraintName, isToolName } from '../../util/exec/types.ts';
 import {
   deleteLocalFile,
+  getParentDir,
   readLocalFile,
   writeLocalFile,
 } from '../../util/fs/index.ts';
 import type { FileChange } from '../../util/git/types.ts';
 import { parseGitUrl } from '../../util/git/url.ts';
+import { newlineRegex } from '../../util/regex.ts';
+import { stripVersionPrefix } from '../../util/string.ts';
 import { GitRefsDatasource } from '../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../datasource/github-tags/index.ts';
@@ -26,10 +30,32 @@ import { isSubsetOf } from '../versioning/common.ts';
 import { get as getVersioning } from '../versioning/index.ts';
 import type {
   PackageDependency,
+  SharedConstraintsScope,
   ToolConstraintsConfig,
   UpdateArtifactsResult,
   UpdateLockFileConfig,
 } from './types.ts';
+
+/**
+ * Shares the Node version of a `.nvmrc` or `.node-version` file with the managers of the directory and below, like `getNodeFile` of the npm post-update reads it.
+ * Shares `null` for an alias like `lts/*` or `node`, which Containerbase cannot install, so that a Node version of a parent directory does not apply.
+ */
+export function getNodeVersionFileScope(
+  content: string,
+  packageFile: string,
+): SharedConstraintsScope {
+  const version = stripVersionPrefix(content.split(newlineRegex)[0]);
+  return {
+    directory: getParentDir(packageFile),
+    precedence: 0,
+    constraints: {
+      node: {
+        depName: 'node',
+        value: semver.validRange(version) ? version : null,
+      },
+    },
+  };
+}
 
 export function applyGitSource(
   dep: PackageDependency,

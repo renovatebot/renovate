@@ -23,8 +23,9 @@ function isInScope(directory: string, packageFile: string): boolean {
 
 /**
  * The managers whose shared constraints win over those of the other managers, the last one winning, like `mise` over a `rust-toolchain.toml` in any directory, as mise sets `RUSTUP_TOOLCHAIN`, which rustup prefers over a toolchain file.
+ * `nvm` is listed after `nodenv` on purpose, as the npm post-update prefers the `.nvmrc` over the `.node-version` file.
  */
-const managerOrder = ['mise'];
+const managerOrder = ['nodenv', 'nvm', 'mise'];
 
 function compareBytes(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b));
