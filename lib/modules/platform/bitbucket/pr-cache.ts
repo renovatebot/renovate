@@ -8,7 +8,7 @@ import type { BitbucketHttp } from '../../../util/http/bitbucket.ts';
 import { repoCacheProvider } from '../../../util/http/cache/repository-http-cache-provider.ts';
 import type { Pr } from '../types.ts';
 import type { BitbucketPrCacheData, PagedResult, PrResponse } from './types.ts';
-import { prFieldsFilter, prInfo, prStates } from './utils.ts';
+import { prInfo, prListFieldsFilter, prStates } from './utils.ts';
 
 const syncedCacheKey = 'bitbucket:pr-cache-synced';
 
@@ -125,7 +125,7 @@ export class BitbucketPrCache {
       params.append('state', state);
     }
 
-    params.append('fields', prFieldsFilter);
+    params.append('fields', prListFieldsFilter);
 
     const q: string[] = [];
     if (this.author) {
