@@ -119,7 +119,11 @@ export function extractPackageJson(
                   depName: overridesKey,
                   packageName,
                   depType: 'pnpm.overrides',
-                  ...extractDependency(depName, packageName, overridesVal),
+                  ...extractDependency(
+                    'pnpm.overrides',
+                    packageName,
+                    overridesVal,
+                  ),
                 };
                 setNodeCommitTopic(dep);
                 // TODO: Is this expected? It's always 'overrides'.

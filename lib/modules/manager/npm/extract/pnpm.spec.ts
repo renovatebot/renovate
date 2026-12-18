@@ -467,6 +467,33 @@ describe('modules/manager/npm/extract/pnpm', () => {
       });
     });
 
+    it('skips wildcard pnpm override lookups but keeps literal targets under wildcard parents', async () => {
+      const result = await extractPnpmWorkspaceFile(
+        {
+          overrides: {
+            'parent>@scope/*:prod': '^2',
+            '@scope/*>leaf:peer': '^3',
+          },
+        },
+        'pnpm-workspace.yaml',
+      );
+
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'parent>@scope/*:prod',
+          currentValue: '^2',
+          skipReason: 'unsupported',
+        },
+        {
+          depName: '@scope/*>leaf:peer',
+          packageName: 'leaf',
+          currentValue: '^3',
+          datasource: 'npm',
+        },
+      ]);
+      expect(result?.deps[1].skipReason).toBeUndefined();
+    });
+
     it('extracts typed overrides and skips only invalid selectors', async () => {
       const result = await extractPnpmWorkspaceFile(
         {

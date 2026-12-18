@@ -1690,6 +1690,34 @@ describe('modules/manager/npm/extract/index', () => {
       });
     });
 
+    it('skips wildcard pnpm override lookups but keeps concrete npm aliases', async () => {
+      const content = JSON.stringify({
+        pnpm: {
+          overrides: {
+            '@scope/*': '^2',
+            'other-*': 'npm:replacement@^3',
+          },
+        },
+      });
+
+      const result = await npmExtract.extractPackageFile(
+        content,
+        'package.json',
+        defaultExtractConfig,
+      );
+
+      expect(result?.deps).toMatchObject([
+        { depName: '@scope/*', currentValue: '^2', skipReason: 'unsupported' },
+        {
+          depName: 'other-*',
+          packageName: 'replacement',
+          currentValue: '^3',
+          datasource: 'npm',
+        },
+      ]);
+      expect(result?.deps[1].skipReason).toBeUndefined();
+    });
+
     it('keeps extracting package.json overrides after an invalid key', async () => {
       const content = JSON.stringify({
         pnpm: {
