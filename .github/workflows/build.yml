@@ -796,6 +796,12 @@ jobs:
       - name: Test docker
         run: docker run -e LOG_LEVEL=debug --rm renovate/renovate --version
 
+      - name: Test authenticated Git clones
+        run: |
+          docker run --rm --init --network none -e LOG_LEVEL=fatal \
+            --mount "type=bind,source=${PWD}/tools/docker/test-authenticated-clone.ts,target=/usr/local/renovate/test-authenticated-clone.ts,readonly" \
+            renovate/renovate /usr/local/renovate/node --test /usr/local/renovate/test-authenticated-clone.ts
+
       - name: dry-run
         if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && env.DO_RELEASE != 'true')
         run: docker run -e LOG_LEVEL=debug -e RENOVATE_TOKEN --rm renovate/renovate --dry-run=lookup ${{ github.repository }}
