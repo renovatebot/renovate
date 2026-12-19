@@ -125,24 +125,33 @@ describe('modules/manager/bazel-module/extract', () => {
       });
     });
 
-    it('returns dependencies and custom registry URLs when specified in a bazelrc', async () => {
+    it('applies bazelrc registries to Bazel dependencies only', async () => {
       const packageFile = 'extract/multiple-bazelrcs/MODULE.bazel';
       const input = Fixtures.get(packageFile);
 
       const result = await extractPackageFile(input, packageFile);
+
       expect(result).toEqual({
-        registryUrls: [
-          'https://example.com/custom_registry.git',
-          'https://github.com/bazelbuild/bazel-central-registry',
-          'http://example.com/registry-with-single-quotes.git',
-          'http://example.com/registry-with-double-quotes.git',
-        ],
         deps: [
           {
             datasource: BazelDatasource.id,
             depType: 'bazel_dep',
             depName: 'rules_foo',
             currentValue: '1.2.3',
+            skipReason: 'git-dependency',
+            registryUrls: [
+              'https://example.com/custom_registry.git',
+              'https://github.com/bazelbuild/bazel-central-registry',
+              'http://example.com/registry-with-single-quotes.git',
+              'http://example.com/registry-with-double-quotes.git',
+            ],
+          },
+          {
+            datasource: GithubTagsDatasource.id,
+            depType: 'git_override',
+            depName: 'rules_foo',
+            packageName: 'example/rules_foo',
+            currentDigest: '850cb49c8649e463b80ef7984e7c744279746170',
           },
         ],
       });
@@ -331,7 +340,7 @@ describe('modules/manager/bazel-module/extract', () => {
       });
     });
 
-    it('returns bazel_dep dependency if single_version_override does not have a version', async () => {
+    it('prefers the registry in single_version_override over bazelrc registries', async () => {
       const input = codeBlock`
         bazel_dep(name = "rules_foo", version = "1.2.3")
         single_version_override(
@@ -340,7 +349,10 @@ describe('modules/manager/bazel-module/extract', () => {
         )
       `;
 
-      const result = await extractPackageFile(input, 'MODULE.bazel');
+      const result = await extractPackageFile(
+        input,
+        'extract/multiple-bazelrcs/MODULE.bazel',
+      );
 
       expect(result).toEqual({
         deps: [
