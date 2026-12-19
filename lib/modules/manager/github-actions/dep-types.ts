@@ -30,6 +30,11 @@ export const knownDepTypes = [
       'A GitHub-hosted runner version in a `runs-on:` field (e.g. `ubuntu-24.04`)',
   },
   {
+    depType: 'blacksmith-runner',
+    description:
+      'A Blacksmith Ubuntu runner version in a `runs-on:` field (e.g. `blacksmith-4vcpu-ubuntu-2404-arm`)',
+  },
+  {
     depType: 'uses-with',
     description:
       'A language/runtime version passed as an input to a versioned action (e.g. `node-version` for `actions/setup-node`)',
