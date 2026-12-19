@@ -20,12 +20,12 @@ describe('workers/repository/update/branch/pr-blocked-by', () => {
         prBlockedBy: PrBlockedBy;
         expected: BranchResult;
       }) => {
-        expect(prBlockedByToResult(prBlockedBy, false)).toBe(expected);
+        expect(prBlockedByToResult(prBlockedBy)).toBe(expected);
       },
     );
 
     it('warns for an unknown reason', () => {
-      expect(prBlockedByToResult('Unknown' as never, false)).toBe('error');
+      expect(prBlockedByToResult('Unknown' as never)).toBe('error');
       expect(logger.warn).toHaveBeenCalledWith(
         { prBlockedBy: 'Unknown' },
         'Unknown PrBlockedBy result',
