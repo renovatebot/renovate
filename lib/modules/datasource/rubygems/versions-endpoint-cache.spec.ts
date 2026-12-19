@@ -212,17 +212,22 @@ describe('modules/datasource/rubygems/versions-endpoint-cache', () => {
         expect(res.unwrap().val).toEqual(['9.9.9']);
       });
 
-      it('handles unknown errors', async () => {
+      it('retries the same range after a failed delta sync', async () => {
+        const range = `bytes=${fullBody.length - 33}-`;
         httpMock
           .scope(registryUrl)
+          .matchHeader('range', range)
           .get('/versions')
-          .replyWithError('Unknown error');
+          .replyWithError('Unknown error')
+          .get('/versions')
+          .reply(206, `${fullBody.slice(-33)}foo 1.2.3 ${'4'.repeat(32)}\n`);
 
         await expect(rubygems.getVersions(registryUrl, 'foo')).rejects.toThrow(
           'Unknown error',
         );
 
-        expect(memCache.get('https://rubygems.org')).toBeUndefined();
+        const result = await rubygems.getVersions(registryUrl, 'foo');
+        expect(result.unwrap().val).toEqual(['1.1.1', '1.2.3']);
       });
     });
   });
