@@ -244,7 +244,7 @@ describe('modules/manager/pub/extract', () => {
         sdks:
           dart: ">=3.0.0 <4.0.0"
       `;
-      fs.findLocalSiblingOrParent.mockResolvedValueOnce('pubspec.lock');
+      fs.localPathExists.mockResolvedValueOnce(true);
       fs.readLocalFile.mockResolvedValueOnce(lockContent);
 
       const actual = await extractPackageFile(content, packageFile);
@@ -312,7 +312,7 @@ describe('modules/manager/pub/extract', () => {
         sdks:
           dart: ">=3.0.0 <4.0.0"
       `;
-      fs.findLocalSiblingOrParent.mockResolvedValueOnce('pubspec.lock');
+      fs.localPathExists.mockResolvedValueOnce(true);
       fs.readLocalFile.mockResolvedValueOnce(lockContent);
 
       const actual = await extractPackageFile(content, packageFile);
@@ -345,7 +345,7 @@ describe('modules/manager/pub/extract', () => {
         dependencies:
           archive: ^3.3.0
       `;
-      fs.findLocalSiblingOrParent.mockResolvedValueOnce('pubspec.lock');
+      fs.localPathExists.mockResolvedValueOnce(true);
       fs.readLocalFile.mockResolvedValueOnce('clearly: invalid');
 
       const actual = await extractPackageFile(content, packageFile);
@@ -377,7 +377,7 @@ describe('modules/manager/pub/extract', () => {
         dependencies:
           archive: ^3.3.0
       `;
-      fs.findLocalSiblingOrParent.mockResolvedValueOnce('pubspec.lock');
+      fs.localPathExists.mockResolvedValueOnce(true);
       fs.readLocalFile.mockResolvedValueOnce(null);
 
       const actual = await extractPackageFile(content, packageFile);
@@ -395,6 +395,103 @@ describe('modules/manager/pub/extract', () => {
           },
           {
             currentValue: '^3.0.0',
+            depName: 'dart',
+            datasource: 'dart-version',
+          },
+        ],
+      });
+    });
+
+    it('does not read parent pubspec.lock for a nested package without its own lock', async () => {
+      const content = codeBlock`
+        environment:
+          sdk: ^3.6.0
+        dependencies:
+          archive: ^3.3.0
+      `;
+      fs.localPathExists.mockResolvedValueOnce(false);
+
+      const actual = await extractPackageFile(
+        content,
+        'packages/standalone/pubspec.yaml',
+      );
+      expect(fs.localPathExists).toHaveBeenCalledExactlyOnceWith(
+        'packages/standalone/pubspec.lock',
+      );
+      expect(fs.readLocalFile).not.toHaveBeenCalled();
+      expect(actual).toEqual({
+        extractedConstraints: {
+          dart: '^3.6.0',
+        },
+        deps: [
+          {
+            currentValue: '^3.3.0',
+            depName: 'archive',
+            depType: 'dependencies',
+            datasource: 'dart',
+            skipReason: undefined,
+          },
+          {
+            currentValue: '^3.6.0',
+            depName: 'dart',
+            datasource: 'dart-version',
+          },
+        ],
+      });
+    });
+
+    it('reads parent workspace pubspec.lock for workspace members', async () => {
+      const content = codeBlock`
+        environment:
+          sdk: ^3.6.0
+        resolution: workspace
+        dependencies:
+          archive: ^3.3.0
+      `;
+      const rootPubspec = codeBlock`
+        environment:
+          sdk: ^3.6.0
+        workspace:
+          - packages/app
+      `;
+      const lockContent = codeBlock`
+        packages:
+          archive:
+            dependency: "direct main"
+            source: hosted
+            version: "3.3.0"
+        sdks:
+          dart: ">=3.6.0 <4.0.0"
+      `;
+      fs.readLocalFile
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(rootPubspec)
+        .mockResolvedValueOnce(lockContent);
+      fs.localPathExists.mockResolvedValueOnce(true);
+
+      const actual = await extractPackageFile(
+        content,
+        'packages/app/pubspec.yaml',
+      );
+      expect(fs.localPathExists).toHaveBeenCalledExactlyOnceWith(
+        'pubspec.lock',
+      );
+      expect(actual).toEqual({
+        lockFiles: ['pubspec.lock'],
+        extractedConstraints: {
+          dart: '^3.6.0',
+        },
+        deps: [
+          {
+            currentValue: '^3.3.0',
+            lockedVersion: '3.3.0',
+            depName: 'archive',
+            depType: 'dependencies',
+            datasource: 'dart',
+            skipReason: undefined,
+          },
+          {
+            currentValue: '^3.6.0',
             depName: 'dart',
             datasource: 'dart-version',
           },

@@ -2,17 +2,18 @@ import { isNonEmptyString, isObject, isString } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import type { SkipReason } from '../../../types/index.ts';
 import type { ConstraintName } from '../../../util/exec/types.ts';
-import {
-  findLocalSiblingOrParent,
-  readLocalFile,
-} from '../../../util/fs/index.ts';
+import { readLocalFile } from '../../../util/fs/index.ts';
 import { DartDatasource } from '../../datasource/dart/index.ts';
 import { DartVersionDatasource } from '../../datasource/dart-version/index.ts';
 import { FlutterVersionDatasource } from '../../datasource/flutter-version/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import type { Pubspec } from './schema.ts';
-import { parsePubspec, parsePubspecLock } from './utils.ts';
+import {
+  findPubspecLockFile,
+  parsePubspec,
+  parsePubspecLock,
+} from './utils.ts';
 
 function extractFromSection(
   pubspec: Pubspec,
@@ -159,10 +160,7 @@ export async function extractPackageFile(
     extractedConstraints: extractConstraints(pubspec),
   };
 
-  const lockFileName = await findLocalSiblingOrParent(
-    packageFile,
-    'pubspec.lock',
-  );
+  const lockFileName = await findPubspecLockFile(packageFile, pubspec);
   if (lockFileName) {
     logger.debug(
       `Found lock file ${lockFileName} for packageFile: ${packageFile}`,
