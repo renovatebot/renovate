@@ -28,6 +28,7 @@ import {
   PackageRegistration,
   ServicesIndexRaw,
 } from './schema.ts';
+import { getReleaseTargetFrameworkConstraints } from './target-framework.ts';
 
 export class NugetV3Api {
   static readonly cacheNamespace = 'datasource-nuget-v3';
@@ -180,11 +181,20 @@ export class NugetV3Api {
         listed,
         packageContent,
         deprecation,
+        dependencyGroups,
       }) => {
         const release: Release = { version: removeBuildMeta(version) };
         const releaseTimestamp = asTimestamp(published);
         if (releaseTimestamp) {
           release.releaseTimestamp = releaseTimestamp;
+        }
+        const targetFrameworks = getReleaseTargetFrameworkConstraints(
+          coerceArray(dependencyGroups).map(
+            ({ targetFramework }) => targetFramework,
+          ),
+        );
+        if (targetFrameworks) {
+          release.constraints = { '%targetFramework': targetFrameworks };
         }
         if (
           versioning.isValid(version) &&

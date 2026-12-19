@@ -421,6 +421,65 @@ describe('modules/manager/nuget/extract', () => {
       });
     });
 
+    describe('target framework constraints', () => {
+      it.each`
+        properties                                                        | expected
+        ${'<TargetFramework>net10.0</TargetFramework>'}                   | ${'10.0'}
+        ${'<TargetFrameworks>net10.0;net8.0;</TargetFrameworks>'}         | ${'8.0'}
+        ${'<TargetFramework>net9.0-windows</TargetFramework>'}            | ${'9.0'}
+        ${'<TargetFramework>net48</TargetFramework>'}                     | ${undefined}
+        ${'<TargetFrameworks>net8.0;netstandard2.0</TargetFrameworks>'}   | ${undefined}
+        ${'<TargetFramework>$(DefaultTargetFramework)</TargetFramework>'} | ${undefined}
+        ${'<TargetFramework></TargetFramework>'}                          | ${undefined}
+        ${'<OutputType>Exe</OutputType>'}                                 | ${undefined}
+      `(
+        'extracts $expected from $properties',
+        async ({ properties, expected }) => {
+          const contents = codeBlock`
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                ${properties}
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+              </ItemGroup>
+            </Project>
+          `;
+
+          const res = await extractPackageFile(contents, 'app.csproj', config);
+
+          expect(res?.extractedConstraints?.['%targetFramework']).toBe(
+            expected,
+          );
+          expect(res?.constraintsVersioning?.['%targetFramework']).toBe(
+            expected ? 'nuget' : undefined,
+          );
+        },
+      );
+
+      it('uses the lowest target framework of all property groups', async () => {
+        const contents = codeBlock`
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+            </PropertyGroup>
+            <PropertyGroup Condition="'$(Legacy)' == 'true'">
+              <TargetFramework>net9.0</TargetFramework>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+            </ItemGroup>
+          </Project>
+        `;
+
+        const res = await extractPackageFile(contents, 'app.csproj', config);
+
+        expect(res?.extractedConstraints).toEqual({
+          '%targetFramework': '9.0',
+        });
+      });
+    });
+
     it('considers NuGet.config', async () => {
       const packageFile = 'with-config-file/with-config-file.csproj';
       const contents = Fixtures.get(packageFile);
@@ -440,6 +499,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -463,6 +524,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -486,6 +549,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -505,6 +570,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -524,6 +591,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -545,6 +614,9 @@ describe('modules/manager/nuget/extract', () => {
             ],
           },
         ],
+        packageFileVersion: undefined,
+        extractedConstraints: { '%targetFramework': '3.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -565,6 +637,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
@@ -589,6 +663,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.1.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
       await expect(
         extractPackageFile(otherContents, otherPackageFile, config),
@@ -606,6 +682,8 @@ describe('modules/manager/nuget/extract', () => {
           },
         ],
         packageFileVersion: '0.2.0',
+        extractedConstraints: { '%targetFramework': '1.1' },
+        constraintsVersioning: { '%targetFramework': 'nuget' },
       });
     });
 
