@@ -10,6 +10,23 @@ const repoCache = vi.mocked(_repoCache);
 
 describe('workers/repository/cache', () => {
   describe('setBranchCache()', () => {
+    it('records when a manager changed the targets in the branch', async () => {
+      const cache = partial<RepoCacheData>({});
+      repoCache.getCache.mockReturnValue(cache);
+
+      await setBranchCache([
+        {
+          branchName: 'renovate/dep',
+          manager: 'npm',
+          baseBranch: 'main',
+          upgrades: [],
+          artifactTargetsChanged: true,
+        },
+      ]);
+
+      expect(cache.branches?.[0].artifactTargetsChanged).toBeTrue();
+    });
+
     it('strips credentials from cached upgrade fields', async () => {
       const cache = partial<RepoCacheData>({});
       repoCache.getCache.mockReturnValue(cache);

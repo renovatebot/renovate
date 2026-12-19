@@ -131,6 +131,7 @@ async function generateBranchCache(
       baseBranchSha,
       baseBranch,
       commitFingerprint,
+      artifactTargetsChanged: branch.artifactTargetsChanged,
       commitTimestamp,
       branchName,
       isBehindBase,

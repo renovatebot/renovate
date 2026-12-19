@@ -26,6 +26,7 @@ import {
   compileCommitBody,
   compileCommitTrailers,
 } from '../../model/commit-body.ts';
+import { refreshBranchConfig } from '../../updates/generate.ts';
 import { checkAutoMerge } from '../pr/automerge.ts';
 import { ensurePr, getPlatformPrOptions } from '../pr/index.ts';
 import { setArtifactErrorStatus } from './artifacts.ts';
@@ -386,7 +387,9 @@ export async function processBranch(
         result: 'no-work',
       };
     }
-    if (reuseDecision.action === 'no-reuse') {
+    // The fingerprint covers lookup's targets. Rebuild from the base if a
+    // manager changed them, even when lookup produced the same versions again.
+    if (reuseDecision.action === 'no-reuse' || config.artifactTargetsChanged) {
       config.reuseExistingBranch = false;
     } else if (reuseDecision.action === 'check-reuse') {
       config = await shouldReuseExistingBranch(config, branchPr);
@@ -397,7 +400,18 @@ export async function processBranch(
       config.reuseExistingBranch && config.cacheFingerprintMatch === 'matched'
     )) {
       await scm.checkoutBranch(config.baseBranch);
+      const previousTargets = new Map(
+        config.upgrades.map((upgrade) => [{ ...upgrade }, upgrade]),
+      );
+      config.upgrades = [...previousTargets.keys()];
       const res = await getUpdatedPackageFiles(config);
+      // The dashboard and branch cache read remediation results from lookup's
+      // upgrades. Keep target changes on the copies so retries start clean.
+      for (const [upgrade, original] of previousTargets) {
+        if (upgrade.remediationNotPossible) {
+          original.remediationNotPossible = true;
+        }
+      }
       if (res.artifactErrors && config.artifactErrors) {
         res.artifactErrors = config.artifactErrors.concat(res.artifactErrors);
       }
@@ -419,6 +433,75 @@ export async function processBranch(
         config,
         branchConfig.packageFiles!,
       );
+      // Managers report newValue/newVersion by mutating config.upgrades items
+      // in place. updatedDeps holds copies. Dropping a no-op here changes only
+      // metadata: the manager must return consistent package files and artifacts
+      // for the whole group. If none remain, we commit no files.
+      config.upgrades = config.upgrades.filter((upgrade) => {
+        const previous = previousTargets.get(upgrade)!;
+        const targetChanged =
+          previous.newValue !== upgrade.newValue ||
+          previous.newVersion !== upgrade.newVersion;
+        // lock file updates keep newValue at currentValue and change only the version
+        const versionChanged =
+          upgrade.currentVersion !== undefined &&
+          upgrade.newVersion !== undefined &&
+          upgrade.newVersion !== upgrade.currentVersion;
+        // as in lookup, currentDigest may be a prefix of the same newDigest
+        const sameDigest =
+          upgrade.currentDigest === undefined
+            ? false
+            : upgrade.newDigest?.startsWith(upgrade.currentDigest);
+        const digestChanged = !!upgrade.newDigest && !sameDigest;
+        const renamed =
+          upgrade.newName !== undefined &&
+          upgrade.newName !== upgrade.packageName;
+        return (
+          !targetChanged ||
+          upgrade.newValue !== upgrade.currentValue ||
+          versionChanged ||
+          digestChanged ||
+          renamed ||
+          upgrade.isReplacement === true
+        );
+      });
+      if (!config.upgrades.length) {
+        logger.debug('No upgrades remain after updating artifacts');
+        if (branchExists) {
+          // a static import creates a cycle through finalize/prune.ts and process/index.ts
+          const { cleanUpBranches } = await import('../../finalize/prune.ts');
+          await cleanUpBranches(
+            {
+              ...config,
+              baseBranchPatterns: [],
+              baseBranches: [config.baseBranch],
+            },
+            [config.branchName],
+          );
+          branchExists = await scm.branchExists(config.branchName);
+        }
+        return {
+          branchExists,
+          // cleanup closes the PR when it deletes the branch
+          prNo: branchExists ? branchPr?.number : undefined,
+          result: 'no-work',
+        };
+      }
+      const targetsChanged = refreshBranchConfig(config, previousTargets);
+      if (
+        !branchExists &&
+        config.minimumGroupSize &&
+        config.minimumGroupSize > config.upgrades.length &&
+        !dependencyDashboardCheck
+      ) {
+        logger.debug(
+          `Skipping branch creation as minimumGroupSize: ${config.minimumGroupSize} is not met`,
+        );
+        return {
+          branchExists: false,
+          result: 'minimum-group-size-not-met',
+        };
+      }
       config.artifactErrors = coerceArray(config.artifactErrors).concat(
         additionalFiles.artifactErrors,
       );
@@ -533,7 +616,11 @@ export async function processBranch(
           );
         }
       }
-      config.forceCommit = forcedManually || config.isConflicted;
+      // When lookup catches up, confirm the transition even for an identical tree.
+      const restoringLookup =
+        config.artifactTargetsChanged === true && !targetsChanged;
+      config.forceCommit =
+        forcedManually || config.isConflicted || restoringLookup;
 
       // compile commit message with body, which maybe needs changelogs
       config.commitMessage = compileCommitBody(config, config.commitMessage!, {
@@ -545,10 +632,23 @@ export async function processBranch(
       // compiled after the body, as before, so the trailer context sees the full commit message
       config.commitTrailers = compileCommitTrailers(config, config);
 
+      // A push can succeed even if a later checkout or status update fails.
+      // Record the veto before the remote branch can change.
+      if (targetsChanged) {
+        branchConfig.artifactTargetsChanged = true;
+      }
       commitSha = await commitFilesToBranch(config);
       // Checkout to base branch to ensure that the next branch processing always starts with git being on the baseBranch
       // baseBranch is not checked out at the start of processBranch() due to pull/16246
       await scm.checkoutBranch(config.baseBranch);
+      if (restoringLookup && !commitSha) {
+        // A rejected push can also return null. The branch may still contain
+        // the manager's target, so do not restore lookup's PR or automerge.
+        return { branchExists, prNo: branchPr?.number, result: 'no-work' };
+      }
+      if (restoringLookup) {
+        branchConfig.artifactTargetsChanged = false;
+      }
       updatesVerified = true;
 
       // only update artifact status if branch was updated

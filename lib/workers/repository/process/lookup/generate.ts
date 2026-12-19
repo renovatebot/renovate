@@ -7,7 +7,7 @@ import type { RangeStrategy } from '../../../../types/index.ts';
 import { getElapsedDays } from '../../../../util/date.ts';
 import { getMergeConfidenceLevel } from '../../../../util/merge-confidence/index.ts';
 import type { LookupUpdateConfig } from './types.ts';
-import { classifyRelease } from './update-type.ts';
+import { getUpdateClassification } from './update-type.ts';
 
 export async function generateUpdate(
   config: LookupUpdateConfig,
@@ -80,18 +80,14 @@ export async function generateUpdate(
     update.newValue = currentValue!;
     return update;
   }
-  update.updateType =
-    update.updateType ??
-    classifyRelease(versioningApi, currentVersion, newVersion);
-  if (versioningApi.isBreaking) {
-    // This versioning scheme has breaking awareness
-    update.isBreaking = versioningApi.isBreaking(currentVersion, newVersion);
-  } else {
-    // This versioning scheme does not have breaking awareness - assume only major updates are breaking
-    // Updates from, or to, unstable releases should be treated as breaking too.
-    // But we should not add that as default behavior until we stop treating non-LTS versions as unstable first
-    update.isBreaking = update.updateType === 'major';
-  }
+  const { updateType, isBreaking } = getUpdateClassification(
+    versioningApi,
+    currentVersion,
+    newVersion,
+    update.updateType,
+  );
+  update.updateType = updateType;
+  update.isBreaking = isBreaking;
   const { datasource, packageName, packageRules } = config;
   if (packageRules?.some((pr) => isNonEmptyArray(pr.matchConfidence))) {
     update.mergeConfidenceLevel = await getMergeConfidenceLevel(

@@ -6,6 +6,7 @@ import { mergeChildConfig } from '../../../config/index.ts';
 import { CONFIG_SECRETS_EXPOSED } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import type { SharedConstraints } from '../../../modules/manager/types.ts';
+import * as allVersioning from '../../../modules/versioning/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { isConstraintName } from '../../../util/exec/types.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
@@ -21,6 +22,7 @@ import {
   updateSharedConstraints,
 } from '../extract/shared-constraints.ts';
 import { CommitMessage } from '../model/commit-message.ts';
+import { getUpdateClassification } from '../process/lookup/update-type.ts';
 
 function prettifyVersion(version: string): string {
   if (regEx(/^\d/).test(version)) {
@@ -226,6 +228,208 @@ function appendCommitBodyTable(config: BranchConfig): void {
   }
 }
 
+function setPrettyVersions(upgrade: BranchUpgradeConfig): void {
+  if (upgrade.newVersion) {
+    upgrade.prettyNewVersion = prettifyVersion(upgrade.newVersion);
+  }
+  if (upgrade.newMajor) {
+    upgrade.prettyNewMajor = `v${upgrade.newMajor}`;
+  }
+}
+
+function latestReleaseTimestamp(
+  upgrades: BranchUpgradeConfig[],
+): Timestamp | undefined {
+  let latest: Timestamp | undefined;
+  for (const { releaseTimestamp } of upgrades) {
+    if (!releaseTimestamp) {
+      continue;
+    }
+    if (
+      !latest ||
+      DateTime.fromISO(releaseTimestamp) > DateTime.fromISO(latest)
+    ) {
+      latest = releaseTimestamp;
+    }
+  }
+  return latest;
+}
+
+function combineGroupMetadata(config: BranchConfig): void {
+  config.minimumGroupSize = getMinimumGroupSize(config.upgrades);
+  config.labels = [
+    ...new Set(
+      config.upgrades.flatMap((upgrade) => coerceArray(upgrade.labels)),
+    ),
+  ];
+  config.addLabels = [
+    ...new Set(
+      config.upgrades.flatMap((upgrade) => coerceArray(upgrade.addLabels)),
+    ),
+  ];
+  config.updateType = config.upgrades.some(
+    (upgrade) => upgrade.updateType === 'major',
+  )
+    ? 'major'
+    : config.upgrades[0].updateType;
+  config.isBreaking = config.upgrades.some((upgrade) => upgrade.isBreaking);
+}
+
+function combineAdditionalReviewers(config: BranchConfig): void {
+  const additionalReviewers = uniq(
+    config.upgrades
+      .map((upgrade) => upgrade.additionalReviewers)
+      .flat()
+      .filter(isNonEmptyString),
+  );
+  if (additionalReviewers.length > 0) {
+    config.additionalReviewers = additionalReviewers;
+  }
+}
+
+/**
+ * Refresh versions, group metadata and PR text after artifact updates.
+ * Return true if a target or automerge decision needs rechecking next run.
+ * Keep lookup's branch name and bucket, even if the new major differs.
+ */
+export function refreshBranchConfig(
+  config: BranchConfig,
+  previousTargets: ReadonlyMap<
+    BranchUpgradeConfig,
+    Pick<BranchUpgradeConfig, 'newValue' | 'newVersion' | 'automerge'>
+  >,
+): boolean {
+  const upgradesRemoved = previousTargets.size !== config.upgrades.length;
+  let changed = upgradesRemoved;
+  for (const upgrade of config.upgrades) {
+    const previous = previousTargets.get(upgrade);
+    if (
+      previous?.newValue === upgrade.newValue &&
+      previous?.newVersion === upgrade.newVersion
+    ) {
+      continue;
+    }
+    changed = true;
+    const versioningApi = allVersioning.get(upgrade.versioning);
+    const { currentVersion, newVersion } = upgrade;
+    // Package rules and release checks approved only the original target.
+    upgrade.automerge = false;
+    if (newVersion && versioningApi.isVersion(newVersion)) {
+      upgrade.newMajor = versioningApi.getMajor(newVersion)!;
+      upgrade.newMinor = versioningApi.getMinor(newVersion)!;
+      upgrade.newPatch = versioningApi.getPatch(newVersion)!;
+      if (
+        !upgrade.isReplacement &&
+        currentVersion &&
+        versioningApi.isVersion(currentVersion)
+      ) {
+        let override: 'pin' | 'rollback' | undefined;
+        if (versioningApi.equals(currentVersion, newVersion)) {
+          override = 'pin';
+        } else if (versioningApi.isGreaterThan(currentVersion, newVersion)) {
+          override = 'rollback';
+        }
+        Object.assign(
+          upgrade,
+          getUpdateClassification(
+            versioningApi,
+            currentVersion,
+            newVersion,
+            override,
+          ),
+        );
+      }
+    }
+    if (upgrade.isLockfileUpdate) {
+      upgrade.displayTo = upgrade.newVersion;
+    } else if (
+      !upgrade.isDigest &&
+      !upgrade.isPinDigest &&
+      !upgrade.isLockFileMaintenance
+    ) {
+      upgrade.displayTo = upgrade.newValue;
+    }
+    upgrade.isMajor = upgrade.updateType === 'major';
+    upgrade.isMinor = upgrade.updateType === 'minor';
+    upgrade.isPatch = upgrade.updateType === 'patch';
+    upgrade.isPin = upgrade.updateType === 'pin';
+    delete upgrade.prettyNewVersion;
+    delete upgrade.prettyNewMajor;
+    setPrettyVersions(upgrade);
+  }
+  // A dropped upgrade can still affect the artifacts returned by the manager.
+  const automergeDisabled = [...previousTargets].some(
+    ([upgrade, previous]) => previous.automerge && !upgrade.automerge,
+  );
+  if (changed || automergeDisabled) {
+    config.automerge = false;
+  }
+  if (!changed) {
+    return automergeDisabled;
+  }
+
+  const [firstUpgrade] = config.upgrades;
+  if (upgradesRemoved) {
+    config.releaseTimestamp = latestReleaseTimestamp(config.upgrades);
+    config.toLowerCase = firstUpgrade.toLowerCase;
+    config.semanticCommits = firstUpgrade.semanticCommits;
+    config.semanticCommitType = firstUpgrade.semanticCommitType;
+    combineSemanticCommits(config);
+    config.additionalReviewers = firstUpgrade.additionalReviewers;
+    combineAdditionalReviewers(config);
+  }
+  combineGroupMetadata(config);
+
+  Object.assign(config, {
+    depName: firstUpgrade.depName,
+    packageName: firstUpgrade.packageName,
+    currentValue: firstUpgrade.currentValue,
+    currentVersion: firstUpgrade.currentVersion,
+    newValue: firstUpgrade.newValue,
+    newVersion: firstUpgrade.newVersion,
+    newMajor: firstUpgrade.newMajor,
+    newMinor: firstUpgrade.newMinor,
+    newPatch: firstUpgrade.newPatch,
+    prettyNewVersion: firstUpgrade.prettyNewVersion,
+    prettyNewMajor: firstUpgrade.prettyNewMajor,
+    displayFrom: firstUpgrade.displayFrom,
+    displayTo: firstUpgrade.displayTo,
+    commitMessage: firstUpgrade.commitMessage,
+    commitMessagePrefix: firstUpgrade.commitMessagePrefix,
+    commitMessageAction: firstUpgrade.commitMessageAction,
+    commitMessageTopic: firstUpgrade.commitMessageTopic,
+    commitMessageExtra: firstUpgrade.commitMessageExtra,
+    prTitle: firstUpgrade.prTitle,
+  } satisfies Partial<BranchConfig>);
+  config.isMajor = config.updateType === 'major';
+  config.isMinor = config.updateType === 'minor';
+  config.isPatch = config.updateType === 'patch';
+  config.isPin = config.updateType === 'pin';
+
+  const versions = new Set(
+    config.upgrades.map((upgrade) => upgrade.newVersion),
+  );
+  const values = new Set(config.upgrades.map((upgrade) => upgrade.newValue));
+  const extras = new Set(
+    config.upgrades.map((upgrade) =>
+      template.compile(upgrade.commitMessageExtra ?? '', upgrade),
+    ),
+  );
+  if (
+    versions.size > 1 &&
+    values.size > 1 &&
+    extras.size > 1 &&
+    !isTypesGroup(config.upgrades)
+  ) {
+    delete config.commitMessageExtra;
+  }
+
+  const commitMessage = compileCommitMessage(config);
+  compilePrTitle(config, commitMessage);
+  appendCommitBodyTable(config);
+  return true;
+}
+
 // Sorted by priority, from low to high
 const semanticCommitTypeByPriority = ['chore', 'ci', 'build', 'fix', 'feat'];
 
@@ -319,13 +523,7 @@ export function generateBranchConfig(
     if (upg.depType) {
       depTypes.add(upg.depType);
     }
-    // prettify newVersion and newMajor for printing
-    if (upg.newVersion) {
-      upg.prettyNewVersion = prettifyVersion(upg.newVersion);
-    }
-    if (upg.newMajor) {
-      upg.prettyNewMajor = `v${upg.newMajor}`;
-    }
+    setPrettyVersions(upg);
     if (upg.commitMessageExtra) {
       const extra = template.compile(upg.commitMessageExtra, upg);
       if (!newValue.includes(extra)) {
@@ -350,7 +548,6 @@ export function generateBranchConfig(
   const isGroupUsable = groupEligible || groupSingleUpdate;
   const useGroupSettings = hasGroupName && isGroupUsable;
   logger.trace(`useGroupSettings: ${useGroupSettings}`);
-  let releaseTimestamp: Timestamp;
 
   if (depTypes.size) {
     config.depTypes = Array.from(depTypes).sort();
@@ -413,18 +610,8 @@ export function generateBranchConfig(
       upgrade.isRange = false;
     }
     config.upgrades.push(upgrade);
-    if (upgrade.releaseTimestamp) {
-      if (releaseTimestamp!) {
-        const existingStamp = DateTime.fromISO(releaseTimestamp);
-        const upgradeStamp = DateTime.fromISO(upgrade.releaseTimestamp);
-        if (upgradeStamp > existingStamp) {
-          releaseTimestamp = upgrade.releaseTimestamp;
-        }
-      } else {
-        releaseTimestamp = upgrade.releaseTimestamp;
-      }
-    }
   }
+  const releaseTimestamp = latestReleaseTimestamp(config.upgrades);
 
   if (typesGroup) {
     if (config.upgrades[0].depName?.startsWith('@types/')) {
@@ -462,8 +649,8 @@ export function generateBranchConfig(
   config = {
     ...config,
     ...config.upgrades[0],
-    releaseTimestamp: releaseTimestamp!,
-  }; // TODO: fixme (#9666)
+    releaseTimestamp,
+  };
 
   combineSemanticCommits(config);
 
@@ -505,27 +692,7 @@ export function generateBranchConfig(
   }
 
   config.automerge = config.upgrades.every((upgrade) => upgrade.automerge);
-  // combine all labels
-  config.labels = [
-    ...new Set(
-      config.upgrades
-        .map((upgrade) => coerceArray(upgrade.labels))
-        .reduce((a, b) => a.concat(b), []),
-    ),
-  ];
-  config.addLabels = [
-    ...new Set(
-      config.upgrades
-        .map((upgrade) => coerceArray(upgrade.addLabels))
-        .reduce((a, b) => a.concat(b), []),
-    ),
-  ];
-
-  if (config.upgrades.some((upgrade) => upgrade.updateType === 'major')) {
-    config.updateType = 'major';
-  }
-
-  config.isBreaking = config.upgrades.some((upgrade) => upgrade.isBreaking);
+  combineGroupMetadata(config);
 
   // explicit set `isLockFileMaintenance` for the branch for groups
   if (config.upgrades.some((upgrade) => upgrade.isLockFileMaintenance)) {
@@ -585,7 +752,6 @@ export function generateBranchConfig(
     };
   }
 
-  config.minimumGroupSize = getMinimumGroupSize(config.upgrades);
   // Set skipInstalls to false if any upgrade in the branch has it false
   config.skipInstalls = config.upgrades.every(
     (upgrade) => upgrade.skipInstalls !== false,
@@ -611,14 +777,6 @@ export function generateBranchConfig(
   }
 
   appendCommitBodyTable(config);
-  const additionalReviewers = uniq(
-    config.upgrades
-      .map((upgrade) => upgrade.additionalReviewers)
-      .flat()
-      .filter(isNonEmptyString),
-  );
-  if (additionalReviewers.length > 0) {
-    config.additionalReviewers = additionalReviewers;
-  }
+  combineAdditionalReviewers(config);
   return config;
 }

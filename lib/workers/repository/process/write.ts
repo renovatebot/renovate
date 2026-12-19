@@ -217,6 +217,7 @@ export async function writeUpdates(
           commitFingerprintConfig: generateCommitFingerprintConfig(branch),
           managers,
         });
+        branch.artifactTargetsChanged = branchState.artifactTargetsChanged;
         branch.cacheFingerprintMatch = compareCacheFingerprint(
           branchState,
           commitFingerprint,

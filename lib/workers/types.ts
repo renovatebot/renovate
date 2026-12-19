@@ -212,6 +212,7 @@ export interface BranchConfig
   isConflicted?: boolean;
   commitFingerprint?: string;
   cacheFingerprintMatch?: CacheFingerprintMatchResult;
+  artifactTargetsChanged?: boolean;
   prNotPendingHours?: number;
 }
 

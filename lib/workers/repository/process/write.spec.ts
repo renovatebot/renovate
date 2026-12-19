@@ -260,6 +260,33 @@ describe('workers/repository/process/write', () => {
       await expect(writeUpdates(config, branches)).resolves.toBe('done');
     });
 
+    it('passes the previous artifact target change to the branch worker', async () => {
+      const branch: BranchConfig = {
+        branchName: 'renovate/dep',
+        manager: 'npm',
+        baseBranch: 'main',
+        upgrades: [],
+      };
+      repoCache.getCache.mockReturnValueOnce({
+        branches: [
+          partial<BranchCache>({
+            branchName: branch.branchName,
+            artifactTargetsChanged: true,
+          }),
+        ],
+      });
+      branchWorker.processBranch.mockResolvedValueOnce({
+        branchExists: true,
+        result: 'done',
+      });
+
+      await writeUpdates(config, [branch]);
+
+      expect(branchWorker.processBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ artifactTargetsChanged: true }),
+      );
+    });
+
     it('updates branch fingerprint when new commit is made', async () => {
       const branches: BranchConfig[] = [
         {
