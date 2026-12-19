@@ -24,12 +24,13 @@ export const supportedRangeStrategies: RangeStrategy[] = [
 ];
 
 function getVersionParts(input: string): [string, string] {
-  const versionParts = input.split('-');
-  if (versionParts.length === 1) {
+  const index = input.indexOf('-');
+  if (index === -1) {
     return [input, ''];
   }
 
-  return [versionParts[0], `-${versionParts[1]}`];
+  // keep everything after the first `-`, like `-beta-4` or `-rc.1 <=1.8.0-beta.7`
+  return [input.slice(0, index), input.slice(index)];
 }
 
 function padZeroes(input: string): string {
