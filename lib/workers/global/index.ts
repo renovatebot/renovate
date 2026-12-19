@@ -46,6 +46,7 @@ import { autodiscoverRepositories } from './autodiscover.ts';
 import { parseConfigs } from './config/parse/index.ts';
 import { globalFinalize, globalInitialize } from './initialize.ts';
 import { isLimitReached } from './limits.ts';
+import { setActiveRepository } from './run-watchdog.ts';
 
 function applyGlobalOption<
   K extends keyof RepoGlobalConfig | keyof InternalGlobalConfigOptions,
@@ -247,8 +248,13 @@ export async function start(): Promise<number> {
           queue.clear();
           throttle.clear();
 
-          const repoResult =
-            await repositoryWorker.renovateRepository(repoConfig);
+          setActiveRepository(repoConfig.repository);
+          let repoResult;
+          try {
+            repoResult = await repositoryWorker.renovateRepository(repoConfig);
+          } finally {
+            setActiveRepository(undefined);
+          }
           if (config.exitCodeForErrors && !repoExitCode) {
             repoExitCode = repoResult?.exitCode ?? 0;
           }
