@@ -93,6 +93,36 @@ const PdmConfig = z
     }),
   );
 
+function HatchDependencies(
+  depType: string,
+): z.ZodType<PackageDependency<Pep621ManagerData>[]> {
+  return LooseArray(Pep508Dependency(depType)).catch([]);
+}
+
+const HatchDependencyTable = z.object({
+  dependencies: z.unknown().optional(),
+});
+
+const HatchBuildTable = HatchDependencyTable.extend({
+  hooks: LooseRecord(z.string(), HatchDependencyTable).catch({}),
+});
+type HatchBuildTable = z.infer<typeof HatchBuildTable>;
+
+function extractHatchBuildDeps(
+  depType: string,
+  { dependencies, hooks }: HatchBuildTable,
+): PackageDependency[] {
+  const deps = HatchDependencies(depType).parse(dependencies);
+  for (const [hookName, hook] of Object.entries(hooks)) {
+    deps.push(
+      ...HatchDependencies(`${depType}.hooks.${hookName}`).parse(
+        hook.dependencies,
+      ),
+    );
+  }
+  return deps;
+}
+
 const HatchConfig = z
   .object({
     envs: LooseRecord(
@@ -101,20 +131,31 @@ const HatchConfig = z
         dependencies: z.unknown().optional(),
         'extra-dependencies': z.unknown().optional(),
       }),
-    ),
+    ).catch({}),
+    build: HatchBuildTable.extend({
+      targets: LooseRecord(z.string(), HatchBuildTable).catch({}),
+    }).catch({ hooks: {}, targets: {} }),
   })
-  .catch({ envs: {} })
-  .transform(({ envs }) => {
+  .catch({ envs: {}, build: { hooks: {}, targets: {} } })
+  .transform(({ envs, build }) => {
     const deps: PackageDependency[] = [];
     for (const [
       envName,
       { dependencies, 'extra-dependencies': extraDependencies },
     ] of Object.entries(envs)) {
-      const depType = `tool.hatch.envs.${envName}`;
-      const HatchDependency = LooseArray(Pep508Dependency(depType)).catch([]);
+      const HatchDependency = HatchDependencies(`tool.hatch.envs.${envName}`);
       deps.push(
         ...HatchDependency.parse(dependencies),
         ...HatchDependency.parse(extraDependencies),
+      );
+    }
+    deps.push(...extractHatchBuildDeps('tool.hatch.build', build));
+    for (const [targetName, target] of Object.entries(build.targets)) {
+      deps.push(
+        ...extractHatchBuildDeps(
+          `tool.hatch.build.targets.${targetName}`,
+          target,
+        ),
       );
     }
     return { deps };
