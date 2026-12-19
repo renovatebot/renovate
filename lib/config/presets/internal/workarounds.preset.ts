@@ -242,6 +242,7 @@ export const presets: Record<string, Preset> = {
           'java',
           'java-jdk',
           'java-jre',
+          '/^temurin-j(?:dk|re)(?:\\?|$)/',
           'sapmachine',
           '/^azul/zulu-openjdk/',
           '/^bellsoft/liberica-openj(dk|re)-/',
@@ -336,6 +337,15 @@ export const presets: Record<string, Preset> = {
           'bellsoft/hardened-liberica-runtime-container',
           'bellsoft/liberica-runtime-container',
         ],
+      },
+      {
+        description:
+          'Compare the Temurin versions mise installs (e.g. 21.0.13.1+2.0.LTS or 11.0.22+7.1) by all their parts, so out-of-band releases are offered. Partial versions keep semver-partial versioning.',
+        matchCurrentValue: '!/^\\d+(?:\\.\\d+)?$/',
+        matchDatasources: ['java-version'],
+        // also matches a package name with a platform query, which an overridePackageName rule sets
+        matchPackageNames: ['/^temurin-j(?:dk|re)(?:\\?|$)/'],
+        versioning: 'loose',
       },
     ],
   },

@@ -1184,6 +1184,8 @@ describe('modules/manager/mise/extract', () => {
       ${'21'}            | ${'21'}
       ${'21.0'}          | ${'21.0'}
       ${'temurin-21'}    | ${'21'}
+      ${'temurin-8'}     | ${'8'}
+      ${'temurin-jre-8'} | ${'8'}
       ${'corretto-21.0'} | ${'21.0'}
     `(
       'uses semver-partial versioning for short java version $version',
@@ -1206,30 +1208,67 @@ describe('modules/manager/mise/extract', () => {
       },
     );
 
+    it('does not use semver-partial for full java version 21.0.2', async () => {
+      const content = codeBlock`
+        [tools]
+        java = "21.0.2"
+      `;
+      const result = await extractPackageFile(content, miseFilename);
+      expect(result).toMatchObject({
+        deps: [
+          {
+            depName: 'java',
+            currentValue: '21.0.2',
+            datasource: 'java-version',
+          },
+        ],
+      });
+      expect(result?.deps[0]).not.toHaveProperty('versioning');
+    });
+
     it.each`
-      version             | currentValue
-      ${'21.0.2'}         | ${'21.0.2'}
-      ${'temurin-21.0.2'} | ${'21.0.2'}
+      version                        | currentValue
+      ${'temurin-21.0.2'}            | ${'21.0.2'}
+      ${'temurin-21.0.13+9.0.LTS'}   | ${'21.0.13+9.0.LTS'}
+      ${'temurin-21.0.13.1+2.0.LTS'} | ${'21.0.13.1+2.0.LTS'}
     `(
-      'does not use semver-partial for full java version $version',
+      'looks up full temurin version $version in the mise-java catalog',
       async ({ version, currentValue }) => {
         const content = codeBlock`
         [tools]
         java = "${version}"
       `;
         const result = await extractPackageFile(content, miseFilename);
-        expect(result).toMatchObject({
-          deps: [
-            {
-              depName: 'java',
-              currentValue,
-              datasource: 'java-version',
-            },
-          ],
-        });
-        expect(result?.deps[0]).not.toHaveProperty('versioning');
+        expect(result?.deps).toEqual([
+          {
+            depName: 'java',
+            depType: 'tools',
+            currentValue,
+            datasource: 'java-version',
+            packageName: 'temurin-jdk',
+            versioning: 'loose',
+          },
+        ]);
       },
     );
+
+    it('looks up a temurin JRE in the mise-java catalog', async () => {
+      const content = codeBlock`
+        [tools]
+        java = "temurin-jre-21.0.13+9.0.LTS"
+      `;
+      const result = await extractPackageFile(content, miseFilename);
+      expect(result?.deps).toEqual([
+        {
+          depName: 'java',
+          depType: 'tools',
+          currentValue: '21.0.13+9.0.LTS',
+          datasource: 'java-version',
+          packageName: 'temurin-jre',
+          versioning: 'loose',
+        },
+      ]);
+    });
 
     it('resolves tools from the mise registry data file via aqua backend', async () => {
       const content = codeBlock`
