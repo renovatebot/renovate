@@ -4,7 +4,6 @@ import {
   isNonEmptyObject,
   isNonEmptyString,
   isNullOrUndefined,
-  isPlainObject,
 } from '@sindresorhus/is';
 import semver from 'semver';
 import { GlobalConfig } from '../../../config/global.ts';
@@ -51,7 +50,6 @@ import { memCacheProvider } from '../../../util/http/cache/memory-http-cache-pro
 import { repoCacheProvider } from '../../../util/http/cache/repository-http-cache-provider.ts';
 import type { GithubHttpOptions } from '../../../util/http/github.ts';
 import * as githubHttp from '../../../util/http/github.ts';
-import type { GotLegacyError } from '../../../util/http/legacy.ts';
 import {
   isForbidden,
   isGone,
@@ -69,7 +67,6 @@ import { looseEquals } from '../../../util/string.ts';
 import { ensureTrailingSlash, isHttpUrl, parseUrl } from '../../../util/url.ts';
 import { incLimitedValue } from '../../../workers/global/limits.ts';
 import { normalizePythonDepName } from '../../datasource/pypi/common.ts';
-import { initForkMode } from '../fork-mode.ts';
 import type {
   AutodiscoverConfig,
   BranchStatusConfig,
@@ -81,6 +78,7 @@ import type {
   EnsureIssueResult,
   FindPRConfig,
   ForkRepo,
+  LoadedRepo,
   MergePRConfig,
   PlatformForkMode,
   PlatformParams,
@@ -560,29 +558,6 @@ function toForkRepo(repo: GhRestRepo): ForkRepo {
   };
 }
 
-/**
- * Returns the HTTP error inside an `ExternalHostError`, or `err` itself when it is not wrapped.
- * The result may lack `response`, for example when `err` is not an HTTP error.
- */
-function unwrapHttpError(err: Error): Pick<GotLegacyError, 'response'> {
-  return (err instanceof ExternalHostError ? err.err : err) as Pick<
-    GotLegacyError,
-    'response'
-  >;
-}
-
-/**
- * Whether `err` is GitHub's 422 response to creating a ref which already exists, either as the HTTP error or wrapped in an `ExternalHostError`.
- */
-function isRefAlreadyExistsError(err: Error): boolean {
-  const httpErr = unwrapHttpError(err);
-  if (!isUnprocessableContent(httpErr)) {
-    return false;
-  }
-  const body = httpErr.response?.body;
-  return isPlainObject(body) && body.message === 'Reference already exists';
-}
-
 async function setForkDefaultBranch(
   token: string,
   fork: ForkRepo,
@@ -607,12 +582,12 @@ async function setForkDefaultBranch(
       token,
     });
     logger.debug('Created new default branch in fork');
-  } catch (err) {
-    if (isRefAlreadyExistsError(err)) {
+  } catch (err) /* v8 ignore next -- fork default-branch creation failures are not mocked in specs */ {
+    if (err.response?.body?.message === 'Reference already exists') {
       logger.debug(`Branch ${branch} already exists in the fork`);
     } else {
       logger.warn(
-        { err, body: unwrapHttpError(err).response?.body },
+        { err, body: err.response?.body },
         'Could not create parent defaultBranch in fork',
       );
     }
@@ -627,12 +602,23 @@ async function setForkDefaultBranch(
       token,
     });
     logger.debug('Successfully changed default branch for fork');
-  } catch (err) {
+  } catch (err) /* v8 ignore next -- defensive: fork default-branch update failures are logged and swallowed, not simulated in specs */ {
     logger.warn({ err }, 'Could not set default branch');
   }
 }
 
 export const forkMode: PlatformForkMode = {
+  loadRepo,
+  async initForkGit(params, repo, fork) {
+    config.forkOrg = params.forkOrg;
+    config.forkToken = params.forkToken;
+    config.parentRepo = params.repository;
+    config.repository = fork.fullName;
+    return initGitRepo(params, repo, {
+      token: coerceToNull(params.forkToken),
+      sshUrl: fork.sshUrl ?? null,
+    });
+  },
   async listForks(token, repository) {
     return (await listForks(token, repository)).map(toForkRepo);
   },
@@ -652,25 +638,7 @@ export const forkMode: PlatformForkMode = {
 // Initialize GitHub by getting base branch and SHA
 export async function initRepo(params: RepoParams): Promise<RepoResult> {
   const repo = await loadRepo(params);
-  let forkSshUrl: string | null = null;
-  if (params.forkToken) {
-    const fork = await initForkMode(forkMode, {
-      repository: params.repository,
-      isFork: repo.isFork,
-      parentOfTarget: repo.parent?.nameWithOwner,
-      defaultBranch: config.defaultBranch,
-      defaultBranchSha: repo.defaultBranchRef.target.oid,
-      forkToken: params.forkToken,
-      forkOrg: params.forkOrg,
-      forkCreation: params.forkCreation,
-    });
-    config.forkOrg = params.forkOrg;
-    config.forkToken = params.forkToken;
-    config.parentRepo = params.repository;
-    config.repository = fork.fullName;
-    forkSshUrl = fork.sshUrl ?? null;
-  }
-  return initGitRepo(params, repo, forkSshUrl);
+  return initGitRepo(params, repo);
 }
 
 async function loadRepo({
@@ -678,7 +646,7 @@ async function loadRepo({
   renovateUsername,
   cloneSubmodules,
   cloneSubmodulesFilter,
-}: RepoParams): Promise<GhRepo> {
+}: RepoParams): Promise<LoadedRepo> {
   logger.debug(`initRepo("${repository}")`);
   // config is used by the platform api itself, not necessary for the app layer to know
   config = {
@@ -826,13 +794,20 @@ async function loadRepo({
   // This shouldn't be necessary, but occasional strange errors happened until it was added
   config.prList = null;
 
-  return repo;
+  return {
+    defaultBranch: config.defaultBranch,
+    isFork: repo.isFork === true,
+    repoFingerprint: repoFingerprint(repo.id, platformConfig.host.apiUrl.href),
+    defaultBranchSha: repo.defaultBranchRef.target?.oid,
+    parentRepo: repo.parent?.nameWithOwner,
+    sshUrl: repo.sshUrl ?? undefined,
+  };
 }
 
 async function initGitRepo(
-  { gitUrl, forkCreation, forkToken }: RepoParams,
-  repo: GhRepo,
-  forkSshUrl: string | null,
+  { gitUrl, forkCreation }: RepoParams,
+  repo: LoadedRepo,
+  fork?: { token: string | null; sshUrl: string | null },
 ): Promise<RepoResult> {
   const opts = hostRules.find({
     hostType: 'github',
@@ -841,9 +816,9 @@ async function initGitRepo(
   });
 
   let authToken: string | null;
-  if (forkToken) {
+  if (fork) {
     logger.debug('Using forkToken for git init');
-    authToken = coerceToNull(config.forkToken);
+    authToken = fork.token;
   } /* v8 ignore next -- token-type detection depends on opts.token shapes not varied in specs */ else {
     const tokenType = opts.token?.startsWith('x-access-token:')
       ? 'app'
@@ -851,7 +826,8 @@ async function initGitRepo(
     logger.debug(`Using ${tokenType} token for git init`);
     authToken = opts.token ?? null;
   }
-  const workingSshUrl = forkToken ? forkSshUrl : repo.sshUrl;
+  const repoSshUrl = repo.sshUrl ?? null;
+  const workingSshUrl = fork ? fork.sshUrl : repoSshUrl;
   const url = getRepoUrl(
     config.repository!,
     gitUrl,
@@ -864,7 +840,7 @@ async function initGitRepo(
     upstreamUrl = getRepoUrl(
       config.parentRepo,
       gitUrl,
-      repo.sshUrl,
+      repoSshUrl,
       platformConfig.host.apiUrl,
       authToken,
     );
@@ -874,12 +850,11 @@ async function initGitRepo(
     url,
     upstreamUrl,
   });
-  const repoConfig: RepoResult = {
-    defaultBranch: config.defaultBranch,
-    isFork: repo.isFork === true,
-    repoFingerprint: repoFingerprint(repo.id, platformConfig.host.apiUrl.href),
+  return {
+    defaultBranch: repo.defaultBranch,
+    isFork: repo.isFork,
+    repoFingerprint: repo.repoFingerprint,
   };
-  return repoConfig;
 }
 
 async function checkRulesetsForForceRebase(

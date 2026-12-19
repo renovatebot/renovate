@@ -1,12 +1,18 @@
 import type { RenovateConfig } from '~test/util.ts';
-import { platform } from '~test/util.ts';
+import { partial, platform } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import {
   REPOSITORY_DISABLED,
   REPOSITORY_FORKED,
 } from '../../../constants/error-messages.ts';
+import { initForkRepo } from '../../../modules/platform/fork-mode.ts';
+import type { PlatformForkMode } from '../../../modules/platform/types.ts';
 import { initApis } from './apis.ts';
+
+vi.mock('../../../modules/platform/fork-mode.ts', () => ({
+  initForkRepo: vi.fn(),
+}));
 
 describe('workers/repository/init/apis', () => {
   describe('initApis', () => {
@@ -19,6 +25,7 @@ describe('workers/repository/init/apis', () => {
       config.warnings = [];
       delete config.optimizeForDisabled;
       delete config.forkProcessing;
+      platform.forkMode = undefined as never;
     });
 
     it('runs', async () => {
@@ -222,6 +229,63 @@ describe('workers/repository/init/apis', () => {
           extends: [':disableRenovate'],
         }),
       ).rejects.toThrow(REPOSITORY_DISABLED);
+    });
+
+    it('initializes the repo without forkToken through platform.initRepo', async () => {
+      platform.initRepo.mockResolvedValueOnce({
+        defaultBranch: 'master',
+        isFork: false,
+        repoFingerprint: '123',
+      });
+      await initApis({ ...config, repository: 'some/repo' });
+      expect(platform.initRepo).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ repository: 'some/repo' }),
+      );
+      expect(initForkRepo).not.toHaveBeenCalled();
+    });
+
+    it('initializes the repo with forkToken through the shared fork flow when the platform has forkMode', async () => {
+      const forkMode = partial<PlatformForkMode>();
+      platform.forkMode = forkMode;
+      vi.mocked(initForkRepo).mockResolvedValueOnce({
+        defaultBranch: 'master',
+        isFork: false,
+        repoFingerprint: '123',
+      });
+      const workerPlatformConfig = await initApis({
+        ...config,
+        repository: 'some/repo',
+        forkToken: 'token',
+      });
+      expect(initForkRepo).toHaveBeenCalledExactlyOnceWith(
+        forkMode,
+        expect.objectContaining({
+          repository: 'some/repo',
+          forkToken: 'token',
+        }),
+      );
+      expect(platform.initRepo).not.toHaveBeenCalled();
+      expect(workerPlatformConfig).toMatchObject({
+        defaultBranch: 'master',
+        forkToken: 'token',
+      });
+    });
+
+    it('ignores forkToken and calls platform.initRepo when the platform has no forkMode', async () => {
+      platform.initRepo.mockResolvedValueOnce({
+        defaultBranch: 'master',
+        isFork: false,
+        repoFingerprint: '123',
+      });
+      await initApis({
+        ...config,
+        repository: 'some/repo',
+        forkToken: 'token',
+      });
+      expect(platform.initRepo).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ forkToken: 'token' }),
+      );
+      expect(initForkRepo).not.toHaveBeenCalled();
     });
   });
 });

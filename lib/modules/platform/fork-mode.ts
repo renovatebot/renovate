@@ -4,10 +4,37 @@ import {
   REPOSITORY_FORK_MISSING,
 } from '../../constants/error-messages.ts';
 import { logger } from '../../logger/index.ts';
-import type { ForkModeParams, ForkRepo, PlatformForkMode } from './types.ts';
+import type {
+  ForkModeParams,
+  ForkRepo,
+  PlatformForkMode,
+  RepoParams,
+  RepoResult,
+} from './types.ts';
 
 export function getForkName(parentRepo: string): string {
   return parentRepo.replace('/', '-_-');
+}
+
+/**
+ * Loads the target repo, resolves its fork and runs git init on the fork.
+ */
+export async function initForkRepo(
+  ops: PlatformForkMode,
+  params: RepoParams & { forkToken: string },
+): Promise<RepoResult> {
+  const repo = await ops.loadRepo(params);
+  const fork = await initForkMode(ops, {
+    repository: params.repository,
+    isFork: repo.isFork,
+    parentOfTarget: repo.parentRepo,
+    defaultBranch: repo.defaultBranch,
+    defaultBranchSha: repo.defaultBranchSha,
+    forkToken: params.forkToken,
+    forkOrg: params.forkOrg,
+    forkCreation: params.forkCreation,
+  });
+  return ops.initForkGit(params, repo, fork);
 }
 
 export async function initForkMode(

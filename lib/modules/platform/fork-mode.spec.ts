@@ -1,10 +1,17 @@
+import { logger } from '~test/util.ts';
 import {
   REPOSITORY_CANNOT_FORK,
   REPOSITORY_FORKED,
   REPOSITORY_FORK_MISSING,
 } from '../../constants/error-messages.ts';
-import { getForkName, initForkMode } from './fork-mode.ts';
-import type { ForkModeParams, ForkRepo, PlatformForkMode } from './types.ts';
+import { getForkName, initForkMode, initForkRepo } from './fork-mode.ts';
+import type {
+  ForkModeParams,
+  ForkRepo,
+  LoadedRepo,
+  PlatformForkMode,
+  RepoResult,
+} from './types.ts';
 
 const fork: ForkRepo = {
   fullName: 'forked/repo',
@@ -21,8 +28,24 @@ const params: ForkModeParams = {
   forkToken: 'token',
 };
 
+const loaded: LoadedRepo = {
+  defaultBranch: 'master',
+  isFork: false,
+  repoFingerprint: 'fingerprint',
+  defaultBranchSha: 'abc123',
+  sshUrl: 'git@github.com:some/repo.git',
+};
+
+const repoResult: RepoResult = {
+  defaultBranch: 'master',
+  isFork: false,
+  repoFingerprint: 'fingerprint',
+};
+
 function fakeOps(): PlatformForkMode {
   return {
+    loadRepo: vi.fn().mockResolvedValue(loaded),
+    initForkGit: vi.fn().mockResolvedValue(repoResult),
     listForks: vi.fn().mockResolvedValue([]),
     getTokenOwner: vi.fn().mockResolvedValue('me'),
     createFork: vi.fn().mockResolvedValue(fork),
@@ -137,5 +160,71 @@ describe('modules/platform/fork-mode', () => {
     await expect(initForkMode(ops, params)).rejects.toThrow(
       REPOSITORY_CANNOT_FORK,
     );
+  });
+
+  describe('initForkRepo', () => {
+    const repoParams = {
+      repository: 'some/repo',
+      forkToken: 'token',
+      forkCreation: true,
+      forkOrg: 'forked',
+    };
+
+    it('loads the target, resolves the fork and hands it to initForkGit', async () => {
+      const ops = fakeOps();
+      vi.mocked(ops.listForks).mockResolvedValue([fork]);
+
+      const result = await initForkRepo(ops, repoParams);
+
+      expect(result).toEqual(repoResult);
+      expect(ops.loadRepo).toHaveBeenCalledWith(repoParams);
+      expect(ops.setForkDefaultBranch).toHaveBeenCalledWith(
+        'token',
+        fork,
+        'master',
+        'abc123',
+      );
+      expect(ops.initForkGit).toHaveBeenCalledWith(repoParams, loaded, fork);
+    });
+
+    it('runs the steps in order: load, resolve the fork, then git init', async () => {
+      const ops = fakeOps();
+      vi.mocked(ops.listForks).mockResolvedValue([fork]);
+
+      await initForkRepo(ops, repoParams);
+
+      const loadOrder = vi.mocked(ops.loadRepo).mock.invocationCallOrder[0];
+      const listOrder = vi.mocked(ops.listForks).mock.invocationCallOrder[0];
+      const gitOrder = vi.mocked(ops.initForkGit).mock.invocationCallOrder[0];
+      expect(loadOrder).toBeLessThan(listOrder);
+      expect(listOrder).toBeLessThan(gitOrder);
+    });
+
+    it('does not reach initForkGit when the target is a fork', async () => {
+      const ops = fakeOps();
+      vi.mocked(ops.loadRepo).mockResolvedValue({
+        ...loaded,
+        isFork: true,
+        parentRepo: 'parent/repo',
+      });
+
+      await expect(initForkRepo(ops, repoParams)).rejects.toThrow(
+        REPOSITORY_FORKED,
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Parent repo for this forked repo is parent/repo',
+      );
+      expect(ops.listForks).not.toHaveBeenCalled();
+      expect(ops.initForkGit).not.toHaveBeenCalled();
+    });
+
+    it('does not reach initForkGit when the fork is missing', async () => {
+      const ops = fakeOps();
+
+      await expect(
+        initForkRepo(ops, { ...repoParams, forkCreation: false }),
+      ).rejects.toThrow(REPOSITORY_FORK_MISSING);
+      expect(ops.initForkGit).not.toHaveBeenCalled();
+    });
   });
 });

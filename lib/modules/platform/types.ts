@@ -251,7 +251,22 @@ export interface ForkRepo {
   sshUrl?: string;
 }
 
+export interface LoadedRepo extends RepoResult {
+  defaultBranchSha: string;
+  /** Parent of the target repo, when the target is a fork. */
+  parentRepo?: string;
+  sshUrl?: string;
+}
+
 export interface PlatformForkMode {
+  /** Loads the target repo without running git init. */
+  loadRepo(params: RepoParams): Promise<LoadedRepo>;
+  /** Points the platform at the fork and runs git init. Called after `loadRepo`. */
+  initForkGit(
+    params: RepoParams,
+    repo: LoadedRepo,
+    fork: ForkRepo,
+  ): Promise<RepoResult>;
   listForks(token: string, repository: string): Promise<ForkRepo[]>;
   getTokenOwner(token: string): Promise<string>;
   createFork(

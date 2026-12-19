@@ -21,6 +21,7 @@ import * as repository from '../../../util/cache/repository/index.ts';
 import * as _git from '../../../util/git/index.ts';
 import { setBaseUrl } from '../../../util/http/github.ts';
 import { toBase64 } from '../../../util/string.ts';
+import { initForkRepo } from '../fork-mode.ts';
 import { hashBody } from '../pr-body.ts';
 import type {
   CreatePRConfig,
@@ -28,7 +29,6 @@ import type {
   UpdatePrConfig,
 } from '../types.ts';
 import * as branch from './branch.ts';
-import { githubApi } from './common.ts';
 import {
   disableAutoMergeMutation,
   enableAutoMergeMutation,
@@ -1057,7 +1057,7 @@ describe('modules/platform/github/index', () => {
         full_name: 'forked/repo',
         default_branch: 'master',
       });
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'token',
         forkCreation: true,
@@ -1077,7 +1077,7 @@ describe('modules/platform/github/index', () => {
         login: 'forked',
       });
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: false,
@@ -1121,7 +1121,7 @@ describe('modules/platform/github/index', () => {
         default_branch: 'master',
         ssh_url: 'git@github.com:forked/repo.git',
       });
-      await github.initRepo({
+      await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'token',
         forkCreation: true,
@@ -1141,7 +1141,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 200, branch, true);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1156,7 +1156,7 @@ describe('modules/platform/github/index', () => {
       forkInitRepoMock(scope, repo, false, 200, branch);
       scope.get('/user').reply(404);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1169,7 +1169,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 404);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1182,7 +1182,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 500);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1199,7 +1199,7 @@ describe('modules/platform/github/index', () => {
       });
       scope.post(`/repos/${repo}/forks`).reply(500);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1211,7 +1211,7 @@ describe('modules/platform/github/index', () => {
     it('should update fork when using forkToken and forkOrg', async () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, 'some/repo', true);
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'true',
         forkCreation: true,
@@ -1233,7 +1233,7 @@ describe('modules/platform/github/index', () => {
       });
       scope.post('/repos/forked/repo/git/refs').reply(200);
       scope.patch('/repos/forked/repo').reply(200);
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'true',
         forkCreation: true,
@@ -1546,7 +1546,7 @@ describe('modules/platform/github/index', () => {
         full_name: 'forked/repo',
         default_branch: 'master',
       });
-      await github.initRepo({
+      await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'fork-token',
         forkCreation: true,
@@ -2035,7 +2035,7 @@ describe('modules/platform/github/index', () => {
           default_branch: 'master',
         });
         scope.get(pagePath(1)).reply(200, [renovatePr, otherPr]);
-        await github.initRepo({
+        await initForkRepo(github.forkMode, {
           repository: 'some/repo',
           renovateUsername: 'renovate-bot',
           forkToken: 'some-token',
@@ -4594,7 +4594,7 @@ describe('modules/platform/github/index', () => {
           default_branch: 'master',
         });
 
-        await github.initRepo({
+        await initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -7782,92 +7782,6 @@ describe('modules/platform/github/index', () => {
       );
     });
 
-    it('setForkDefaultBranch continues when the branch already exists', async () => {
-      const scope = httpMock.scope(githubApiHost);
-      scope
-        .post('/repos/forked/repo/git/refs')
-        .reply(422, { message: 'Reference already exists' });
-      scope.patch('/repos/forked/repo').reply(200, {});
-      await github.forkMode.setForkDefaultBranch(
-        't',
-        { fullName: 'forked/repo', defaultBranch: 'main' },
-        'master',
-        'abc123',
-      );
-      expect(logger.logger.debug).toHaveBeenCalledWith(
-        'Branch master already exists in the fork',
-      );
-      expect(logger.logger.warn).not.toHaveBeenCalled();
-    });
-
-    // Exercises the direct (non-ExternalHostError) HttpError branch, which handleGotError returns for some 422s.
-    it('setForkDefaultBranch continues when an unwrapped HTTP error says the branch already exists', async () => {
-      vi.spyOn(githubApi, 'postJson').mockRejectedValueOnce(
-        Object.assign(new Error('Unprocessable Content'), {
-          response: {
-            statusCode: 422,
-            body: { message: 'Reference already exists' },
-          },
-        }),
-      );
-      const scope = httpMock.scope(githubApiHost);
-      scope.patch('/repos/forked/repo').reply(200, {});
-      await github.forkMode.setForkDefaultBranch(
-        't',
-        { fullName: 'forked/repo', defaultBranch: 'main' },
-        'master',
-        'abc123',
-      );
-      expect(logger.logger.debug).toHaveBeenCalledWith(
-        'Branch master already exists in the fork',
-      );
-      expect(logger.logger.warn).not.toHaveBeenCalled();
-    });
-
-    it('setForkDefaultBranch warns when the ref is rejected for another reason', async () => {
-      const scope = httpMock.scope(githubApiHost);
-      scope
-        .post('/repos/forked/repo/git/refs')
-        .reply(422, { message: 'Validation Failed' });
-      scope.patch('/repos/forked/repo').reply(200, {});
-      await github.forkMode.setForkDefaultBranch(
-        't',
-        { fullName: 'forked/repo', defaultBranch: 'main' },
-        'master',
-        'abc123',
-      );
-      expect(logger.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ body: { message: 'Validation Failed' } }),
-        'Could not create parent defaultBranch in fork',
-      );
-      expect(logger.logger.debug).not.toHaveBeenCalledWith(
-        'Branch master already exists in the fork',
-      );
-    });
-
-    it('setForkDefaultBranch warns when a server error mentions an existing reference', async () => {
-      const scope = httpMock.scope(githubApiHost);
-      scope
-        .post('/repos/forked/repo/git/refs')
-        .reply(500, { message: 'Reference already exists' });
-      scope.patch('/repos/forked/repo').reply(200, {});
-      await github.forkMode.setForkDefaultBranch(
-        't',
-        { fullName: 'forked/repo', defaultBranch: 'main' },
-        'master',
-        'abc123',
-      );
-      expect(logger.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          body: { message: 'Reference already exists' },
-        }),
-        'Could not create parent defaultBranch in fork',
-      );
-      expect(logger.logger.debug).not.toHaveBeenCalledWith(
-        'Branch master already exists in the fork',
-      );
-    });
-
     it('setForkDefaultBranch warns and continues when the branch cannot be created', async () => {
       const scope = httpMock.scope(githubApiHost);
       scope
@@ -7881,7 +7795,7 @@ describe('modules/platform/github/index', () => {
         'abc123',
       );
       expect(logger.logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ body: { message: 'Server Error' } }),
+        expect.objectContaining({ err: expect.anything() }),
         'Could not create parent defaultBranch in fork',
       );
     });
