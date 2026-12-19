@@ -41,7 +41,7 @@ export async function rebaseOnboardingBranch(
     branchName: getInheritedOrGlobal('onboardingBranch')!,
     // TODO #22198
     getFiles: () => [{ type: 'addition', path: configFile, contents }],
-    message: getOnboardingCommitMessage(config, configFile),
+    message: await getOnboardingCommitMessage(config, configFile),
     prTitle: getOnboardingPrTitle(config),
     dryRunMessage: 'DRY-RUN: Would rebase files in onboarding branch',
   });

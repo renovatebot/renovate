@@ -20,7 +20,7 @@ export async function createOnboardingBranch(
     branchName: getInheritedOrGlobal('onboardingBranch')!,
     // TODO #22198
     getFiles: () => [{ type: 'addition', path: configFile, contents }],
-    message: getOnboardingCommitMessage(config, configFile),
+    message: await getOnboardingCommitMessage(config, configFile),
     prTitle: getOnboardingPrTitle(config),
     force: true,
     dryRunMessage: 'DRY-RUN: Would commit files to onboarding branch',

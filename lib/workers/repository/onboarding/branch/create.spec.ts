@@ -2,8 +2,10 @@ import type { RenovateConfig } from '~test/util.ts';
 import { scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
+import { detectSemanticCommits } from '../../../../util/git/semantic.ts';
 import { createOnboardingBranch } from './create.ts';
 
+vi.mock('../../../../util/git/semantic.ts');
 vi.mock('./config.ts', () => ({
   getOnboardingConfigContents: () =>
     JSON.stringify({
@@ -15,6 +17,7 @@ describe('workers/repository/onboarding/branch/create', () => {
   let config: RenovateConfig;
 
   beforeEach(() => {
+    vi.mocked(detectSemanticCommits).mockResolvedValue('disabled');
     config = getConfig();
     GlobalConfig.set({
       onboardingBranch: config.onboardingBranch,
@@ -24,6 +27,16 @@ describe('workers/repository/onboarding/branch/create', () => {
   });
 
   describe('createOnboardingBranch', () => {
+    it('uses the detected commit convention for the onboarding commit', async () => {
+      vi.mocked(detectSemanticCommits).mockResolvedValueOnce('enabled');
+
+      await createOnboardingBranch(config);
+
+      expect(scm.commitAndPush).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'chore(deps): add renovate.json' }),
+      );
+    });
+
     it('applies the default commit message', async () => {
       await createOnboardingBranch(config);
       expect(scm.commitAndPush).toHaveBeenCalledExactlyOnceWith({
