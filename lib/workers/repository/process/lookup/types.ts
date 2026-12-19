@@ -35,6 +35,8 @@ export interface RollbackConfig {
 export interface LookupUpdateConfig
   extends RollbackConfig, FilterConfig, RangeConfig, RenovateConfig {
   currentVersion?: string;
+  /** @see ExtractedPackageRule.minimumReleaseAgeExtracted */
+  minimumReleaseAgeExtracted?: string | null;
   /** Whether the dependency should only be updated in the lockfile. */
   isLockfileOnly?: boolean;
 
@@ -92,6 +94,8 @@ export interface UpdateResult {
   versioning?: string;
   currentVersionAgeInDays?: number;
   currentVersionTimestamp?: Timestamp;
+  /** Timestamp of the newest version matching the current value, or null for an unversioned value. */
+  currentValueTimestamp?: Timestamp | null;
   vulnerabilityFixVersion?: string;
   vulnerabilityFixStrategy?: string;
   mostRecentTimestamp?: Timestamp | null;

@@ -7,7 +7,10 @@ import type {
 } from '../../../../modules/datasource/index.ts';
 import { getDigest } from '../../../../modules/datasource/index.ts';
 import type { LookupUpdate } from '../../../../modules/manager/types.ts';
-import { checkMinimumReleaseAge } from '../../../../util/minimum-release-age.ts';
+import {
+  checkMinimumReleaseAge,
+  hasMinimumReleaseAge,
+} from '../../../../util/minimum-release-age.ts';
 import type { Timestamp } from '../../../../util/timestamp.ts';
 import { withoutUrlCredentials } from '../../../../util/url.ts';
 import {
@@ -30,15 +33,8 @@ export function couldApplyMinimumReleaseAgeToDigest(
   config: LookupUpdateConfig,
   updateType: DigestLikeUpdate['updateType'],
 ): boolean {
-  // Match filterInternalChecks(): under `none` the user opted out of internal
-  // checks entirely, so do no merging, no package rules, no age check and no
-  // logging claiming an age check ran.
-  if (config.internalChecksFilter === 'none') {
-    return false;
-  }
-
   return (
-    isNonEmptyString(config.minimumReleaseAge) ||
+    hasMinimumReleaseAge(config) ||
     isNonEmptyString(config[updateType]?.minimumReleaseAge) ||
     !!config.packageRules?.some((rule) =>
       isNonEmptyString(rule.minimumReleaseAge),
@@ -57,6 +53,15 @@ export async function applyMinimumReleaseAgeToDigestUpdate(
   newestMatchingVersionTimestamp: Timestamp | null | undefined,
 ): Promise<void> {
   if (!couldApplyMinimumReleaseAgeToDigest(config, update.updateType)) {
+    return;
+  }
+
+  if (update.updateType === 'pinDigest' && !currentVersionWasResolved) {
+    res.currentValueTimestamp = null;
+  }
+
+  // Filtering can be disabled while branch stability still needs the timestamp.
+  if (config.internalChecksFilter === 'none') {
     return;
   }
 

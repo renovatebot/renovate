@@ -14,6 +14,7 @@ import {
   REPOSITORY_CHANGED,
 } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
+import { GithubTagsDatasource } from '../../../../modules/datasource/github-tags/index.ts';
 import * as _githubActionsArtifacts from '../../../../modules/manager/github-actions/artifacts.ts';
 import * as _managers from '../../../../modules/manager/index.ts';
 import * as _npmPostExtract from '../../../../modules/manager/npm/post-update/index.ts';
@@ -26,10 +27,12 @@ import type {
   PrDebugData,
 } from '../../../../modules/platform/index.ts';
 import { hashBody } from '../../../../modules/platform/pr-body.ts';
+import { id as githubActionsVersioningId } from '../../../../modules/versioning/github-actions/index.ts';
 import * as _repoCache from '../../../../util/cache/repository/index.ts';
 import * as _exec from '../../../../util/exec/index.ts';
 import type { FileChange, StatusResult } from '../../../../util/git/types.ts';
 import * as _mergeConfidence from '../../../../util/merge-confidence/index.ts';
+import { Result } from '../../../../util/result.ts';
 import * as _sanitize from '../../../../util/sanitize.ts';
 import type { Timestamp } from '../../../../util/timestamp.ts';
 import * as _limits from '../../../global/limits.ts';
@@ -39,6 +42,9 @@ import type {
   CacheFingerprintMatchResult,
 } from '../../../types.ts';
 import * as _changelog from '../../changelog/index.ts';
+import { lookupUpdates } from '../../process/lookup/index.ts';
+import type { LookupUpdateConfig } from '../../process/lookup/types.ts';
+import { branchifyUpgrades } from '../../updates/branchify.ts';
 import * as _prAutomerge from '../pr/automerge.ts';
 import type { ResultWithPr } from '../pr/index.ts';
 import * as _prWorker from '../pr/index.ts';
@@ -175,6 +181,7 @@ describe('workers/repository/update/branch/index', () => {
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       GlobalConfig.reset();
     });
 
@@ -260,6 +267,153 @@ describe('workers/repository/update/branch/index', () => {
         result: 'pending',
       });
     });
+
+    it.each`
+      internalChecksFilter | timestamp                     | packageRuleAge | prCreation       | state       | result
+      ${'strict'}          | ${'2026-09-24T00:00:00.000Z'} | ${undefined}   | ${'not-pending'} | ${'green'}  | ${'pending'}
+      ${'none'}            | ${'2026-09-24T00:00:00.000Z'} | ${undefined}   | ${'not-pending'} | ${'green'}  | ${'pending'}
+      ${'flexible'}        | ${'2026-09-30T12:00:00.000Z'} | ${undefined}   | ${'immediate'}   | ${'yellow'} | ${'pr-created'}
+      ${'none'}            | ${'2026-09-30T12:00:00.000Z'} | ${undefined}   | ${'immediate'}   | ${'yellow'} | ${'pr-created'}
+      ${'strict'}          | ${'2026-09-24T00:00:00.000Z'} | ${'14 days'}   | ${'immediate'}   | ${'yellow'} | ${'pr-created'}
+    `(
+      'creates a digest branch and publishes $state with $internalChecksFilter filtering and age override $packageRuleAge',
+      async ({
+        internalChecksFilter,
+        timestamp,
+        packageRuleAge,
+        prCreation,
+        state,
+        result,
+      }) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime('2026-10-01T00:00:00.000Z');
+        const packageRules = packageRuleAge
+          ? [{ matchNewValue: 'v7', minimumReleaseAge: packageRuleAge }]
+          : [];
+        const lookupConfig: LookupUpdateConfig = {
+          manager: 'github-actions',
+          depName: 'actions/checkout',
+          packageName: 'actions/checkout',
+          currentValue: 'v7',
+          currentDigest: fakeSha('current'),
+          datasource: GithubTagsDatasource.id,
+          versioning: githubActionsVersioningId,
+          minimumReleaseAge: '1 day',
+          minimumReleaseAgeBehaviour: 'timestamp-required',
+          rangeStrategy: 'bump',
+          internalChecksFilter,
+          packageRules,
+        };
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getReleases',
+        ).mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v7.0.0',
+              releaseTimestamp: '2020-01-01T00:00:00.000Z' as Timestamp,
+            },
+            { version: 'v7.0.1', releaseTimestamp: timestamp as Timestamp },
+          ],
+        });
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce(fakeSha('new'));
+        const lookupResult = await Result.wrap(
+          lookupUpdates(lookupConfig),
+        ).unwrapOrThrow();
+        expect(lookupResult.updates).toMatchObject([
+          { updateType: 'digest', newValue: 'v7', newDigest: fakeSha('new') },
+        ]);
+        expect(lookupResult.updates[0].pendingChecks).toBeUndefined();
+        expect(lookupResult.updates[0].releaseTimestamp).toBeUndefined();
+        expect(lookupResult.currentVersionTimestamp).toBe(
+          '2020-01-01T00:00:00.000Z',
+        );
+        const { branches } = await branchifyUpgrades(
+          {
+            ...getConfig(),
+            baseBranch: config.baseBranch,
+            errors: [],
+            warnings: [],
+            minimumReleaseAge: '1 day',
+            prCreation,
+            semanticCommits: 'disabled',
+            internalChecksFilter,
+            packageRules,
+          },
+          {
+            'github-actions': [
+              {
+                packageFile: '.github/workflows/test.yml',
+                deps: [
+                  {
+                    depName: lookupConfig.depName,
+                    packageName: lookupConfig.packageName,
+                    currentValue: lookupConfig.currentValue,
+                    currentDigest: lookupConfig.currentDigest,
+                    datasource: lookupConfig.datasource,
+                    versioning: lookupConfig.versioning,
+                    updates: lookupResult.updates,
+                    currentVersion: lookupResult.currentVersion,
+                    currentVersionTimestamp:
+                      lookupResult.currentVersionTimestamp,
+                    currentValueTimestamp: lookupResult.currentValueTimestamp,
+                  },
+                ],
+              },
+            ],
+          },
+        );
+        expect(branches).toHaveLength(1);
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: '.github/workflows/test.yml',
+              contents: codeBlock`
+              on: push
+              jobs:
+                test:
+                  runs-on: ubuntu-latest
+                  steps:
+                    - uses: actions/checkout@${fakeSha('new')} # v7
+            `,
+            },
+          ],
+        });
+        npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+        platform.getBranchStatus.mockResolvedValue('green');
+
+        const res = await branchWorker.processBranch({
+          ...config,
+          ...branches[0],
+        });
+
+        expect(res).toMatchObject({
+          branchExists: true,
+          updatesVerified: true,
+          commitSha,
+          result,
+        });
+        expect(platform.setBranchStatus).toHaveBeenCalledWith(
+          expect.objectContaining({
+            state,
+            context: 'renovate/stability-days',
+          }),
+        );
+        expect(lookupResult.currentValueTimestamp).toBe(timestamp);
+        expect(branches[0].upgrades[0]).toMatchObject({
+          currentValueTimestamp: timestamp,
+          minimumReleaseAge: packageRuleAge ?? '1 day',
+        });
+      },
+    );
 
     describe('if release is missing releaseTimestamp with minimumReleaseAge set', () => {
       it('skips branch if minimumReleaseAgeBehaviour=timestamp-required', async () => {
