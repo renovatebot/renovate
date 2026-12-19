@@ -33,6 +33,14 @@ describe('modules/manager/html/extract', () => {
             '<script type="text/javascript"\n            src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/16.3.2/umd/react-dom.production.min.js">',
         },
         {
+          currentValue: '6.26.0',
+          datasource: 'unpkg',
+          depName: 'babel-standalone',
+          packageName: 'babel-standalone',
+          replaceString:
+            '<script type="application/javascript" src="https://unpkg.com/babel-standalone@6.26.0/babel.js">',
+        },
+        {
           currentValue: '2.2.1',
           datasource: 'cdnjs',
           depName: 'react-transition-group',
@@ -81,6 +89,14 @@ describe('modules/manager/html/extract', () => {
             '<script src="https://cdnjs.cloudflare.com/ajax/libs/react-markdown/4.0.6/react-markdown.js">',
         },
         {
+          currentValue: '4.3.1',
+          datasource: 'unpkg',
+          depName: 'react-router-dom',
+          packageName: 'react-router-dom',
+          replaceString:
+            '<script src="https://unpkg.com/react-router-dom@4.3.1/umd/react-router-dom.min.js">',
+        },
+        {
           currentDigest: 'sha256-mpnrJ5DpEZZkwkE1ZgkEQQJW/46CSEh/STrZKOB/qoM=',
           currentValue: '0.18.0',
           datasource: 'cdnjs',
@@ -93,7 +109,53 @@ describe('modules/manager/html/extract', () => {
     });
   });
 
+  it('extracts unpkg dependencies', () => {
+    const content = `
+      <script src="https://unpkg.com/babel-standalone@6.26.0/babel.js"></script>
+      <script src="https://unpkg.com/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
+      <link href="https://unpkg.com/react@18.3.1/umd/react.production.min.js" />
+    `;
+
+    expect(extractPackageFile(content)).toEqual({
+      deps: [
+        {
+          datasource: 'unpkg',
+          depName: 'babel-standalone',
+          packageName: 'babel-standalone',
+          currentValue: '6.26.0',
+          replaceString:
+            '<script src="https://unpkg.com/babel-standalone@6.26.0/babel.js">',
+        },
+        {
+          datasource: 'unpkg',
+          depName: '@popperjs/core',
+          packageName: '@popperjs/core',
+          currentValue: '2.11.8',
+          replaceString:
+            '<script src="https://unpkg.com/@popperjs/core@2.11.8/dist/umd/popper.min.js">',
+        },
+        {
+          datasource: 'unpkg',
+          depName: 'react',
+          packageName: 'react',
+          currentValue: '18.3.1',
+          replaceString:
+            '<link href="https://unpkg.com/react@18.3.1/umd/react.production.min.js" />',
+        },
+      ],
+    });
+  });
+
   it('returns null', () => {
     expect(extractPackageFile(nothing)).toBeNull();
+  });
+
+  it('returns null when all tags are unsupported', () => {
+    const content = `
+      <script src="js/main.js"></script>
+      <link href="https://unpkg.com/bootstrap/dist/css/bootstrap.min.css" />
+    `;
+
+    expect(extractPackageFile(content)).toBeNull();
   });
 });
