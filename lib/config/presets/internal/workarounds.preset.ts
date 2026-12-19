@@ -27,6 +27,7 @@ export const presets: Record<string, Preset> = {
       'workarounds:helmDocs',
       'workarounds:guavaVariants',
       'workarounds:aospTagVersioning',
+      'workarounds:mendRenovateSelfHostedImageVersioning',
     ],
     overrideDescription: [
       'Apply crowd-sourced workarounds for known problems with packages.',
@@ -398,6 +399,31 @@ export const presets: Record<string, Preset> = {
         allowedVersions: '!/^200\\d{5}(\\.\\d+)?/',
         matchDatasources: ['maven', 'sbt-package'],
         matchPackageNames: ['commons-**'],
+      },
+    ],
+  },
+  mendRenovateSelfHostedImageVersioning: {
+    description:
+      'Use custom regex versioning for Mend Renovate Self-Hosted images',
+    packageRules: [
+      {
+        matchDatasources: ['docker'],
+        matchPackageNames: [
+          'ghcr.io/mend/renovate-ce',
+          'ghcr.io/mend/renovate-ee-server',
+          'ghcr.io/mend/renovate-ee-worker',
+          'ghcr.io/mend/renovate-web-server',
+          'mend/renovate-ce',
+          'mend/renovate-ee-server',
+          'mend/renovate-ee-worker',
+          'mend/renovate-web-server',
+          'docker.io/mend/renovate-ce',
+          'docker.io/mend/renovate-ee-server',
+          'docker.io/mend/renovate-ee-worker',
+          'docker.io/mend/renovate-web-server',
+        ],
+        versioning:
+          'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<prerelease>beta\\d+))?(?<compatibility>-full)?$',
       },
     ],
   },
