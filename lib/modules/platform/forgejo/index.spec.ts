@@ -28,7 +28,11 @@ import type {
   User,
 } from '../gitea/schema.ts';
 import type { EnsureIssueConfig, RepoParams } from '../index.ts';
+import * as _commit from './commit.ts';
 import * as forgejo from './index.ts';
+
+vi.mock('./commit.ts');
+const commit = vi.mocked(_commit);
 
 /**
  * latest tested forgejo version.
@@ -3216,6 +3220,87 @@ describe('modules/platform/forgejo/index', () => {
       await initFakePlatform(scope);
       await initFakeRepo(scope);
       await expect(forgejo.getJsonFile('file.json')).rejects.toThrow('unknown');
+    });
+  });
+
+  describe('commitFiles', () => {
+    const commitConfig = {
+      baseBranch: 'master',
+      branchName: 'renovate/foo',
+      files: [],
+      message: 'msg',
+    };
+
+    beforeEach(() => {
+      git.commitFiles.mockResolvedValue(fakeSha('git'));
+      commit.commitFiles.mockResolvedValue(fakeSha('api'));
+    });
+
+    it('uses git on Forgejo older than v16.0.0', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      const res = await forgejo.commitFiles(commitConfig);
+
+      expect(res).toBe(fakeSha('git'));
+      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
+      expect(commit.commitFiles).not.toHaveBeenCalled();
+    });
+
+    it('uses the contents API on Forgejo v16.0.0 and newer', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakePlatform(scope, '16.0.0-12-abcdef0+gitea-1.22.0');
+      await initFakeRepo(scope);
+
+      const res = await forgejo.commitFiles(commitConfig);
+
+      expect(res).toBe(fakeSha('api'));
+      expect(commit.commitFiles).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'some/repo',
+        commitConfig,
+      );
+      expect(git.commitFiles).not.toHaveBeenCalled();
+    });
+
+    it('uses git when no repository is initialized', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakePlatform(scope, '16.0.0');
+
+      const res = await forgejo.commitFiles(commitConfig);
+
+      expect(res).toBe(fakeSha('git'));
+      expect(commit.commitFiles).not.toHaveBeenCalled();
+    });
+
+    it('forgets the repository when initRepo fails', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakePlatform(scope, '16.0.0');
+      await initFakeRepo(scope);
+      scope
+        .get('/repos/other/repo')
+        .replyWithError(httpMock.error('getRepo()'));
+      await expect(
+        forgejo.initRepo({ repository: 'other/repo' }),
+      ).rejects.toThrow('getRepo()');
+
+      const res = await forgejo.commitFiles(commitConfig);
+
+      expect(res).toBe(fakeSha('git'));
+      expect(commit.commitFiles).not.toHaveBeenCalled();
+    });
+
+    it('forgets the version and repository on resetPlatform', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakePlatform(scope, '16.0.0');
+      await initFakeRepo(scope);
+      forgejo.resetPlatform();
+
+      const res = await forgejo.commitFiles(commitConfig);
+
+      expect(res).toBe(fakeSha('git'));
+      expect(commit.commitFiles).not.toHaveBeenCalled();
     });
   });
 });
