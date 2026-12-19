@@ -57,6 +57,24 @@ describe('workers/repository/process/lookup/filter', () => {
       ]);
     });
 
+    it('honors a semver range in allowedVersions with semver-partial versioning', () => {
+      const config = partial<FilterConfig>({ allowedVersions: '>=1.2.3' });
+      const releases = [
+        { version: '1.2.2' },
+        { version: '1.2.3' },
+        { version: '1.3.0' },
+      ];
+      expect(
+        filterVersions(
+          config,
+          '1.2.1',
+          '1.3.0',
+          releases,
+          allVersioning.get('semver-partial'),
+        ),
+      ).toEqual([{ version: '1.2.3' }, { version: '1.3.0' }]);
+    });
+
     it('should filter versions when allowedVersions templating is used', () => {
       const releases = [
         {

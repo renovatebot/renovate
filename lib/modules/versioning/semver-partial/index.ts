@@ -32,11 +32,13 @@ interface Range {
 
 function parseRange(input: string): Range | null {
   const stripped = massageValue(input);
-  const coerced = semver.coerce(stripped);
-  if (!coerced) {
+  const parsed = isPartialVersion(input.trim().toLowerCase())
+    ? semver.coerce(stripped)
+    : semver.parse(stripped);
+  if (!parsed) {
     return null;
   }
-  const { major, minor } = coerced;
+  const { major, minor } = parsed;
 
   if (regEx(/^\d+$/).test(stripped)) {
     return { major };
@@ -73,7 +75,7 @@ export function isPartialVersion(input: string): boolean {
 }
 
 function isValid(input: string): boolean {
-  return isLatest(input) || !!parseVersion(input) || !!parseRange(input);
+  return isLatest(input) || !!parseRange(input);
 }
 
 function isVersion(input: string | undefined | null): boolean {
