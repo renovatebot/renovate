@@ -3,7 +3,11 @@ import type { SemVer } from 'semver';
 import semver from 'semver';
 import stable from 'semver-stable';
 import { regEx } from '../../../util/regex.ts';
-import { coerceString, stripVersionPrefix } from '../../../util/string.ts';
+import {
+  coerceString,
+  hasVersionPrefix,
+  stripVersionPrefix,
+} from '../../../util/string.ts';
 import { isBreaking as semverIsBreaking } from '../semver/index.ts';
 import type { NewValueConfig, VersioningApi } from '../types.ts';
 
@@ -118,8 +122,8 @@ const startsWithNumberRegex = regEx(`^\\d`);
 
 function isSingleVersion(version: string): boolean {
   // Since coercion accepts ranges as well as versions, we have to manually
-  // check that the version string starts with either 'v' or a digit.
-  if (!version.startsWith('v') && !startsWithNumberRegex.exec(version)) {
+  // check that the version string starts with a version prefix or a digit.
+  if (!hasVersionPrefix(version) && !startsWithNumberRegex.exec(version)) {
     return false;
   }
 

@@ -169,6 +169,12 @@ describe('modules/versioning/semver-coerced/index', () => {
       expect(semverCoerced.isSingleVersion('01.02.03-alpha.1')).toBeTrue();
     });
 
+    it('returns true if version has a prefix', () => {
+      expect(semverCoerced.isSingleVersion('v1.2.3')).toBeTrue();
+      expect(semverCoerced.isSingleVersion('V1.2.3')).toBeTrue();
+      expect(semverCoerced.isSingleVersion('V1.2.3-alpha.1')).toBeTrue();
+    });
+
     it('returns false if equals', () => {
       expect(semverCoerced.isSingleVersion('=1.2.3')).toBeFalse();
       expect(semverCoerced.isSingleVersion('= 1.2.3')).toBeFalse();
@@ -311,39 +317,48 @@ describe('modules/versioning/semver-coerced/index', () => {
   });
 
   describe('getNewValue()', () => {
-    it('uses newVersion', () => {
-      expect(
-        semverCoerced.getNewValue({
-          currentValue: '=1.0.0',
-          rangeStrategy: 'bump',
-          currentVersion: '1.0.0',
-          newVersion: '1.1.0',
-        }),
-      ).toBe('1.1.0');
+    it.each`
+      currentValue    | rangeStrategy | currentVersion  | newVersion      | expected
+      ${'=1.0.0'}     | ${'bump'}     | ${'1.0.0'}      | ${'1.1.0'}      | ${'1.1.0'}
+      ${'1.0.0'}      | ${'auto'}     | ${'v1.0.0'}     | ${'v1.1.0'}     | ${'1.1.0'}
+      ${'1.0.0'}      | ${'auto'}     | ${'v1.0.0'}     | ${'1.1.0'}      | ${'1.1.0'}
+      ${'1.0.0'}      | ${'auto'}     | ${'1.0.0'}      | ${'v1.1.0'}     | ${'v1.1.0'}
+      ${'2025.12.31'} | ${'auto'}     | ${'2025.12.31'} | ${'2026.08.07'} | ${'2026.08.07'}
+      ${'2.7.1'}      | ${'auto'}     | ${'v2.7.1'}     | ${'v2.7.2'}     | ${'2.7.2'}
+      ${'2.7.1'}      | ${'auto'}     | ${'2.7.1'}      | ${'v2.7.2'}     | ${'v2.7.2'}
+      ${'v2.7.1'}     | ${'auto'}     | ${'v2.7.1'}     | ${'v2.7.2'}     | ${'v2.7.2'}
+      ${'v2.7.1'}     | ${'auto'}     | ${'v2.7.1'}     | ${'2.7.2'}      | ${'2.7.2'}
+      ${'v0.4.10'}    | ${'auto'}     | ${'v0.4.10'}    | ${'0.17.7'}     | ${'0.17.7'}
+      ${'V1.0.0'}     | ${'auto'}     | ${'V1.0.0'}     | ${'V1.1.0'}     | ${'V1.1.0'}
+    `(
+      'getNewValue("$currentValue", "$rangeStrategy", "$currentVersion", "$newVersion") === "$expected"',
+      ({
+        currentValue,
+        rangeStrategy,
+        currentVersion,
+        newVersion,
+        expected,
+      }) => {
+        expect(
+          semverCoerced.getNewValue({
+            currentValue,
+            rangeStrategy,
+            currentVersion,
+            newVersion,
+          }),
+        ).toBe(expected);
+      },
+    );
+
+    it('keeps a replacement version unchanged', () => {
       expect(
         semverCoerced.getNewValue({
           currentValue: '1.0.0',
           rangeStrategy: 'auto',
-          currentVersion: 'v1.0.0',
-          newVersion: 'v1.1.0',
+          newVersion: 'v2.0.0',
+          isReplacement: true,
         }),
-      ).toBe('1.1.0');
-      expect(
-        semverCoerced.getNewValue({
-          currentValue: '1.0.0',
-          rangeStrategy: 'auto',
-          currentVersion: 'v1.0.0',
-          newVersion: '1.1.0',
-        }),
-      ).toBe('1.1.0');
-      expect(
-        semverCoerced.getNewValue({
-          currentValue: '2025.12.31',
-          rangeStrategy: 'auto',
-          currentVersion: '2025.12.31',
-          newVersion: '2026.08.07',
-        }),
-      ).toBe('2026.08.07');
+      ).toBe('v2.0.0');
     });
   });
 
