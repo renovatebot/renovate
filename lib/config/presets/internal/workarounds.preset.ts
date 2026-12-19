@@ -1,5 +1,7 @@
 import type { Preset } from '../types.ts';
 
+const javaLtsVersions = '/^(?:8|11|17|21|25)(?:\\.|-|$)/';
+
 export const presets: Record<string, Preset> = {
   all: {
     extends: [
@@ -230,7 +232,7 @@ export const presets: Record<string, Preset> = {
     description: 'Limit Java runtime versions to LTS releases.',
     packageRules: [
       {
-        allowedVersions: '/^(?:8|11|17|21|25)(?:\\.|-|$)/',
+        allowedVersions: javaLtsVersions,
         description:
           'Limit Java runtime versions to LTS releases. To receive all major releases add `workarounds:javaLTSVersions` to the `ignorePresets` array.',
         matchDatasources: ['docker', 'java-version'],
@@ -251,7 +253,7 @@ export const presets: Record<string, Preset> = {
           'regex:^(?<major>\\d+)?(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?([\\._+](?<build>(\\d\\.?)+)(LTS)?)?(-(?<compatibility>.*))?$',
       },
       {
-        allowedVersions: '/^(?:8|11|17|21|25)(?:\\.|-|$)/',
+        allowedVersions: javaLtsVersions,
         description:
           'Limit Java runtime versions to LTS releases. To receive all major releases add `workarounds:javaLTSVersions` to the `ignorePresets` array.',
         matchDatasources: ['docker', 'java-version'],
@@ -335,6 +337,16 @@ export const presets: Record<string, Preset> = {
         matchPackageNames: [
           'bellsoft/hardened-liberica-runtime-container',
           'bellsoft/liberica-runtime-container',
+        ],
+      },
+      {
+        allowedVersions: javaLtsVersions,
+        description:
+          'Limit Red Hat Hardened OpenJDK images to Java LTS releases.',
+        matchDatasources: ['docker'],
+        matchPackageNames: [
+          'registry.access.redhat.com/hi/openjdk',
+          'registry.redhat.io/hi/openjdk',
         ],
       },
     ],

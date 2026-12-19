@@ -352,6 +352,71 @@ describe('config/presets/internal/workarounds', () => {
       );
     });
 
+    describe.each([
+      'registry.access.redhat.com/hi/openjdk',
+      'registry.redhat.io/hi/openjdk',
+    ])('%s', (packageName) => {
+      it.each(['24', '24-builder'])(
+        'updates %s to the next LTS with the same variant and precision',
+        async (currentValue) => {
+          const res = await applyPackageRules<
+            PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+          >({
+            datasource: 'docker',
+            packageName,
+            currentValue,
+            packageRules,
+            versioning: 'docker',
+          });
+          const versioning = versionings.get(res.versioning);
+          const candidates = [
+            '25',
+            '25-builder',
+            '25.0.2',
+            '25.0.2-builder',
+            '26',
+            '26-builder',
+          ];
+          expect(
+            candidates.filter(
+              (tag) =>
+                matchRegexOrGlob(tag, res.allowedVersions!) &&
+                versioning.isCompatible(tag, currentValue) &&
+                versioning.isGreaterThan(tag, currentValue),
+            ),
+          ).toEqual([currentValue === '24' ? '25' : '25-builder']);
+        },
+      );
+
+      it('preserves Red Hat versioning for timestamped releases', async () => {
+        const res = await applyPackageRules<
+          PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+        >({
+          datasource: 'docker',
+          packageName,
+          currentValue: '25.0.2-1776198841',
+          packageRules,
+          versioning: 'redhat',
+        });
+        expect(res.versioning).toBe('redhat');
+        expect(
+          matchRegexOrGlob('25.0.2-1776396888', res.allowedVersions!),
+        ).toBeTrue();
+      });
+    });
+
+    it('does not restrict unrelated Red Hat images', async () => {
+      const res = await applyPackageRules<
+        PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+      >({
+        datasource: 'docker',
+        packageName: 'registry.access.redhat.com/hi/nodejs',
+        currentValue: '24',
+        packageRules,
+      });
+      expect(res.allowedVersions).toBeUndefined();
+    });
+
     describe('eclipse-temurin four-part versions', () => {
       async function temurinVersioning(
         currentValue: string,
