@@ -59,6 +59,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'webpacker',
             managerData: { lineNumber: 13 },
             datasource: 'git-refs',
+            registryUrls: null,
             packageName: 'https://github.com/rails/webpacker',
             sourceUrl: 'https://github.com/rails/webpacker',
           },
@@ -74,6 +75,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'queue_classic',
             managerData: { lineNumber: 21 },
             datasource: 'git-refs',
+            registryUrls: null,
             packageName: 'https://github.com/rafaelfranca/queue_classic',
             sourceUrl: 'https://github.com/rafaelfranca/queue_classic',
             currentValue: 'update-pg',
@@ -98,6 +100,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'activerecord-jdbcsqlite3-adapter',
             managerData: { lineNumber: 35 },
             datasource: 'git-refs',
+            registryUrls: null,
             packageName: 'https://github.com/jruby/activerecord-jdbc-adapter',
             sourceUrl: 'https://github.com/jruby/activerecord-jdbc-adapter',
             currentValue: 'master',
@@ -216,6 +219,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'health_check',
             managerData: { lineNumber: 14 },
             datasource: 'git-refs',
+            registryUrls: null,
             packageName: 'https://github.com/ianheggie/health_check',
             sourceUrl: 'https://github.com/ianheggie/health_check',
             currentDigest: '0b799ead604f900ed50685e9b2d469cd2befba5b',
@@ -224,6 +228,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'http_parser.rb',
             managerData: { lineNumber: 15 },
             datasource: 'git-refs',
+            registryUrls: null,
             currentValue: "'~> 0.6'",
             packageName: 'https://github.com/tmm1/http_parser.rb',
             sourceUrl: 'https://github.com/tmm1/http_parser.rb',
@@ -233,6 +238,7 @@ describe('modules/manager/bundler/extract', () => {
             depName: 'json-ld',
             managerData: { lineNumber: 16 },
             datasource: 'git-refs',
+            registryUrls: null,
             packageName: 'https://github.com/ruby-rdf/json-ld.git',
             sourceUrl: 'https://github.com/ruby-rdf/json-ld',
             currentDigest: 'e742697a0906e74e8bb777ef98137bc3955d981d',
@@ -720,6 +726,36 @@ describe('modules/manager/bundler/extract', () => {
     });
   });
 
+  it('keeps Gemfile sources out of git dependency lookups', async () => {
+    const content = codeBlock`
+      source 'https://rubygems.org'
+      gem 'danger', git: 'https://github.com/danger/danger.git', tag: '9.5.3'
+      source 'https://gems.example.com' do
+        gem 'private_gem'
+        gem 'rails', github: 'rails/rails'
+        group :test do
+          gem 'rspec', github: 'rspec/rspec'
+          gem 'test_gem'
+        end
+      end
+    `;
+
+    const res = await extractPackageFile(content);
+
+    expect(res?.registryUrls).toEqual(['https://rubygems.org']);
+    expect(
+      Object.fromEntries(
+        res!.deps.map((dep) => [dep.depName, dep.registryUrls]),
+      ),
+    ).toEqual({
+      danger: null,
+      private_gem: ['https://gems.example.com'],
+      rails: null,
+      rspec: null,
+      test_gem: ['https://gems.example.com'],
+    });
+  });
+
   it('skips sourceUrl for a non-http git ref in Gemfile', async () => {
     const sshGitRefGemfile = codeBlock`
       gem 'foo', git: 'git@github.com:foo/foo.git', tag: 'v1.0.0'
@@ -765,7 +801,7 @@ describe('modules/manager/bundler/extract', () => {
     fs.readLocalFile.mockResolvedValueOnce(rubyInSourceBlockGemfile);
     const res = await extractPackageFile(rubyInSourceBlockGemfile, 'Gemfile');
     expect(res?.deps).toMatchObject([
-      { depName: 'ruby', currentValue: '2.7.1' },
+      { depName: 'ruby', currentValue: '2.7.1', registryUrls: null },
     ]);
     expect(res?.deps[0].managerData?.lineNumber).toBeNaN();
   });
