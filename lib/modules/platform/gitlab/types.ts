@@ -24,6 +24,7 @@ export interface GitlabPr extends Pr {
   headPipelineStatus?: string;
   headPipelineSha?: string;
   headPipelineSource?: string;
+  headPipelineRef?: string;
 }
 
 export interface UpdateMergeRequest {
