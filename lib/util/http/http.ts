@@ -27,7 +27,7 @@ import { applyHostGuard } from './host-guard.ts';
 import { applyHostRule, findMatchingRule } from './host-rules.ts';
 import { getQueue } from './queue.ts';
 import { getRetryAfter, wrapWithRetry } from './retry-after.ts';
-import { isNotModified } from './status.ts';
+import { isNotModified, isRateLimited } from './status.ts';
 import { getThrottle } from './throttle.ts';
 import type {
   GotOptions,
@@ -318,12 +318,16 @@ export abstract class HttpBase<
       const queuedTask = queue ? () => queue.add(throttledTask) : throttledTask;
 
       const { maxRetryAfter = 60 } = hostRule;
+      // like the `got` retries above, the backoff is off in tests, so that the
+      // many specs which expect an immediate 429 failure do not wait for it
+      const backoffBase = getEnv().NODE_ENV === 'test' ? null : undefined;
       function httpTask(): Promise<HttpResponse<unknown>> {
         return wrapWithRetry(
           queuedTask,
           fetchHref,
           getRetryAfter,
           maxRetryAfter,
+          backoffBase,
         );
       }
 
@@ -459,7 +463,12 @@ export abstract class HttpBase<
     return parsedUrl;
   }
 
-  protected calculateRetryDelay({ computedValue }: RetryObject): number {
+  protected calculateRetryDelay({ error, computedValue }: RetryObject): number {
+    // a 429 is retried with a delay by `wrapWithRetry`, so `got` must not add
+    // its own quick retries on top of it
+    if (isRateLimited(error)) {
+      return 0;
+    }
     return computedValue;
   }
 

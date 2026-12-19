@@ -1,4 +1,5 @@
 import dnsPromises from 'node:dns/promises';
+import _timers from 'node:timers/promises';
 import { ZodError, z } from 'zod/v4';
 import * as httpMock from '~test/http-mock.ts';
 import { logger } from '~test/util.ts';
@@ -29,6 +30,9 @@ vi.mock('node:dns/promises', () => ({
 vi.mock('../../proxy.ts', () => ({
   hasProxy: vi.fn(),
 }));
+vi.mock('timers/promises');
+
+const timers = vi.mocked(_timers);
 
 const baseUrl = 'http://renovate.com';
 
@@ -809,6 +813,69 @@ describe('util/http/index', () => {
         statusCode: 200,
       });
       expect(httpMock.allUsed()).toBeTrue();
+    });
+
+    describe('429 without Retry-After', () => {
+      function delays(): unknown[] {
+        return timers.setTimeout.mock.calls.map(([ms]) => ms);
+      }
+
+      it('waits 10 s before the retry, without a quick retry from got', async () => {
+        // got would retry a 429 after about 1 s, and take the 200 below
+        httpMock
+          .scope(baseUrl)
+          .get('/test')
+          .reply(429, { errors: [{ code: 'TOOMANYREQUESTS' }] })
+          .get('/test')
+          .reply(200, 'ok');
+
+        const res = await http.get(`${baseUrl}/test`);
+
+        expect(res).toMatchObject({ statusCode: 200, body: 'ok' });
+        expect(delays()).toEqual([10_000]);
+        expect(httpMock.allUsed()).toBeTrue();
+      });
+
+      it('sends 3 requests in total, not 3 times got retries', async () => {
+        httpMock
+          .scope(baseUrl)
+          .get('/test')
+          .times(3)
+          .reply(429, { errors: [{ code: 'TOOMANYREQUESTS' }] });
+
+        await expect(http.get(`${baseUrl}/test`)).rejects.toMatchObject({
+          response: { statusCode: 429 },
+        });
+
+        expect(delays()).toEqual([10_000, 20_000]);
+        expect(httpMock.allUsed()).toBeTrue();
+      });
+
+      it('waits for the Retry-After value, as before', async () => {
+        httpMock
+          .scope(baseUrl)
+          .get('/test')
+          .reply(429, '', { 'retry-after': '3' })
+          .get('/test')
+          .reply(200, 'ok');
+
+        const res = await http.get(`${baseUrl}/test`);
+
+        expect(res.statusCode).toBe(200);
+        expect(delays()).toEqual([3000]);
+      });
+
+      it('does not retry a 429 when the backoff exceeds maxRetryAfter', async () => {
+        hostRules.add({ matchHost: 'renovate.com', maxRetryAfter: 5 });
+        httpMock.scope(baseUrl).get('/test').reply(429, '');
+
+        await expect(http.get(`${baseUrl}/test`)).rejects.toMatchObject({
+          response: { statusCode: 429 },
+        });
+
+        expect(delays()).toEqual([]);
+        expect(httpMock.allUsed()).toBeTrue();
+      });
     });
   });
 
