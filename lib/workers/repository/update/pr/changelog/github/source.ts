@@ -1,6 +1,8 @@
 import changelogFilenameRegex from 'changelog-filename-regex';
 import { GlobalConfig } from '../../../../../../config/global.ts';
 import { logger } from '../../../../../../logger/index.ts';
+import { getReleases } from '../../../../../../modules/platform/github/releases.ts';
+import { getTags } from '../../../../../../modules/platform/github/tags.ts';
 import type {
   GithubGitBlob,
   GithubGitTree,
@@ -197,5 +199,42 @@ export class GitHubChangeLogSource extends ChangeLogSource {
       }),
     );
     return result;
+  }
+
+  override async getRefreshedReleaseList(
+    project: ChangeLogProject,
+  ): Promise<ChangeLogNotes[]> {
+    logger.trace('github.getRefreshedReleaseList()');
+    const notesSourceUrl = joinUrlParts(
+      project.apiBaseUrl,
+      'repos',
+      project.repository,
+      'releases',
+    );
+    const releases = await getReleases(this.http, project.repository, {
+      baseUrl: project.apiBaseUrl,
+      memCache: false,
+    });
+    return releases
+      .filter(({ draft }) => !draft)
+      .map(({ html_url: url, id: releaseId, tag_name: tag, name, body }) => ({
+        url,
+        notesSourceUrl,
+        id: releaseId,
+        tag,
+        name,
+        body,
+      }));
+  }
+
+  override async getRefreshedTags(
+    endpoint: string,
+    repository: string,
+  ): Promise<string[]> {
+    logger.trace('github.getRefreshedTags()');
+    return await getTags(this.http, repository, {
+      baseUrl: endpoint,
+      memCache: false,
+    });
   }
 }
