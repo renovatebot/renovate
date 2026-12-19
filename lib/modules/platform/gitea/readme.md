@@ -31,6 +31,10 @@ The PAT should have these permissions:
 
 If you use Gitea packages, add the `read:packages` scope.
 
+With the default `rebaseWhen=auto`, Renovate rebases branches that are behind a base branch protected with "Block merge if pull request is outdated".
+To detect this setting, Renovate reads the repository's branch protection rules, which Gitea only shows to repository admins.
+If the Renovate account is not an admin of the repository, Renovate does not detect this setting.
+
 ## Unsupported platform features/concepts
 
 - **Adding reviewers to PRs not supported**: Gitea versions older than `v1.14.0` do not have the required API.

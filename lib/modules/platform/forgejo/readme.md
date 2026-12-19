@@ -27,6 +27,10 @@ The PAT should have these permissions:
 
 If you use Forgejo packages, add the `read:packages` scope.
 
+With the default `rebaseWhen=auto`, Renovate rebases branches that are behind a base branch protected with "Block merge if pull request is outdated".
+To detect this setting, Renovate reads the repository's branch protection rules, which Forgejo only shows to repository admins.
+If the Renovate account is not an admin of the repository, Renovate does not detect this setting.
+
 ## Unsupported platform features/concepts
 
 - **`platformAutomerge` (`true` by default) for platform-native automerge not supported**: Forgejo versions older than v10.0.0 do not support required branch autodelete for automerge.

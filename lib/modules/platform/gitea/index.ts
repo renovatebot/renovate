@@ -16,7 +16,11 @@ import { parseJson } from '../../../util/common.ts';
 import { getEnv } from '../../../util/env.ts';
 import * as git from '../../../util/git/index.ts';
 import { GiteaHttp, setBaseUrl } from '../../../util/http/gitea.ts';
-import { isConflict, isNotFound } from '../../../util/http/status.ts';
+import {
+  isConflict,
+  isForbidden,
+  isNotFound,
+} from '../../../util/http/status.ts';
 import { map } from '../../../util/promises.ts';
 import { sanitize } from '../../../util/sanitize.ts';
 import { ensureTrailingSlash, joinUrlParts } from '../../../util/url.ts';
@@ -62,6 +66,7 @@ import {
   getMergeMethod,
   getRepoUrl,
   isAllowed,
+  matchesBranchProtection,
   platformDisplayName,
   smartLinks,
   toRenovatePR,
@@ -85,6 +90,8 @@ interface GiteaRepoConfig {
   hasIssuesEnabled: boolean;
   isOrgRepo: boolean;
   orgName: string;
+  /** Cached `getBranchForceRebase()` results, keyed by base branch. */
+  branchForceRebase?: Record<string, boolean>;
 }
 
 export const id = 'gitea';
@@ -512,6 +519,37 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
       }
 
       return helper.toRenovateStatusMapping[ccs.worstStatus];
+    },
+
+    async getBranchForceRebase(branchName: string): Promise<boolean> {
+      config.branchForceRebase ??= {};
+      const cached = config.branchForceRebase[branchName];
+      if (cached !== undefined) {
+        return cached;
+      }
+
+      let forceRebase = false;
+      try {
+        const rules = await helper.getBranchProtections(
+          http,
+          config.repository,
+        );
+        // The server lists the rules in the order it applies them, and only
+        // the first matching rule protects the branch.
+        const rule = rules.find((r) => matchesBranchProtection(r, branchName));
+        forceRebase = rule?.block_on_outdated_branch === true;
+      } catch (err) {
+        if (!isForbidden(err) && !isNotFound(err)) {
+          throw err;
+        }
+        logger.once.debug(
+          { err },
+          `Branch protection: Do not have permissions to detect branch protection for ${branchName}`,
+        );
+      }
+
+      config.branchForceRebase[branchName] = forceRebase;
+      return forceRebase;
     },
 
     async getBranchStatusCheck(
@@ -1189,6 +1227,7 @@ export const {
   ensureIssueClosing,
   findIssue,
   findPr,
+  getBranchForceRebase,
   getBranchPr,
   getBranchStatus,
   getBranchStatusCheck,
