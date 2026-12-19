@@ -142,7 +142,11 @@ describe('modules/datasource/dotnet-version/index', () => {
           version: '6.0.100-preview.1.21103.13',
           releaseTimestamp: '2021-02-17T00:00:00.000Z',
         },
-        { version: '6.0.401', releaseTimestamp: '2022-09-13T00:00:00.000Z' },
+        {
+          version: '6.0.401',
+          releaseTimestamp: '2022-09-13T00:00:00.000Z',
+          isSecurityRelease: true,
+        },
         { version: '6.0.304', releaseTimestamp: '2022-09-13T00:00:00.000Z' },
         { version: '6.0.109', releaseTimestamp: '2022-09-13T00:00:00.000Z' },
         {
@@ -154,6 +158,9 @@ describe('modules/datasource/dotnet-version/index', () => {
           releaseTimestamp: '2022-09-14T00:00:00.000Z',
         },
       ]);
+      expect(
+        res?.releases.find(({ version }) => version === '6.0.100'),
+      ).not.toHaveProperty('isSecurityRelease');
     });
 
     it('returns real data for runtime', async () => {
@@ -193,7 +200,11 @@ describe('modules/datasource/dotnet-version/index', () => {
           version: '6.0.0-preview.1.21102.12',
           releaseTimestamp: '2021-02-17T00:00:00.000Z',
         },
-        { version: '6.0.9', releaseTimestamp: '2022-09-13T00:00:00.000Z' },
+        {
+          version: '6.0.9',
+          releaseTimestamp: '2022-09-13T00:00:00.000Z',
+          isSecurityRelease: true,
+        },
         {
           version: '7.0.0-preview.1.22076.8',
           releaseTimestamp: '2022-02-17T00:00:00.000Z',

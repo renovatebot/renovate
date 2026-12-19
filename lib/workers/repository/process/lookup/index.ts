@@ -41,7 +41,7 @@ import {
 } from './digest.ts';
 import { filterVersions } from './filter.ts';
 import { filterInternalChecks } from './filter-checks.ts';
-import { generateUpdate } from './generate.ts';
+import { generateUpdate, hasSecurityRelease } from './generate.ts';
 import { resolveRangeStrategy } from './range-strategy.ts';
 import { getRollbackUpdate } from './rollback.ts';
 import { calculateMostRecentTimestamp } from './timestamps.ts';
@@ -470,6 +470,17 @@ export async function lookupUpdates(
           release,
           allReleaseVersions,
         );
+        if (
+          hasSecurityRelease(
+            versioningApi,
+            dependency.releases,
+            config.lockedVersion ?? currentVersion,
+            currentVersionTimestamp,
+            release,
+          )
+        ) {
+          update.isSecurityRelease = true;
+        }
 
         // An update between two pseudo-versions of the same module changes the
         // commit and nothing else, so it is a digest update - see #29034

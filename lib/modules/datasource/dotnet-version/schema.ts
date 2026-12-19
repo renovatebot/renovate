@@ -18,6 +18,7 @@ export const ReleasesIndex = z
 const ReleaseBase = z.object({
   'release-date': MaybeTimestamp,
   'release-notes': z.string(),
+  security: z.boolean().optional().catch(undefined),
 });
 const ReleaseDetails = z.object({
   version: z.string(),
@@ -37,11 +38,13 @@ export const DotnetSdkReleases = z
         sdks,
         'release-date': releaseTimestamp,
         'release-notes': changelogUrl,
+        security,
       }) =>
         sdks.map(({ version }) => ({
           version,
           releaseTimestamp,
           changelogUrl,
+          ...(security && { isSecurityRelease: true }),
         })),
     ),
   );
@@ -60,6 +63,12 @@ export const DotnetRuntimeReleases = z
         runtime: { version },
         'release-date': releaseTimestamp,
         'release-notes': changelogUrl,
-      }) => ({ version, releaseTimestamp, changelogUrl }),
+        security,
+      }) => ({
+        version,
+        releaseTimestamp,
+        changelogUrl,
+        ...(security && { isSecurityRelease: true }),
+      }),
     ),
   );

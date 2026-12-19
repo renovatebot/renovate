@@ -71,6 +71,7 @@ describe('modules/datasource/node-version/index', () => {
           {
             version: 'v14.17.6',
             isStable: true,
+            isSecurityRelease: true,
             releaseTimestamp: '2021-08-30T00:00:00.000Z',
           },
           { version: 'v16.0.0', isStable: false },
