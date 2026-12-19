@@ -47,7 +47,7 @@ import { getRepoFile } from './files.ts';
 import * as helper from './gitea-helper.ts';
 import { lookupLabelByName } from './labels.ts';
 import { GiteaPrCache } from './pr-cache.ts';
-import type { Comment, Label, Repo } from './schema.ts';
+import type { Comment, Label, PR, Repo } from './schema.ts';
 import { PRMergeMethod } from './schema.ts';
 import type {
   AllowedMergeMethods,
@@ -542,7 +542,16 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         logger.debug('Returning from cached PRs');
       } else {
         logger.debug('PR not found in cached PRs - trying to fetch directly');
-        const gpr = await helper.getPR(http, config.repository, number);
+        let gpr: PR;
+        try {
+          gpr = await helper.getPR(http, config.repository, number);
+        } catch (err) {
+          if (isNotFound(err)) {
+            logger.debug(`PR #${number} not found`);
+            return null;
+          }
+          throw err;
+        }
         pr = toRenovatePR(gpr, botUserName);
 
         // Add pull request to cache for further lookups / queries
@@ -758,12 +767,22 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         }
       }
 
-      const gpr = await helper.updatePR(
-        http,
-        config.repository,
-        number,
-        prUpdateParams,
-      );
+      let gpr: PR;
+      try {
+        gpr = await helper.updatePR(
+          http,
+          config.repository,
+          number,
+          prUpdateParams,
+        );
+      } catch (err) {
+        if (isNotFound(err)) {
+          // PR was deleted on the server, drop it so it isn't found again
+          logger.debug(`PR #${number} not found, removing it from the cache`);
+          await prCache.removePr(number);
+        }
+        throw err;
+      }
       const pr = toRenovatePR(gpr, botUserName);
       if (pr) {
         await prCache.setPr(pr);
