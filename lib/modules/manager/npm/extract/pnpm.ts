@@ -1,4 +1,3 @@
-import { parsePkgAndParentSelector } from '@pnpm/parse-overrides';
 import {
   isNonEmptyObject,
   isNullOrUndefined,
@@ -35,6 +34,7 @@ import type { PnpmCatalogs, PnpmWorkspaceFile } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { extractCatalogDeps } from './common/catalogs.ts';
 import { extractDependency } from './common/dependency.ts';
+import { getPnpmOverridePackageName } from './common/override-selector.ts';
 import type { Catalog, LockFile } from './types.ts';
 
 function isPnpmLockfile(obj: any): obj is PnpmLockFile {
@@ -288,9 +288,14 @@ export async function extractPnpmWorkspaceFile(
     for (const [overridesKey, overridesVal] of Object.entries(
       workspaceFile.overrides,
     )) {
-      // flat syntax: `parent>parent>child`
-      const packageName =
-        parsePkgAndParentSelector(overridesKey).targetPkg.name;
+      const packageName = getPnpmOverridePackageName(overridesKey);
+      if (!packageName) {
+        logger.debug(
+          { packageFile, overridesKey },
+          'Skipping invalid pnpm override selector',
+        );
+        continue;
+      }
       const depType = pnpmWorkspaceOverrides;
       deps.push({
         depName: overridesKey,
