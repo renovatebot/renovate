@@ -107,7 +107,7 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
       if (temurinJdkMatches) {
         return {
           datasource: JavaVersionDatasource.id,
-          packageName: 'java-jdk',
+          packageName: 'temurin-jdk',
           currentValue: temurinJdkMatches.version,
           ...shortJavaVersioning(temurinJdkMatches.version),
         };

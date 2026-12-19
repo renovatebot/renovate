@@ -3,7 +3,7 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { adoptiumRegistryUrl, getAdoptiumReleases } from './adoptium.ts';
-import { datasource, parsePackage } from './common.ts';
+import { datasource, getVendor, parsePackage } from './common.ts';
 import { getGraalvmReleases, graalvmRegistryUrl } from './graalvm.ts';
 
 export class JavaVersionDatasource extends Datasource {
@@ -14,13 +14,13 @@ export class JavaVersionDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(packageName: string): string[] {
-    return packageName.includes('oracle-graalvm')
-      ? [graalvmRegistryUrl]
-      : [adoptiumRegistryUrl];
+    return getVendor(packageName) === 'adoptium'
+      ? [adoptiumRegistryUrl]
+      : [graalvmRegistryUrl];
   }
 
   override supportsCustomRegistry(packageName: string): boolean {
-    return packageName.includes('oracle-graalvm');
+    return getVendor(packageName) !== 'adoptium';
   }
 
   private async fetchReleases({
@@ -34,7 +34,9 @@ export class JavaVersionDatasource extends Datasource {
     );
 
     try {
-      if (pkgConfig.vendor === 'oracle-graalvm') {
+      // GraalVM and Temurin versions come from mise's own Java catalog, so
+      // they match what `mise ls-remote java` lists
+      if (pkgConfig.vendor !== 'adoptium') {
         const effectiveRegistryUrl = registryUrl ?? graalvmRegistryUrl;
         return await getGraalvmReleases(
           this.http,
