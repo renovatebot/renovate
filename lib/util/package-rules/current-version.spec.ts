@@ -5,6 +5,34 @@ describe('util/package-rules/current-version', () => {
   const matcher = new CurrentVersionMatcher();
 
   describe('match', () => {
+    it.each`
+      versioning          | currentVersion   | matchCurrentVersion | expected
+      ${'semver-coerced'} | ${'v2026.10.16'} | ${'<2026.10.17'}    | ${true}
+      ${'semver-coerced'} | ${'v2026.10.17'} | ${'<2026.10.17'}    | ${false}
+      ${'semver-coerced'} | ${'2026.10.18'}  | ${'<2026.10.17'}    | ${false}
+      ${'semver-coerced'} | ${'1.29.2'}      | ${'>=1.29.2'}       | ${true}
+      ${'semver-coerced'} | ${'v1.29.1'}     | ${'>=1.29.2'}       | ${false}
+      ${'semver-coerced'} | ${'v1.2.3'}      | ${'v1.2.3'}         | ${true}
+      ${'semver-coerced'} | ${'1.2.4'}       | ${'1.2.3'}          | ${false}
+      ${'semver-coerced'} | ${'1.5.0'}       | ${'1.x'}            | ${true}
+      ${'semver-coerced'} | ${'3.0.0'}       | ${'1.x'}            | ${false}
+      ${'semver-coerced'} | ${'1.5.0'}       | ${'1 || 2'}         | ${true}
+      ${'semver-coerced'} | ${'3.0.0'}       | ${'1 || 2'}         | ${false}
+      ${undefined}        | ${'1.29.1'}      | ${'<1.29.2'}        | ${true}
+      ${undefined}        | ${'1.29.2'}      | ${'<1.29.2'}        | ${false}
+      ${undefined}        | ${'1.2.3'}       | ${'1.2.3'}          | ${true}
+    `(
+      'matches range $matchCurrentVersion against $currentVersion with $versioning versioning',
+      ({ versioning, currentVersion, matchCurrentVersion, expected }) => {
+        expect(
+          matcher.matches(
+            { versioning, currentValue: currentVersion, currentVersion },
+            { matchCurrentVersion },
+          ),
+        ).toBe(expected);
+      },
+    );
+
     it('returns true for null versioning', () => {
       const result = matcher.matches(
         {
