@@ -739,6 +739,12 @@ describe('modules/platform/gitea/gitea-helper', () => {
           expected: 'unknown',
         },
         {
+          id: 123,
+          status: 'skipped',
+          created_at: '2020-03-25T01:30:00Z',
+          expected: 'skipped',
+        },
+        {
           id: 124,
           status: 'pending',
           created_at: '2020-03-25T03:00:00Z',
@@ -757,7 +763,7 @@ describe('modules/platform/gitea/gitea-helper', () => {
           expected: 'failure',
         },
         {
-          id: 123,
+          id: 121,
           status: 'success',
           created_at: '2020-03-25T02:00:00Z',
           expected: 'failure',

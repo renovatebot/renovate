@@ -168,7 +168,15 @@ export const Comment = z.object({
 export type Comment = z.infer<typeof Comment>;
 
 export const CommitStatusType = z
-  .enum(['pending', 'success', 'error', 'failure', 'warning', 'unknown'])
+  .enum([
+    'pending',
+    'success',
+    'error',
+    'failure',
+    'warning',
+    'skipped',
+    'unknown',
+  ])
   .catch('unknown');
 export type CommitStatusType = z.infer<typeof CommitStatusType>;
 
