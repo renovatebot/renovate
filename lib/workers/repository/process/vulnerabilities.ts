@@ -642,6 +642,21 @@ export class Vulnerabilities {
       return null;
     }
 
+    const severityDetails = this.extractSeverityDetails(
+      vulnerability,
+      affected,
+    );
+    const { osvVulnerabilitySeverities } = packageFileConfig;
+    const severity = severityDetails.severityLevel.toLowerCase();
+    if (
+      osvVulnerabilitySeverities &&
+      !osvVulnerabilitySeverities.includes(
+        severity === 'moderate' ? 'medium' : severity,
+      )
+    ) {
+      return null;
+    }
+
     // Prefer the `versioning` already assigned to the dependency by its manager
     const versioning = depVersioning ?? getDefaultVersioning(datasource);
 
@@ -652,11 +667,6 @@ export class Vulnerabilities {
       },
 
       `Setting allowed version ${fixedVersion} to fix vulnerability ${vulnerability.id} in ${packageName} ${depVersion}`,
-    );
-
-    const severityDetails = this.extractSeverityDetails(
-      vulnerability,
-      affected,
     );
 
     return {
@@ -773,6 +783,8 @@ export class Vulnerabilities {
     let score = 'Unknown';
 
     const cvssVector =
+      affected.severity?.find((e) => e.type === 'CVSS_V4')?.score ??
+      affected.severity?.find((e) => e.type === 'CVSS_V3')?.score ??
       vulnerability.severity?.find((e) => e.type === 'CVSS_V4')?.score ??
       vulnerability.severity?.find((e) => e.type === 'CVSS_V3')?.score ??
       (affected.database_specific?.cvss as string); // RUSTSEC
