@@ -112,6 +112,10 @@ describe('workers/repository/update/pr/index', () => {
           { pr: pr.number, prTitle },
           'PR created',
         );
+        expect(logger.logger.trace).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'DRY-RUN: Generated PR body',
+        );
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -524,6 +528,10 @@ describe('workers/repository/update/pr/index', () => {
           { pr: changedPr.number, prTitle },
           `PR updated`,
         );
+        expect(logger.logger.trace).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'DRY-RUN: Generated PR body',
+        );
         expect(prCache.setPrCache).toHaveBeenCalled();
       });
 
@@ -600,14 +608,16 @@ describe('workers/repository/update/pr/index', () => {
     });
 
     describe('dry-run', () => {
+      const generatedBody = 'Generated PR body\n\n- Dependency update';
+
       beforeEach(() => {
         GlobalConfig.set({ dryRun: 'full' });
       });
 
       it('dry-runs PR creation', async () => {
-        platform.createPr.mockResolvedValueOnce(pr);
+        prBody.getPrBody.mockReturnValueOnce(generatedBody);
 
-        const res = await ensurePr(config);
+        const res = await ensurePr({ ...config, labels: ['dependency'] });
 
         expect(res).toEqual({
           type: 'with-pr',
@@ -618,23 +628,54 @@ describe('workers/repository/update/pr/index', () => {
         expect(platform.createPr).not.toHaveBeenCalled();
 
         expect(logger.logger.info).toHaveBeenCalledWith(
-          { labels: ['new_label'] },
+          { labels: ['dependency'] },
           `DRY-RUN: Would create PR: ${prTitle}`,
+        );
+        expect(logger.logger.trace).toHaveBeenCalledWith(
+          { prBody: generatedBody },
+          'DRY-RUN: Generated PR body',
         );
       });
 
-      it('dry-runs PR update', async () => {
-        const changedPr: Pr = { ...pr, title: 'Another title' };
-        platform.getBranchPr.mockResolvedValueOnce(changedPr);
+      it.each`
+        changedField | existingTitle      | newBody
+        ${'body'}    | ${prTitle}         | ${generatedBody}
+        ${'title'}   | ${'Another title'} | ${body}
+      `(
+        'dry-runs PR update when the $changedField changes',
+        async ({ existingTitle, newBody }) => {
+          const existingPr = { ...pr, title: existingTitle };
+          platform.getBranchPr.mockResolvedValueOnce(existingPr);
+          prBody.getPrBody.mockReturnValueOnce(newBody);
+
+          const res = await ensurePr(config);
+
+          expect(res).toEqual({ type: 'with-pr', pr: existingPr });
+          expect(platform.updatePr).not.toHaveBeenCalled();
+          expect(platform.createPr).not.toHaveBeenCalled();
+
+          expect(logger.logger.info).toHaveBeenCalledWith(
+            `DRY-RUN: Would update PR #${pr.number}`,
+          );
+          expect(logger.logger.trace).toHaveBeenCalledWith(
+            { prBody: newBody },
+            'DRY-RUN: Generated PR body',
+          );
+        },
+      );
+
+      it('skips logging the body when the PR does not need updating', async () => {
+        platform.getBranchPr.mockResolvedValueOnce(pr);
 
         const res = await ensurePr(config);
 
-        expect(res).toEqual({ type: 'with-pr', pr: changedPr });
-        expect(platform.updatePr).not.toHaveBeenCalled();
-        expect(platform.createPr).not.toHaveBeenCalled();
-
-        expect(logger.logger.info).toHaveBeenCalledWith(
+        expect(res).toEqual({ type: 'with-pr', pr });
+        expect(logger.logger.info).not.toHaveBeenCalledWith(
           `DRY-RUN: Would update PR #${pr.number}`,
+        );
+        expect(logger.logger.trace).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'DRY-RUN: Generated PR body',
         );
       });
 
