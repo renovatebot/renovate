@@ -28,6 +28,7 @@ import type {
   EnsureCommentConfig,
   EnsureCommentRemovalConfig,
   EnsureIssueConfig,
+  FileOwnerRule,
   FindPRConfig,
   Issue,
   MergePRConfig,
@@ -43,6 +44,7 @@ import type {
 } from '../types.ts';
 import { repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
+import { extractRulesFromCodeOwnersLines as parseCodeOwners } from './code-owners.ts';
 import { getRepoFile } from './files.ts';
 import * as helper from './gitea-helper.ts';
 import { lookupLabelByName } from './labels.ts';
@@ -1126,6 +1128,10 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
       return smartTruncate(smartLinks(prBody), maxBodyLength());
     },
 
+    extractRulesFromCodeOwnersLines(cleanedLines: string[]): FileOwnerRule[] {
+      return parseCodeOwners(cleanedLines, config.orgName);
+    },
+
     maxBodyLength,
   };
 
@@ -1187,6 +1193,7 @@ export const {
   ensureCommentRemoval,
   ensureIssue,
   ensureIssueClosing,
+  extractRulesFromCodeOwnersLines,
   findIssue,
   findPr,
   getBranchPr,
