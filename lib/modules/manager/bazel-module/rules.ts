@@ -106,17 +106,18 @@ const SingleVersionOverrideToPackageDep = RuleFragment.extend({
     const base: BasePackageDep = {
       depType: rule,
       depName: moduleName.value,
-      skipReason: 'ignored',
     };
-    // If a version is specified, then add a skipReason to bazel_dep
-    if (version) {
+    if (version?.value) {
       const override = base as OverridePackageDep;
       override.bazelDepSkipReason = 'is-pinned';
+      override.datasource = BazelDatasource.id;
+      override.enabled = false;
       override.currentValue = version.value;
+    } else {
+      base.skipReason = 'ignored';
     }
     // If a registry is specified, then merge it into the bazel_dep
-    // v8 ignore else -- TODO: add test #40625
-    if (registry) {
+    if (registry?.value) {
       const merge = base as MergePackageDep;
       merge.bazelDepMergeFields = ['registryUrls'];
       merge.registryUrls = [registry.value];
@@ -185,6 +186,14 @@ export function processModulePkgDeps(
   const moduleName = packageDeps[0].depName;
   const bazelDep = packageDeps.find((pd) => pd.depType === 'bazel_dep');
   if (!bazelDep) {
+    const [override] = packageDeps;
+    if (
+      packageDeps.length === 1 &&
+      override.depType === 'single_version_override' &&
+      override.currentValue
+    ) {
+      return [bazelModulePackageDepToPackageDependency(override)];
+    }
     logger.debug(`A 'bazel_dep' was not found for '${moduleName}'.`);
     return [];
   }
