@@ -104,6 +104,22 @@ describe('modules/versioning/apk/index', () => {
       ${'2.9.11_pre20061021-r2'} | ${'5.36-r1'}           | ${-1}
       ${'0.3.4_alpha'}           | ${'0.3.4_beta'}        | ${-1}
       ${'0.3.4_beta'}            | ${'0.3.4_alpha'}       | ${1}
+      ${'1.7b'}                  | ${'1.7'}               | ${1}
+      ${'1.7'}                   | ${'1.7b'}              | ${-1}
+      ${'2.5.1a-r1'}             | ${'2.5.1-r8'}          | ${1}
+      ${'1.8.5_p2'}              | ${'1.8.5'}             | ${1}
+      ${'1.8.5'}                 | ${'1.8.5_p2'}          | ${-1}
+      ${'1.8.5_p2-r0'}           | ${'1.8.5-r3'}          | ${1}
+      ${'1.8.5_p2'}              | ${'1.8.6'}             | ${-1}
+      ${'1.8.5_p2'}              | ${'1.8.5_p10'}         | ${-1}
+      ${'1.8.5_p'}               | ${'1.8.5_p1'}          | ${-1}
+      ${'1.8.5_git20240101'}     | ${'1.8.5'}             | ${1}
+      ${'1.8.5_cvs2'}            | ${'1.8.5_svn1'}        | ${-1}
+      ${'1.8.5_svn2'}            | ${'1.8.5_git1'}        | ${-1}
+      ${'1.8.5_git2'}            | ${'1.8.5_hg1'}         | ${-1}
+      ${'1.8.5_hg2'}             | ${'1.8.5_p1'}          | ${-1}
+      ${'1.0a'}                  | ${'1.0_p1'}            | ${1}
+      ${'1.0p'}                  | ${'1.0_p1'}            | ${1}
     `('compare($a, $b) === $expected', ({ a, b, expected }) => {
       expect(Math.sign(apk.sortVersions(a, b))).toBe(Math.sign(expected));
     });
@@ -764,8 +780,8 @@ describe('modules/versioning/apk/index', () => {
     });
 
     it('should handle trailing letter in remaining segments', () => {
-      expect(apk.sortVersions('1', '1a')).toBeGreaterThan(0);
-      expect(apk.sortVersions('1a', '1')).toBeLessThan(0);
+      expect(apk.sortVersions('1', '1a')).toBeLessThan(0);
+      expect(apk.sortVersions('1a', '1')).toBeGreaterThan(0);
     });
 
     it('should return 0 for numerically equal but string-different versions', () => {
