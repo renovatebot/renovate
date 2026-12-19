@@ -6,6 +6,7 @@ import {
   isCustomManager,
 } from '../../lib/modules/manager/custom/index.ts';
 import { getManagers } from '../../lib/modules/manager/index.ts';
+import type { ManagerApi } from '../../lib/modules/manager/types.ts';
 import { readFile, updateFile } from '../utils/index.ts';
 import type { OpenItems } from './github-query-items.ts';
 import { generateFeatureAndBugMarkdown } from './github-query-items.ts';
@@ -66,6 +67,32 @@ export const CategoryNames: Record<Category, string> = {
   swift: 'Swift',
   terraform: 'Terraform',
 };
+
+function generateDepTypesTable(allManagers: [string, ManagerApi][]): string {
+  let text = '\n| Manager | `depType` values |\n';
+  text += '| :-- | :-- |\n';
+  for (const [manager, definition] of allManagers) {
+    if (isCustomManager(manager)) {
+      text += `| [\`${manager}\`](${manager}/index.md) | <em>depends on your configuration</em> |\n`;
+      continue;
+    }
+    const items = (definition.knownDepTypes ?? []).map(
+      ({ depType }) => `<code>${depType}</code>`,
+    );
+    if (definition.supportsDynamicDepTypesNote) {
+      items.push(
+        items.length
+          ? "<em>also generates dynamic values, see the manager's page</em>"
+          : "<em>only dynamic values, see the manager's page</em>",
+      );
+    }
+    const cell = items.length
+      ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
+      : 'None';
+    text += `| [\`${manager}\`](${manager}/index.md#dependency-types) | ${cell} |\n`;
+  }
+  return text;
+}
 
 export async function generateManagers(
   dist: string,
@@ -259,5 +286,10 @@ export async function generateManagers(
 
   let indexContent = await readFile(`docs/usage/modules/manager/index.md`);
   indexContent = replaceContent(indexContent, categoryText);
+  indexContent = replaceContent(
+    indexContent,
+    generateDepTypesTable(allManagers),
+    '<!-- Autogenerate depTypes -->',
+  );
   await updateFile(`${dist}/modules/manager/index.md`, indexContent);
 }
