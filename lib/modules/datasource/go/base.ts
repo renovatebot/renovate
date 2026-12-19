@@ -178,6 +178,30 @@ export class BaseGoDatasource {
   private static async goGet(goModule: string): Promise<string> {
     const goModuleUrl = goModule.replace(regEx(/\.git(?:\/[a-z0-9/]*)?$/), '');
     const pkgUrl = `https://${goModuleUrl}?go-get=1`;
+    const isGitLab =
+      BaseGoDatasource.gitlabRegExp.test(goModuleUrl) ||
+      hostRules.hostType({ url: pkgUrl }) === 'gitlab';
+    if (isGitLab) {
+      const goRule = hostRules.find({ url: pkgUrl, hostType: 'go' });
+      const rule = goRule.token
+        ? goRule
+        : hostRules.find({ url: pkgUrl, hostType: 'gitlab' });
+      if (
+        rule.token &&
+        !rule.password &&
+        !rule.authType &&
+        !rule.headers?.authorization
+      ) {
+        // GitLab's ?go-get=1 middleware only accepts HTTP Basic auth, returning 404 for Bearer tokens.
+        const auth = Buffer.from(
+          `${rule.username ?? ''}:${rule.token}`,
+        ).toString('base64');
+        const { body } = await BaseGoDatasource.http.getText(pkgUrl, {
+          headers: { authorization: `Basic ${auth}` },
+        });
+        return body;
+      }
+    }
     const { body } = await BaseGoDatasource.http.getText(pkgUrl);
     return body;
   }
