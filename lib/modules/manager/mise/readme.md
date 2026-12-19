@@ -174,6 +174,21 @@ Renovate looks up `java` versions with the `temurin-` prefix (for example `temur
 This way Renovate proposes the version names that mise can install, including out-of-band releases like `21.0.13.1+2.0.LTS`.
 These dependencies have the package name `temurin-jdk` or `temurin-jre`, so package rules that should apply to them need to match those names, for example `"matchPackageNames": ["java-jdk", "temurin-jdk"]`.
 
+Renovate takes the versions from the Linux x86_64 list of mise-java.
+Some versions have a different name on other platforms, and mise on those platforms cannot install the Linux name.
+If you run mise on another platform, set the platform with a package rule, for example for macOS on Apple silicon:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchPackageNames": ["temurin-jdk"],
+      "overridePackageName": "temurin-jdk?os=macosx&architecture=aarch64"
+    }
+  ]
+}
+```
+
 ### Renovate only updates primary versions
 
 Renovate's `mise` manager is designed to automatically update the _first_ (primary) version listed for each tool in the `mise.toml` file.
