@@ -4,6 +4,7 @@ import * as paketVersioning from '../../versioning/paket/index.ts';
 import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
+export { knownDepTypes } from './dep-types.ts';
 export { extractPackageFile } from './extract.ts';
 export { getRangeStrategy } from './range.ts';
 export { updateLockedDependency } from './update-locked.ts';
