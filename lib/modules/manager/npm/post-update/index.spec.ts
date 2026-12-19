@@ -777,11 +777,11 @@ describe('modules/manager/npm/post-update/index', () => {
 
     it('works for npm', async () => {
       spyNpm.mockResolvedValueOnce({ error: false, lockFile: '{}' });
-      fs.readLocalFile.mockImplementation((f): Promise<string> => {
+      fs.readLocalFile.mockImplementation((f): Promise<string | null> => {
         if (f === '.npmrc') {
           return Promise.resolve('# dummy');
         }
-        return Promise.resolve('');
+        return Promise.resolve(f.endsWith('.npmrc') ? null : '');
       });
       await expect(
         getAdditionalFiles(
@@ -800,7 +800,7 @@ describe('modules/manager/npm/post-update/index', () => {
         ],
       });
 
-      expect(fs.readLocalFile).toHaveBeenCalledWith('.npmrc', 'utf8');
+      expect(fs.readLocalFile).toHaveBeenCalledWith('.npmrc');
 
       expect(fs.writeLocalFile).toHaveBeenCalledWith('.npmrc', '# dummy');
       expect(fs.deleteLocalFile.mock.calls).toMatchObject([
