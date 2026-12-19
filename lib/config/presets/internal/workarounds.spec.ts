@@ -468,14 +468,18 @@ describe('config/presets/internal/workarounds', () => {
     });
 
     describe('mise temurin versions', () => {
-      async function miseTemurin(currentValue: string, depName = 'java') {
+      async function miseTemurin(
+        currentValue: string,
+        depName = 'java',
+        packageName = 'temurin-jdk',
+      ) {
         return await applyPackageRules<
           PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
         >({
           datasource: 'java-version',
           depName,
           manager: 'mise',
-          packageName: 'temurin-jdk',
+          packageName,
           currentValue,
           packageRules,
         });
@@ -501,6 +505,24 @@ describe('config/presets/internal/workarounds', () => {
         expect(res.versioning).toBe('loose');
         expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
       });
+
+      it.each`
+        packageName
+        ${'temurin-jdk?os=macosx&architecture=aarch64'}
+        ${'temurin-jre?os=macosx&architecture=aarch64'}
+      `(
+        'uses loose versioning and keeps the LTS limit for $packageName, which overridePackageName sets for another platform',
+        async ({ packageName }) => {
+          const res = await miseTemurin(
+            '21.0.13.1+2.0.LTS',
+            'java',
+            packageName,
+          );
+
+          expect(res.versioning).toBe('loose');
+          expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+        },
+      );
 
       it('keeps semver-partial versioning for partial versions', async () => {
         const res = await miseTemurin('21');
