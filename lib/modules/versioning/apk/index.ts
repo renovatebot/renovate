@@ -287,13 +287,16 @@ class ApkVersioningApi extends GenericVersioningApi {
 
     if (prerelease1 || prerelease2) {
       if (!prerelease1) {
-        return -1; // Version without prerelease < version with prerelease (APK-specific)
+        return 1; // a release is newer than its own prereleases
       }
       if (!prerelease2) {
-        return 1; // Version with prerelease > version without (APK-specific)
+        return -1;
       }
-      // Both have prerelease identifiers, compare them
-      const prereleaseCompare = prerelease1.localeCompare(prerelease2);
+      // `alpha` < `beta` < `pre` < `rc`, then by number
+      const prereleaseCompare = this._compareVersionParts(
+        prerelease1,
+        prerelease2,
+      );
       if (prereleaseCompare !== 0) {
         return prereleaseCompare;
       }
