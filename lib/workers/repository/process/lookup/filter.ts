@@ -1,8 +1,11 @@
+import { isNullOrUndefined } from '@sindresorhus/is';
+import { DateTime } from 'luxon';
 import semver from 'semver';
 import { CONFIG_VALIDATION } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
 import type { Release } from '../../../../modules/datasource/types.ts';
 import type { VersioningApi } from '../../../../modules/versioning/index.ts';
+import { regEx } from '../../../../util/regex.ts';
 import { getRegexPredicate } from '../../../../util/string-match.ts';
 import * as template from '../../../../util/template/index.ts';
 import type { FilterConfig } from './types.ts';
@@ -22,18 +25,37 @@ function isReleaseStable(
   return true;
 }
 
+const calendarVersion = regEx(
+  /^(?<date>\d{8}|\d{4}-\d{2}-\d{2})(?:[.-]?[a-z][a-z\d.-]*)?$/i,
+);
+
+function hasCalendarMajor(version: string, major: number): boolean {
+  const date = calendarVersion.exec(version)?.groups?.date;
+  if (!date || date.replaceAll('-', '') !== major.toString()) {
+    return false;
+  }
+  return DateTime.fromISO(date, { zone: 'utc' }).isValid;
+}
+
 function filterByMaxMajorIncrement(
   releases: Release[],
   currentVersion: string,
-  maxMajorIncrement: number,
+  configuredLimit: number | null | undefined,
   versioningApi: VersioningApi,
   depName: string,
 ): Release[] {
+  const maxMajorIncrement = configuredLimit ?? 500;
+  if (maxMajorIncrement <= 0) {
+    return releases;
+  }
   const currentMajor = versioningApi.getMajor(currentVersion);
   /* v8 ignore next -- shouldn't happen */
   if (currentMajor === null) {
     return releases;
   }
+  const allowCalendarUpdates =
+    isNullOrUndefined(configuredLimit) &&
+    hasCalendarMajor(currentVersion, currentMajor);
   return releases.filter((r) => {
     const releaseMajor = versioningApi.getMajor(r.version);
     /* v8 ignore next -- shouldn't happen */
@@ -41,13 +63,16 @@ function filterByMaxMajorIncrement(
       return true;
     }
     const majorIncrement = releaseMajor - currentMajor;
-    if (majorIncrement > maxMajorIncrement) {
-      logger.once.debug(
-        `Skipping ${depName}@${r.version} because major increment ${majorIncrement} exceeds maxMajorIncrement ${maxMajorIncrement}`,
-      );
-      return false;
+    if (majorIncrement <= maxMajorIncrement) {
+      return true;
     }
-    return true;
+    if (allowCalendarUpdates && hasCalendarMajor(r.version, releaseMajor)) {
+      return true;
+    }
+    logger.once.debug(
+      `Skipping ${depName}@${r.version} because major increment ${majorIncrement} exceeds maxMajorIncrement ${maxMajorIncrement}`,
+    );
+    return false;
   });
 }
 
@@ -93,15 +118,13 @@ export function filterVersions(
     });
   }
 
-  if (maxMajorIncrement && maxMajorIncrement > 0) {
-    filteredReleases = filterByMaxMajorIncrement(
-      filteredReleases,
-      currentVersion,
-      maxMajorIncrement,
-      versioningApi,
-      config.depName!,
-    );
-  }
+  filteredReleases = filterByMaxMajorIncrement(
+    filteredReleases,
+    currentVersion,
+    maxMajorIncrement,
+    versioningApi,
+    config.depName!,
+  );
 
   const currentMajor = versioningApi.getMajor(currentVersion);
   const currentMinor = versioningApi.getMinor(currentVersion);
