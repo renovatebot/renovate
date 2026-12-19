@@ -4,6 +4,7 @@ import { logger } from '../../../../logger/index.ts';
 import type { PackageFile } from '../../types.ts';
 import type { NpmManagerData } from '../types.ts';
 import {
+  getRunningYarnVersion,
   getYarnMinimalAgeGateMinutes,
   getYarnMinimumReleaseAgeRules,
   getYarnScopeMinimalAgeGateMinutes,
@@ -78,6 +79,10 @@ describe('modules/manager/npm/extract/yarn-minimum-release-age', () => {
       ${'npmScopes:\n  myorg:\n'}                                            | ${{ npmScopes: { myorg: null } }}
       ${'npmScopes:\n  myorg:\n    npmMinimalAgeGate: bananas\n'}            | ${{ npmScopes: { myorg: null } }}
       ${'npmScopes: 1\n'}                                                    | ${{}}
+      ${'yarnPath: .yarn/releases/yarn-4.5.1.cjs\n'}                         | ${{ yarnPathVersion: '4.5.1' }}
+      ${'yarnPath: ./.yarn/releases/yarn-4.10.0-rc.1.js\n'}                  | ${{ yarnPathVersion: '4.10.0-rc.1' }}
+      ${'yarnPath: .yarn/releases/yarn-berry.cjs\n'}                         | ${{}}
+      ${'yarnPath: 1\n'}                                                     | ${{}}
       ${'npmMinimalAgeGate: 1h\nnpmScopes:\n  a:\n    npmMinimalAgeGate: 0'} | ${{ npmMinimalAgeGate: 60, npmScopes: { a: 0 } }}
     `('returns $expected for $content', async ({ content, expected }) => {
       mockYarnrc(content);
@@ -95,6 +100,27 @@ describe('modules/manager/npm/extract/yarn-minimum-release-age', () => {
       ).resolves.toEqual({});
       expect(fs.readLocalFile).not.toHaveBeenCalled();
     });
+  });
+
+  describe('getRunningYarnVersion()', () => {
+    it.each`
+      yarnPathVersion | packageJson                                                                                                                     | expected
+      ${'4.5.1'}      | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                                                                      | ${'4.5.1'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '4.12.0' } }}                                                                      | ${'4.12.0'}
+      ${undefined}    | ${{ devEngines: { packageManager: { name: 'yarn', version: '4.11.0' } } }}                                                      | ${'4.11.0'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '4.12.0' }, devEngines: { packageManager: { name: 'yarn', version: '^4.0.0' } } }} | ${'4.12.0'}
+      ${undefined}    | ${{ packageManager: { name: 'yarn', version: '^4' } }}                                                                          | ${undefined}
+      ${undefined}    | ${{ packageManager: { name: 'pnpm', version: '10.0.0' } }}                                                                      | ${undefined}
+      ${undefined}    | ${{ volta: { yarn: '4.12.0' }, engines: { yarn: '4.12.0' } }}                                                                   | ${undefined}
+      ${undefined}    | ${{}}                                                                                                                           | ${undefined}
+    `(
+      'returns $expected for yarnPathVersion=$yarnPathVersion and $packageJson',
+      ({ yarnPathVersion, packageJson, expected }) => {
+        expect(getRunningYarnVersion(yarnPathVersion, packageJson)).toBe(
+          expected,
+        );
+      },
+    );
   });
 
   describe('isYarn1Constraint()', () => {
@@ -312,7 +338,11 @@ describe('modules/manager/npm/extract/yarn-minimum-release-age', () => {
         undefined,
       ]);
       // the .yarnrc.yml is read once per lock file
-      expect(fs.readLocalFile).toHaveBeenCalledOnce();
+      expect(fs.readLocalFile).toHaveBeenCalledWith(
+        'some-dir/.yarnrc.yml',
+        'utf8',
+      );
+      expect(fs.readLocalFile).toHaveBeenCalledTimes(2);
     });
 
     it('uses the .yarnrc.yml of the repository root for a nested Yarn lock file', async () => {
@@ -361,6 +391,78 @@ describe('modules/manager/npm/extract/yarn-minimum-release-age', () => {
         { yarnConstraint: '4.12.0' },
         { yarnConstraint: '4.12.0' },
       ]);
+    });
+
+    describe('Yarn version which runs', () => {
+      function mockFiles(yarnrc: string | null, packageJson?: object): void {
+        mockYarnrc(yarnrc);
+        fs.readLocalFile.mockImplementation((fileName: string) => {
+          if (fileName === 'some-dir/.yarnrc.yml') {
+            return Promise.resolve(yarnrc);
+          }
+          if (fileName === 'some-dir/package.json' && packageJson) {
+            return Promise.resolve(JSON.stringify(packageJson));
+          }
+          return Promise.resolve(null);
+        });
+      }
+
+      function files(
+        constraint: string,
+      ): Partial<PackageFile<NpmManagerData>>[] {
+        return [
+          packageFile(
+            'some-dir/package.json',
+            { yarnLock: 'some-dir/yarn.lock' },
+            constraint,
+          ),
+        ];
+      }
+
+      it('stores the version of the yarnPath release over packageManager', async () => {
+        mockFiles('yarnPath: .yarn/releases/yarn-4.17.0.cjs\n', {
+          packageManager: 'yarn@4.5.1',
+        });
+        const packageFiles = files('^4');
+
+        await setYarnMinimumReleaseAge(packageFiles, {});
+
+        expect(packageFiles[0].managerData?.yarnMinimalAgeGate).toEqual({
+          yarnConstraint: '^4',
+          yarnVersion: '4.17.0',
+        });
+        expect(packageFiles[0].packageRules).toEqual([rule('1440 minutes')]);
+      });
+
+      it('stores the exact packageManager version without a yarnPath', async () => {
+        mockFiles('nodeLinker: node-modules\n', {
+          packageManager: 'yarn@4.12.0',
+        });
+        const packageFiles = files('^4');
+
+        await setYarnMinimumReleaseAge(packageFiles, {});
+
+        expect(packageFiles[0].managerData?.yarnMinimalAgeGate).toEqual({
+          yarnConstraint: '^4',
+          yarnVersion: '4.12.0',
+        });
+        // Yarn 4.12.0 has no default age, although ^4 allows one
+        expect(packageFiles[0].packageRules).toBeUndefined();
+      });
+
+      it('falls back to the constraint without a known version', async () => {
+        mockFiles('yarnPath: .yarn/releases/yarn-berry.cjs\n', {
+          packageManager: 'yarn@^4',
+        });
+        const packageFiles = files('^4');
+
+        await setYarnMinimumReleaseAge(packageFiles, {});
+
+        expect(packageFiles[0].managerData?.yarnMinimalAgeGate).toEqual({
+          yarnConstraint: '^4',
+        });
+        expect(packageFiles[0].packageRules).toEqual([rule('1440 minutes')]);
+      });
     });
 
     it('reads the Yarn constraint of another package file without a root package.json', async () => {
