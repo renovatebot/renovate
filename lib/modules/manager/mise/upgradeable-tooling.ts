@@ -103,7 +103,7 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
         };
       }
       const temurinMatches = regEx(
-        /^temurin-(?<jre>jre-)?(?<version>\d\S+)/,
+        /^temurin-(?<jre>jre-)?(?<version>\d\S*)/,
       ).exec(version)?.groups;
       if (temurinMatches) {
         // Look up mise's own catalog: mise names out-of-band releases with more

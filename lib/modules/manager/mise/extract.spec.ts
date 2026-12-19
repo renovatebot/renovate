@@ -1184,6 +1184,8 @@ describe('modules/manager/mise/extract', () => {
       ${'21'}            | ${'21'}
       ${'21.0'}          | ${'21.0'}
       ${'temurin-21'}    | ${'21'}
+      ${'temurin-8'}     | ${'8'}
+      ${'temurin-jre-8'} | ${'8'}
       ${'corretto-21.0'} | ${'21.0'}
     `(
       'uses semver-partial versioning for short java version $version',
