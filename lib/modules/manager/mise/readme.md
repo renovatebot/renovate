@@ -176,6 +176,7 @@ These dependencies have the package name `temurin-jdk` or `temurin-jre`, so pack
 
 Renovate takes the versions from the Linux x86_64 list of mise-java.
 Some versions have a different name on other platforms, and mise on those platforms cannot install the Linux name.
+For example, Java 27.0.1 is `27.0.1+0` on Linux x86_64 but `27.0.1.0.2+1` on macOS aarch64.
 If you run mise on another platform, set the platform with a package rule, for example for macOS on Apple silicon:
 
 ```json
