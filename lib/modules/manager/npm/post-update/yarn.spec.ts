@@ -1283,6 +1283,50 @@ describe('modules/manager/npm/post-update/yarn', () => {
     ]);
   });
 
+  it('does not use corepack with Yarn 6+', async () => {
+    vi.stubEnv('CONTAINERBASE', 'true');
+
+    GlobalConfig.set({
+      localDir: '.',
+      binarySource: 'install',
+      cacheDir: '/tmp/cache',
+    });
+
+    Fixtures.mock(
+      {
+        'package.json': '{ "packageManager": "yarn@6.0.0-rc.22" }',
+        'yarn.lock': 'package-lock-contents',
+      },
+      'some-dir',
+    );
+
+    vi.mocked(getPkgReleases).mockResolvedValueOnce({
+      releases: [{ version: '6.0.0-rc.22' }],
+    });
+
+    const execSnapshots = mockExecAll({
+      stdout: '6.0.0-rc.22',
+      stderr: '',
+    });
+
+    const config = util.partial<PostUpdateConfig<NpmManagerData>>({
+      managerData: { hasPackageManager: true },
+      extractedConstraints: {
+        yarn: '6.0.0-rc.22',
+      },
+    });
+
+    const res = await yarnHelper.generateLockFile('some-dir', {}, config);
+
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'install-tool node 16.16.0', options: { cwd: 'some-dir' } },
+      { cmd: 'install-tool yarn 6.0.0-rc.22', options: { cwd: 'some-dir' } },
+      { cmd: 'yarn install --mode=update-lockfile' },
+    ]);
+
+    expect(res.lockFile).toBe('package-lock-contents');
+  });
+
   describe('minimumReleaseAge', () => {
     const hourMs = 60 * 60 * 1000;
     const young = new Date(Date.now() - hourMs).toISOString() as Timestamp;

@@ -287,6 +287,7 @@ export async function generateLockFile(
     const yarnRange = semver.validRange(yarnCompatibility);
     const minYarnVersion = yarnRange && semver.minVersion(yarnRange);
     const isYarn1 = !minYarnVersion || minYarnVersion.major === 1;
+    const isYarnNative = minYarnVersion && minYarnVersion.major >= 6;
     const isYarnDedupeAvailable =
       minYarnVersion && semver.gte(minYarnVersion, '2.2.0');
     const isYarnModeAvailable =
@@ -306,7 +307,7 @@ export async function generateLockFile(
       packageManagerDeclared = await hasPackageManager(lockFileDir);
     }
 
-    if (!isYarn1 && packageManagerDeclared) {
+    if (!isYarn1 && packageManagerDeclared && !isYarnNative) {
       toolConstraints.push({
         toolName: 'corepack',
         constraint: await resolveToolConstraint(config, 'corepack'),
