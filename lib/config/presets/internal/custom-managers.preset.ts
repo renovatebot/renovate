@@ -24,7 +24,7 @@ export const presets: Record<string, Preset> = {
         datasourceTemplate: 'npm',
         depNameTemplate: '@biomejs/biome',
         fileFormat: 'json',
-        managerFilePatterns: ['**/biome.{json,jsonc}'],
+        managerFilePatterns: ['**/{,.}biome.{json,jsonc}'],
         matchStrings: ['{"currentValue": $split($."$schema",("/"))[-2]}'],
       },
     ],
@@ -165,5 +165,19 @@ export const presets: Record<string, Preset> = {
     ],
     description:
       'Update `@tsconfig/node` extends  in `tsconfig.json` and `jsconfig.json` files.',
+  },
+  valeVersions: {
+    customManagers: [
+      {
+        customType: 'regex',
+        datasourceTemplate: 'github-releases',
+        managerFilePatterns: ['/(^|/)\\.vale\\.ini$/'],
+        matchStrings: [
+          'https://github\\.com/(?<packageName>[^/]+/[^/]+)/releases/download/(?<currentValue>[^/]+)/',
+        ],
+      },
+    ],
+    description:
+      'Update Vale package versions in `.vale.ini` configuration files.',
   },
 };

@@ -24,6 +24,7 @@ export interface ChangeLogRelease {
 }
 
 export type ChangeLogPlatform =
+  | 'azure'
   | 'bitbucket'
   | 'bitbucket-server'
   | 'forgejo'
@@ -43,12 +44,12 @@ export interface ChangeLogProject {
 }
 
 export type ChangeLogError =
-  | 'MissingBitbucketToken'
-  | 'MissingGithubToken'
-  | 'MissingGitlabToken';
+  'MissingBitbucketToken' | 'MissingGithubToken' | 'MissingGitlabToken';
 
 export interface ChangeLogResult {
   hasReleaseNotes?: boolean;
+  /** Embedded notes belong to this dependency and must not be deduplicated by repository. */
+  perDependencyNotes?: boolean;
   project?: ChangeLogProject;
   versions?: ChangeLogRelease[];
   error?: ChangeLogError;

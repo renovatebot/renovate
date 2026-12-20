@@ -1,6 +1,9 @@
 import type { Category, PlatformId } from '../constants/index.ts';
 import type { LogLevelRemap } from '../logger/types.ts';
-import type { ManagerName } from '../manager-list.generated.ts';
+import type {
+  CustomManagerName,
+  ManagerName,
+} from '../manager-list.generated.ts';
 import type { CustomManager } from '../modules/manager/custom/types.ts';
 import type {
   GitUrlOption,
@@ -26,23 +29,15 @@ import type { Timestamp } from '../util/timestamp.ts';
 import type { ConfigValidationTopic } from './validation-helpers/types.ts';
 
 export type RenovateConfigStage =
-  | 'global'
-  | 'inherit'
-  | 'repository'
-  | 'package'
-  | 'branch'
-  | 'pr';
+  'global' | 'inherit' | 'repository' | 'package' | 'branch' | 'pr';
 
 export type RenovateSplit =
-  | 'init'
-  | 'onboarding'
-  | 'extract'
-  | 'lookup'
-  | 'update';
+  'init' | 'onboarding' | 'extract' | 'lookup' | 'update';
 
 export type RepositoryCacheConfig = 'disabled' | 'enabled' | 'reset';
 export type RepositoryCacheType = 'local' | (string & {});
 export type DryRunConfig = 'extract' | 'lookup' | 'full';
+export type InternalHostAccess = 'allow' | 'warn' | 'block';
 export type RequiredConfig = 'required' | 'optional' | 'ignored';
 
 export interface GroupConfig extends Record<string, unknown> {
@@ -51,7 +46,12 @@ export interface GroupConfig extends Record<string, unknown> {
 }
 
 export type RecreateWhen = 'auto' | 'never' | 'always';
-export type StatusCheckWhen = 'always' | 'never' | 'failed';
+export const allowedStatusCheckWhenValues = [
+  'always',
+  'never',
+  'failed',
+] as const;
+export type StatusCheckWhen = (typeof allowedStatusCheckWhenValues)[number];
 export type PlatformCommitOptions = 'auto' | 'disabled' | 'enabled';
 
 export type BinarySource = 'docker' | 'global' | 'install' | 'hermit';
@@ -125,6 +125,9 @@ export interface RenovateSharedConfig {
   manager?: string;
   milestone?: number;
   minimumReleaseAge?: Nullish<string>;
+  minimumReleaseAgeBuffer?: Nullish<string>;
+  minimumReleaseAgePackageManager?: Nullish<string>;
+  minimumReleaseAgePackageManagerSync?: boolean;
   npmrc?: string;
   npmrcMerge?: boolean;
   npmToken?: string;
@@ -204,6 +207,7 @@ export interface GlobalOnlyConfigLegacy {
   detectHostRulesFromEnv?: boolean;
   dockerCliOptions?: string;
   endpoint?: string;
+  exitCodeForErrors?: boolean;
   forceCli?: boolean;
   gitNoVerify?: GitNoVerifyOption[];
   gitPrivateKey?: string;
@@ -235,7 +239,8 @@ export interface GlobalOnlyConfigLegacy {
  */
 export interface RepoGlobalConfig extends GlobalInheritableConfig {
   allowedCommands?: string[];
-  allowCustomCrateRegistries?: boolean;
+  allowCustomCrateGitRegistries?: boolean;
+  allowCustomJuliaRegistries?: boolean;
   allowPlugins?: boolean;
   allowScripts?: boolean;
   allowShellExecutorForPostUpgradeCommands?: boolean;
@@ -259,7 +264,10 @@ export interface RepoGlobalConfig extends GlobalInheritableConfig {
   exposeAllEnv?: boolean;
   gitTimeout?: number;
   githubTokenWarn?: boolean;
+  goEnvFromHostRules?: boolean;
   includeMirrors?: boolean;
+  inheritConfigTrusted?: boolean;
+  internalHostAccess?: InternalHostAccess;
   migratePresets?: Record<string, string>;
   platform?: PlatformId;
   prCacheSyncMaxPages?: number;
@@ -280,6 +288,12 @@ export interface RepoGlobalConfig extends GlobalInheritableConfig {
   productLinks?: Record<string, string>;
   rebaseAllOpenBranches?: boolean;
   toolSettings?: GlobalToolSettingsOptions;
+  urlReplacements?: UrlReplacement[];
+}
+
+export interface UrlReplacement {
+  matchUrlPrefix: string;
+  replaceUrlPrefix: string;
 }
 
 /**
@@ -341,11 +355,10 @@ export type RenovateRepositoryEntry = AllConfig & {
 
 export type RenovateRepository = string | RenovateRepositoryEntry;
 
-export type UseBaseBranchConfigType = 'merge' | 'none';
+export type UseBaseBranchConfigType = 'merge' | 'merge-if-present' | 'none';
 export type ConstraintsFilter = 'strict' | 'none';
 export type MinimumReleaseAgeBehaviour =
-  | 'timestamp-required'
-  | 'timestamp-optional';
+  'timestamp-required' | 'timestamp-optional';
 
 export const allowedStatusCheckStrings = [
   'minimumReleaseAge',
@@ -423,16 +436,9 @@ export interface RenovateConfig
 
   fileList?: string[];
   configWarningReuseIssue?: boolean;
-  dependencyDashboard?: boolean;
-  dependencyDashboardAutoclose?: boolean;
+  dependencyDashboard?: DependencyDashboardConfig;
   dependencyDashboardChecks?: Record<string, string>;
   dependencyDashboardIssue?: number;
-  dependencyDashboardTitle?: string;
-  dependencyDashboardHeader?: string;
-  dependencyDashboardFooter?: string;
-  dependencyDashboardLabels?: string[];
-  dependencyDashboardOSVVulnerabilitySummary?: 'none' | 'all' | 'unresolved';
-  dependencyDashboardReportAbandonment?: boolean;
   mode?: 'silent' | 'full';
   packageFile?: string;
   packageRules?: PackageRule[];
@@ -484,8 +490,6 @@ export interface RenovateConfig
 
   constraintsFiltering?: ConstraintsFilter;
 
-  customizeDashboard?: Record<string, string>;
-
   statusCheckNames?: Record<StatusCheckKey, string | null>;
   statusCheckWhen?: Partial<Record<StatusCheckKey, StatusCheckWhen>>;
   /**
@@ -503,7 +507,7 @@ export interface RenovateConfig
   toolSettings?: RepoToolSettingsOptions;
 }
 
-const CustomDatasourceFormats = [
+export const CustomDatasourceFormats = [
   'html',
   'json',
   'plain',
@@ -588,6 +592,7 @@ export type AllowedUnsafeExecution =
   | 'bazelModDeps'
   | 'goGenerate'
   | 'gradleWrapper'
+  | 'mavenWrapper'
   | 'mise'
   | 'pixi';
 
@@ -606,6 +611,7 @@ export interface PackageRule
   matchDepNames?: string[];
   matchDepTypes?: string[];
   matchFileNames?: string[];
+  matchIsBreaking?: boolean;
   matchManagers?: string[];
   matchNewValue?: string;
   matchPackageNames?: string[];
@@ -632,29 +638,81 @@ export interface ValidationMessage {
   message: string;
 }
 
+/**
+ * The kinds of place a config option can be used, which expand to the {@link AllowedParents} they cover.
+ *
+ * These are for the places which can't reasonably be listed, like every manager or every update type, so an option which is only valid in a specific object - like `hostRules` - should use `parents` instead.
+ */
+export const configScopes = [
+  /** the top level of a repository, global, inherited or preset config */
+  'repo',
+  /** a `packageRules` entry */
+  'packageRule',
+  /** a manager's configuration object, like `npm` */
+  'manager',
+  /** an update type's configuration object, like `major` */
+  'updateType',
+  /** the `vulnerabilityAlerts` configuration object */
+  'vulnerabilityAlert',
+  /** the `group` configuration object, which is merged into an update when it's grouped */
+  'group',
+  /** every object a config can be nested in, for the options which are read wherever they're found */
+  'any',
+] as const;
+
+export type ConfigScope = (typeof configScopes)[number];
+
+/**
+ * The objects which a config can be nested in, other than the top level and the ones which are covered by a {@link ConfigScope}.
+ */
+export const namedParents = [
+  'bumpVersions',
+  'customDatasources',
+  'customManagers',
+  'dependencyDashboard',
+  'group',
+  'hostRules',
+  'logLevelRemap',
+  'packageRules',
+  'postUpgradeTasks',
+  'toolSettings',
+  'vulnerabilityAlerts',
+] as const;
+
+/**
+ * The objects which only the global config has, and which the `any` scope does not cover.
+ */
+const globalOnlyParents = ['urlReplacements'] as const;
+
 export type AllowedParents =
   | '.'
-  | 'bumpVersions'
-  | 'customDatasources'
-  | 'customManagers'
-  | 'hostRules'
-  | 'logLevelRemap'
-  | 'packageRules'
-  | 'postUpgradeTasks'
-  | 'vulnerabilityAlerts'
-  | 'toolSettings'
+  | (typeof namedParents)[number]
+  | (typeof globalOnlyParents)[number]
   | ManagerName
+  | CustomManagerName
   | UpdateTypeOptions;
 export interface RenovateOptionBase {
   /**
-   * If true, the option can only be configured by people with access to the Renovate instance.
-   * Furthermore, the option should be documented in docs/usage/self-hosted-configuration.md.
+   * If true, this option **MUST** be checked at the trust boundary: after resolving the full config that sets it, but **before** the value is applied.
+   *
+   * This is in addition to any existing config validation, and ensures that these options are re-validated due to their sensitive nature.
+   *
+   * A failure of that check **must** lead to a {@link ConfigValidationTopic.Security} error (which is then a full config validation error), stopping the Renovate run.
+   *
+   * After this check has been performed, additional filtering (for defense in depth) could be performed, but may not have an indication of what is repo- or preset-config vs global self-hosted config.
    */
-  globalOnly?: boolean;
+  requiresCheckAtTrustBoundary?: boolean;
 
   inheritConfigSupport?: boolean;
 
   allowedValues?: string[];
+
+  /**
+   * A subset of suggested values for the user, which are some (but not all) of the possible `allowedValues`.
+   *
+   * This provides editor autocomplete (i.e. via our JSON Schema) but makes it possible to not be an exhaustive list, which is required by `allowedValues`, and may be further complicated by `patternMatch`.
+   */
+  suggestedValues?: string[];
 
   allowString?: boolean;
 
@@ -671,11 +729,23 @@ export interface RenovateOptionBase {
 
   mergeable?: boolean;
 
-  autogenerated?: boolean;
+  /**
+   * Whether the configuration option has been autogenerated from Renovate's internals, and describes what type of module it's generated from.
+   *
+   * `manager` indicates that this was generated from a Manager's config object, from its `defaultConfig`.
+   */
+  autogenerated?: 'manager';
 
   name: string;
 
   parents?: AllowedParents[];
+
+  /**
+   * The kinds of place this option can be used, which are expanded alongside any `parents`.
+   *
+   * An option which declares neither is treated as valid anywhere, which is what we're working towards removing in #43020.
+   */
+  scopes?: ConfigScope[];
 
   stage?: RenovateConfigStage;
 
@@ -703,6 +773,13 @@ export interface RenovateOptionBase {
   allowNegative?: boolean;
 
   /**
+   * Whether the option can be set to `null`.
+   *
+   * This is only needed if the default is not `null` (which makes this implied).
+   */
+  nullable?: boolean;
+
+  /**
    * Managers which support this option, leave undefined if all managers support it.
    */
   supportedManagers?: string[];
@@ -711,6 +788,11 @@ export interface RenovateOptionBase {
    * Platforms which support this option, leave undefined if all platforms support it.
    */
   supportedPlatforms?: PlatformId[];
+
+  /**
+   * Datasources which support this option, leave undefined if all datasources support it.
+   */
+  supportedDatasources?: string[];
 
   /**
    * Conditions that must be met for this option to be required.
@@ -768,11 +850,16 @@ export interface RenovateStringOption extends RenovateOptionBase {
 export interface RenovateObjectOption extends RenovateOptionBase {
   default?: any;
   additionalProperties?: Record<string, unknown> | boolean;
+
+  /**
+   * The keys the object accepts, for an option whose keys are a known set rather than the user's choice.
+   */
+  properties?: Record<string, unknown>;
   mergeable?: boolean;
   type: 'object';
 }
 
-export type RenovateOptions =
+type RenovateOptionType =
   | RenovateStringOption
   | RenovateNumberArrayOption
   | RenovateStringArrayOption
@@ -780,6 +867,28 @@ export type RenovateOptions =
   | RenovateBooleanOption
   | RenovateArrayOption
   | RenovateObjectOption;
+
+/**
+ * An option which can only be configured by people with access to the Renovate instance.
+ *
+ * It should be documented in docs/usage/self-hosted-configuration.md, and doesn't have to say where it can be used yet - see #43020.
+ */
+interface SelfHostedOption {
+  globalOnly: true;
+  scopes?: ConfigScope[];
+  parents?: AllowedParents[];
+}
+
+/**
+ * An option which a repository can configure, which has to say where it can be used, through either its `scopes` or its `parents`.
+ */
+type ConfigurableOption = { globalOnly?: false } & (
+  | { scopes: ConfigScope[]; parents?: AllowedParents[] }
+  | { parents: AllowedParents[]; scopes?: ConfigScope[] }
+);
+
+export type RenovateOptions = RenovateOptionType &
+  (SelfHostedOption | ConfigurableOption);
 
 export interface PackageRuleInputConfig extends RenovateConfig {
   versioning?: string;
@@ -796,11 +905,13 @@ export interface PackageRuleInputConfig extends RenovateConfig {
   updateType?: UpdateType;
   mergeConfidenceLevel?: MergeConfidence | undefined;
   isBump?: boolean;
+  isBreaking?: boolean;
   sourceUrl?: string | null;
   categories?: string[];
   baseBranch?: string;
   manager?: string;
   datasource?: string;
+  effectiveDatasource?: string;
   packageRules?: (PackageRule & PackageRuleInputConfig)[];
   releaseTimestamp?: Timestamp | null;
   repository?: string;
@@ -847,6 +958,20 @@ export interface ValidationResult {
   warnings: ValidationMessage[];
 }
 
+export interface DependencyDashboardConfig {
+  enabled?: boolean;
+  autoclose?: boolean;
+  title?: string;
+  header?: string;
+  footer?: string;
+  groupByBaseBranch?: boolean;
+  labels?: string[];
+  osvVulnerabilitySummary?: 'none' | 'all' | 'unresolved';
+  reportAbandonment?: boolean;
+  pinned?: boolean;
+  customize?: Record<string, string>;
+}
+
 export interface BumpVersionConfig {
   bumpType?: string;
   filePatterns: string[];
@@ -865,6 +990,10 @@ export interface GlobalToolSettingsOptions {
   jvmMemory?: number;
   /** An upper limit on what the Node.JS process' maximum memory can be set to. Repositories can specify <= this value */
   nodeMaxMemory?: number;
+  /** Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. Currently only supported for pnpm. If `false`, repositories cannot enable it, otherwise repositories can override this value */
+  minimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Repositories can override this value */
+  pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }
 
 /**
@@ -877,4 +1006,36 @@ export interface RepoToolSettingsOptions {
   jvmMemory?: number;
   /** The maximum memory child Node.JS processes can use. If greater than the Global Self-Hosted configuration setting, it will be set to that limit **/
   nodeMaxMemory?: number;
+  /** Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. Currently only supported for pnpm. Overrides the Global Self-Hosted configuration setting, unless that is `false` **/
+  minimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Overrides the Global Self-Hosted configuration setting **/
+  pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }
+
+/** All known `VulnerabilityAlertSource`s */
+export const VulnerabilityAlertSources = [
+  /**
+   * The Platform being used provides vulnerability alerts.
+   *
+   * i.e. GitHub Advanced Security's Dependabot Alerts
+   **/
+  '$platform',
+  /**
+   * The Open Source Vulnerability database (OSV) provides vulnerability alerts.
+   *
+   * @link https://github.com/renovatebot/osv-offline
+   **/
+  'OSV',
+  /**
+   * A self-hosted administrator is providing any `packageRules` that will apply Vulnerability Alerts.
+   *
+   * @see PackageRule
+   **/
+  'packageRules',
+] as const;
+
+/**
+ * Where the Vulnerability Alerts are sourced from.
+ */
+export type VulnerabilityAlertSource =
+  (typeof VulnerabilityAlertSources)[number];

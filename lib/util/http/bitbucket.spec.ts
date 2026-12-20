@@ -12,8 +12,6 @@ describe('util/http/bitbucket', () => {
   beforeEach(() => {
     api = new BitbucketHttp();
 
-    // clean up hostRules
-    hostRules.clear();
     hostRules.add({
       hostType: 'bitbucket',
       matchHost: baseUrl,
@@ -35,7 +33,7 @@ describe('util/http/bitbucket', () => {
     httpMock.scope(baseUrl).post('/some-url').reply(200, {});
     httpMock.scope(customBaseUrl).post('/some-url').reply(200, {});
 
-    expect(await api.postJson('some-url')).toEqual({
+    await expect(api.postJson('some-url')).resolves.toEqual({
       authorization: true,
       body: {},
       headers: {
@@ -45,7 +43,7 @@ describe('util/http/bitbucket', () => {
     });
 
     setBaseUrl(customBaseUrl);
-    expect(await api.postJson('some-url')).toEqual({
+    await expect(api.postJson('some-url')).resolves.toEqual({
       authorization: false,
       body: {},
       headers: {
@@ -53,6 +51,93 @@ describe('util/http/bitbucket', () => {
       },
       statusCode: 200,
     });
+  });
+
+  it('warns when an endpoint announces a deprecation', async () => {
+    httpMock.scope(baseUrl).get('/some-url').reply(
+      200,
+      {},
+      {
+        deprecation: '@1771545600',
+        sunset: 'Fri, 21 Aug 2026 00:00:00 UTC',
+        link: '<https://developer.atlassian.com/cloud/bitbucket/changelog#CHANGE-3071>; rel="deprecation"; type="text/html"',
+      },
+    );
+
+    await api.getJsonUnchecked('some-url');
+
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      {
+        url: `${baseUrl}/some-url`,
+        deprecation: '2026-02-20T00:00:00.000Z',
+        sunset: '2026-08-21T00:00:00.000Z',
+        announcementUrl:
+          'https://developer.atlassian.com/cloud/bitbucket/changelog#CHANGE-3071',
+      },
+      'Bitbucket API endpoint has been marked as deprecated',
+    );
+  });
+
+  it('warns when only a sunset is announced', async () => {
+    httpMock
+      .scope(baseUrl)
+      .get('/some-url')
+      .reply(200, {}, { sunset: 'Fri, 21 Aug 2026 00:00:00 UTC' });
+
+    await api.getJsonUnchecked('some-url');
+
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      {
+        url: `${baseUrl}/some-url`,
+        deprecation: undefined,
+        sunset: '2026-08-21T00:00:00.000Z',
+        announcementUrl: undefined,
+      },
+      'Bitbucket API endpoint has been marked as deprecated',
+    );
+  });
+
+  it('formats HTTP dates which are already spec compliant', async () => {
+    httpMock
+      .scope(baseUrl)
+      .get('/some-url')
+      .reply(200, {}, { deprecation: 'Sun, 11 Nov 2018 23:59:59 GMT' });
+
+    await api.getJsonUnchecked('some-url');
+
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ deprecation: '2018-11-11T23:59:59.000Z' }),
+      'Bitbucket API endpoint has been marked as deprecated',
+    );
+  });
+
+  it('passes through values it cannot format', async () => {
+    httpMock
+      .scope(baseUrl)
+      .get('/some-url')
+      .reply(200, {}, { deprecation: '@99999999999999999999' })
+      .get('/other-url')
+      .reply(200, {}, { sunset: 'not a date' });
+
+    await api.getJsonUnchecked('some-url');
+    await api.getJsonUnchecked('other-url');
+
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ deprecation: '@99999999999999999999' }),
+      'Bitbucket API endpoint has been marked as deprecated',
+    );
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sunset: 'not a date' }),
+      'Bitbucket API endpoint has been marked as deprecated',
+    );
+  });
+
+  it('does not warn when no deprecation is announced', async () => {
+    httpMock.scope(baseUrl).get('/some-url').reply(200, {});
+
+    await api.getJsonUnchecked('some-url');
+
+    expect(logger.logger.once.warn).not.toHaveBeenCalled();
   });
 
   it('warns about deprecated functionality', async () => {

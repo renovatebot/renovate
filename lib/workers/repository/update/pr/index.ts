@@ -1,4 +1,11 @@
-import { isArray, isNonEmptyArray, isNumber } from '@sindresorhus/is';
+import {
+  isArray,
+  isNonEmptyArray,
+  isNullOrUndefined,
+  isNumber,
+  isUndefined,
+} from '@sindresorhus/is';
+import { codeBlock } from 'common-tags';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { RenovateConfig } from '../../../../config/types.ts';
 import {
@@ -23,9 +30,11 @@ import {
 import { scm } from '../../../../modules/platform/scm.ts';
 import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
 import { getElapsedHours } from '../../../../util/date.ts';
-import { stripEmojis } from '../../../../util/emoji.ts';
+import { emojify, stripEmojis } from '../../../../util/emoji.ts';
 import { fingerprint } from '../../../../util/fingerprint.ts';
 import { getBranchLastCommitTime } from '../../../../util/git/index.ts';
+import { isPrAlreadyExistsError } from '../../../../util/http/github.ts';
+import { isBadGateway } from '../../../../util/http/status.ts';
 import { memoize } from '../../../../util/memoize.ts';
 import { incCountValue, isLimitReached } from '../../../global/limits.ts';
 import type {
@@ -52,10 +61,10 @@ import { tryReuseAutoclosedPr } from './pr-reuse.ts';
 export function getPlatformPrOptions(
   config: RenovateConfig & PlatformPrOptions,
 ): PlatformPrOptions {
+  const isPrOrBranchAutomerge =
+    config.automergeType === 'pr' || config.automergeType === 'branch';
   const usePlatformAutomerge = Boolean(
-    config.automerge &&
-    (config.automergeType === 'pr' || config.automergeType === 'branch') &&
-    config.platformAutomerge,
+    config.automerge && isPrOrBranchAutomerge && config.platformAutomerge,
   );
 
   return {
@@ -74,6 +83,7 @@ export function getPlatformPrOptions(
 export interface ResultWithPr {
   type: 'with-pr';
   pr: Pr;
+  isNewPr?: boolean;
 }
 
 export interface ResultWithoutPr {
@@ -126,8 +136,7 @@ function addPullRequestNoteIfAttestationHasBeenLost(
   upgrade: BranchUpgradeConfig,
   currentReleaseHasAttestation: boolean | undefined,
 ): void {
-  const { packageName, depName, currentVersion, newVersion } = upgrade;
-  const name = packageName ?? depName;
+  const { packageName, currentVersion, newVersion } = upgrade;
 
   const newRelease = upgrade.releases?.find(
     (release) => release.version === newVersion,
@@ -140,13 +149,14 @@ function addPullRequestNoteIfAttestationHasBeenLost(
   ) {
     upgrade.prBodyNotes ??= [];
     upgrade.prBodyNotes.push(
-      [
-        '> :stop_sign: **Caution**',
-        '>',
-        `> ${name} ${currentVersion} was released with an attestation, but ${newVersion} has no attestation.`,
-        `> Verify that release ${newVersion} was published by the expected author.`,
-        '\n',
-      ].join('\n'),
+      emojify(
+        codeBlock`
+          > :stop_sign: **Caution**
+          >
+          > ${packageName} ${currentVersion} was released with an attestation, but ${newVersion} has no attestation.
+          > Verify that release ${newVersion} was published by the expected author.
+        `,
+      ),
     );
   }
 }
@@ -173,10 +183,14 @@ export async function ensurePr(
   );
   const dependencyDashboardCheck =
     config.dependencyDashboardChecks?.[config.branchName];
+  const dependencyDashboardApproved =
+    dependencyDashboardCheck === 'approvePr' ||
+    dependencyDashboardCheck === 'unpend';
   // Check if PR already exists
-  const existingPr =
-    (await platform.getBranchPr(branchName, config.baseBranch)) ??
-    (await tryReuseAutoclosedPr(branchName, prTitle));
+  let existingPr = await platform.getBranchPr(branchName, config.baseBranch);
+  if (isNullOrUndefined(existingPr)) {
+    existingPr = await tryReuseAutoclosedPr(branchName, prTitle);
+  }
   const prCache = getPrCache(branchName);
   if (existingPr) {
     logger.debug('Found existing PR');
@@ -201,7 +215,7 @@ export async function ensurePr(
     config.forcePr = true;
   }
 
-  if (dependencyDashboardCheck === 'approvePr') {
+  if (dependencyDashboardApproved) {
     logger.debug('Forcing PR because of dependency dashboard approval');
     config.forcePr = true;
   }
@@ -214,11 +228,11 @@ export async function ensurePr(
       !config.forcePr
     ) {
       logger.debug(`Branch automerge is enabled`);
-      if (
-        config.stabilityStatus !== 'yellow' &&
-        (await getBranchStatus()) === 'yellow' &&
-        isNumber(config.prNotPendingHours)
-      ) {
+      let isPending = false;
+      if (config.stabilityStatus !== 'yellow') {
+        isPending = (await getBranchStatus()) === 'yellow';
+      }
+      if (isPending && isNumber(config.prNotPendingHours)) {
         logger.debug('Checking how long this branch has been pending');
         const lastCommitTime = await getBranchLastCommitTime(branchName);
         if (getElapsedHours(lastCommitTime) >= config.prNotPendingHours) {
@@ -228,7 +242,11 @@ export async function ensurePr(
           config.forcePr = true;
         }
       }
-      if (config.forcePr || (await getBranchStatus()) === 'red') {
+      let createPr = !!config.forcePr;
+      if (!createPr) {
+        createPr = (await getBranchStatus()) === 'red';
+      }
+      if (createPr) {
         logger.debug(`Branch tests failed, so will create PR`);
       } else {
         // Branch should be automerged, so we don't want to create a PR
@@ -244,7 +262,7 @@ export async function ensurePr(
       logger.debug('Branch status success');
     } else if (
       config.prCreation === 'approval' &&
-      dependencyDashboardCheck !== 'approvePr'
+      !dependencyDashboardApproved
     ) {
       return { type: 'without-pr', prBlockedBy: 'NeedsApproval' };
     } else if (config.prCreation === 'not-pending' && !config.forcePr) {
@@ -253,12 +271,13 @@ export async function ensurePr(
         logger.debug(`Branch status is yellow - checking timeout`);
         const lastCommitTime = await getBranchLastCommitTime(branchName);
         const elapsedHours = getElapsedHours(lastCommitTime);
-        if (
-          !dependencyDashboardCheck &&
-          ((config.stabilityStatus && config.stabilityStatus !== 'yellow') ||
-            (isNumber(config.prNotPendingHours) &&
-              elapsedHours < config.prNotPendingHours))
-        ) {
+        const isStabilityPending =
+          !!config.stabilityStatus && config.stabilityStatus !== 'yellow';
+        const isWithinNotPendingHours =
+          isNumber(config.prNotPendingHours) &&
+          elapsedHours < config.prNotPendingHours;
+        const isAwaitingTests = isStabilityPending || isWithinNotPendingHours;
+        if (!dependencyDashboardCheck && isAwaitingTests) {
           logger.debug(
             `Branch is ${elapsedHours} hours old - skipping PR creation as prNotPendingHours is set to ${config.prNotPendingHours}`,
           );
@@ -306,18 +325,24 @@ export async function ensurePr(
     const logJSON = upgrade.logJSON;
 
     if (logJSON) {
-      if (typeof logJSON.error === 'undefined') {
+      if (isUndefined(logJSON.error)) {
         if (logJSON.project) {
           upgrade.repoName = logJSON.project.repository;
         }
         upgrade.hasReleaseNotes = false;
         upgrade.releases = [];
+        const shared = !logJSON.perDependencyNotes;
         if (
           logJSON.hasReleaseNotes &&
           upgrade.repoName &&
-          !commitRepos.includes(getRepoNameWithSourceDirectory(upgrade))
+          !(
+            shared &&
+            commitRepos.includes(getRepoNameWithSourceDirectory(upgrade))
+          )
         ) {
-          commitRepos.push(getRepoNameWithSourceDirectory(upgrade));
+          if (shared) {
+            commitRepos.push(getRepoNameWithSourceDirectory(upgrade));
+          }
           upgrade.hasReleaseNotes = logJSON.hasReleaseNotes;
           if (logJSON.versions) {
             for (const version of logJSON.versions) {
@@ -329,13 +354,14 @@ export async function ensurePr(
       } else if (logJSON.error === 'MissingGithubToken') {
         upgrade.prBodyNotes ??= [];
         upgrade.prBodyNotes.push(
-          [
-            '> :exclamation: **Important**',
-            '> ',
-            '> Release Notes retrieval for this PR were skipped because no github.com credentials were available. ',
-            '> If you are self-hosted, please see [this instruction](https://github.com/renovatebot/renovate/blob/master/docs/usage/examples/self-hosting.md#githubcom-token-for-release-notes).',
-            '\n',
-          ].join('\n'),
+          emojify(
+            codeBlock`
+              > :exclamation: **Important**
+              >
+              > Release Notes retrieval for this PR were skipped because no github.com credentials were available.
+              > If you are self-hosted, please see [this instruction](https://github.com/renovatebot/renovate/blob/main/docs/usage/getting-started/running.md#githubcom-token-for-changelogs-and-tools).
+            `,
+          ),
         );
       }
     }
@@ -352,6 +378,10 @@ export async function ensurePr(
 
   const releaseNotesSources: string[] = [];
   for (const upgrade of config.upgrades) {
+    if (upgrade.logJSON?.perDependencyNotes) {
+      continue;
+    }
+
     let notesSourceUrl = upgrade.releases?.[0]?.releaseNotes?.notesSourceUrl;
     // TODO: types (#22198)
     notesSourceUrl ??= `${upgrade.sourceUrl!}${
@@ -371,12 +401,14 @@ export async function ensurePr(
     }
   }
 
+  const configuredLabels = prepareLabels(config);
+
   const prBody = getPrBody(
     config,
     {
       debugData: updatePrDebugData(
         config.baseBranch,
-        prepareLabels(config), // include labels in debug data
+        configuredLabels, // include labels in debug data
         existingPr?.bodyStruct?.debugData,
       ),
     },
@@ -391,11 +423,15 @@ export async function ensurePr(
         !existingPr.hasAssignees &&
         !hasNotIgnoredReviewers(existingPr, config) &&
         config.automerge &&
-        !config.assignAutomerge &&
-        (await getBranchStatus()) === 'red'
+        !config.assignAutomerge
       ) {
-        logger.debug(`Setting assignees and reviewers as status checks failed`);
-        await addParticipants(config, existingPr);
+        const branchStatus = await getBranchStatus();
+        if (branchStatus === 'red') {
+          logger.debug(
+            `Setting assignees and reviewers as status checks failed`,
+          );
+          await addParticipants(config, existingPr);
+        }
       }
       // Check if existing PR needs updating
       const existingPrTitle = stripEmojis(existingPr.title);
@@ -405,7 +441,6 @@ export async function ensurePr(
 
       const prInitialLabels = existingPr.bodyStruct?.debugData?.labels;
       const prCurrentLabels = existingPr.labels;
-      const configuredLabels = prepareLabels(config);
 
       const labelsNeedUpdate = shouldUpdateLabels(
         prInitialLabels,
@@ -521,16 +556,16 @@ export async function ensurePr(
     let pr: Pr | null;
     if (GlobalConfig.get('dryRun')) {
       logger.info(
-        { labels: prepareLabels(config) },
+        { labels: configuredLabels },
         `DRY-RUN: Would create PR: ${prTitle}`,
       );
       pr = { number: 0 } as never;
     } else {
       try {
+        // for a vulnerability alert this checks the VulnerabilityConcurrentPRs count
         if (
           !dependencyDashboardCheck &&
-          isLimitReached('ConcurrentPRs', prConfig) &&
-          !config.isVulnerabilityAlert
+          isLimitReached('ConcurrentPRs', prConfig)
         ) {
           logger.debug('Skipping PR - limit reached');
           return { type: 'without-pr', prBlockedBy: 'RateLimited' };
@@ -540,13 +575,17 @@ export async function ensurePr(
           targetBranch: config.baseBranch,
           prTitle,
           prBody,
-          labels: prepareLabels(config),
+          labels: configuredLabels,
           platformPrOptions: getPlatformPrOptions(config),
           draftPR: !!config.draftPR,
           milestone: config.milestone,
         });
 
-        incCountValue('ConcurrentPRs');
+        incCountValue(
+          config.isVulnerabilityAlert
+            ? 'VulnerabilityConcurrentPRs'
+            : 'ConcurrentPRs',
+        );
         incCountValue('HourlyPRs');
         logger.info(
           { pr: pr?.number, prTitle, labels: pr?.labels },
@@ -554,17 +593,11 @@ export async function ensurePr(
         );
       } catch (err) {
         logger.debug({ err }, 'Pull request creation error');
-        if (
-          err.body?.message === 'Validation failed' &&
-          err.body.errors?.length &&
-          err.body.errors.some((error: { message?: string }) =>
-            error.message?.startsWith('A pull request already exists'),
-          )
-        ) {
+        if (isPrAlreadyExistsError(err)) {
           logger.warn('A pull requests already exists');
           return { type: 'without-pr', prBlockedBy: 'Error' };
         }
-        if (err.statusCode === 502) {
+        if (isBadGateway(err)) {
           logger.warn(
             { branch: branchName },
             'Deleting branch due to server error',
@@ -585,6 +618,13 @@ export async function ensurePr(
       if (config.branchAutomergeFailureMessage === 'branch status error') {
         content += '\n___\n * Branch has one or more failed status checks';
       }
+      if (
+        config.branchAutomergeFailureMessage ===
+        'automerge aborted - merge queue'
+      ) {
+        content +=
+          '\n___\n * The base branch only accepts changes through its merge queue and rejected the direct push, so branch automerge is not possible. Please set `automergeType=pr` instead, or allow Renovate to bypass the merge queue.';
+      }
       content = platform.massageMarkdown(content, config.rebaseLabel);
       logger.debug('Adding branch automerge failure message to PR');
       if (GlobalConfig.get('dryRun')) {
@@ -599,11 +639,11 @@ export async function ensurePr(
     }
     // Skip assign and review if automerging PR
     if (pr) {
-      if (
-        config.automerge &&
-        !config.assignAutomerge &&
-        (await getBranchStatus()) !== 'red'
-      ) {
+      let skipParticipants = false;
+      if (config.automerge && !config.assignAutomerge) {
+        skipParticipants = (await getBranchStatus()) !== 'red';
+      }
+      if (skipParticipants) {
         logger.debug(
           `Skipping assignees and reviewers as automerge=${config.automerge}`,
         );
@@ -612,7 +652,7 @@ export async function ensurePr(
       }
       setPrCache(branchName, prBodyFingerprint, true);
       logger.debug(`Created Pull Request #${pr.number}`);
-      return { type: 'with-pr', pr };
+      return { type: 'with-pr', pr, isNewPr: true };
     }
   } catch (err) {
     if (

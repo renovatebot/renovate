@@ -1,13 +1,23 @@
 import { codeBlock } from 'common-tags';
+import { dir as tmpDir } from 'tmp-promise';
 import type { MockInstance } from 'vitest';
 import { Fixtures } from '~test/fixtures.ts';
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
+import { GlobalConfig } from '../../../config/global.ts';
+import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
+import * as packageCache from '../../../util/cache/package/index.ts';
 import * as githubGraphql from '../../../util/github/graphql/index.ts';
+import { HttpError } from '../../../util/http/index.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
 import { GithubReleasesDatasource } from '../github-releases/index.ts';
 import { GithubTagsDatasource } from '../github-tags/index.ts';
-import { GoProxyDatasource, getTagPrefix } from './releases-goproxy.ts';
+import {
+  GoProxyDatasource,
+  getModulePathCandidates,
+  getTagPrefix,
+} from './releases-goproxy.ts';
 
 const datasource = new GoProxyDatasource();
 
@@ -55,6 +65,35 @@ describe('modules/datasource/go/releases-goproxy', () => {
     },
   );
 
+  it.each`
+    packagePath                                              | expected
+    ${'github.com/ogen-go/ogen/cmd/ogen'}                    | ${['github.com/ogen-go/ogen/cmd', 'github.com/ogen-go/ogen', 'github.com/ogen-go', 'github.com']}
+    ${'connectrpc.com/connect/v2/cmd/protoc-gen-connect-go'} | ${['connectrpc.com/connect/v2/cmd', 'connectrpc.com/connect/v2', 'connectrpc.com/connect', 'connectrpc.com']}
+    ${'example.com/foo/v1/cmd/bar'}                          | ${['example.com/foo/v1/cmd', 'example.com/foo', 'example.com']}
+    ${'example.com/foo/v0/bar'}                              | ${['example.com/foo', 'example.com']}
+    ${'example.com/foo/v02/bar'}                             | ${['example.com/foo', 'example.com']}
+    ${'example.com/foo/v2.0/bar'}                            | ${['example.com/foo', 'example.com']}
+    ${'gopkg.in/yaml.v3/cmd/yaml'}                           | ${['gopkg.in/yaml.v3', 'gopkg.in']}
+    ${'gopkg.in/foo.v0/bar'}                                 | ${['gopkg.in/foo.v0', 'gopkg.in']}
+    ${'gopkg.in/foo.v2-unstable/bar'}                        | ${['gopkg.in/foo.v2-unstable', 'gopkg.in']}
+    ${'gopkg.in/foo.v01/bar'}                                | ${['gopkg.in']}
+    ${'gopkg.in/foo.v0-unstable/bar'}                        | ${['gopkg.in']}
+    ${'gopkg.in/foo.v-unstable/bar'}                         | ${['gopkg.in/foo.v-unstable', 'gopkg.in']}
+    ${'gopkg.in/foo.v/bar'}                                  | ${['gopkg.in']}
+    ${'example.com'}                                         | ${[]}
+  `(
+    'getModulePathCandidates($packagePath)',
+    ({
+      packagePath,
+      expected,
+    }: {
+      packagePath: string;
+      expected: string[];
+    }) => {
+      expect(getModulePathCandidates(packagePath)).toEqual(expected);
+    },
+  );
+
   describe('requests', () => {
     const baseUrl = 'https://proxy.golang.org';
     const packageName = 'github.com/go-kit/kit';
@@ -94,21 +133,17 @@ describe('modules/datasource/go/releases-goproxy', () => {
     const baseUrl = 'https://proxy.golang.org';
 
     let githubQueryReleases: MockInstance<typeof githubGraphql.queryReleases>;
+    let githubQueryTags: MockInstance<typeof githubGraphql.queryTags>;
 
     beforeEach(() => {
       githubQueryReleases = vi.spyOn(githubGraphql, 'queryReleases');
       githubQueryReleases.mockResolvedValue([]);
-    });
-
-    afterEach(() => {
-      delete process.env.GOPROXY;
-      delete process.env.GONOPROXY;
-      delete process.env.GOPRIVATE;
-      delete process.env.GOINSECURE;
+      githubQueryTags = vi.spyOn(githubGraphql, 'queryTags');
+      githubQueryTags.mockResolvedValue([]);
     });
 
     it('handles direct', async () => {
-      process.env.GOPROXY = 'direct';
+      vi.stubEnv('GOPROXY', 'direct');
 
       githubGetTags.mockResolvedValueOnce({
         releases: [
@@ -123,6 +158,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
 
       expect(res).toEqual({
+        effectiveDatasource: 'github-tags',
         releases: [
           { gitRef: 'v1.0.0', version: 'v1.0.0' },
           { gitRef: 'v1.0.1', version: 'v1.0.1' },
@@ -132,8 +168,8 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('skips GONOPROXY and GOPRIVATE packages', async () => {
-      process.env.GOPROXY = baseUrl;
-      process.env.GOPRIVATE = 'github.com/google/*';
+      vi.stubEnv('GOPROXY', baseUrl);
+      vi.stubEnv('GOPRIVATE', 'github.com/google/*');
 
       githubGetTags.mockResolvedValueOnce({
         releases: [
@@ -148,6 +184,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
 
       expect(res).toEqual({
+        effectiveDatasource: 'github-tags',
         releases: [
           { gitRef: 'v1.0.0', version: 'v1.0.0' },
           { gitRef: 'v1.0.1', version: 'v1.0.1' },
@@ -201,7 +238,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('resolves sourceUrl from goproxy Origin without calling the vanity domain', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/k8s.io/api`)
@@ -246,7 +283,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('prefers the GitHub Release timestamp over the commit timestamp', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/stretchr/testify`)
@@ -296,7 +333,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('keeps the commit timestamp when the GitHub Release is older', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -337,7 +374,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('matches GitHub Releases of modules in a subdirectory', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/aws/aws-sdk-go-v2/service/s3`)
@@ -375,7 +412,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('matches GitHub Releases of `+incompatible` versions', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/docker/docker`)
@@ -411,7 +448,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('skips GitHub Releases lookup for non-GitHub source URLs', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/bitbucket.org/library/go-lib`)
@@ -440,7 +477,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('handles GitHub Releases fetch errors', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -469,8 +506,133 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
     });
 
+    it('prefers the GitHub tag timestamp over the commit timestamp when there is no GitHub Release', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(`${baseUrl}/github.com/kr/pretty`)
+        .get('/@v/list')
+        .reply(
+          200,
+          codeBlock`
+            v0.3.0 2020-11-24T22:22:38Z
+            v0.3.1 2022-08-29T23:03:05Z
+          `,
+        )
+        .get('/@latest')
+        .reply(200, { Version: 'v0.3.1' })
+        .get('/v2/@v/list')
+        .reply(404);
+
+      githubQueryTags.mockResolvedValueOnce([
+        {
+          version: 'v0.3.1',
+          releaseTimestamp: '2022-10-07T23:12:13.000Z' as Timestamp,
+          gitRef: 'v0.3.1',
+          hash: 'abc123',
+        },
+      ]);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/kr/pretty',
+      });
+
+      expect(githubQueryTags).toHaveBeenCalledWith(
+        { packageName: 'kr/pretty', registryUrl: 'https://github.com' },
+        expect.anything(),
+      );
+      expect(res).toEqual({
+        releases: [
+          {
+            version: 'v0.3.0',
+            releaseTimestamp: '2020-11-24T22:22:38.000Z',
+          },
+          {
+            version: 'v0.3.1',
+            releaseTimestamp: '2022-10-07T23:12:13.000Z',
+          },
+        ],
+        sourceUrl: 'https://github.com/kr/pretty',
+        tags: { latest: 'v0.3.1' },
+      });
+    });
+
+    it('prefers the GitHub Release timestamp over the GitHub tag timestamp when both exist', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(`${baseUrl}/github.com/stretchr/testify`)
+        .get('/@v/list')
+        .reply(200, 'v1.12.0 2026-06-10T14:10:43Z')
+        .get('/@latest')
+        .reply(200, { Version: 'v1.12.0' })
+        .get('/v2/@v/list')
+        .reply(404);
+
+      githubQueryTags.mockResolvedValueOnce([
+        {
+          version: 'v1.12.0',
+          releaseTimestamp: '2026-07-01T00:00:00.000Z' as Timestamp,
+          gitRef: 'v1.12.0',
+          hash: 'abc123',
+        },
+      ]);
+      githubQueryReleases.mockResolvedValueOnce([
+        {
+          version: 'v1.12.0',
+          releaseTimestamp: '2026-08-17T09:00:00.000Z' as Timestamp,
+          url: 'https://github.com/stretchr/testify/releases/tag/v1.12.0',
+        },
+      ]);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/stretchr/testify',
+      });
+
+      expect(res).toEqual({
+        releases: [
+          {
+            version: 'v1.12.0',
+            releaseTimestamp: '2026-08-17T09:00:00.000Z',
+          },
+        ],
+        sourceUrl: 'https://github.com/stretchr/testify',
+        tags: { latest: 'v1.12.0' },
+      });
+    });
+
+    it('handles GitHub Tags fetch errors', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(`${baseUrl}/github.com/google/btree`)
+        .get('/@v/list')
+        .reply(200, 'v1.0.0 2018-08-13T15:31:12Z')
+        .get('/@latest')
+        .reply(200, { Version: 'v1.0.0' })
+        .get('/v2/@v/list')
+        .reply(404);
+
+      githubQueryTags.mockRejectedValueOnce(new Error('unknown'));
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/google/btree',
+      });
+
+      expect(res).toEqual({
+        releases: [
+          {
+            version: 'v1.0.0',
+            releaseTimestamp: '2018-08-13T15:31:12.000Z',
+          },
+        ],
+        sourceUrl: 'https://github.com/google/btree',
+        tags: { latest: 'v1.0.0' },
+      });
+    });
+
     it('handles timestamp fetch errors', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -509,7 +671,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     `(
       'handles pipe fallback when abortOnError is $abortOnError',
       async ({ abortOnError }: { abortOnError: boolean }) => {
-        process.env.GOPROXY = `https://example.com|${baseUrl}`;
+        vi.stubEnv('GOPROXY', `https://example.com|${baseUrl}`);
         hostRules.add({ abortOnError });
 
         httpMock
@@ -552,7 +714,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     );
 
     it('handles pipe fallback across an empty segment', async () => {
-      process.env.GOPROXY = `https://example.com|,${baseUrl}`;
+      vi.stubEnv('GOPROXY', `https://example.com|,${baseUrl}`);
 
       httpMock
         .scope('https://example.com/github.com/google/btree')
@@ -584,11 +746,12 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('handles comma fallback', async () => {
-      process.env.GOPROXY = [
-        'https://foo.example.com',
-        'https://bar.example.com',
-        baseUrl,
-      ].join(',');
+      vi.stubEnv(
+        'GOPROXY',
+        ['https://foo.example.com', 'https://bar.example.com', baseUrl].join(
+          ',',
+        ),
+      );
 
       httpMock
         .scope('https://foo.example.com/github.com/google/btree')
@@ -633,13 +796,16 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
     });
 
-    it('short-circuits for errors other than 404 or 410', async () => {
-      process.env.GOPROXY = [
-        'https://foo.com',
-        'https://bar.com',
-        'https://baz.com',
-        'direct',
-      ].join(',');
+    it('propagates errors other than 404 or 410, without falling back to further URLs', async () => {
+      vi.stubEnv(
+        'GOPROXY',
+        [
+          'https://foo.com',
+          'https://bar.com',
+          'https://baz.com',
+          'direct',
+        ].join(','),
+      );
 
       httpMock
         .scope('https://foo.com/github.com/foo/bar')
@@ -656,18 +822,18 @@ describe('modules/datasource/go/releases-goproxy', () => {
         .get('/@v/list')
         .replyWithError('unknown');
 
-      const res = await datasource.getReleases({
-        packageName: 'github.com/foo/bar',
-      });
-      expect(res).toBeNull();
+      await expect(
+        datasource.getReleases({ packageName: 'github.com/foo/bar' }),
+      ).rejects.toThrow(HttpError);
+      expect(githubGetTags).not.toHaveBeenCalled();
+      expect(githubGetReleases).not.toHaveBeenCalled();
     });
 
     it('supports "direct" keyword', async () => {
-      process.env.GOPROXY = [
-        'https://foo.com',
-        'https://bar.com',
-        'direct',
-      ].join(',');
+      vi.stubEnv(
+        'GOPROXY',
+        ['https://foo.com', 'https://bar.com', 'direct'].join(','),
+      );
 
       httpMock
         .scope('https://foo.com/github.com/foo/bar')
@@ -692,6 +858,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
 
       expect(res).toEqual({
+        effectiveDatasource: 'github-tags',
         releases: [
           { gitRef: 'v1.0.0', version: 'v1.0.0' },
           { gitRef: 'v1.0.1', version: 'v1.0.1' },
@@ -700,9 +867,563 @@ describe('modules/datasource/go/releases-goproxy', () => {
       });
     });
 
+    describe('go-import mod proxy', () => {
+      const modProxyUrl = 'https://bsr.example.com/gen/go';
+      const packageName = 'bsr.example.com/gen/go/acme/petapis/grpc/go';
+      const modMeta = `<meta name="go-import" content="bsr.example.com/gen/go mod ${modProxyUrl}">`;
+
+      beforeEach(() => {
+        memCache.init();
+      });
+
+      afterEach(() => {
+        memCache.reset();
+      });
+
+      it('looks up modules from the proxy advertised by a go-import mod meta tag', async () => {
+        vi.stubEnv('GOPROXY', `${baseUrl},direct`);
+
+        httpMock.scope(`${baseUrl}/${packageName}`).get('/@v/list').reply(404);
+        httpMock
+          .scope('https://bsr.example.com')
+          .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+          .reply(200, modMeta);
+        httpMock
+          .scope(`${modProxyUrl}/${packageName}`)
+          .get('/@v/list')
+          .reply(
+            200,
+            codeBlock`
+              v1.0.0 2018-01-01T00:00:00Z
+              v1.1.0 2019-01-01T00:00:00Z
+            `,
+          )
+          .get('/@latest')
+          .reply(200, { Version: 'v1.1.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        const res = await datasource.getReleases({ packageName });
+
+        expect(res).toEqual({
+          releases: [
+            { releaseTimestamp: '2018-01-01T00:00:00.000Z', version: 'v1.0.0' },
+            { releaseTimestamp: '2019-01-01T00:00:00.000Z', version: 'v1.1.0' },
+          ],
+          tags: { latest: 'v1.1.0' },
+        });
+      });
+
+      it('authenticates to the mod proxy with go host rules', async () => {
+        vi.stubEnv('GOPROXY', 'direct');
+        hostRules.add({
+          hostType: 'go',
+          matchHost: 'bsr.example.com',
+          token: 'some-token',
+        });
+
+        httpMock
+          .scope('https://bsr.example.com', {
+            reqheaders: { authorization: 'Bearer some-token' },
+          })
+          .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+          .reply(200, modMeta);
+        httpMock
+          .scope(`${modProxyUrl}/${packageName}`, {
+            reqheaders: { authorization: 'Bearer some-token' },
+          })
+          .get('/@v/list')
+          .reply(200, 'v1.0.0 2018-01-01T00:00:00Z')
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        const res = await datasource.getReleases({ packageName });
+
+        expect(res?.releases).toEqual([
+          { releaseTimestamp: '2018-01-01T00:00:00.000Z', version: 'v1.0.0' },
+        ]);
+      });
+
+      it('prefers the mod proxy over a git go-import for the same module', async () => {
+        vi.stubEnv('GOPROXY', 'direct');
+
+        httpMock
+          .scope('https://bsr.example.com')
+          .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+          .reply(
+            200,
+            `
+              <meta name="go-import" content="bsr.example.com/gen/go git https://github.com/acme/petapis.git">
+              ${modMeta}
+            `,
+          );
+        httpMock
+          .scope(`${modProxyUrl}/${packageName}`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0 2018-01-01T00:00:00Z')
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        const res = await datasource.getReleases({ packageName });
+
+        expect(res?.releases).toEqual([
+          { releaseTimestamp: '2018-01-01T00:00:00.000Z', version: 'v1.0.0' },
+        ]);
+      });
+
+      it('looks up modules from the mod proxy for GONOPROXY matches', async () => {
+        vi.stubEnv('GOPROXY', baseUrl);
+        vi.stubEnv('GONOPROXY', 'bsr.example.com');
+
+        httpMock
+          .scope('https://bsr.example.com')
+          .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+          .reply(200, modMeta);
+        httpMock
+          .scope(`${modProxyUrl}/${packageName}`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0 2018-01-01T00:00:00Z')
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        const res = await datasource.getReleases({ packageName });
+
+        expect(res?.releases).toEqual([
+          { releaseTimestamp: '2018-01-01T00:00:00.000Z', version: 'v1.0.0' },
+        ]);
+      });
+
+      it.each([401, 500])(
+        'throws on a %i from the mod proxy',
+        async (statusCode) => {
+          vi.stubEnv('GOPROXY', 'direct');
+
+          httpMock
+            .scope('https://bsr.example.com')
+            .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+            .reply(200, modMeta);
+          httpMock
+            .scope(`${modProxyUrl}/${packageName}`)
+            .get('/@v/list')
+            .reply(statusCode);
+
+          await expect(datasource.getReleases({ packageName })).rejects.toThrow(
+            HttpError,
+          );
+        },
+      );
+
+      it('returns null if the mod proxy has no releases', async () => {
+        vi.stubEnv('GOPROXY', 'direct');
+
+        httpMock
+          .scope('https://bsr.example.com')
+          .get('/gen/go/acme/petapis/grpc/go?go-get=1')
+          .reply(200, modMeta);
+        httpMock
+          .scope(`${modProxyUrl}/${packageName}`)
+          .get('/@v/list')
+          .reply(200)
+          .get('/@latest')
+          .reply(404);
+
+        const res = await datasource.getReleases({ packageName });
+
+        expect(res).toBeNull();
+      });
+
+      it('falls back to direct lookup without a go-import mod meta tag', async () => {
+        vi.stubEnv('GOPROXY', 'direct');
+
+        httpMock
+          .scope('https://example.com')
+          .get('/foo/bar?go-get=1')
+          .reply(200, '<html></html>');
+
+        const res = await datasource.getReleases({
+          packageName: 'example.com/foo/bar',
+        });
+
+        expect(res).toBeNull();
+      });
+    });
+
+    it('looks up a package path in the module that provides it', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/ogen-go/ogen/cmd/ogen/@v/list')
+        .reply(404)
+        .get('/github.com/ogen-go/ogen/cmd/@v/list')
+        .reply(404)
+        .get('/github.com/ogen-go/ogen/@v/list')
+        .reply(
+          200,
+          codeBlock`
+            v1.20.0
+            v1.24.0
+          `,
+        )
+        .get('/github.com/ogen-go/ogen/@v/v1.20.0.info')
+        .reply(200, { Version: 'v1.20.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/github.com/ogen-go/ogen/@v/v1.24.0.info')
+        .reply(200, { Version: 'v1.24.0', Time: '2026-10-20T00:00:00Z' })
+        .get('/github.com/ogen-go/ogen/@latest')
+        .reply(200, { Version: 'v1.24.0' });
+      githubQueryTags.mockResolvedValueOnce([
+        {
+          version: 'v1.24.0',
+          gitRef: 'v1.24.0',
+          hash: 'abc123',
+          releaseTimestamp: '2026-10-21T00:00:00.000Z' as Timestamp,
+        },
+      ]);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/ogen-go/ogen/cmd/ogen',
+        isGoPackagePath: true,
+      });
+
+      expect(res).toEqual({
+        releases: [
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v1.20.0' },
+          { releaseTimestamp: '2026-10-21T00:00:00.000Z', version: 'v1.24.0' },
+        ],
+        sourceUrl: 'https://github.com/ogen-go/ogen',
+        tags: { latest: 'v1.24.0' },
+      });
+      expect(githubQueryTags).toHaveBeenCalledWith(
+        { packageName: 'ogen-go/ogen', registryUrl: 'https://github.com' },
+        expect.anything(),
+      );
+    });
+
+    it('does not look up the module of a path that is not a package path', async () => {
+      vi.stubEnv('GOPROXY', baseUrl);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/ogen-go/ogen/cmd/ogen/@v/list')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/ogen-go/ogen/cmd/ogen',
+      });
+
+      expect(res).toBeNull();
+    });
+
+    it('asks every proxy for a candidate module before a shorter one', async () => {
+      vi.stubEnv('GOPROXY', ['https://foo.com', 'https://bar.com'].join(','));
+
+      httpMock
+        .scope('https://foo.com')
+        .get('/example.com/tool/cmd/tool/@v/list')
+        .reply(404)
+        .get('/example.com/tool/cmd/@v/list')
+        .reply(404);
+      httpMock
+        .scope('https://bar.com')
+        .get('/example.com/tool/cmd/tool/@v/list')
+        .reply(410)
+        .get('/example.com/tool/cmd/@v/list')
+        .reply(200, 'v0.1.0\n')
+        .get('/example.com/tool/cmd/@v/v0.1.0.info')
+        .reply(200, { Version: 'v0.1.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/example.com/tool/cmd/@latest')
+        .reply(200, { Version: 'v0.1.0' });
+      httpMock
+        .scope('https://example.com')
+        .get('/tool/cmd?go-get=1')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'example.com/tool/cmd/tool',
+        isGoPackagePath: true,
+      });
+
+      expect(res).toEqual({
+        releases: [
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v0.1.0' },
+        ],
+        tags: { latest: 'v0.1.0' },
+      });
+    });
+
+    it('skips the `direct` entry for a shorter candidate module', async () => {
+      vi.stubEnv('GOPROXY', ['https://foo.com', 'direct'].join(','));
+
+      httpMock
+        .scope('https://foo.com')
+        .get('/example.com/tool/cmd/tool/@v/list')
+        .reply(404)
+        .get('/example.com/tool/cmd/@v/list')
+        .reply(404)
+        .get('/example.com/tool/@v/list')
+        .reply(200, 'v0.1.0\n')
+        .get('/example.com/tool/@v/v0.1.0.info')
+        .reply(200, { Version: 'v0.1.0', Time: '2026-01-10T00:00:00Z' })
+        .get('/example.com/tool/@latest')
+        .reply(200, { Version: 'v0.1.0' });
+      httpMock
+        .scope('https://example.com')
+        .get('/tool/cmd/tool?go-get=1')
+        .reply(404)
+        .get('/tool?go-get=1')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'example.com/tool/cmd/tool',
+        isGoPackagePath: true,
+      });
+
+      expect(res).toEqual({
+        releases: [
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v0.1.0' },
+        ],
+        tags: { latest: 'v0.1.0' },
+      });
+    });
+
+    it.each`
+      goproxy
+      ${baseUrl}
+      ${`${baseUrl},direct`}
+    `(
+      'uses the tags of the module that provides a package path with GOPROXY=$goproxy',
+      async ({ goproxy }: { goproxy: string }) => {
+        vi.stubEnv('GOPROXY', goproxy);
+        const isDirect = goproxy.endsWith(',direct');
+        if (isDirect) {
+          // a direct lookup of the package path finds the repository, but none of its tags
+          githubGetTags.mockResolvedValueOnce({
+            releases: [{ version: 'tools/v1.0.0' }],
+          });
+        }
+
+        httpMock
+          .scope(baseUrl)
+          .get('/github.com/foo/mono/tools/cmd/x/@v/list')
+          .reply(404)
+          .get('/github.com/foo/mono/tools/cmd/@v/list')
+          .reply(404)
+          .get('/github.com/foo/mono/tools/@v/list')
+          .reply(200, 'v1.0.0\n')
+          .get('/github.com/foo/mono/tools/@v/v1.0.0.info')
+          .reply(200, { Version: 'v1.0.0', Time: '2026-01-10T00:00:00Z' })
+          .get('/github.com/foo/mono/tools/@latest')
+          .reply(200, { Version: 'v1.0.0' });
+        githubQueryTags.mockResolvedValueOnce([
+          {
+            version: 'tools/v1.0.0',
+            gitRef: 'tools/v1.0.0',
+            hash: 'abc123',
+            releaseTimestamp: '2026-01-11T00:00:00.000Z' as Timestamp,
+          },
+        ]);
+
+        const res = await datasource.getReleases({
+          packageName: 'github.com/foo/mono/tools/cmd/x',
+          isGoPackagePath: true,
+        });
+
+        expect(res).toEqual({
+          releases: [
+            { releaseTimestamp: '2026-01-11T00:00:00.000Z', version: 'v1.0.0' },
+          ],
+          sourceUrl: 'https://github.com/foo/mono',
+          tags: { latest: 'v1.0.0' },
+        });
+        expect(githubGetTags).toHaveBeenCalledTimes(isDirect ? 1 : 0);
+      },
+    );
+
+    it('stops looking for the module of a package path at an error other than 404 or 410', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl},https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404);
+
+      await expect(
+        datasource.getReleases({
+          packageName: 'github.com/foo/bar/cmd/baz',
+          isGoPackagePath: true,
+        }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+    });
+
+    it.each`
+      goproxy
+      ${baseUrl}
+      ${`${baseUrl}|direct`}
+    `(
+      'fails at an error other than 404 or 410 from a proxy for a candidate module with GOPROXY=$goproxy',
+      async ({ goproxy }: { goproxy: string }) => {
+        vi.stubEnv('GOPROXY', goproxy);
+
+        httpMock
+          .scope(baseUrl)
+          .get('/example.com/tool/cmd/tool/@v/list')
+          .reply(404)
+          .get('/example.com/tool/cmd/@v/list')
+          .reply(500);
+        if (goproxy.endsWith('direct')) {
+          httpMock
+            .scope('https://example.com')
+            .get('/tool/cmd/tool?go-get=1')
+            .reply(404);
+        }
+
+        await expect(
+          datasource.getReleases({
+            packageName: 'example.com/tool/cmd/tool',
+            isGoPackagePath: true,
+          }),
+        ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+      },
+    );
+
+    it.each`
+      proxyStatus
+      ${404}
+      ${500}
+    `(
+      'looks up a shorter candidate module when the direct lookup of a package path fails after a proxy answers $proxyStatus',
+      async ({ proxyStatus }: { proxyStatus: number }) => {
+        vi.stubEnv('GOPROXY', `${baseUrl}|direct`);
+
+        httpMock
+          .scope(baseUrl)
+          .get('/example.com/tool/cmd/tool/@v/list')
+          .reply(proxyStatus)
+          .get('/example.com/tool/cmd/@v/list')
+          .reply(404)
+          .get('/example.com/tool/@v/list')
+          .reply(200, 'v0.1.0\n')
+          .get('/example.com/tool/@v/v0.1.0.info')
+          .reply(200, { Version: 'v0.1.0', Time: '2026-01-10T00:00:00Z' })
+          .get('/example.com/tool/@latest')
+          .reply(200, { Version: 'v0.1.0' });
+        httpMock
+          .scope('https://example.com')
+          .get('/tool/cmd/tool?go-get=1')
+          .reply(500)
+          .get('/tool?go-get=1')
+          .reply(404);
+
+        const res = await datasource.getReleases({
+          packageName: 'example.com/tool/cmd/tool',
+          isGoPackagePath: true,
+        });
+
+        expect(res?.releases).toEqual([
+          { releaseTimestamp: '2026-01-10T00:00:00.000Z', version: 'v0.1.0' },
+        ]);
+      },
+    );
+
+    it('fails at an error from a proxy that a later proxy has not found for a candidate module', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl}|https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404)
+        .get('/github.com/foo/bar/cmd/@v/list')
+        .reply(404);
+
+      await expect(
+        datasource.getReleases({
+          packageName: 'github.com/foo/bar/cmd/baz',
+          isGoPackagePath: true,
+        }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+    });
+
+    it('fails at an error from a proxy that a later proxy has not found for a package path', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl}|https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404);
+
+      await expect(
+        datasource.getReleases({
+          packageName: 'github.com/foo/bar/cmd/baz',
+          isGoPackagePath: true,
+        }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+    });
+
+    it('fails at the first proxy error for a package path', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl}|https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(400);
+
+      await expect(
+        datasource.getReleases({
+          packageName: 'github.com/foo/bar/cmd/baz',
+          isGoPackagePath: true,
+        }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+    });
+
+    it('finds nothing at an error from a proxy that a later proxy has not found for a module path', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl}|https://foo.com`);
+
+      httpMock
+        .scope(baseUrl)
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(500);
+      httpMock
+        .scope('https://foo.com')
+        .get('/github.com/foo/bar/cmd/baz/@v/list')
+        .reply(404);
+
+      const res = await datasource.getReleases({
+        packageName: 'github.com/foo/bar/cmd/baz',
+      });
+
+      expect(res).toBeNull();
+    });
+
     it('supports "off" keyword', async () => {
-      process.env.GOPROXY = ['https://foo.com', 'https://bar.com', 'off'].join(
-        ',',
+      vi.stubEnv(
+        'GOPROXY',
+        ['https://foo.com', 'https://bar.com', 'off'].join(','),
       );
 
       httpMock
@@ -722,8 +1443,72 @@ describe('modules/datasource/go/releases-goproxy', () => {
       expect(res).toBeNull();
     });
 
+    it('uses the GOPROXY derived from go-proxy host rules', async () => {
+      GlobalConfig.set({ goEnvFromHostRules: true });
+      vi.stubEnv('GOPROXY', undefined);
+      hostRules.add({
+        hostType: 'go-proxy',
+        matchHost: 'bsr.example.com',
+        username: 'user',
+        password: 'pass',
+      });
+      const packageName = 'bsr.example.com/gen/go/acme/foo';
+
+      httpMock
+        .scope(`https://bsr.example.com/${packageName}`, {
+          reqheaders: { authorization: 'Basic dXNlcjpwYXNz' },
+        })
+        .get('/@v/list')
+        .reply(200, 'v1.0.0 2018-01-01T00:00:00Z')
+        .get('/@latest')
+        .reply(200, { Version: 'v1.0.0' })
+        .get('/v2/@v/list')
+        .reply(404);
+      httpMock
+        .scope('https://bsr.example.com')
+        .get('/gen/go/acme/foo?go-get=1')
+        .reply(404);
+
+      const res = await datasource.getReleases({ packageName });
+
+      expect(res?.releases).toEqual([
+        { releaseTimestamp: '2018-01-01T00:00:00.000Z', version: 'v1.0.0' },
+      ]);
+      GlobalConfig.reset();
+    });
+
+    it('propagates a non-404/410 HTTP error from the primary proxy instead of falling back', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl},direct`);
+
+      httpMock
+        .scope(`${baseUrl}/github.com/google/btree`)
+        .get('/@v/list')
+        .reply(500);
+
+      await expect(
+        datasource.getReleases({ packageName: 'github.com/google/btree' }),
+      ).rejects.toThrow(EXTERNAL_HOST_ERROR);
+      expect(githubGetTags).not.toHaveBeenCalled();
+      expect(githubGetReleases).not.toHaveBeenCalled();
+    });
+
+    it('propagates a network error from the primary proxy instead of falling back', async () => {
+      vi.stubEnv('GOPROXY', `${baseUrl},direct`);
+
+      httpMock
+        .scope(`${baseUrl}/github.com/google/btree`)
+        .get('/@v/list')
+        .replyWithError(httpMock.error({ code: 'ETIMEDOUT' }));
+
+      await expect(
+        datasource.getReleases({ packageName: 'github.com/google/btree' }),
+      ).rejects.toThrow(HttpError);
+      expect(githubGetTags).not.toHaveBeenCalled();
+      expect(githubGetReleases).not.toHaveBeenCalled();
+    });
+
     it('handles soureUrl fetch errors', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/custom.com/lib/btree`)
@@ -760,7 +1545,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     `(
       'handles major releases with abortOnError is $abortOnError',
       async ({ abortOnError }: { abortOnError: boolean }) => {
-        process.env.GOPROXY = baseUrl;
+        vi.stubEnv('GOPROXY', baseUrl);
         hostRules.add({ abortOnError });
 
         httpMock
@@ -810,7 +1595,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     );
 
     it('handles major releases with 403 status (Artifactory)', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -858,7 +1643,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('handles gopkg.in major releases', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/gopkg.in/yaml`)
@@ -901,7 +1686,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('handles gopkg.in major releases from v0', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/gopkg.in/foo`)
@@ -938,7 +1723,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('handles baseURL with slash at the end', async () => {
-      process.env.GOPROXY = `${baseUrl}/`;
+      vi.stubEnv('GOPROXY', `${baseUrl}/`);
 
       httpMock
         .scope(`${baseUrl}/gopkg.in/foo`)
@@ -975,7 +1760,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('continues if package returns no releases', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -992,7 +1777,7 @@ describe('modules/datasource/go/releases-goproxy', () => {
     });
 
     it('uses latest if package has no releases', async () => {
-      process.env.GOPROXY = baseUrl;
+      vi.stubEnv('GOPROXY', baseUrl);
 
       httpMock
         .scope(`${baseUrl}/github.com/google/btree`)
@@ -1513,6 +2298,196 @@ describe('modules/datasource/go/releases-goproxy', () => {
           ],
           tags: { latest: 'v0.1.0' },
         });
+      });
+    });
+
+    describe('package cache', () => {
+      const privateUrl = 'https://artifactory.example.com/api/go/go';
+
+      let setCache: MockInstance<typeof packageCache.setWithRawTtl>;
+
+      beforeEach(() => {
+        setCache = vi.spyOn(packageCache, 'setWithRawTtl');
+        memCache.init();
+      });
+
+      afterEach(() => {
+        setCache.mockRestore();
+        GlobalConfig.reset();
+        memCache.reset();
+      });
+
+      function mockProxy(url: string): void {
+        httpMock
+          .scope(`${url}/github.com/google/btree`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0 2018-01-01T00:00:00Z\n')
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+      }
+
+      it('caches modules served by the public proxy', async () => {
+        vi.stubEnv('GOPROXY', baseUrl);
+        mockProxy(baseUrl);
+
+        await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        expect(setCache).toHaveBeenCalledOnce();
+      });
+
+      it('does not cache modules served by a private proxy', async () => {
+        vi.stubEnv('GOPROXY', privateUrl);
+        mockProxy(privateUrl);
+
+        await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        expect(setCache).not.toHaveBeenCalled();
+      });
+
+      it('caches modules served by a private proxy if cachePrivatePackages is enabled', async () => {
+        GlobalConfig.set({ cachePrivatePackages: true });
+        vi.stubEnv('GOPROXY', privateUrl);
+        mockProxy(privateUrl);
+
+        await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        expect(setCache).toHaveBeenCalledOnce();
+      });
+    });
+
+    describe('version timestamps', () => {
+      let dirResult: Awaited<ReturnType<typeof tmpDir>>;
+
+      beforeEach(async () => {
+        vi.useRealTimers();
+        memCache.init();
+        dirResult = await tmpDir({ unsafeCleanup: true });
+        await packageCache.init({ cacheDir: dirResult.path });
+      });
+
+      afterEach(async () => {
+        GlobalConfig.reset();
+        await packageCache.cleanup({});
+        await dirResult.cleanup();
+        memCache.reset();
+      });
+
+      function setHttpMock(): void {
+        httpMock
+          .scope(`${baseUrl}/github.com/google/btree`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0\n')
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+      }
+
+      // As a version's publication time should never change (as the Go proxy treats this as immutable data), we should be only calling the `.info` API once
+      //
+      // This test simulates i.e.
+      //
+      // - 2026-01-01T00:00Z: Renovate runs
+      // - 2026-01-01T00:30Z: Renovate finishes
+      // - 2026-01-01T01:00Z: Renovate's caches expire
+      // - 2026-01-02T00:00Z: Renovate runs
+      //
+      // But without needing to actually wait that long
+      it('reuses timestamps fetched by an earlier run', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        vi.stubEnv('GOPROXY', baseUrl);
+
+        setHttpMock();
+        httpMock
+          .scope(`${baseUrl}/github.com/google/btree`)
+          .get('/@v/v1.0.0.info')
+          .reply(200, { Version: 'v1.0.0', Time: '2018-01-01T00:00:00Z' });
+
+        const first = await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        // a new run, against the same persistent cache, once the `datasource-go-proxy` cache has expired
+        memCache.init();
+        vi.advanceTimersByTime(31 * 60 * 1000);
+
+        setHttpMock();
+        const second = await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        expect(second).toEqual(first);
+      });
+
+      it('does not store a version which has no publication time', async () => {
+        GlobalConfig.set({
+          cacheTtlOverride: {
+            'datasource-go-proxy':
+              // 0 means "expired as soon as it's written to cache", and allows us to show what happens if the cache has expired between the runs, as if the default `cacheTtl` has passed on `datasource-go-proxy`
+              0,
+          },
+        });
+        vi.stubEnv('GOPROXY', baseUrl);
+
+        httpMock
+          .scope(`${baseUrl}/github.com/google/btree`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0\n')
+          .get('/@v/v1.0.0.info')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/@latest')
+          .reply(200, { Version: 'v1.0.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        const res = await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        expect(res?.releases).toEqual([{ version: 'v1.0.0' }]);
+        await expect(
+          packageCache.get(
+            'datasource-go-proxy-timestamps',
+            `${baseUrl}:github.com/google/btree`,
+          ),
+        ).resolves.toBeUndefined();
+      });
+
+      it('stores the timestamps it fetched when another version fails', async () => {
+        vi.stubEnv('GOPROXY', baseUrl);
+
+        httpMock
+          .scope(`${baseUrl}/github.com/google/btree`)
+          .get('/@v/list')
+          .reply(200, 'v1.0.0\nv1.1.0\n')
+          .get('/@v/v1.0.0.info')
+          .reply(200, { Version: 'v1.0.0', Time: '2018-01-01T00:00:00Z' })
+          .get('/@v/v1.1.0.info')
+          .reply(410)
+          .get('/@latest')
+          .reply(200, { Version: 'v1.1.0' })
+          .get('/v2/@v/list')
+          .reply(404);
+
+        await datasource.getReleases({
+          packageName: 'github.com/google/btree',
+        });
+
+        await expect(
+          packageCache.get(
+            'datasource-go-proxy-timestamps',
+            `${baseUrl}:github.com/google/btree`,
+          ),
+        ).resolves.toEqual({ 'v1.0.0': '2018-01-01T00:00:00.000Z' });
       });
     });
   });

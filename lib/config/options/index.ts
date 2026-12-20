@@ -1,14 +1,88 @@
 import { isArray, isObject } from '@sindresorhus/is';
+import { Categories } from '../../constants/category.ts';
 import { PLATFORM_HOST_TYPES } from '../../constants/platforms.ts';
+import { AllDatasourcesListLiteral } from '../../datasource-list.generated.ts';
 import { managerDefaultConfigs } from '../../manager-default-configs.generated.ts';
-import { AllManagersListLiteral } from '../../manager-list.generated.ts';
+import {
+  AllManagersListLiteral,
+  CustomManagersListLiteral,
+} from '../../manager-list.generated.ts';
 import { AllVersioningsListLiteral } from '../../versioning-list.generated.ts';
+import {
+  getAdditionalConstraints,
+  getSupportedToolNames,
+  getToolDescription,
+} from '../modules-data.ts';
 import { supportedDatasources } from '../presets/internal/merge-confidence.preset.ts';
-import { type RenovateOptions, UpdateTypesOptions } from '../types.ts';
+import {
+  CustomDatasourceFormats,
+  type RenovateOptions,
+  allowedStatusCheckStrings,
+  allowedStatusCheckWhenValues,
+} from '../types.ts';
+import { lookupScopes, sharedScopes } from './scopes.ts';
+
+/**
+ * The constraints which a Containerbase tool defines, as the keys of an object option.
+ */
+function toolConstraintProperties(): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+
+  for (const toolName of getSupportedToolNames()) {
+    const description = getToolDescription(toolName) ?? '';
+
+    const base = `A constraint for the \`${toolName}\` Containerbase tool`;
+    properties[toolName] = {
+      type: 'string',
+      description: description ? `${base}. ${description}` : base,
+    };
+  }
+
+  return properties;
+}
+
+/**
+ * The constraints which aren't a Containerbase tool, as the keys of an object option.
+ */
+function additionalConstraintProperties(): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+
+  for (const { name, description } of getAdditionalConstraints()) {
+    properties[name] = {
+      type: 'string',
+      // prioritize contraint definitions, as they're more useful than the generated one
+      /* v8 ignore next -- every current `additionalConstraintDefinitions` entry has a description, but the type allows one to be added without one */
+      description: description ?? `A constraint for \`${name}\``,
+    };
+  }
+
+  return properties;
+}
+
+/**
+ * The Containerbase tools which can be installed, as the keys of an object option.
+ */
+function installToolProperties(): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+
+  for (const toolName of getSupportedToolNames()) {
+    const description = getToolDescription(toolName) ?? '';
+
+    const base = `A constraint for the \`${toolName}\` Containerbase tool`;
+    properties[toolName] = {
+      type: 'object',
+      description: description ? `${base}. ${description}` : base,
+      additionalProperties: false,
+    };
+  }
+
+  return properties;
+}
 
 const options: Readonly<RenovateOptions>[] = [
   {
     name: 'mode',
+    scopes: sharedScopes,
     description: 'Mode of operation.',
     type: 'string',
     default: 'full',
@@ -101,6 +175,17 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'internalHostAccess',
+    description:
+      'Whether Renovate may make HTTP requests to internal hosts, such as loopback, private-range and link-local addresses. `warn` logs the requests which `block` would refuse.',
+    type: 'string',
+    allowedValues: ['allow', 'warn', 'block'],
+    default: 'warn',
+    globalOnly: true,
+    experimental: true,
+    advancedUse: true,
+  },
+  {
     name: 'useCloudMetadataServices',
     description:
       'If `false`, Renovate does not try to access cloud metadata services.',
@@ -119,6 +204,37 @@ const options: Readonly<RenovateOptions>[] = [
     supportsTemplating: true,
   },
   {
+    name: 'urlReplacements',
+    description:
+      'Rules which rewrite the URL prefix for outbound HTTP requests that Renovate makes.',
+    type: 'array',
+    subType: 'object',
+    default: [],
+    globalOnly: true,
+    cli: false,
+    experimental: true,
+    advancedUse: true,
+    supportedDatasources: ['maven'],
+  },
+  {
+    name: 'matchUrlPrefix',
+    description: 'The URL prefix to match against the request URL.',
+    type: 'string',
+    parents: ['urlReplacements'],
+    globalOnly: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'replaceUrlPrefix',
+    description: 'The URL prefix which replaces the matched `matchUrlPrefix`.',
+    type: 'string',
+    parents: ['urlReplacements'],
+    globalOnly: true,
+    cli: false,
+    env: false,
+  },
+  {
     name: 'allowedCommands',
     description:
       'A list of regular expressions that decide which commands are allowed in post-upgrade tasks.',
@@ -130,6 +246,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'bumpVersions',
+    scopes: sharedScopes,
     description:
       'A list of bumpVersion config options to bump generic version numbers.',
     type: 'array',
@@ -145,7 +262,7 @@ const options: Readonly<RenovateOptions>[] = [
       'The semver level to use when bumping versions. This is used by the `bumpVersions` feature.',
     type: 'string',
     parents: ['bumpVersions'],
-    allowedValues: ['major', 'minor', 'patch', 'sync'],
+    allowedValues: ['major', 'minor', 'patch', 'prerelease', 'sync'],
     supportsTemplating: true,
   },
   {
@@ -166,6 +283,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'postUpgradeTasks',
+    scopes: sharedScopes,
     description:
       'Post-upgrade tasks that are executed before a commit is made by Renovate.',
     type: 'object',
@@ -175,6 +293,7 @@ const options: Readonly<RenovateOptions>[] = [
       executionMode: 'update',
       installTools: {},
     },
+    additionalProperties: false,
   },
   {
     name: 'commands',
@@ -222,11 +341,8 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'object',
     parents: ['postUpgradeTasks'],
     default: {},
-    additionalProperties: {
-      type: 'object',
-      properties: {},
-      additionalProperties: false,
-    },
+    properties: installToolProperties(),
+    additionalProperties: false,
     mergeable: false,
     freeChoice: true,
     cli: false,
@@ -237,7 +353,7 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'string',
     parents: ['customDatasources'],
     default: 'json',
-    allowedValues: ['json', 'plain'],
+    allowedValues: [...CustomDatasourceFormats],
     cli: false,
     env: false,
   },
@@ -321,6 +437,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'configMigration',
+    scopes: ['repo'],
     description: 'Enable this to get config migration PRs when needed.',
     stage: 'repository',
     type: 'boolean',
@@ -370,10 +487,18 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'statusCheckNames',
+    scopes: sharedScopes,
     description: 'Custom strings to use as status check names.',
     type: 'object',
     mergeable: true,
     advancedUse: true,
+    properties: Object.fromEntries(
+      allowedStatusCheckStrings.map((statusCheck) => [
+        statusCheck,
+        { type: ['string', 'null'] },
+      ]),
+    ),
+    additionalProperties: false,
     default: {
       artifactError: 'renovate/artifacts',
       configValidation: 'renovate/config-validation',
@@ -383,11 +508,19 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'statusCheckWhen',
+    scopes: sharedScopes,
     description:
       'Control when each Renovate status check is set on branches. Keys match `statusCheckNames`.',
     type: 'object',
     mergeable: true,
     advancedUse: true,
+    properties: Object.fromEntries(
+      allowedStatusCheckStrings.map((statusCheck) => [
+        statusCheck,
+        { type: 'string', enum: [...allowedStatusCheckWhenValues] },
+      ]),
+    ),
+    additionalProperties: false,
     default: {
       artifactError: 'failed',
       configValidation: 'always',
@@ -397,15 +530,29 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'extends',
+    scopes: ['any'],
     description: 'Configuration presets to use or extend.',
     stage: 'package',
     type: 'array',
     subType: 'string',
     allowString: true,
+    suggestedValues:
+      /* These are sorted in priority order, but editors may not suggest in that order */
+      [
+        'config:best-practices',
+        'config:recommended',
+        'mergeConfidence:all-badges',
+        'abandonments:recommended',
+        'group:all',
+        'replacements:all',
+        'security:minimumReleaseAgeNpm',
+        'security:only-security-updates',
+      ],
     cli: false,
   },
   {
     name: 'ignorePresets',
+    scopes: ['any'],
     description:
       'A list of presets to ignore, including any that are nested inside an `extends` array.',
     stage: 'package',
@@ -427,6 +574,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'minimumGroupSize',
+    scopes: sharedScopes,
     description:
       'The minimum number of updates which must be in a group for branches to be created.',
     type: 'integer',
@@ -449,6 +597,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'description',
+    scopes: ['any'],
     description: 'Plain text description for a config or preset.',
     type: 'array',
     subType: 'string',
@@ -460,6 +609,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'overrideDescription',
+    scopes: ['any'],
     description:
       'Description which replaces the descriptions of any presets which this config extends.',
     type: 'array',
@@ -475,17 +625,12 @@ const options: Readonly<RenovateOptions>[] = [
     stage: 'package',
     type: 'boolean',
     default: true,
-    parents: [
-      '.',
-      'packageRules',
-      ...AllManagersListLiteral,
-      'hostRules',
-      'vulnerabilityAlerts',
-      ...UpdateTypesOptions,
-    ],
+    scopes: ['repo', 'packageRule', 'manager', 'updateType'],
+    parents: ['dependencyDashboard', 'hostRules', 'vulnerabilityAlerts'],
   },
   {
     name: 'constraintsFiltering',
+    scopes: lookupScopes,
     description: 'Perform release filtering based on language constraints.',
     type: 'string',
     allowedValues: ['none', 'strict'],
@@ -568,6 +713,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'draftPR',
+    scopes: sharedScopes,
     description:
       'If set to `true` then Renovate creates draft PRs, instead of normal status PRs.',
     type: 'boolean',
@@ -593,6 +739,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'printConfig',
+    scopes: ['repo'],
     description:
       'If enabled, Renovate logs the fully resolved config for each repository, plus the fully resolved presets.',
     type: 'boolean',
@@ -651,21 +798,33 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
     type: 'object',
     default: {},
+    additionalProperties: {
+      type: 'string',
+    },
   },
   {
     name: 'env',
+    scopes: ['repo'],
     description:
       'Environment variables that Renovate uses when executing package manager commands.',
     type: 'object',
     default: {},
+    additionalProperties: {
+      type: 'string',
+    },
+    requiresCheckAtTrustBoundary: true,
   },
   {
     name: 'customDatasources',
+    scopes: lookupScopes,
     description: 'Defines custom datasources for usage by managers.',
     type: 'object',
     experimental: true,
     experimentalIssues: [23286],
     default: {},
+    additionalProperties: {
+      type: 'object',
+    },
     mergeable: true,
   },
   {
@@ -692,7 +851,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:13.89.4',
+    default: 'ghcr.io/renovatebot/base-image:14.16.13',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -709,6 +868,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'composerIgnorePlatformReqs',
+    scopes: sharedScopes,
     description:
       'Configure use of `--ignore-platform-reqs` or `--ignore-platform-req` for the Composer package manager.',
     type: 'array',
@@ -717,6 +877,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'goGetDirs',
+    scopes: sharedScopes,
     description: 'Directory pattern to run `go get` on.',
     type: 'array',
     subType: 'string',
@@ -746,7 +907,10 @@ const options: Readonly<RenovateOptions>[] = [
     description: 'Configuration to use for onboarding PRs.',
     stage: 'repository',
     type: 'object',
-    default: { $schema: 'https://docs.renovatebot.com/renovate-schema.json' },
+    default: {
+      $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+      extends: ['config:recommended'],
+    },
     globalOnly: true,
     inheritConfigSupport: true,
     mergeable: true,
@@ -764,6 +928,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'forkProcessing',
+    scopes: ['repo'],
     description:
       'Whether to process forked repositories. By default, all forked repositories are skipped when in `autodiscover` mode.',
     stage: 'repository',
@@ -818,6 +983,15 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'goEnvFromHostRules',
+    description:
+      'Derive `GOPROXY`, `GONOPROXY` and `GONOSUMDB` from host rules when they are not set in the environment.',
+    type: 'boolean',
+    default: false,
+    globalOnly: true,
+    experimental: true,
+  },
+  {
     name: 'encryptedWarning',
     description: 'Warning text to use if encrypted config is found.',
     type: 'string',
@@ -858,6 +1032,16 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'inheritConfigTrusted',
+    description:
+      'If `true`, `hostRules` in inherited config may grant access to internal hosts.',
+    type: 'boolean',
+    default: false,
+    globalOnly: true,
+    experimental: true,
+    advancedUse: true,
+  },
+  {
     name: 'requireConfig',
     description:
       "Controls Renovate's behavior regarding repository config files such as `renovate.json`.",
@@ -880,33 +1064,131 @@ const options: Readonly<RenovateOptions>[] = [
   // Dependency Dashboard
   {
     name: 'dependencyDashboard',
+    scopes: ['repo'],
+    description: 'Configuration for the "Dependency Dashboard" issue.',
+    type: 'object',
+    default: {
+      enabled: false,
+      autoclose: false,
+      title: 'Dependency Dashboard',
+      header:
+        'This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.',
+      groupByBaseBranch: false,
+      osvVulnerabilitySummary: 'none',
+      reportAbandonment: true,
+      pinned: false,
+      customize: {},
+    },
+    mergeable: true,
+    additionalProperties: false,
+  },
+  {
+    name: 'autoclose',
     description:
-      'Whether to create a "Dependency Dashboard" issue in the repository.',
+      'Set to `true` to let Renovate close the Dependency Dashboard issue if there are no more updates.',
     type: 'boolean',
+    parents: ['dependencyDashboard'],
     default: false,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'title',
+    description: 'Title for the Dependency Dashboard issue.',
+    type: 'string',
+    parents: ['dependencyDashboard'],
+    default: `Dependency Dashboard`,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'header',
+    description:
+      'Any text added here will be placed first in the Dependency Dashboard issue body.',
+    type: 'string',
+    parents: ['dependencyDashboard'],
+    default:
+      'This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.',
+    supportsTemplating: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'footer',
+    description:
+      'Any text added here will be placed last in the Dependency Dashboard issue body, with a divider separator before it.',
+    type: 'string',
+    parents: ['dependencyDashboard'],
+    supportsTemplating: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'groupByBaseBranch',
+    description:
+      'Set to `true` to group updates by their base branch in the Dependency Dashboard issue.',
+    type: 'boolean',
+    parents: ['dependencyDashboard'],
+    default: false,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'osvVulnerabilitySummary',
+    description:
+      'Control if the Dependency Dashboard issue lists CVEs supplied by [osv.dev](https://osv.dev).',
+    type: 'string',
+    parents: ['dependencyDashboard'],
+    allowedValues: ['none', 'all', 'unresolved'],
+    default: 'none',
+    experimental: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pinned',
+    description: 'Controls whether the Dependency Dashboard should be pinned.',
+    type: 'boolean',
+    parents: ['dependencyDashboard'],
+    supportedPlatforms: ['github'],
+    default: false,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'reportAbandonment',
+    description:
+      'Controls whether abandoned packages are reported in the Dependency Dashboard issue.',
+    type: 'boolean',
+    parents: ['dependencyDashboard'],
+    default: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'customize',
+    description: 'Customize sections in the Dependency Dashboard issue.',
+    type: 'object',
+    parents: ['dependencyDashboard'],
+    default: {},
+    freeChoice: true,
+    additionalProperties: {
+      type: 'string',
+    },
+    cli: false,
+    env: false,
   },
   {
     name: 'dependencyDashboardApproval',
+    scopes: sharedScopes,
     description:
       'Controls if updates need manual approval from the Dependency Dashboard issue before PRs are created.',
     type: 'boolean',
     default: false,
   },
   {
-    name: 'dependencyDashboardAutoclose',
-    description:
-      'Set to `true` to let Renovate close the Dependency Dashboard issue if there are no more updates.',
-    type: 'boolean',
-    default: false,
-  },
-  {
-    name: 'dependencyDashboardTitle',
-    description: 'Title for the Dependency Dashboard issue.',
-    type: 'string',
-    default: `Dependency Dashboard`,
-  },
-  {
     name: 'dependencyDashboardCategory',
+    scopes: sharedScopes,
     description:
       'The category to group branches on the Dependency Dashboard issue.',
     type: 'string',
@@ -915,40 +1197,8 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
-    name: 'dependencyDashboardHeader',
-    description:
-      'Any text added here will be placed first in the Dependency Dashboard issue body.',
-    type: 'string',
-    default:
-      'This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.',
-    supportsTemplating: true,
-  },
-  {
-    name: 'dependencyDashboardFooter',
-    description:
-      'Any text added here will be placed last in the Dependency Dashboard issue body, with a divider separator before it.',
-    type: 'string',
-    supportsTemplating: true,
-  },
-  {
-    name: 'dependencyDashboardLabels',
-    description:
-      'These labels will always be applied on the Dependency Dashboard issue, even when they have been removed manually.',
-    type: 'array',
-    subType: 'string',
-    default: null,
-  },
-  {
-    name: 'dependencyDashboardOSVVulnerabilitySummary',
-    description:
-      'Control if the Dependency Dashboard issue lists CVEs supplied by [osv.dev](https://osv.dev).',
-    type: 'string',
-    allowedValues: ['none', 'all', 'unresolved'],
-    default: 'none',
-    experimental: true,
-  },
-  {
     name: 'configWarningReuseIssue',
+    scopes: ['repo'],
     description:
       'Set this to `true` to make Renovate reuse/reopen an existing closed Config Warning issue, instead of opening a new one each time.',
     type: 'boolean',
@@ -988,21 +1238,27 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'encrypted',
+    scopes: ['any'],
     description:
       'An object containing configuration encrypted with project key.',
     stage: 'repository',
     type: 'object',
     default: null,
+    additionalProperties: {
+      type: 'string',
+    },
   },
   // Scheduling
   {
     name: 'timezone',
+    scopes: sharedScopes,
     description:
       'Must conform to [IANA Time Zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) format.',
     type: 'string',
   },
   {
     name: 'schedule',
+    scopes: sharedScopes,
     description: 'Limit branch creation to these times of day or week.',
     type: 'array',
     subType: 'string',
@@ -1013,6 +1269,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'automergeSchedule',
+    scopes: sharedScopes,
     description: 'Limit automerge to these times of day or week.',
     type: 'array',
     subType: 'string',
@@ -1023,13 +1280,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'updateNotScheduled',
+    scopes: sharedScopes,
     description:
       'Whether to update branches when not scheduled. Renovate will not create branches outside of the schedule.',
     stage: 'branch',
     type: 'boolean',
     default: true,
   },
-  // Bot administration
+  // Admin/self-hosted administration
   {
     name: 'persistRepoData',
     description:
@@ -1072,14 +1330,24 @@ const options: Readonly<RenovateOptions>[] = [
     default: false,
   },
   {
-    name: 'allowCustomCrateRegistries',
-    description: 'Set this to `true` to allow custom crate registries.',
+    name: 'allowCustomCrateGitRegistries',
+    description:
+      'Set this to `true` to allow cloning custom Cargo `git` registries. This only restricts non-sparse registries.',
+    globalOnly: true,
+    type: 'boolean',
+    default: false,
+  },
+  {
+    name: 'allowCustomJuliaRegistries',
+    description:
+      'Set this to `true` to allow cloning Julia registries other than General.',
     globalOnly: true,
     type: 'boolean',
     default: false,
   },
   {
     name: 'ignorePlugins',
+    scopes: sharedScopes,
     description:
       'Set this to `true` if `allowPlugins=true` but you wish to skip running plugins when updating lock files.',
     type: 'boolean',
@@ -1087,11 +1355,12 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'ignoreScripts',
+    scopes: sharedScopes,
     description:
       'Set this to `false` if `allowScripts=true` and you wish to run scripts when updating lock files.',
     type: 'boolean',
     default: true,
-    supportedManagers: ['npm', 'bun', 'composer', 'copier'],
+    supportedManagers: ['npm', 'bun', 'composer', 'copier', 'julia'],
   },
   {
     name: 'platform',
@@ -1138,6 +1407,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'npmrc',
+    scopes: sharedScopes,
     description:
       'String copy of `.npmrc` file. Use `\\n` instead of line breaks.',
     stage: 'branch',
@@ -1145,6 +1415,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'npmrcMerge',
+    scopes: ['repo', 'manager'],
     description:
       'Whether to merge `config.npmrc` with repo `.npmrc` content if both are found.',
     stage: 'branch',
@@ -1153,18 +1424,21 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'npmToken',
+    scopes: ['repo'],
     description: 'npm token used to authenticate with the default registry.',
     stage: 'branch',
     type: 'string',
   },
   {
     name: 'skipArtifactsUpdate',
+    scopes: sharedScopes,
     description: "Skip Renovate's automatic artifact updating.",
     type: 'boolean',
     default: false,
   },
   {
     name: 'skipInstalls',
+    scopes: sharedScopes,
     description:
       'Skip installing modules/dependencies if lock file updating is possible without a full install.',
     type: 'boolean',
@@ -1244,6 +1518,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'baseBranchPatterns',
+    scopes: ['repo'],
     description:
       'List of one or more custom base branches defined as exact strings and/or via regex expressions.',
     type: 'array',
@@ -1253,14 +1528,16 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'useBaseBranchConfig',
+    scopes: ['repo'],
     description:
       'Whether to read configuration from base branches instead of only the default branch.',
     type: 'string',
-    allowedValues: ['merge', 'none'],
+    allowedValues: ['merge', 'merge-if-present', 'none'],
     default: 'none',
   },
   {
     name: 'gitAuthor',
+    scopes: ['repo'],
     description:
       'Author to use for Git commits. Must conform to [RFC5322](https://datatracker.ietf.org/doc/html/rfc5322).',
     type: 'string',
@@ -1284,6 +1561,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'gitIgnoredAuthors',
+    scopes: ['repo'],
     description:
       'Git author emails ignored by Renovate. Entries can be exact [RFC5322](https://datatracker.ietf.org/doc/html/rfc5322) strings, glob patterns, or regex patterns using Renovate regex syntax.',
     patternMatch: true,
@@ -1301,15 +1579,24 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'enabledManagers',
+    scopes: ['repo'],
     description:
       'A list of package managers to enable. Only managers on the list are enabled.',
     type: 'array',
     subType: 'string',
+    allowedValues: [
+      ...AllManagersListLiteral,
+      ...CustomManagersListLiteral,
+      ...CustomManagersListLiteral.map(
+        (manager: string) => `custom.${manager}`,
+      ),
+    ],
     mergeable: false,
     stage: 'repository',
   },
   {
     name: 'includePaths',
+    scopes: ['repo', 'manager'],
     description: 'Include package files only within these defined paths.',
     type: 'array',
     subType: 'string',
@@ -1319,6 +1606,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'ignorePaths',
+    scopes: ['repo', 'manager'],
     description:
       'Skip any package file whose path matches one of these. Can be a string or glob pattern.',
     type: 'array',
@@ -1330,6 +1618,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'excludeCommitPaths',
+    scopes: sharedScopes,
     description:
       'A file matching any of these glob patterns will not be committed, even if the file has been updated.',
     type: 'array',
@@ -1347,7 +1636,17 @@ const options: Readonly<RenovateOptions>[] = [
     globalOnly: true,
   },
   {
+    name: 'exitCodeForErrors',
+    description:
+      'Exit with an error-specific exit code when a repository run ends in a known error state.',
+    type: 'boolean',
+    default: false,
+    experimental: true,
+    globalOnly: true,
+  },
+  {
     name: 'registryAliases',
+    scopes: sharedScopes,
     description: 'Aliases for registries.',
     mergeable: true,
     type: 'object',
@@ -1357,6 +1656,7 @@ const options: Readonly<RenovateOptions>[] = [
     },
     supportedManagers: [
       'ansible',
+      'argocd',
       'bitbucket-pipelines',
       'buildpacks',
       'crossplane',
@@ -1368,10 +1668,13 @@ const options: Readonly<RenovateOptions>[] = [
       'gitlabci',
       'helm-requirements',
       'helmfile',
+      'helmsman',
       'helmv3',
+      'jsonata',
       'kubernetes',
       'kustomize',
       'maven',
+      'regex',
       'terraform',
       'vendir',
       'woodpecker',
@@ -1379,6 +1682,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'defaultRegistryUrls',
+    scopes: lookupScopes,
     description:
       'List of registry URLs to use as the default for a datasource.',
     type: 'array',
@@ -1401,6 +1705,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'registryUrls',
+    scopes: lookupScopes,
     description:
       'List of URLs to try for dependency lookup. Package manager specific.',
     type: 'array',
@@ -1412,6 +1717,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'extractVersion',
+    scopes: lookupScopes,
     description:
       "A regex (`re2`) to extract a version from a datasource's raw version string.",
     type: 'string',
@@ -1421,6 +1727,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'versionCompatibility',
+    scopes: lookupScopes,
     description:
       'A regex (`re2`) with named capture groups to show how version and compatibility are split from a raw version string.',
     type: 'string',
@@ -1430,6 +1737,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'versioning',
+    scopes: lookupScopes,
     description: 'Versioning to use for filtering and comparisons.',
     type: 'string',
     allowedValues: [...AllVersioningsListLiteral],
@@ -1438,6 +1746,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'azureWorkItemId',
+    scopes: sharedScopes,
     description:
       'The id of an existing work item on Azure Boards to link to each PR.',
     type: 'integer',
@@ -1446,6 +1755,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'azureWorkItemType',
+    scopes: ['repo'],
     description:
       'The work item type Renovate uses for its issues (e.g. the Dependency Dashboard) on Azure DevOps.',
     type: 'string',
@@ -1454,6 +1764,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'autoApprove',
+    scopes: sharedScopes,
     description: 'Set to `true` to automatically approve PRs.',
     type: 'boolean',
     default: false,
@@ -1462,6 +1773,7 @@ const options: Readonly<RenovateOptions>[] = [
   // depType
   {
     name: 'ignoreDeps',
+    scopes: lookupScopes,
     description: 'Dependencies to ignore.',
     type: 'array',
     subType: 'string',
@@ -1470,14 +1782,23 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'updateInternalDeps',
+    scopes: ['repo', 'manager'],
     description:
       'Whether to update internal dep versions in a monorepo. Works on Yarn Workspaces.',
     type: 'boolean',
     default: false,
     stage: 'package',
+    supportedManagers: ['npm'],
   },
   {
     name: 'packageRules',
+    scopes: [
+      'repo',
+      'packageRule',
+      'manager',
+      'updateType',
+      'vulnerabilityAlert',
+    ],
     description: 'Rules for matching packages.',
     type: 'array',
     stage: 'package',
@@ -1501,6 +1822,7 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'array',
     subType: 'string',
     allowString: true,
+    suggestedValues: [...Categories],
     parents: ['packageRules'],
     stage: 'package',
     mergeable: true,
@@ -1543,6 +1865,12 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'array',
     subType: 'string',
     allowString: true,
+    allowedValues: [
+      ...AllManagersListLiteral,
+      ...CustomManagersListLiteral.map(
+        (manager: string) => `custom.${manager}`,
+      ),
+    ],
     parents: ['packageRules'],
     stage: 'package',
     mergeable: true,
@@ -1556,6 +1884,7 @@ const options: Readonly<RenovateOptions>[] = [
       'List of datasources to match (e.g. `["orb"]`). Valid only within a `packageRules` object.',
     type: 'array',
     subType: 'string',
+    suggestedValues: [...AllDatasourcesListLiteral],
     allowString: true,
     parents: ['packageRules'],
     stage: 'package',
@@ -1690,6 +2019,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'autoReplaceGlobalMatch',
+    scopes: sharedScopes,
     description:
       'Control whether replacement regular expressions are global matches or only the first match.',
     type: 'boolean',
@@ -1739,6 +2069,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'replacementApproach',
+    scopes: sharedScopes,
     description:
       'Select whether to perform a direct replacement or alias replacement.',
     type: 'string',
@@ -1775,6 +2106,7 @@ const options: Readonly<RenovateOptions>[] = [
       'pinDigest',
       'digest',
       'lockFileMaintenance',
+      'lockfileUpdate',
       'rollback',
       'bump',
       'replacement',
@@ -1786,6 +2118,16 @@ const options: Readonly<RenovateOptions>[] = [
     cli: false,
     env: false,
     patternMatch: true,
+  },
+  {
+    name: 'matchIsBreaking',
+    description:
+      'Matches only if the update is considered breaking (e.g. major, or minor for 0.x in ecosystems like Cargo) when `true`, or non-breaking when `false`. Valid only within a `packageRules` object.',
+    type: 'boolean',
+    stage: 'package',
+    parents: ['packageRules'],
+    cli: false,
+    env: false,
   },
   {
     name: 'matchFileNames',
@@ -1836,12 +2178,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'pinDigests',
+    scopes: lookupScopes,
     description: 'Whether to add digests to Dockerfile source images.',
     type: 'boolean',
     default: false,
   },
   {
     name: 'separateMajorMinor',
+    scopes: lookupScopes,
     description:
       'If set to `false`, Renovate will upgrade dependencies to their latest release only. Renovate will not separate major or minor branches.',
     type: 'boolean',
@@ -1849,6 +2193,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'separateMultipleMajor',
+    scopes: lookupScopes,
     description:
       'If set to `true`, PRs will be raised separately for each available `major` upgrade version.',
     stage: 'package',
@@ -1857,6 +2202,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'separateMultipleMinor',
+    scopes: lookupScopes,
     description:
       'If set to `true`, Renovate creates separate PRs for each `minor` stream.',
     stage: 'package',
@@ -1866,6 +2212,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'separateMinorPatch',
+    scopes: lookupScopes,
     description:
       'If set to `true`, Renovate will separate `minor` and `patch` updates into separate branches.',
     type: 'boolean',
@@ -1873,6 +2220,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'ignoreUnstable',
+    scopes: lookupScopes,
     description: 'Ignore versions with unstable SemVer.',
     stage: 'package',
     type: 'boolean',
@@ -1880,6 +2228,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'ignoreDeprecated',
+    scopes: lookupScopes,
     description:
       'Avoid upgrading from a non-deprecated version to a deprecated one.',
     stage: 'package',
@@ -1888,6 +2237,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'followTag',
+    scopes: lookupScopes,
     description: 'If defined, packages will follow this release tag exactly.',
     stage: 'package',
     type: 'string',
@@ -1897,6 +2247,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'maxMajorIncrement',
+    scopes: lookupScopes,
     description:
       'Limit the maximum major version increment allowed. Set to 0 to disable.',
     stage: 'package',
@@ -1907,6 +2258,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'respectLatest',
+    scopes: lookupScopes,
     description: 'Ignore versions newer than npm "latest" version.',
     stage: 'package',
     type: 'boolean',
@@ -1914,6 +2266,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'rangeStrategy',
+    scopes: lookupScopes,
     description: 'Determines how to modify or update existing ranges.',
     type: 'string',
     default: 'auto',
@@ -1931,6 +2284,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'branchPrefix',
+    scopes: sharedScopes,
     description: 'Prefix to use for all branch names.',
     stage: 'branch',
     type: 'string',
@@ -1939,6 +2293,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'branchPrefixOld',
+    scopes: sharedScopes,
     description: 'Old branchPrefix value to check for existing PRs.',
     stage: 'branch',
     type: 'string',
@@ -1946,6 +2301,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'bumpVersion',
+    scopes: sharedScopes,
     description: 'Bump the version in the package file being updated.',
     type: 'string',
     allowedValues: ['major', 'minor', 'patch', 'prerelease'],
@@ -1954,6 +2310,7 @@ const options: Readonly<RenovateOptions>[] = [
   // Major/Minor/Patch
   {
     name: 'major',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when an update type is `major`.',
     stage: 'package',
     type: 'object',
@@ -1963,6 +2320,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'minor',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when an update type is `minor`.',
     stage: 'package',
     type: 'object',
@@ -1972,6 +2330,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'patch',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when an update type is `patch`.',
     stage: 'package',
     type: 'object',
@@ -1981,6 +2340,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'pin',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when an update type is `pin`.',
     stage: 'package',
     type: 'object',
@@ -1999,6 +2359,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'digest',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description:
       'Configuration to apply when updating a digest (no change in tag/version).',
     stage: 'package',
@@ -2013,6 +2374,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'pinDigest',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description:
       'Configuration to apply when pinning a digest (no change in tag/version).',
     stage: 'package',
@@ -2031,6 +2393,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'rollback',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when rolling back a version.',
     stage: 'package',
     type: 'object',
@@ -2044,6 +2407,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'replacement',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration to apply when replacing a dependency.',
     stage: 'package',
     type: 'object',
@@ -2062,6 +2426,7 @@ const options: Readonly<RenovateOptions>[] = [
   // Semantic commit / Semantic release
   {
     name: 'semanticCommits',
+    scopes: sharedScopes,
     description: 'Enable Semantic Commit prefixes for commits and PR titles.',
     type: 'string',
     allowedValues: ['auto', 'enabled', 'disabled'],
@@ -2069,6 +2434,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'semanticCommitType',
+    scopes: sharedScopes,
     description: 'Commit type to use if Semantic Commits is enabled.',
     type: 'string',
     default: 'chore',
@@ -2076,13 +2442,16 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'semanticCommitScope',
+    scopes: sharedScopes,
     description: 'Commit scope to use if Semantic Commits are enabled.',
     type: 'string',
     default: 'deps',
+    nullable: true,
     supportsTemplating: true,
   },
   {
     name: 'commitMessageLowerCase',
+    scopes: sharedScopes,
     description: 'Lowercase PR- and commit titles.',
     type: 'string',
     allowedValues: ['auto', 'never'],
@@ -2091,6 +2460,7 @@ const options: Readonly<RenovateOptions>[] = [
   // PR Behavior
   {
     name: 'keepUpdatedLabel',
+    scopes: sharedScopes,
     description:
       'If set, users can add this label to PRs to request they be kept updated with the base branch.',
     type: 'string',
@@ -2105,6 +2475,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'rollbackPrs',
+    scopes: lookupScopes,
     description:
       'Create PRs to roll back versions if the current version is not found in the registry.',
     type: 'boolean',
@@ -2112,6 +2483,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'recreateWhen',
+    scopes: sharedScopes,
     description: 'Recreate PRs even if same ones were closed previously.',
     type: 'string',
     default: 'auto',
@@ -2119,6 +2491,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'rebaseWhen',
+    scopes: sharedScopes,
     description: 'Controls when Renovate rebases an existing branch.',
     type: 'string',
     allowedValues: [
@@ -2132,12 +2505,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'rebaseLabel',
-    description: 'Label to request a rebase from Renovate bot.',
+    scopes: sharedScopes,
+    description: 'Label to request a rebase from Renovate.',
     type: 'string',
     default: 'rebase',
   },
   {
     name: 'stopUpdatingLabel',
+    scopes: sharedScopes,
     description: 'Label to make Renovate stop updating a PR.',
     type: 'string',
     default: 'stop-updating',
@@ -2152,12 +2527,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'minimumReleaseAge',
+    scopes: [...lookupScopes, 'updateType'],
     description: 'Time required before a new release is considered stable.',
     type: 'string',
     default: null,
   },
   {
     name: 'minimumReleaseAgeBehaviour',
+    scopes: [...lookupScopes, 'updateType'],
     description:
       'When set in conjunction with `minimumReleaseAge`, controls whether the `releaseTimestamp` for a dependency update is required.',
     type: 'string',
@@ -2165,21 +2542,49 @@ const options: Readonly<RenovateOptions>[] = [
     allowedValues: ['timestamp-required', 'timestamp-optional'],
   },
   {
+    name: 'minimumReleaseAgeBuffer',
+    scopes: [...lookupScopes, 'updateType'],
+    description:
+      'Extra time added to `minimumReleaseAge` before an update is considered stable.',
+    type: 'string',
+    default: '30 minutes',
+    nullable: true,
+  },
+  {
+    name: 'minimumReleaseAgePackageManager',
+    scopes: ['repo', 'manager'],
+    description:
+      'Lower bound for the minimum release age which Renovate passes to package managers if `minimumReleaseAgePackageManagerSync` is enabled.',
+    type: 'string',
+    default: null,
+    experimental: true,
+    experimentalDescription:
+      'The behavior may change while the integration with each package manager is completed.',
+    experimentalIssues: [41652],
+  },
+  {
+    name: 'minimumReleaseAgePackageManagerSync',
+    scopes: ['repo', 'manager'],
+    description:
+      "Opt early into the new `minimumReleaseAge` behavior: Renovate uses the minimum release age of the package manager's config and passes `minimumReleaseAge` of the repository to the package manager.",
+    type: 'boolean',
+    default: false,
+    experimental: true,
+    experimentalDescription:
+      'The behavior may change while the integration with each package manager is completed.',
+    experimentalIssues: [41652],
+  },
+  {
     name: 'abandonmentThreshold',
+    scopes: lookupScopes,
     description:
       'Flags packages that have not been updated within this period as abandoned.',
     type: 'string',
     default: null,
   },
   {
-    name: 'dependencyDashboardReportAbandonment',
-    description:
-      'Controls whether abandoned packages are reported in the dependency dashboard.',
-    type: 'boolean',
-    default: true,
-  },
-  {
     name: 'internalChecksAsSuccess',
+    scopes: sharedScopes,
     description:
       'Whether to consider passing internal checks such as `minimumReleaseAge` when determining branch status.',
     type: 'boolean',
@@ -2198,6 +2603,7 @@ const options: Readonly<RenovateOptions>[] = [
   */
   {
     name: 'internalChecksFilter',
+    scopes: [...lookupScopes, 'updateType'],
     description: 'When and how to filter based on internal checks.',
     type: 'string',
     allowedValues: ['strict', 'flexible', 'none'],
@@ -2216,6 +2622,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prCreation',
+    scopes: sharedScopes,
     description: 'When to create the PR for a branch.',
     type: 'string',
     allowedValues: ['immediate', 'not-pending', 'status-success', 'approval'],
@@ -2223,18 +2630,21 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prNotPendingHours',
+    scopes: sharedScopes,
     description: 'Timeout in hours for when `prCreation=not-pending`.',
     type: 'integer',
     default: 25,
   },
   {
     name: 'commitHourlyLimit',
+    scopes: sharedScopes,
     description: 'Rate limit commits to maximum x per hour. 0 means no limit.',
     type: 'integer',
     default: 0,
   },
   {
     name: 'prHourlyLimit',
+    scopes: sharedScopes,
     description:
       'Rate limit PRs to maximum x created per hour. 0 means no limit.',
     type: 'integer',
@@ -2242,6 +2652,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prConcurrentLimit',
+    scopes: sharedScopes,
     description:
       'Limit to a maximum of x concurrent branches/PRs. 0 means no limit.',
     type: 'integer',
@@ -2249,6 +2660,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'branchConcurrentLimit',
+    scopes: sharedScopes,
     description:
       'Limit to a maximum of x concurrent branches. 0 means no limit, `null` (default) inherits value from `prConcurrentLimit`.',
     type: 'integer',
@@ -2299,6 +2711,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'bbAutoResolvePrTasks',
+    scopes: sharedScopes,
     description:
       'The PR tasks will be automatically completed after the PR is raised.',
     type: 'boolean',
@@ -2307,6 +2720,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'bbUseDefaultReviewers',
+    scopes: sharedScopes,
     description: 'Use the default reviewers (Bitbucket only).',
     type: 'boolean',
     default: true,
@@ -2324,6 +2738,7 @@ const options: Readonly<RenovateOptions>[] = [
   // Automatic merging
   {
     name: 'automerge',
+    scopes: sharedScopes,
     description:
       'Whether to automerge branches/PRs automatically, without human intervention.',
     type: 'boolean',
@@ -2331,13 +2746,15 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'automergeType',
+    scopes: sharedScopes,
     description: 'How to automerge, if enabled.',
     type: 'string',
-    allowedValues: ['branch', 'pr', 'pr-comment'],
+    allowedValues: ['branch', 'pr', 'pr-comment', 'label'],
     default: 'pr',
   },
   {
     name: 'automergeStrategy',
+    scopes: sharedScopes,
     description:
       'The merge strategy to use when automerging PRs. Used only if `automergeType=pr`.',
     type: 'string',
@@ -2350,17 +2767,34 @@ const options: Readonly<RenovateOptions>[] = [
       'squash',
     ],
     default: 'auto',
-    supportedPlatforms: ['azure', 'bitbucket', 'forgejo', 'gitea', 'github'],
+    supportedPlatforms: [
+      'azure',
+      'bitbucket',
+      'bitbucket-server',
+      'forgejo',
+      'gitea',
+      'github',
+    ],
   },
   {
     name: 'automergeComment',
+    scopes: sharedScopes,
     description:
       'PR comment to add to trigger automerge. Only used if `automergeType=pr-comment`.',
     type: 'string',
     default: 'automergeComment',
   },
   {
+    name: 'automergeLabel',
+    scopes: sharedScopes,
+    description:
+      'Label to add to the PR to trigger automerge. Only used if `automergeType=label`.',
+    type: 'string',
+    default: 'automerge',
+  },
+  {
     name: 'ignoreTests',
+    scopes: sharedScopes,
     description: 'Set to `true` to enable automerging without tests.',
     type: 'boolean',
     default: false,
@@ -2376,6 +2810,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'vulnerabilityAlerts',
+    scopes: ['repo'],
     description:
       'Config to apply when a PR is needed due to a vulnerability in the existing package version.',
     type: 'object',
@@ -2389,6 +2824,7 @@ const options: Readonly<RenovateOptions>[] = [
       branchTopic: `{{{datasource}}}-{{{depNameSanitized}}}-vulnerability`,
       prCreation: 'immediate',
       vulnerabilityFixStrategy: 'lowest',
+      prConcurrentLimit: 0,
     },
     mergeable: true,
     cli: false,
@@ -2406,6 +2842,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'osvVulnerabilityAlerts',
+    scopes: ['repo'],
     description: 'Use vulnerability alerts from `osv.dev`.',
     type: 'boolean',
     default: false,
@@ -2414,6 +2851,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'pruneBranchAfterAutomerge',
+    scopes: sharedScopes,
     description: 'Set to `true` to enable branch pruning after automerging.',
     type: 'boolean',
     default: true,
@@ -2421,6 +2859,7 @@ const options: Readonly<RenovateOptions>[] = [
   // Default templates
   {
     name: 'branchName',
+    scopes: sharedScopes,
     description: 'Branch name template.',
     type: 'string',
     default: '{{{branchPrefix}}}{{{additionalBranchPrefix}}}{{{branchTopic}}}',
@@ -2431,6 +2870,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'additionalBranchPrefix',
+    scopes: sharedScopes,
     description: 'Additional string value to be appended to `branchPrefix`.',
     type: 'string',
     default: '',
@@ -2439,6 +2879,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'branchTopic',
+    scopes: sharedScopes,
     description: 'Branch topic.',
     type: 'string',
     default:
@@ -2448,6 +2889,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessage',
+    scopes: sharedScopes,
     description: 'Message to use for commit messages and pull request titles.',
     type: 'string',
     default:
@@ -2459,6 +2901,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitBody',
+    scopes: sharedScopes,
     description:
       'Commit message body template. Will be appended to commit message, separated by two line returns.',
     type: 'string',
@@ -2467,6 +2910,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitBodyTable',
+    scopes: sharedScopes,
     description:
       'If enabled, append a table in the commit message body describing all updates in the commit.',
     type: 'boolean',
@@ -2474,6 +2918,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitTrailers',
+    scopes: sharedScopes,
     description:
       'Structured git trailers (`Key: value` lines) to add in the final block of the commit message.',
     type: 'array',
@@ -2485,6 +2930,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessagePrefix',
+    scopes: sharedScopes,
     description:
       'Prefix to add to start of commit messages and PR titles. Uses a semantic prefix if `semanticCommits` is enabled.',
     type: 'string',
@@ -2494,6 +2940,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessageAction',
+    scopes: sharedScopes,
     description: 'Action verb to use in commit messages and PR titles.',
     type: 'string',
     default: 'Update',
@@ -2503,6 +2950,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessageTopic',
+    scopes: sharedScopes,
     description:
       'The upgrade topic/noun used in commit messages and PR titles.',
     type: 'string',
@@ -2513,6 +2961,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessageExtra',
+    scopes: sharedScopes,
     description:
       'Extra description used after the commit message topic - typically the version.',
     type: 'string',
@@ -2524,6 +2973,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'commitMessageSuffix',
+    scopes: sharedScopes,
     description: 'Suffix to add to end of commit messages and PR titles.',
     type: 'string',
     cli: false,
@@ -2532,6 +2982,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prBodyTemplate',
+    scopes: sharedScopes,
     description:
       'Pull Request body template. Controls which sections are rendered in the body of the pull request.',
     type: 'string',
@@ -2542,6 +2993,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prTitle',
+    scopes: sharedScopes,
     description:
       'Pull Request title template. Inherits from `commitMessage` if null.',
     type: 'string',
@@ -2553,6 +3005,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prTitleStrict',
+    scopes: sharedScopes,
     description:
       'Whether to bypass appending extra context to the Pull Request title.',
     type: 'boolean',
@@ -2562,12 +3015,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prHeader',
+    scopes: sharedScopes,
     description: 'Text added here will be placed first in the PR body.',
     type: 'string',
     supportsTemplating: true,
   },
   {
     name: 'prFooter',
+    scopes: sharedScopes,
     description:
       'Text added here will be placed last in the PR body, with a divider separator before it.',
     type: 'string',
@@ -2575,17 +3030,8 @@ const options: Readonly<RenovateOptions>[] = [
     supportsTemplating: true,
   },
   {
-    name: 'customizeDashboard',
-    description: 'Customize sections in the Dependency Dashboard issue.',
-    type: 'object',
-    default: {},
-    freeChoice: true,
-    additionalProperties: {
-      type: 'string',
-    },
-  },
-  {
     name: 'lockFileMaintenance',
+    scopes: ['repo', 'packageRule', 'manager', 'vulnerabilityAlert'],
     description: 'Configuration for lock file maintenance.',
     stage: 'branch',
     type: 'object',
@@ -2607,6 +3053,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'hashedBranchLength',
+    scopes: sharedScopes,
     description:
       'If enabled, branch names will use a hashing function to ensure each branch has that length.',
     type: 'integer',
@@ -2616,6 +3063,7 @@ const options: Readonly<RenovateOptions>[] = [
   // Dependency Groups
   {
     name: 'groupName',
+    scopes: sharedScopes,
     description: 'Human understandable name for the dependency group.',
     type: 'string',
     default: null,
@@ -2623,6 +3071,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'groupSlug',
+    scopes: sharedScopes,
     description:
       'Slug to use for group (e.g. in branch name). Slug is calculated from `groupName` if `null`.',
     type: 'string',
@@ -2633,6 +3082,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'group',
+    scopes: sharedScopes,
     description: 'Config if `groupName` is enabled.',
     type: 'object',
     default: {
@@ -2646,6 +3096,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'groupSingleUpdates',
+    scopes: sharedScopes,
     description:
       'Apply group settings even when the group contains only one update.',
     type: 'boolean',
@@ -2656,13 +3107,17 @@ const options: Readonly<RenovateOptions>[] = [
   // Pull Request options
   {
     name: 'labels',
-    description: 'Labels to set in Pull Request.',
+    scopes: sharedScopes,
+    parents: ['dependencyDashboard'],
+    description:
+      'Labels to set in Pull Request, or on the Dependency Dashboard issue when used in `dependencyDashboard`.',
     type: 'array',
     subType: 'string',
     supportsTemplating: true,
   },
   {
     name: 'addLabels',
+    scopes: sharedScopes,
     description: 'Labels to add to Pull Request.',
     type: 'array',
     subType: 'string',
@@ -2671,6 +3126,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'assignees',
+    scopes: sharedScopes,
     description:
       'Assignees for Pull Request (either username or email address depending on the platform).',
     type: 'array',
@@ -2678,6 +3134,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'assigneesFromCodeOwners',
+    scopes: sharedScopes,
     description:
       'Determine assignees based on configured code owners and changes in PR.',
     type: 'boolean',
@@ -2685,6 +3142,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'expandCodeOwnersGroups',
+    scopes: sharedScopes,
     description:
       'Expand the configured code owner groups into a full list of group members.',
     type: 'boolean',
@@ -2693,12 +3151,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'assigneesSampleSize',
+    scopes: sharedScopes,
     description: 'Take a random sample of given size from `assignees`.',
     type: 'integer',
     default: null,
   },
   {
     name: 'assignAutomerge',
+    scopes: sharedScopes,
     description:
       'Assign reviewers and assignees even if the PR is to be automerged.',
     type: 'boolean',
@@ -2706,6 +3166,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'ignoreReviewers',
+    scopes: sharedScopes,
     description:
       'Reviewers to be ignored in PR reviewers presence (either username or email address depending on the platform).',
     type: 'array',
@@ -2713,6 +3174,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'reviewers',
+    scopes: sharedScopes,
     description:
       'Requested reviewers for Pull Requests (either username or email address depending on the platform).',
     type: 'array',
@@ -2720,6 +3182,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'reviewersFromCodeOwners',
+    scopes: sharedScopes,
     description:
       'Determine reviewers based on configured code owners and changes in PR.',
     type: 'boolean',
@@ -2727,6 +3190,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'filterUnavailableUsers',
+    scopes: sharedScopes,
     description: 'Filter reviewers and assignees based on their availability.',
     type: 'boolean',
     default: false,
@@ -2734,6 +3198,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'forkModeDisallowMaintainerEdits',
+    scopes: sharedScopes,
     description:
       'Disallow maintainers to push to Renovate pull requests when running in fork mode.',
     type: 'boolean',
@@ -2742,6 +3207,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'confidential',
+    scopes: ['repo'],
     description:
       'If enabled, issues created by Renovate are set as confidential.',
     type: 'boolean',
@@ -2750,12 +3216,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'reviewersSampleSize',
+    scopes: sharedScopes,
     description: 'Take a random sample of given size from `reviewers`.',
     type: 'integer',
     default: null,
   },
   {
     name: 'additionalReviewers',
+    scopes: sharedScopes,
     description:
       'Additional reviewers for Pull Requests (in contrast to `reviewers`, this option adds to the existing reviewer list, rather than replacing it).',
     type: 'array',
@@ -2773,10 +3241,12 @@ const options: Readonly<RenovateOptions>[] = [
     mergeable: true,
     cli: false,
     env: false,
-    parents: [...AllManagersListLiteral, 'customManagers'],
+    scopes: ['manager'],
+    parents: ['customManagers'],
   },
   {
     name: 'postUpdateOptions',
+    scopes: sharedScopes,
     description:
       'Enable post-update options to be run after package/artifact updating.',
     type: 'array',
@@ -2810,10 +3280,11 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'constraints',
+    scopes: sharedScopes,
     description:
       'Configuration object to define language or manager version constraints.',
     type: 'object',
-    default: { ghActionsLock: 'v0.1.6' },
+    default: { ghActionsLock: 'v0.5.1' },
     mergeable: true,
     cli: false,
     supportedManagers: [
@@ -2828,24 +3299,29 @@ const options: Readonly<RenovateOptions>[] = [
       'poetry',
     ],
     freeChoice: true,
-    additionalProperties: {
-      type: 'string',
+    properties: {
+      ...toolConstraintProperties(),
+      ...additionalConstraintProperties(),
     },
+    additionalProperties: false,
   },
   {
     name: 'hostRules',
+    scopes: ['repo'],
     description: 'Host rules/configuration including credentials.',
     type: 'array',
     subType: 'object',
     stage: 'repository',
     cli: true,
     mergeable: true,
+    requiresCheckAtTrustBoundary: true,
   },
   {
     name: 'hostType',
     description:
       'hostType for a package rule. Can be a platform name or a datasource name.',
     type: 'string',
+    suggestedValues: [...PLATFORM_HOST_TYPES, ...AllDatasourcesListLiteral],
     stage: 'repository',
     parents: ['hostRules'],
     cli: false,
@@ -2889,6 +3365,19 @@ const options: Readonly<RenovateOptions>[] = [
     cli: false,
     env: false,
     advancedUse: true,
+  },
+  {
+    name: 'allowInternal',
+    description:
+      "Whether requests to this host may reach internal addresses when `internalHostAccess=block`. Only honored from the self-hosted administrator's own configuration, or from inherited config when `inheritConfigTrusted=true`.",
+    type: 'boolean',
+    stage: 'repository',
+    parents: ['hostRules'],
+    cli: false,
+    env: false,
+    advancedUse: true,
+    globalOnly: true,
+    inheritConfigSupport: true,
   },
   {
     name: 'abortOnError',
@@ -2954,19 +3443,6 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
-    name: 'dnsCache',
-    description: 'Enable got DNS cache.',
-    type: 'boolean',
-    default: false,
-    stage: 'repository',
-    parents: ['hostRules'],
-    cli: false,
-    env: false,
-    experimental: true,
-    deprecationMsg:
-      'This option is deprecated and will be removed in a future release.',
-  },
-  {
     name: 'keepAlive',
     description: 'Enable HTTP keep-alive for hosts.',
     type: 'boolean',
@@ -2982,6 +3458,9 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Put fields to be forwarded to the HTTP request headers in the headers config option.',
     type: 'object',
+    additionalProperties: {
+      type: 'string',
+    },
     parents: ['hostRules'],
     cli: false,
     env: false,
@@ -3046,12 +3525,16 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'object',
     stage: 'repository',
     default: {},
+    additionalProperties: {
+      type: 'number',
+    },
     globalOnly: true,
     experimental: true,
     advancedUse: true,
   },
   {
     name: 'prBodyDefinitions',
+    scopes: sharedScopes,
     description: 'Table column definitions to use in PR tables.',
     type: 'object',
     freeChoice: true,
@@ -3081,6 +3564,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prBodyHeadingDefinitions',
+    scopes: sharedScopes,
     description: 'Table header definitions to use in PR tables.',
     type: 'object',
     freeChoice: true,
@@ -3095,6 +3579,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prBodyColumns',
+    scopes: sharedScopes,
     description: 'List of columns to use in PR bodies.',
     type: 'array',
     subType: 'string',
@@ -3102,6 +3587,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'prBodyNotes',
+    scopes: sharedScopes,
     description:
       'List of extra notes or templates to include in the Pull Request body.',
     type: 'array',
@@ -3113,6 +3599,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'suppressNotifications',
+    scopes: sharedScopes,
     description:
       'Options to suppress various types of warnings and other notifications.',
     type: 'array',
@@ -3135,6 +3622,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'pruneStaleBranches',
+    scopes: ['repo'],
     description: 'Set to `false` to disable pruning stale branches.',
     type: 'boolean',
     default: true,
@@ -3148,12 +3636,14 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'gitLabIgnoreApprovals',
+    scopes: sharedScopes,
     description: `Ignore approval rules for MRs created by Renovate, which is useful for automerge.`,
     type: 'boolean',
     default: false,
   },
   {
     name: 'customManagers',
+    scopes: ['repo'],
     description: 'Custom managers using regex matching.',
     type: 'array',
     subType: 'object',
@@ -3314,6 +3804,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'cloneSubmodules',
+    scopes: ['repo'],
     description:
       'Set to `true` to initialize submodules during repository clone.',
     type: 'boolean',
@@ -3321,6 +3812,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'cloneSubmodulesFilter',
+    scopes: ['repo'],
     description:
       'List of submodules names or patterns to clone when cloneSubmodules=true.',
     type: 'array',
@@ -3347,6 +3839,7 @@ const options: Readonly<RenovateOptions>[] = [
       'bazelModDeps',
       'goGenerate',
       'gradleWrapper',
+      'mavenWrapper',
       'mise',
       'pixi',
     ],
@@ -3367,6 +3860,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'updatePinnedDependencies',
+    scopes: lookupScopes,
     description:
       'Whether to update pinned (single version) dependencies or not.',
     type: 'boolean',
@@ -3399,6 +3893,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'platformAutomerge',
+    scopes: sharedScopes,
     description: `Controls if platform-native auto-merge is used.`,
     type: 'boolean',
     default: true,
@@ -3413,6 +3908,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'userStrings',
+    scopes: sharedScopes,
     description:
       'User-facing strings for the Renovate comment when a PR is closed.',
     type: 'object',
@@ -3430,6 +3926,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'platformCommit',
+    scopes: sharedScopes,
     description:
       'Use platform API to perform commits instead of using Git directly.',
     type: 'string',
@@ -3439,6 +3936,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'branchNameStrict',
+    scopes: sharedScopes,
     description: `Whether to be strict about the use of special characters within the branch name.`,
     type: 'boolean',
     default: false,
@@ -3477,6 +3975,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'logLevelRemap',
+    scopes: ['repo'],
     description: 'Remap log levels to different levels.',
     type: 'array',
     subType: 'object',
@@ -3504,6 +4003,7 @@ const options: Readonly<RenovateOptions>[] = [
   },
   {
     name: 'milestone',
+    scopes: sharedScopes,
     description: `The number of a milestone. If set, the milestone will be set when Renovate creates the PR.`,
     type: 'integer',
     default: null,
@@ -3582,16 +4082,16 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'boolean',
     default: false,
     globalOnly: true,
+    inheritConfigSupport: true,
   },
   {
     name: 'toolSettings',
+    scopes: sharedScopes,
     description:
       'Tool specific configuration. Global self-hosted configuration takes precedence.',
     type: 'object',
-    default: {
-      jvmMaxMemory: 512,
-      jvmMemory: 512,
-    },
+    mergeable: true,
+    additionalProperties: false,
     cli: false,
   },
   {
@@ -3599,6 +4099,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Maximum JVM memory in MB to use for updates that use a Java VM, like the Gradle Wrapper, defaults to 512. Repo configuration for this value will be ignored if it exceeds the global configuration for `toolSettings.jvmMaxMemory`',
     type: 'integer',
+    default: 512,
     parents: ['toolSettings'],
     supportedManagers: ['gradle-wrapper'],
     cli: false,
@@ -3625,7 +4126,30 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
+    name: 'minimumReleaseAgeExcludeSecurityUpdates',
+    description:
+      'Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. For pnpm, Renovate adds the versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. For npm, Renovate passes the package names with `--min-release-age-exclude` while it updates the lock file. For Cargo, Renovate turns off the publish age check for the `cargo update` command of the crate. Repo configuration can change this value, unless the global configuration sets it to `false`.',
+    type: 'boolean',
+    default: false,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
     name: 'constraintsVersioning',
+    scopes: lookupScopes,
     description:
       'Override the versioning scheme used when filtering releases by specific constraint names. Does not apply to tools.',
     type: 'object',
@@ -3634,9 +4158,8 @@ const options: Readonly<RenovateOptions>[] = [
     cli: false,
     env: false,
     freeChoice: true,
-    additionalProperties: {
-      type: 'string',
-    },
+    properties: additionalConstraintProperties(),
+    additionalProperties: false,
   },
 ];
 
@@ -3645,16 +4168,19 @@ export function getOptions(): Readonly<RenovateOptions>[] {
 }
 
 function loadManagerOptions(): void {
-  for (const [name, defaultConfig] of Object.entries(managerDefaultConfigs)) {
+  for (const [name, { displayName, defaultConfig }] of Object.entries(
+    managerDefaultConfigs,
+  )) {
     const managerConfig: Readonly<RenovateOptions> = {
       name,
-      description: `Configuration object for the ${name} manager`,
+      description: `Configuration object for the ${displayName} manager`,
       stage: 'package',
       type: 'object',
       default: defaultConfig,
       mergeable: true,
       cli: false,
-      autogenerated: true,
+      autogenerated: 'manager',
+      scopes: ['repo'],
     };
     options.push(managerConfig);
   }

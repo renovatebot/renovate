@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isNonEmptyArray, isString } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import * as git from '../../../util/git/index.ts';
 import type { CommitFilesConfig, FileChange } from '../../../util/git/types.ts';
 import { hash } from '../../../util/hash.ts';
@@ -64,6 +65,22 @@ export async function pushForReview(options: {
     }
   }
 
+  // When the pusher cannot read every ref, Gerrit rejects a thin pack whose
+  // delta base is an older commit's tree ("Missing tree", see
+  // https://github.com/eclipse-jgit/jgit/issues/316). Git falls back to such a
+  // base when it lacks the advertised tip of the target branch, so fetch it.
+  // `--refmap=` keeps origin/<target> where the run's base is. The push may
+  // still succeed without the tip, so a failed fetch must not prevent it.
+  try {
+    await git.fetchRevSpec(
+      '--no-tags',
+      '--refmap=',
+      `refs/heads/${options.targetBranch}`,
+    );
+  } catch (err) {
+    logger.debug({ err }, 'gerrit: failed to fetch target branch before push');
+  }
+
   return git.pushCommit({
     sourceRef: options.sourceRef,
     targetRef: `refs/for/${options.targetBranch}`,
@@ -100,7 +117,7 @@ export class GerritScm extends DefaultGitScm {
     const changeId = existingChange?.change_id ?? generateChangeId();
     commit.message = message;
     commit.trailers = [
-      ...(commit.trailers ?? []).filter(
+      ...coerceArray(commit.trailers).filter(
         (trailer) =>
           !trailer.startsWith('Renovate-Branch:') &&
           !trailer.startsWith('Change-Id:'),
@@ -144,6 +161,14 @@ export class GerritScm extends DefaultGitScm {
     }
     return null; // empty commit, no changes in this Gerrit Change
   }
+
+  /**
+   * Merges the virtual branch of an open change, or else the local branch
+   * prepared by commitAndPush() for a change that is not pushed yet.
+   */
+  override async mergeToLocal(branchName: string): Promise<void> {
+    await git.mergeToLocal(branchName, { localBranch: true });
+  }
 }
 
 /**
@@ -154,7 +179,7 @@ export class GerritScm extends DefaultGitScm {
  */
 export function nextPatchSetRef(currentRef: string): string {
   const lastSlash = currentRef.lastIndexOf('/');
-  const patchSet = Number(currentRef.slice(lastSlash + 1));
+  const patchSet = parseInt(currentRef.slice(lastSlash + 1), 10);
   return `${currentRef.slice(0, lastSlash + 1)}${patchSet + 1}`;
 }
 
