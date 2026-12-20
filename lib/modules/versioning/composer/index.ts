@@ -65,6 +65,10 @@ function normalizeVersion(input: string): string {
   // Strip leading + prefix (not a valid composer constraint operator)
   output = output.replace(regEx(/^\+/), '');
   output = output.replace(regEx(/(?<prefix>^|>|>=|\^|~)v/i), '$<prefix>');
+  // Composer accepts zero-padded release components, while npm semver rejects them.
+  output = output.replace(regEx(/(?:^|[\s,|<>=~^])\d+(?:\.\d+)*/g), (release) =>
+    release.replace(regEx(/\b0+(?<digit>\d)/g), '$<digit>'),
+  );
   return convertStabilityModifier(output);
 }
 
