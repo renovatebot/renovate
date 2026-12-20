@@ -1,5 +1,11 @@
+import { applyPackageRules } from '../../../util/package-rules/index.ts';
 import * as template from '../../../util/template/index.ts';
+import type { LookupUpdateConfig } from '../../../workers/repository/process/lookup/types.ts';
+import type { PackageRuleInputConfig } from '../../types.ts';
 import { presets } from './replacements.preset.ts';
+
+type RuleResult = PackageRuleInputConfig &
+  Pick<LookupUpdateConfig, 'replacementNameTemplate' | 'replacementVersion'>;
 
 describe('config/presets/internal/replacements.preset', () => {
   it('replacements:all extends every other replacements preset', () => {
@@ -16,39 +22,59 @@ describe('config/presets/internal/replacements.preset', () => {
   });
 
   describe('replacements:jactionlint-to-arbitre', () => {
-    const [pinned, renameOnly] =
-      presets['jactionlint-to-arbitre'].packageRules!;
+    const { packageRules } = presets['jactionlint-to-arbitre'];
 
-    it('pins releases before 3.0.0 to the first arbitre release', () => {
-      expect(pinned).toMatchObject({
-        matchCurrentVersion: '<3.0.0',
-        matchDatasources: ['github-releases', 'github-tags'],
-        matchPackageNames: ['jdx/jactionlint'],
-        replacementVersion: '3.0.0',
+    // github-actions deps use the github-actions versioning, and mise deps fall back to semver-coerced
+    it.each`
+      datasource           | versioning          | depName                     | currentValue | name                    | version
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'2.7.2'}   | ${'jdx/arbitre'}        | ${'3.0.0'}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v2.7.2'}  | ${'jdx/arbitre'}        | ${'3.0.0'}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'3.0.0'}   | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2.7.2'}   | ${'arbitre'}            | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'github:jdx/jactionlint'} | ${'2.6.0'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
+      ${'github-tags'}     | ${'semver-coerced'} | ${'aqua:jdx/jactionlint'}   | ${'2.7.2'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.0.0'}   | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.1.0'}   | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'latest'}  | ${'arbitre'}            | ${undefined}
+    `(
+      'replaces $depName $currentValue ($datasource, $versioning) with $name $version',
+      async ({
+        datasource,
+        versioning,
+        depName,
+        currentValue,
+        name,
+        version,
+      }) => {
+        const res = await applyPackageRules<RuleResult>({
+          datasource,
+          versioning,
+          depName,
+          packageName: 'jdx/jactionlint',
+          currentValue,
+          currentVersion: currentValue,
+          packageRules,
+        });
+
+        expect(
+          template.compile(res.replacementNameTemplate!, { depName }),
+        ).toBe(name);
+        expect(res.replacementVersion).toBe(version);
+      },
+    );
+
+    it('ignores other packages', async () => {
+      const res = await applyPackageRules<RuleResult>({
+        datasource: 'github-tags',
+        depName: 'jdx/other',
+        packageName: 'jdx/other',
+        currentValue: '2.7.2',
+        currentVersion: '2.7.2',
+        packageRules,
       });
-    });
 
-    it('only renames releases from 3.0.0, so they are not downgraded', () => {
-      expect(renameOnly).toMatchObject({
-        matchCurrentVersion: '>=3.0.0',
-        matchDatasources: ['github-releases', 'github-tags'],
-        matchPackageNames: ['jdx/jactionlint'],
-      });
-      expect(renameOnly).not.toHaveProperty('replacementVersion');
-    });
-
-    it.each([
-      ['jdx/jactionlint', 'jdx/arbitre'],
-      ['jactionlint', 'arbitre'],
-      ['github:jdx/jactionlint', 'github:jdx/arbitre'],
-      ['aqua:jdx/jactionlint', 'github:jdx/arbitre'],
-    ])('renames %s to %s', (depName, expected) => {
-      expect(
-        template.compile(pinned.replacementNameTemplate, { depName }),
-      ).toBe(expected);
-      expect(renameOnly.replacementNameTemplate).toBe(
-        pinned.replacementNameTemplate,
-      );
+      expect(res.replacementNameTemplate).toBeUndefined();
+      expect(res.replacementVersion).toBeUndefined();
     });
   });
 });
