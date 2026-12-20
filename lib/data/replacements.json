@@ -817,11 +817,17 @@
     "description": "`jdx/jactionlint` was renamed to `jdx/arbitre`. Version 3.0.0 has the same rules and config as 2.7.2. Mise tools using the `aqua` backend move to `github`, as `arbitre` has no aqua package.",
     "packageRules": [
       {
-        "matchCurrentVersion": "<=3.0.0",
+        "matchCurrentVersion": "<3.0.0",
         "matchDatasources": ["github-releases", "github-tags"],
         "matchPackageNames": ["jdx/jactionlint"],
         "replacementNameTemplate": "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}",
         "replacementVersion": "3.0.0"
+      },
+      {
+        "matchCurrentVersion": ">=3.0.0",
+        "matchDatasources": ["github-releases", "github-tags"],
+        "matchPackageNames": ["jdx/jactionlint"],
+        "replacementNameTemplate": "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}"
       }
     ]
   },

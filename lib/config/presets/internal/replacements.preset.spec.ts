@@ -16,14 +16,25 @@ describe('config/presets/internal/replacements.preset', () => {
   });
 
   describe('replacements:jactionlint-to-arbitre', () => {
-    const [rule] = presets['jactionlint-to-arbitre'].packageRules!;
+    const [pinned, renameOnly] =
+      presets['jactionlint-to-arbitre'].packageRules!;
 
-    it('matches the old repository in both github datasources', () => {
-      expect(rule).toMatchObject({
+    it('pins releases before 3.0.0 to the first arbitre release', () => {
+      expect(pinned).toMatchObject({
+        matchCurrentVersion: '<3.0.0',
         matchDatasources: ['github-releases', 'github-tags'],
         matchPackageNames: ['jdx/jactionlint'],
         replacementVersion: '3.0.0',
       });
+    });
+
+    it('only renames releases from 3.0.0, so they are not downgraded', () => {
+      expect(renameOnly).toMatchObject({
+        matchCurrentVersion: '>=3.0.0',
+        matchDatasources: ['github-releases', 'github-tags'],
+        matchPackageNames: ['jdx/jactionlint'],
+      });
+      expect(renameOnly).not.toHaveProperty('replacementVersion');
     });
 
     it.each([
@@ -32,8 +43,11 @@ describe('config/presets/internal/replacements.preset', () => {
       ['github:jdx/jactionlint', 'github:jdx/arbitre'],
       ['aqua:jdx/jactionlint', 'github:jdx/arbitre'],
     ])('renames %s to %s', (depName, expected) => {
-      expect(template.compile(rule.replacementNameTemplate, { depName })).toBe(
-        expected,
+      expect(
+        template.compile(pinned.replacementNameTemplate, { depName }),
+      ).toBe(expected);
+      expect(renameOnly.replacementNameTemplate).toBe(
+        pinned.replacementNameTemplate,
       );
     });
   });
