@@ -1083,8 +1083,10 @@ describe('modules/manager/terraform/lockfile/index', () => {
       expect(mockHash.mock.calls).toEqual([
         ['https://registry.terraform.io', 'hashicorp/azurerm', '2.56.0'],
       ]);
-      expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
-        "Some release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding. See debug logs for more information",
+      expect(logger.logger.once.warn).not.toHaveBeenCalled();
+      expect(logger.logger.once.debug).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ versions: ['2.56.0'] }),
+        "1 release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding",
       );
     });
 

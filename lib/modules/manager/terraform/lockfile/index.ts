@@ -78,9 +78,6 @@ function getLatestAllowedVersion(
       check: 'minimumReleaseAge',
     };
     if (minimumReleaseAgeBehaviour === 'timestamp-optional') {
-      logger.once.warn(
-        "Some release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding. See debug logs for more information",
-      );
       logger.once.debug(
         logMeta,
         `${versionsWithoutTimestamp.length} release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding`,
