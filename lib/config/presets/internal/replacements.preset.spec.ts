@@ -25,27 +25,34 @@ describe('config/presets/internal/replacements.preset', () => {
     const { packageRules } = presets['jactionlint-to-arbitre'];
 
     // github-actions deps use the github-actions versioning, and mise deps fall back to semver-coerced
+    // lockedVersion must not decide the rule, so a stale mise.lock cannot pin a 3.x value back to 3.0.0
     it.each`
-      datasource           | versioning          | depName                     | currentValue | name                    | version
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'2.7.2'}   | ${'jdx/arbitre'}        | ${'3.0.0'}
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v2.7.2'}  | ${'jdx/arbitre'}        | ${'v3.0.0'}
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'3.0.0'}   | ${'jdx/arbitre'}        | ${undefined}
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.0.0'}  | ${'jdx/arbitre'}        | ${undefined}
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.1.0'}  | ${'jdx/arbitre'}        | ${undefined}
-      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2.7.2'}   | ${'arbitre'}            | ${'3.0.0'}
-      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'v2.7.2'}  | ${'arbitre'}            | ${'v3.0.0'}
-      ${'github-releases'} | ${'semver-coerced'} | ${'github:jdx/jactionlint'} | ${'2.6.0'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
-      ${'github-tags'}     | ${'semver-coerced'} | ${'aqua:jdx/jactionlint'}   | ${'2.7.2'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
-      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.0.0'}   | ${'arbitre'}            | ${undefined}
-      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.1.0'}   | ${'arbitre'}            | ${undefined}
-      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'latest'}  | ${'arbitre'}            | ${undefined}
+      datasource           | versioning          | depName                     | currentValue | lockedVersion | name                    | version
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'2.7.2'}   | ${undefined}  | ${'jdx/arbitre'}        | ${'3.0.0'}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v2.7.2'}  | ${undefined}  | ${'jdx/arbitre'}        | ${'v3.0.0'}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'3.0.0'}   | ${undefined}  | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.0.0'}  | ${undefined}  | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.1.0'}  | ${undefined}  | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2.7.2'}   | ${undefined}  | ${'arbitre'}            | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'v2.7.2'}  | ${undefined}  | ${'arbitre'}            | ${'v3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2'}       | ${undefined}  | ${'arbitre'}            | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2.7.2'}   | ${'2.7.2'}    | ${'arbitre'}            | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'github:jdx/jactionlint'} | ${'2.6.0'}   | ${undefined}  | ${'github:jdx/arbitre'} | ${'3.0.0'}
+      ${'github-tags'}     | ${'semver-coerced'} | ${'aqua:jdx/jactionlint'}   | ${'2.7.2'}   | ${undefined}  | ${'github:jdx/arbitre'} | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.0.0'}   | ${undefined}  | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.1.0'}   | ${undefined}  | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.1.0'}   | ${'2.7.2'}    | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3'}       | ${undefined}  | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.1'}     | ${undefined}  | ${'arbitre'}            | ${undefined}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'latest'}  | ${undefined}  | ${'arbitre'}            | ${undefined}
     `(
-      'replaces $depName $currentValue ($datasource, $versioning) with $name $version',
+      'replaces $depName $currentValue (locked $lockedVersion, $datasource, $versioning) with $name $version',
       async ({
         datasource,
         versioning,
         depName,
         currentValue,
+        lockedVersion,
         name,
         version,
       }) => {
@@ -56,6 +63,7 @@ describe('config/presets/internal/replacements.preset', () => {
           packageName: 'jdx/jactionlint',
           currentValue,
           currentVersion: currentValue,
+          lockedVersion,
           packageRules,
         });
 
