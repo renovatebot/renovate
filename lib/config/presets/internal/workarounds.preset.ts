@@ -26,9 +26,23 @@ export const presets: Record<string, Preset> = {
       'workarounds:groupings',
       'workarounds:helmDocs',
       'workarounds:guavaVariants',
+      'workarounds:aospTagVersioning',
+      'workarounds:mendRenovateSelfHostedImageVersioning',
     ],
     overrideDescription: [
       'Apply crowd-sourced workarounds for known problems with packages.',
+    ],
+  },
+  aospTagVersioning: {
+    description: 'Use regex versioning for AOSP submodule tags.',
+    packageRules: [
+      {
+        matchDatasources: ['git-refs'],
+        matchManagers: ['git-submodules'],
+        matchSourceUrls: ['https://android.googlesource.com/**'],
+        versioning:
+          'regex:^android-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)_r(?<build>\\d+)$',
+      },
     ],
   },
   bitnamiDockerImageVersioning: {
@@ -256,6 +270,22 @@ export const presets: Record<string, Preset> = {
       },
       {
         description:
+          'Parse four-part Eclipse Temurin tags (e.g. 17.0.4.1_1) so out-of-band releases are offered.',
+        matchDatasources: ['docker'],
+        matchPackageNames: ['eclipse-temurin'],
+        versioning:
+          'regex:^(?<major>\\d+)?(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?(_(?<revision>\\d+))?(-(?<compatibility>.*))?$',
+      },
+      {
+        description:
+          'Parse four-part Eclipse Temurin tags (e.g. 17.0.4.1_1) so out-of-band releases are offered.',
+        matchDatasources: ['docker'],
+        matchDepNames: ['eclipse-temurin'],
+        versioning:
+          'regex:^(?<major>\\d+)?(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?(_(?<revision>\\d+))?(-(?<compatibility>.*))?$',
+      },
+      {
+        description:
           'Use docker versioning for major-only Java image tags so rolling tags (e.g. 21-jre) are not upgraded to full-precision tags (e.g. 21.0.11_10-jre).',
         matchCurrentValue: '/^\\d+(-|$)/',
         matchDatasources: ['docker'],
@@ -372,6 +402,31 @@ export const presets: Record<string, Preset> = {
       },
     ],
   },
+  mendRenovateSelfHostedImageVersioning: {
+    description:
+      'Use custom regex versioning for Mend Renovate Self-Hosted images',
+    packageRules: [
+      {
+        matchDatasources: ['docker'],
+        matchPackageNames: [
+          'ghcr.io/mend/renovate-ce',
+          'ghcr.io/mend/renovate-ee-server',
+          'ghcr.io/mend/renovate-ee-worker',
+          'ghcr.io/mend/renovate-web-server',
+          'mend/renovate-ce',
+          'mend/renovate-ee-server',
+          'mend/renovate-ee-worker',
+          'mend/renovate-web-server',
+          'docker.io/mend/renovate-ce',
+          'docker.io/mend/renovate-ee-server',
+          'docker.io/mend/renovate-ee-worker',
+          'docker.io/mend/renovate-web-server',
+        ],
+        versioning:
+          'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<prerelease>beta\\d+))?(?<compatibility>-full)?$',
+      },
+    ],
+  },
   nodeDockerVersioning: {
     description: 'Use node versioning for `node` docker images.',
     packageRules: [
@@ -418,6 +473,7 @@ export const presets: Record<string, Preset> = {
           'registry.access.redhat.com/rhel7**',
           'registry.access.redhat.com/rhel8/**',
           'registry.access.redhat.com/rhel9/**',
+          'registry.access.redhat.com/rhel10/**',
           'registry.access.redhat.com/rhscl/**',
           'registry.access.redhat.com/ubi*{,/}**',
           'redhat/**',

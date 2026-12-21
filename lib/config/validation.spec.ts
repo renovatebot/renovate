@@ -1,6 +1,5 @@
 import { partial } from '~test/util.ts';
 import type { CustomManagerName } from '../manager-list.generated.ts';
-import type { HostRule } from '../types/index.ts';
 import { getConfigFileNames } from './app-strings.ts';
 import { GlobalConfig } from './global.ts';
 import type { AllConfig, RenovateConfig, RenovateOptions } from './types.ts';
@@ -42,24 +41,19 @@ describe('config/validation', () => {
     );
 
     // NOTE that this should always refer to a deprecated option, but at some point, we may have removed them all, so we'll need to think about how to handle that, at that point
-    it('returns the deprecationMsg for `dnsCache` as a warning', async () => {
-      const config: RenovateConfig = {
-        hostRules: [
-          // oxlint-disable-next-line renovate/prefer-partial-in-specs -- intentionally invalid/removed HostRule property
-          {
-            dnsCache: true,
-          } as HostRule,
-        ],
+    it('returns the deprecationMsg for `dockerChildPrefix` as a warning', async () => {
+      const config: AllConfig = {
+        dockerChildPrefix: 'renovate_',
       };
       const { errors, warnings } = await configValidation.validateConfig(
-        'repo',
+        'global',
         config,
       );
       expect(errors).toBeEmptyArray();
       expect(warnings).toMatchObject([
         {
           topic: 'Deprecation Warning',
-          message: `The 'dnsCache' option is deprecated: This option is deprecated and will be removed in a future release.`,
+          message: `The 'dockerChildPrefix' option is deprecated: The usage of \`binarySource=docker\` is deprecated, and will be removed in the future`,
         },
       ]);
     });
@@ -681,7 +675,7 @@ describe('config/validation', () => {
       const config = {
         packageRules: [
           {
-            matchManagers: 'string not an array',
+            matchManagers: 'npm',
             enabled: true,
           },
         ],
@@ -1811,6 +1805,43 @@ describe('config/validation', () => {
           message: expect.toStartWith(
             `"managerFilePatterns" can't be used in "npm.minor", as it can only be used `,
           ),
+        },
+      ]);
+    });
+
+    it('allows minimumReleaseAgePackageManager only at the top level and in a manager config', async () => {
+      const config: RenovateConfig = {
+        minimumReleaseAgePackageManager: '1 day',
+        // @ts-expect-error: -- TODO: managers, datasources and versionings are not defined on RenovateConfig
+        npm: { minimumReleaseAgePackageManager: '3 days' },
+        lockFileMaintenance: { minimumReleaseAgePackageManager: '3 days' },
+        packageRules: [
+          {
+            matchDatasources: ['npm'],
+            minimumReleaseAgePackageManager: '3 days',
+          },
+        ],
+        vulnerabilityAlerts: { minimumReleaseAgePackageManager: '3 days' },
+      };
+      const { warnings, errors } = await configValidation.validateConfig(
+        'repo',
+        config,
+      );
+
+      const message = `as it can only be used at the top level of a config or in a manager's config.`;
+      expect(errors).toBeEmptyArray();
+      expect(warnings).toEqual([
+        {
+          topic: 'lockFileMaintenance.minimumReleaseAgePackageManager',
+          message: `"minimumReleaseAgePackageManager" can't be used in "lockFileMaintenance", ${message}`,
+        },
+        {
+          topic: 'packageRules[0].minimumReleaseAgePackageManager',
+          message: `"minimumReleaseAgePackageManager" can't be used in "packageRules[0]", ${message}`,
+        },
+        {
+          topic: 'vulnerabilityAlerts.minimumReleaseAgePackageManager',
+          message: `"minimumReleaseAgePackageManager" can't be used in "vulnerabilityAlerts", ${message}`,
         },
       ]);
     });
@@ -2963,7 +2994,7 @@ describe('config/validation', () => {
         },
         packageRules: [
           {
-            matchManagers: ['regex'],
+            matchManagers: ['custom.regex'],
             env: {
               SOME_VAR: 'some_value',
             },
@@ -3207,7 +3238,7 @@ describe('config/validation', () => {
         minimumReleaseAge: null,
         groupName: null,
         groupSlug: null,
-        dependencyDashboardLabels: null,
+        dependencyDashboardCategory: null,
         defaultRegistryUrls: null,
         registryUrls: null,
         hostRules: [
@@ -3560,6 +3591,28 @@ describe('config/validation', () => {
           message: expect.stringContaining(
             'Invalid packageRules[2].matchUpdateTypes: matchUpdateTypes had invalid values `["!majr","unknown"]`',
           ),
+        },
+      ]);
+    });
+
+    it('errors for unknown managers in matchManagers', async () => {
+      const config: Record<string, unknown> = {
+        packageRules: [
+          { matchManagers: ['npm', 'custom.regex', '!pipenv'], enabled: false },
+          { matchManagers: ['/^custom\\./', 'pip*'], enabled: false },
+          { matchManagers: ['jsonata', 'not-a-manager'], enabled: false },
+        ],
+      };
+      const { errors, warnings } = await configValidation.validateConfig(
+        'repo',
+        config,
+      );
+      expect(warnings).toBeEmptyArray();
+      expect(errors).toEqual([
+        {
+          topic: 'Configuration Error',
+          message:
+            'Invalid packageRules[2].matchManagers: matchManagers had invalid values `["jsonata","not-a-manager"]` which are not part of the allowedValues, which are listed at https://docs.renovatebot.com/configuration-options/#packagerulesmatchmanagers',
         },
       ]);
     });
@@ -4293,7 +4346,7 @@ describe('config/validation', () => {
         expect(errors).toMatchObject([
           {
             message:
-              'Invalid allowedUnsafeExecutions: allowedUnsafeExecutions had invalid values `["some","value"]` which are not part of the allowedValues: ["bazelModDeps","goGenerate","gradleWrapper","mise","pixi"]',
+              'Invalid allowedUnsafeExecutions: allowedUnsafeExecutions had invalid values `["some","value"]` which are not part of the allowedValues: ["bazelModDeps","goGenerate","gradleWrapper","mavenWrapper","mise","pixi"]',
           },
           {
             message:
@@ -4305,7 +4358,7 @@ describe('config/validation', () => {
           },
           {
             message:
-              'Invalid repositories[0].allowedUnsafeExecutions: allowedUnsafeExecutions had invalid values `["some","value"]` which are not part of the allowedValues: ["bazelModDeps","goGenerate","gradleWrapper","mise","pixi"]',
+              'Invalid repositories[0].allowedUnsafeExecutions: allowedUnsafeExecutions had invalid values `["some","value"]` which are not part of the allowedValues: ["bazelModDeps","goGenerate","gradleWrapper","mavenWrapper","mise","pixi"]',
           },
         ]);
       });
@@ -4351,6 +4404,30 @@ describe('config/validation', () => {
         expect(errors).toBeEmptyArray();
       });
 
+      it('allows the namespace a datasource caches its releases in', async () => {
+        const config: AllConfig = {
+          cacheTtlOverride: {
+            'datasource-releases-npm': 5,
+            'datasource-releases-*': 10,
+            'datasource-releases-not-a-datasource': 15,
+          },
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toMatchObject([
+          {
+            message:
+              'cacheTtlOverride: namespace `datasource-releases-not-a-datasource` does not exist',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
       it('allows wildcards', async () => {
         const config: AllConfig = {
           cacheTtlOverride: {
@@ -4372,6 +4449,554 @@ describe('config/validation', () => {
       });
     });
 
+    describe('urlReplacements', () => {
+      it('allows valid rules', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'http://legacy.example.com/maven2/',
+              replaceUrlPrefix: 'http://mirror.example.com/legacy/',
+            },
+            {
+              matchUrlPrefix: 'http://old.example.com/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/old/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toBeEmptyArray();
+      });
+
+      it('errors for a rule which rewrites an https URL to an http URL', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/maven2/',
+              replaceUrlPrefix: 'http://mirror.example.com/maven-public/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` must not be an http URL when the `matchUrlPrefix` is an https URL.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it.each`
+        matchUrlPrefix                    | replaceUrlPrefix
+        ${'repo.example.com/maven2/'}     | ${'file:///tmp/maven/'}
+        ${'https://repo.example.com'}     | ${'https://mirror.example.com'}
+        ${'https://repo.example.com/foo'} | ${'https://mirror.example.com/foo'}
+      `(
+        'errors for prefixes $matchUrlPrefix and $replaceUrlPrefix',
+        async ({ matchUrlPrefix, replaceUrlPrefix }) => {
+          const config: AllConfig = {
+            urlReplacements: [{ matchUrlPrefix, replaceUrlPrefix }],
+          };
+
+          const { errors, warnings } = await configValidation.validateConfig(
+            'global',
+            config,
+          );
+
+          expect(warnings).toBeEmptyArray();
+          expect(errors).toEqual([
+            {
+              message:
+                'Configuration option `urlReplacements[0].matchUrlPrefix` must be an absolute http or https URL ending with `/`.',
+              topic: 'Configuration Error',
+            },
+            {
+              message:
+                'Configuration option `urlReplacements[0].replaceUrlPrefix` must be an absolute http or https URL ending with `/`.',
+              topic: 'Configuration Error',
+            },
+          ]);
+        },
+      );
+
+      it.each`
+        matchUrlPrefix                        | matchParts                  | replaceUrlPrefix                     | replaceParts
+        ${'https://repo.example.com/?a/'}     | ${'a query'}                | ${'https://u@mirror.example.com/'}   | ${'a username'}
+        ${'https://repo.example.com/#a/'}     | ${'a fragment'}             | ${'https://u:p@mirror.example.com/'} | ${'a username and a password'}
+        ${'https://repo.example.com/?a=1#b/'} | ${'a query and a fragment'} | ${'https://:p@mirror.example.com/'}  | ${'a password'}
+      `(
+        'errors for $matchParts in $matchUrlPrefix and $replaceParts in $replaceUrlPrefix',
+        async ({
+          matchUrlPrefix,
+          matchParts,
+          replaceUrlPrefix,
+          replaceParts,
+        }) => {
+          const config: AllConfig = {
+            urlReplacements: [{ matchUrlPrefix, replaceUrlPrefix }],
+          };
+
+          const { errors, warnings } = await configValidation.validateConfig(
+            'global',
+            config,
+          );
+
+          expect(warnings).toBeEmptyArray();
+          expect(errors).toEqual([
+            {
+              message: `Configuration option \`urlReplacements[0].matchUrlPrefix\` must not contain ${matchParts}.`,
+              topic: 'Configuration Error',
+            },
+            {
+              message: `Configuration option \`urlReplacements[0].replaceUrlPrefix\` must not contain ${replaceParts}.`,
+              topic: 'Configuration Error',
+            },
+          ]);
+        },
+      );
+
+      it('allows prefixes with secrets and variables', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: '{{ variables.ORIGIN }}',
+              replaceUrlPrefix: '{{ secrets.MIRROR }}',
+            },
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: '{{ variables.MIRROR }}',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toBeEmptyArray();
+      });
+
+      it('errors for prefixes which are not strings', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            { matchUrlPrefix: 1, replaceUrlPrefix: ['https://a.b/'] },
+          ] as never,
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].matchUrlPrefix` should be a string.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` should be a string.',
+            topic: 'Configuration Error',
+          },
+        ]);
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].matchUrlPrefix` must be a string.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` must be a string.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it.each`
+        matchUrlPrefix                      | normalized
+        ${'https://Repo.example.com/'}      | ${'https://repo.example.com/'}
+        ${'https://repo.example.com:443/'}  | ${'https://repo.example.com/'}
+        ${'https://repo.example.com/a/../'} | ${'https://repo.example.com/'}
+      `(
+        'errors with the normalized prefix for $matchUrlPrefix',
+        async ({ matchUrlPrefix, normalized }) => {
+          const config: AllConfig = {
+            urlReplacements: [
+              {
+                matchUrlPrefix,
+                replaceUrlPrefix: 'https://mirror.example.com/',
+              },
+            ],
+          };
+
+          const { errors, warnings } = await configValidation.validateConfig(
+            'global',
+            config,
+          );
+
+          expect(warnings).toBeEmptyArray();
+          expect(errors).toEqual([
+            {
+              message: `Configuration option \`urlReplacements[0].matchUrlPrefix\` must be normalized, use \`${normalized}\` instead.`,
+              topic: 'Configuration Error',
+            },
+          ]);
+        },
+      );
+
+      it.each`
+        option
+        ${'matchUrlPrefix'}
+        ${'replaceUrlPrefix'}
+      `('errors for $option outside of urlReplacements', async ({ option }) => {
+        const config: AllConfig = {
+          [option]: 'https://a.b/',
+          packageRules: [
+            {
+              matchPackageNames: ['foo'],
+              [option]: 'https://a.b/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message: `"${option}" can't be used at the top level of a config, as it can only be used in \`urlReplacements\`.`,
+            topic: 'Configuration Error',
+          },
+          {
+            message: `"${option}" can't be used in "packageRules[0]", as it can only be used in \`urlReplacements\`.`,
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for a rule whose replaceUrlPrefix another rule rewrites', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://a.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://a.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://mirror.example.com',
+              replaceUrlPrefix: 'https://other.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[2].matchUrlPrefix` must be an absolute http or https URL ending with `/`.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for a rule whose replaceUrlPrefix overlaps its own matchUrlPrefix', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://nexus.example.com/',
+              replaceUrlPrefix:
+                'https://nexus.example.com/repository/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://repo.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[1].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('warns about rules whose matchUrlPrefix starts with that of an earlier rule', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/a/',
+            },
+            {
+              matchUrlPrefix: 'https://repo.example.com/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/b/',
+            },
+            {
+              matchUrlPrefix: 'https://other.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/c/',
+            },
+            {
+              matchUrlPrefix: 'https://other.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/d/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(errors).toBeEmptyArray();
+        expect(warnings).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[1].matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule, so this rule never applies.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[3].matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule, so this rule never applies.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('only warns about a rule whose matchUrlPrefix an earlier unchained rule matches', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://a.example.com/',
+              replaceUrlPrefix: 'https://b.example.com/x/',
+            },
+            {
+              matchUrlPrefix: 'https://b.example.com/',
+              replaceUrlPrefix: 'https://m.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://a.example.com/sub/',
+              replaceUrlPrefix: 'https://n.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for a Maven Central rule whose mirror another rule rewrites to a second mirror', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.maven.apache.org/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+            },
+            {
+              matchUrlPrefix: 'https://mirror.example.com/',
+              replaceUrlPrefix: 'https://mirror2.example.com/',
+            },
+            {
+              matchUrlPrefix: 'https://mirror.example.com/maven-public/',
+              replaceUrlPrefix: 'https://mirror3.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0].replaceUrlPrefix` overlaps a `matchUrlPrefix`, but a rewritten URL cannot be rewritten again.',
+            topic: 'Configuration Error',
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[2].matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule, so this rule never applies.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('does not warn about an earlier rule with a longer matchUrlPrefix', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/maven2/',
+              replaceUrlPrefix: 'https://mirror.example.com/b/',
+            },
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/a/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(errors).toBeEmptyArray();
+        expect(warnings).toBeEmptyArray();
+      });
+
+      it('errors for null prefixes', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: null,
+              replaceUrlPrefix: null,
+            },
+          ] as never,
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0]` requires `matchUrlPrefix`.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[0]` requires `replaceUrlPrefix`.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('errors for missing prefixes and invalid entries', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            { matchUrlPrefix: 'https://repo.example.com/' },
+            { replaceUrlPrefix: 'https://mirror.example.com/' },
+            'https://repo.example.com/',
+          ] as never,
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              'Configuration option `urlReplacements[0]` requires `replaceUrlPrefix`.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[1]` requires `matchUrlPrefix`.',
+            topic: 'Configuration Error',
+          },
+          {
+            message:
+              'Configuration option `urlReplacements[2]` should be a JSON object.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+
+      it('is not allowed in repository config', async () => {
+        const config: AllConfig = {
+          urlReplacements: [
+            {
+              matchUrlPrefix: 'https://repo.example.com/',
+              replaceUrlPrefix: 'https://mirror.example.com/',
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'repo',
+          config,
+        );
+
+        expect(errors).toBeEmptyArray();
+        expect(warnings).toEqual([
+          {
+            message:
+              'The "urlReplacements" option is a global option reserved only for Renovate\'s global configuration and cannot be configured within a repository\'s config file.',
+            topic: 'Configuration Error',
+          },
+        ]);
+      });
+    });
+
     describe('repositories', () => {
       it('is validated', async () => {
         const config: AllConfig = {
@@ -4379,7 +5004,7 @@ describe('config/validation', () => {
             {
               repository: 'valid/name',
               // @ts-expect-error -- invalid config
-              dependencyDashboardHeader: true,
+              dependencyDashboardCategory: true,
             },
           ],
         };
@@ -4393,7 +5018,37 @@ describe('config/validation', () => {
         expect(errors).toMatchObject([
           {
             message:
-              'Configuration option `repositories[0].dependencyDashboardHeader` should be a string',
+              'Configuration option `repositories[0].dependencyDashboardCategory` should be a string',
+          },
+        ]);
+      });
+
+      it('rejects urlReplacements in a repository object entry', async () => {
+        const config: AllConfig = {
+          repositories: [
+            {
+              repository: 'valid/name',
+              urlReplacements: [
+                {
+                  matchUrlPrefix: 'https://repo.example.com/',
+                  replaceUrlPrefix: 'https://mirror.example.com/',
+                },
+              ],
+            },
+          ],
+        };
+
+        const { errors, warnings } = await configValidation.validateConfig(
+          'global',
+          config,
+        );
+
+        expect(warnings).toBeEmptyArray();
+        expect(errors).toEqual([
+          {
+            message:
+              "repositories[0]: `urlReplacements` can't be set in a repository object entry, only in the global config",
+            topic: 'Configuration Error',
           },
         ]);
       });

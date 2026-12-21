@@ -370,10 +370,27 @@ export async function getPr(
     opts.cacheProvider = memCacheProvider;
   }
 
-  const res = await bitbucketServerHttp.getJsonUnchecked<BbsRestPr>(
-    `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNo}`,
-    opts,
-  );
+  let res: HttpResponse<BbsRestPr>;
+  try {
+    res = await bitbucketServerHttp.getJsonUnchecked<BbsRestPr>(
+      `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNo}`,
+      opts,
+    );
+  } catch (err) {
+    if (!isNotFound(err)) {
+      throw err;
+    }
+    // Bitbucket Server PRs can be hard-deleted, which the PR list sync never reports
+    logger.debug(`PR #${prNo} not found - removing it from the PR cache`);
+    BbsPrCache.deletePr(
+      config.projectKey,
+      config.repositorySlug,
+      config.ignorePrAuthor,
+      config.username,
+      prNo,
+    );
+    return null;
+  }
 
   const pr: BbsPr = {
     ...utils.prInfo(res.body),
@@ -1237,19 +1254,24 @@ export async function updatePr({
 export async function mergePr({
   branchName,
   id: prNo,
+  strategy,
 }: MergePRConfig): Promise<boolean> {
-  logger.debug(`mergePr(${prNo}, ${branchName!})`);
+  logger.debug(`mergePr(${prNo}, ${branchName!}, ${strategy})`);
   // Used for "automerge" feature
   try {
     const pr = await getPr(prNo);
     if (!pr) {
       throw Object.assign(new Error(REPOSITORY_NOT_FOUND), { statusCode: 404 });
     }
+    const mergeBody: PullRequestMerge = {
+      strategyId: utils.getMergeStrategyId(strategy),
+    };
     const { body } = await bitbucketServerHttp.postJson<{ version: number }>(
       // TODO: types (#22198)
       `./rest/api/1.0/projects/${config.projectKey}/repos/${
         config.repositorySlug
       }/pull-requests/${prNo}/merge?version=${pr.version!}`,
+      { body: mergeBody },
     );
     updatePrVersion(prNo, body.version);
   } catch (err) {
@@ -1292,7 +1314,10 @@ async function tryPrAutomerge(
   }
 
   try {
-    const body: PullRequestMerge = { autoMerge: true };
+    const body: PullRequestMerge = {
+      autoMerge: true,
+      strategyId: utils.getMergeStrategyId(platformPrOptions.automergeStrategy),
+    };
     await bitbucketServerHttp.postJson(
       `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNumber}/merge?version=${prVersion}`,
       { body },

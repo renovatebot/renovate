@@ -1,14 +1,18 @@
-import { globalConfigOptionDefaults } from '../global-config-option-defaults.generated.ts';
+import { configOptionDefaults } from '../config-option-defaults.generated.ts';
 import type {
   InternalGlobalConfigOptions,
   RenovateConfig,
   RepoGlobalConfig,
 } from './types.ts';
 
+const globalConfigOptionDefaults: Record<string, unknown> =
+  configOptionDefaults.globalConfig;
+
 export class GlobalConfig {
   // TODO: once global config work is complete, add a test to make sure this list includes all options with globalOnly=true (#9603)
   static OPTIONS = [
     'allowCustomCrateGitRegistries',
+    'allowCustomJuliaRegistries',
     'allowPlugins',
     'allowScripts',
     'allowShellExecutorForPostUpgradeCommands',
@@ -67,10 +71,18 @@ export class GlobalConfig {
     's3Endpoint',
     's3PathStyle',
     'toolSettings',
+    'urlReplacements',
     'userAgent',
   ] as const satisfies readonly (
     keyof RepoGlobalConfig | keyof InternalGlobalConfigOptions
   )[];
+
+  /**
+   * The options of `OPTIONS` which a `repositories[]` entry cannot override.
+   */
+  static NON_REPOSITORY_OPTIONS = [
+    'urlReplacements',
+  ] as const satisfies readonly (typeof GlobalConfig.OPTIONS)[number][];
 
   private static config: RepoGlobalConfig & InternalGlobalConfigOptions = {};
 

@@ -1,7 +1,7 @@
 import { promisify } from 'node:util';
 import * as zlib from 'node:zlib';
 import { codeBlock } from 'common-tags';
-import { Header, Pack, ReadEntry } from 'tar';
+import { Pack, WriteEntry } from 'tar';
 import type { DirectoryResult } from 'tmp-promise';
 import { dir } from 'tmp-promise';
 import { vi } from 'vitest';
@@ -22,19 +22,12 @@ async function createTarGz(
 
   for (const entry of entries) {
     const data = Buffer.from(entry.content, 'utf8');
-    const header = new Header({
-      path: entry.name,
-      size: data.length,
-      type: 'File',
-    });
-    const readEntry = new ReadEntry(header);
-    readEntry.end(data);
-    pack.add(readEntry);
+    pack.add(new WriteEntry({ path: entry.name, type: 'File' }, data));
   }
 
   pack.end();
 
-  const chunks: Buffer[] = [];
+  const chunks: Uint8Array[] = [];
   for await (const chunk of pack) {
     chunks.push(chunk);
   }

@@ -57,6 +57,7 @@ import { JavaVersionDatasource } from './java-version/index.ts';
 import { JenkinsPluginsDatasource } from './jenkins-plugins/index.ts';
 import { JsDelivrDatasource } from './jsdelivr/index.ts';
 import { JsrDatasource } from './jsr/index.ts';
+import { JuliaDatasource } from './julia/index.ts';
 import { JuliaGeneralMetadataDatasource } from './julia-general-metadata/index.ts';
 import { KubernetesApiDatasource } from './kubernetes-api/index.ts';
 import { MavenDatasource } from './maven/index.ts';
@@ -77,12 +78,14 @@ import { RubygemsDatasource } from './rubygems/index.ts';
 import { RustVersionDatasource } from './rust-version/index.ts';
 import { SbtPackageDatasource } from './sbt-package/index.ts';
 import { SbtPluginDatasource } from './sbt-plugin/index.ts';
+import { SwiftPackageRegistryDatasource } from './swift-package-registry/index.ts';
 import { TerraformModuleDatasource } from './terraform-module/index.ts';
 import { TerraformProviderDatasource } from './terraform-provider/index.ts';
 import type { DatasourceApi } from './types.ts';
 import { TypstDatasource } from './typst/index.ts';
 import { Unity3dDatasource } from './unity3d/index.ts';
 import { Unity3dPackagesDatasource } from './unity3d-packages/index.ts';
+import { UnpkgDatasource } from './unpkg/index.ts';
 
 const api = new Map<string, DatasourceApi>();
 export default api;
@@ -149,6 +152,7 @@ api.set(JavaVersionDatasource.id, new JavaVersionDatasource());
 api.set(JenkinsPluginsDatasource.id, new JenkinsPluginsDatasource());
 api.set(JsDelivrDatasource.id, new JsDelivrDatasource());
 api.set(JsrDatasource.id, new JsrDatasource());
+api.set(JuliaDatasource.id, new JuliaDatasource());
 api.set(
   JuliaGeneralMetadataDatasource.id,
   new JuliaGeneralMetadataDatasource(),
@@ -172,8 +176,13 @@ api.set(RubygemsDatasource.id, new RubygemsDatasource());
 api.set(RustVersionDatasource.id, new RustVersionDatasource());
 api.set(SbtPackageDatasource.id, new SbtPackageDatasource());
 api.set(SbtPluginDatasource.id, new SbtPluginDatasource());
+api.set(
+  SwiftPackageRegistryDatasource.id,
+  new SwiftPackageRegistryDatasource(),
+);
 api.set(TerraformModuleDatasource.id, new TerraformModuleDatasource());
 api.set(TerraformProviderDatasource.id, new TerraformProviderDatasource());
 api.set(TypstDatasource.id, new TypstDatasource());
 api.set(Unity3dDatasource.id, new Unity3dDatasource());
 api.set(Unity3dPackagesDatasource.id, new Unity3dPackagesDatasource());
+api.set(UnpkgDatasource.id, new UnpkgDatasource());

@@ -63,9 +63,10 @@ interface ExpectMoreMatchers<R> {
 }
 
 declare module 'vitest' {
-  interface Assertion<T = any> extends ExpectMoreMatchers<T> {}
-  //   interface AsymmetricMatchersContaining<T = any> extends CustomMatchers<T> {}
-  interface ExpectStatic extends ExpectMoreMatchers<any> {}
+  interface Matchers<
+    R extends void | Promise<void> = void | Promise<void>,
+    T = unknown,
+  > extends ExpectMoreMatchers<R> {}
 }
 
 export {};
