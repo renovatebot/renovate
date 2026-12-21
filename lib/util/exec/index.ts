@@ -203,8 +203,13 @@ export async function exec(
     if (useDocker) {
       await removeDockerContainer(sideCarImage, dockerChildPrefix);
     }
+
     logger.debug(
-      { command: rawCmd, env: Object.keys(coerceObject(rawOptions.env)) },
+      {
+        command: rawCmd,
+        cwd: commandOptions.cwd,
+        env: Object.keys(coerceObject(rawOptions.env)),
+      },
       'Executing command',
     );
     const { input, ...loggedOptions } = commandOptions;
