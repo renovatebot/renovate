@@ -115,8 +115,8 @@ importers:
         specifier: 6.4.0
         version: 6.4.0(@opentelemetry/api@1.10.0)
       '@renovatebot/base-image':
-        specifier: 14.16.16
-        version: 14.16.16(zod@4.6.7)
+        specifier: 14.17.0
+        version: 14.17.0(zod@4.6.7)
       '@renovatebot/detect-tools':
         specifier: 5.0.0
         version: 5.0.0
@@ -2031,8 +2031,8 @@ packages:
       '@opentelemetry/api':
         optional: true
 
-  '@renovatebot/base-image@14.16.16':
-    resolution: {integrity: sha512-86sUarV/kykZWan0jR5SBqZSxx+rsbNMHvLc8bGIGj9Wo14DsYFWhVbuK+bVIxokdtu0QI3xjmNz4cQ1f9ZtBQ==}
+  '@renovatebot/base-image@14.17.0':
+    resolution: {integrity: sha512-uyJH6NtFA9WbJzwK1Q0bUAInJ/sWhQB3BqALj3+McoiAH6JkE4Gnx142JhxbiM/u3nOmdiKwK/KhpVnmqWxsbA==}
     engines: {node: '>=24.10.0'}
     peerDependencies:
       zod: ^4.0.0
@@ -7540,7 +7540,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@renovatebot/base-image@14.16.16(zod@4.6.7)':
+  '@renovatebot/base-image@14.17.0(zod@4.6.7)':
     dependencies:
       '@containerbase/base': 15.1.53(zod@4.6.7)
     optionalDependencies:
