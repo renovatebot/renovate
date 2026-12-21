@@ -207,6 +207,11 @@ export interface LookupUpdate {
   newValue?: string;
   semanticCommitType?: string;
   pendingChecks?: boolean;
+  /**
+   * The effective `minimumReleaseAge`, in milliseconds, that holds a pending update: the update can go ahead
+   * once its release is this old.
+   */
+  minimumReleaseAgeMs?: number;
   pendingVersions?: string[];
   newVersion?: string;
   updateType?: UpdateType;
