@@ -1,14 +1,16 @@
 import upath from 'upath';
 import type { XmlDocument } from 'xmldoc';
-import { logger } from '../../../logger/index.ts';
-import { localPathExists } from '../../../util/fs/index.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
+import { findLocalSiblingOrParent } from '../../../util/fs/index.ts';
+import { getMatchingFiles } from '../../../util/fs/util.ts';
 import { regEx } from '../../../util/regex.ts';
 import { getLowestDotnetTargetFramework } from '../../datasource/nuget/target-framework.ts';
+import { scm } from '../../platform/scm.ts';
 import {
   DIRECTORY_BUILD_PROPS,
   MSBUILD_CENTRAL_FILE,
   NUGET_CENTRAL_FILE,
-  getDependentPackageFiles,
 } from './package-tree.ts';
 import { findTargetFrameworks, readFileAsXmlDocument } from './util.ts';
 
@@ -24,28 +26,9 @@ function isSharedPropsFile(packageFile: string): boolean {
 }
 
 /**
- * Returns the path of the `Directory.Build.props` file which MSBuild imports for a project, or `null` if there is none.
+ * Returns the target frameworks of a project, from the project file itself or else from its nearest `Directory.Build.props` file.
  */
-async function findDirectoryBuildProps(
-  projectFile: string,
-): Promise<string | null> {
-  let dir = upath.dirname(projectFile);
-  for (;;) {
-    const candidate = upath.join(dir, DIRECTORY_BUILD_PROPS);
-    if (await localPathExists(candidate)) {
-      return candidate;
-    }
-    if (dir === '.') {
-      return null;
-    }
-    dir = upath.dirname(dir);
-  }
-}
-
-/**
- * Returns the target frameworks of a project, from the project file itself or else from its `Directory.Build.props` file.
- */
-async function getProjectTargetFrameworks(
+async function resolveProjectTargetFrameworks(
   projectFile: string,
   projectXml: XmlDocument | undefined,
 ): Promise<string[]> {
@@ -56,7 +39,10 @@ async function getProjectTargetFrameworks(
     }
   }
 
-  const directoryBuildProps = await findDirectoryBuildProps(projectFile);
+  const directoryBuildProps = await findLocalSiblingOrParent(
+    projectFile,
+    DIRECTORY_BUILD_PROPS,
+  );
   if (!directoryBuildProps) {
     return [];
   }
@@ -66,30 +52,43 @@ async function getProjectTargetFrameworks(
 }
 
 /**
- * Returns the target frameworks of all projects which use a shared props file, such as `Directory.Packages.props`, or an empty list if any of them has none.
+ * Returns the target frameworks of a project, parsing each project file at most once per repository.
+ */
+async function getProjectTargetFrameworks(
+  projectFile: string,
+): Promise<string[]> {
+  const cacheKey = buildCacheKey(
+    'nuget-project-target-frameworks',
+    projectFile,
+  );
+  const cached = memCache.get<string[] | undefined>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const projectXml = await readFileAsXmlDocument(projectFile);
+  const targetFrameworks = await resolveProjectTargetFrameworks(
+    projectFile,
+    projectXml,
+  );
+  memCache.set(cacheKey, targetFrameworks);
+  return targetFrameworks;
+}
+
+/**
+ * Returns the target frameworks of all projects in the folder of a shared props file, such as `Directory.Packages.props`, or below it, or an empty list if any of them has none.
  */
 async function getDependentProjectsTargetFrameworks(
   packageFile: string,
 ): Promise<string[]> {
-  let projects: string[];
-  try {
-    const dependents = await getDependentPackageFiles(packageFile, true);
-    projects = dependents.map(({ name }) => name);
-  } catch (err) {
-    logger.debug(
-      { err, packageFile },
-      'Failed to find the projects which use this package file',
-    );
-    return [];
-  }
+  const dir = upath.dirname(packageFile);
+  const pattern =
+    dir === '.' ? '**/*.{cs,vb,fs}proj' : `${dir}/**/*.{cs,vb,fs}proj`;
+  const projects = getMatchingFiles(pattern, await scm.getFileList());
 
   const targetFrameworks: string[] = [];
   for (const project of projects) {
-    const projectXml = await readFileAsXmlDocument(project);
-    const projectTargetFrameworks = await getProjectTargetFrameworks(
-      project,
-      projectXml,
-    );
+    const projectTargetFrameworks = await getProjectTargetFrameworks(project);
     if (!projectTargetFrameworks.length) {
       return [];
     }
@@ -105,6 +104,14 @@ export async function getTargetFrameworkConstraint(
   packageFile: string,
   parsedXml: XmlDocument,
 ): Promise<string | null> {
+  // Projects override the target framework of the props files they import, so
+  // only the projects themselves tell which target frameworks are used.
+  if (isSharedPropsFile(packageFile)) {
+    return getLowestDotnetTargetFramework(
+      await getDependentProjectsTargetFrameworks(packageFile),
+    );
+  }
+
   const targetFrameworks = findTargetFrameworks(parsedXml);
   if (targetFrameworks.length) {
     return getLowestDotnetTargetFramework(targetFrameworks);
@@ -112,13 +119,7 @@ export async function getTargetFrameworkConstraint(
 
   if (projectFileRegex.test(packageFile)) {
     return getLowestDotnetTargetFramework(
-      await getProjectTargetFrameworks(packageFile, parsedXml),
-    );
-  }
-
-  if (isSharedPropsFile(packageFile)) {
-    return getLowestDotnetTargetFramework(
-      await getDependentProjectsTargetFrameworks(packageFile),
+      await resolveProjectTargetFrameworks(packageFile, parsedXml),
     );
   }
 

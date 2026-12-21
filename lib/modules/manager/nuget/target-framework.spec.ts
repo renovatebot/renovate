@@ -2,12 +2,13 @@ import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { XmlDocument } from 'xmldoc';
 import { Fixtures } from '~test/fixtures.ts';
-import { logger, scm } from '~test/util.ts';
+import { scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type {
   InternalGlobalConfigOptions,
   RepoGlobalConfig,
 } from '../../../config/types.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
 import { getTargetFrameworkConstraint } from './target-framework.ts';
 
 vi.mock('fs-extra', async () =>
@@ -72,6 +73,7 @@ describe('modules/manager/nuget/target-framework', () => {
   afterEach(() => {
     GlobalConfig.reset();
     Fixtures.reset();
+    memCache.reset();
   });
 
   describe('getTargetFrameworkConstraint()', () => {
@@ -182,6 +184,9 @@ describe('modules/manager/nuget/target-framework', () => {
         'legacy/legacy.csproj': project(
           '<TargetFramework>net48</TargetFramework>',
         ),
+        'src2/other.csproj': project(
+          '<TargetFramework>net48</TargetFramework>',
+        ),
         'src/Packages.props': centralPackages,
         'src/api/api.csproj': project(
           '<TargetFramework>net10.0</TargetFramework>',
@@ -248,26 +253,46 @@ describe('modules/manager/nuget/target-framework', () => {
       ).resolves.toBeNull();
     });
 
-    it('returns null if the projects reference each other in a cycle', async () => {
+    it('uses the projects instead of the target framework of a shared props file', async () => {
+      const content = project(
+        '<TargetFramework>net10.0</TargetFramework>',
+        '<PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.0" />',
+      );
       mockRepo({
-        'Directory.Packages.props': centralPackages,
-        'one/one.csproj': project(
-          '<TargetFramework>net10.0</TargetFramework>',
-          '<ProjectReference Include="../two/two.csproj" />',
-        ),
-        'two/two.csproj': project(
-          '<TargetFramework>net10.0</TargetFramework>',
-          '<ProjectReference Include="../one/one.csproj" />',
+        'Directory.Build.props': content,
+        'src/api/api.csproj': project('<OutputType>Exe</OutputType>'),
+        'src/lib/lib.csproj': project(
+          '<TargetFramework>net8.0</TargetFramework>',
         ),
       });
 
       await expect(
+        getConstraint('Directory.Build.props', content),
+      ).resolves.toBe('8.0');
+    });
+
+    it('parses each project only once per repository', async () => {
+      memCache.init();
+      mockRepo({
+        'Directory.Packages.props': centralPackages,
+        'src/Directory.Packages.props': centralPackages,
+        'src/api/api.csproj': project(
+          '<TargetFramework>net10.0</TargetFramework>',
+        ),
+      });
+      await expect(
         getConstraint('Directory.Packages.props', centralPackages),
-      ).resolves.toBeNull();
-      expect(logger.logger.debug).toHaveBeenCalledWith(
-        expect.objectContaining({ packageFile: 'Directory.Packages.props' }),
-        'Failed to find the projects which use this package file',
-      );
+      ).resolves.toBe('10.0');
+
+      Fixtures.mock({
+        '/tmp/repo/src/api/api.csproj': project(
+          '<TargetFramework>net9.0</TargetFramework>',
+        ),
+      });
+
+      await expect(
+        getConstraint('src/Directory.Packages.props', centralPackages),
+      ).resolves.toBe('10.0');
     });
 
     it('returns null for other .props and .targets files without a target framework', async () => {

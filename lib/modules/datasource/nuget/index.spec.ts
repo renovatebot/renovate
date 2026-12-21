@@ -1463,9 +1463,50 @@ describe('modules/datasource/nuget/index', () => {
               },
               {
                 catalogEntry: {
+                  version: '10.0.8',
+                  listed: true,
+                  dependencyGroups: null,
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '10.0.9',
+                  listed: true,
+                  dependencyGroups: 'invalid',
+                },
+              },
+              {
+                catalogEntry: {
                   version: '11.0.0',
                   listed: true,
                   dependencyGroups: [{ targetFramework: 'net11.0' }],
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '11.0.1',
+                  listed: true,
+                  dependencyGroups: [
+                    { targetFramework: 'net11.0' },
+                    { targetFramework: null },
+                  ],
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '11.0.2',
+                  listed: true,
+                  dependencyGroups: [{ targetFramework: 'net11.0' }, null],
+                },
+              },
+              {
+                catalogEntry: {
+                  version: '11.0.3',
+                  listed: true,
+                  dependencyGroups: [
+                    { targetFramework: 'net11.0' },
+                    { targetFramework: 11 },
+                  ],
                 },
               },
             ],
@@ -1484,7 +1525,7 @@ describe('modules/datasource/nuget/index', () => {
           )
           .reply(200, registration)
           .get(
-            '/v3-flatcontainer/microsoft.aspnetcore.openapi/11.0.0/microsoft.aspnetcore.openapi.nuspec',
+            '/v3-flatcontainer/microsoft.aspnetcore.openapi/11.0.3/microsoft.aspnetcore.openapi.nuspec',
           )
           .reply(200, '<package><metadata></metadata></package>');
       }
@@ -1504,6 +1545,11 @@ describe('modules/datasource/nuget/index', () => {
           { version: '9.0.0' },
           { version: '10.0.0' },
           { version: '10.0.7' },
+          { version: '10.0.8' },
+          { version: '10.0.9' },
+          { version: '11.0.1' },
+          { version: '11.0.2' },
+          { version: '11.0.3' },
         ]);
       });
 
@@ -1520,7 +1566,12 @@ describe('modules/datasource/nuget/index', () => {
           { version: '9.0.0' },
           { version: '10.0.0' },
           { version: '10.0.7' },
+          { version: '10.0.8' },
+          { version: '10.0.9' },
           { version: '11.0.0' },
+          { version: '11.0.1' },
+          { version: '11.0.2' },
+          { version: '11.0.3' },
         ]);
       });
     });

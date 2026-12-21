@@ -1,7 +1,7 @@
 import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { Fixtures } from '~test/fixtures.ts';
-import { fs, logger } from '~test/util.ts';
+import { fs, logger, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type {
   InternalGlobalConfigOptions,
@@ -65,6 +65,7 @@ describe('modules/manager/nuget/extract', () => {
       const packageFile =
         'with-centralized-package-versions/Directory.Packages.props';
       const sample = Fixtures.get(packageFile);
+      scm.getFileList.mockResolvedValueOnce([]);
       const res = await extractPackageFile(sample, packageFile, config);
       expect(res?.deps).toEqual([
         {
