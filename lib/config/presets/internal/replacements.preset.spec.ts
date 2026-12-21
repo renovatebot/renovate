@@ -84,8 +84,8 @@ describe('config/presets/internal/replacements.preset', () => {
         packageRules,
       });
 
-      expect(res.replacementNameTemplate).toBeUndefined();
-      expect(res.replacementVersion).toBeUndefined();
+      expect(res).not.toHaveProperty('replacementNameTemplate');
+      expect(res).not.toHaveProperty('replacementVersion');
     });
   });
 });
