@@ -238,8 +238,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0
       google-auth-library:
-        specifier: 11.4.0
-        version: 11.4.0(supports-color@7.2.0)
+        specifier: 11.4.1
+        version: 11.4.1(supports-color@7.2.0)
       got:
         specifier: 16.3.2
         version: 16.3.2
@@ -3766,8 +3766,8 @@ packages:
     resolution: {integrity: sha512-vQKXkjX2W/gG5tm4ONpQTQe/7kDnij4Zb7M+QD7px80jVo9xZLwep2jz3UuYvY18WrsJkzKPGafp1nvwshe/0w==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  google-auth-library@11.4.0:
-    resolution: {integrity: sha512-srwp45k3yG3hyZhE/RphOhRyFO5bEW7uSKtDfJ8qBL76bgP7gRO16rFbXAF1yzltPPaPLzSG+irOCrtnMONiQg==}
+  google-auth-library@11.4.1:
+    resolution: {integrity: sha512-PendZ+c9zzT1LeDURlleb9yzRsuPQbettzSNd5xZlsNPPOG774NVQhWBwa3gMBmUk0w9L9SHGVYqgj2Ed/lB+g==}
     engines: {node: '>=22'}
 
   google-logging-utils@1.1.3:
@@ -9179,7 +9179,7 @@ snapshots:
     dependencies:
       picomatch: 4.0.7
 
-  google-auth-library@11.4.0(supports-color@7.2.0):
+  google-auth-library@11.4.1(supports-color@7.2.0):
     dependencies:
       base64-js: 1.5.1
       ecdsa-sig-formatter: 1.0.11
