@@ -1,10 +1,23 @@
+import type {
+  Options,
+  RequestError,
+  Response,
+  RetryObject,
+  RetryOptions,
+} from 'got';
 import { HTTPError } from 'got';
 import * as httpMock from '~test/http-mock.ts';
-import { logger } from '~test/util.ts';
+import { logger, partial } from '~test/util.ts';
 import { EXTERNAL_HOST_ERROR } from '../../constants/error-messages.ts';
 import { GitlabReleasesDatasource } from '../../modules/datasource/gitlab-releases/index.ts';
 import * as hostRules from '../host-rules.ts';
 import { GitlabHttp, setBaseUrl } from './gitlab.ts';
+
+class RetryDelayGitlabHttp extends GitlabHttp {
+  retryDelay(retryObject: RetryObject): number {
+    return this.calculateRetryDelay(retryObject);
+  }
+}
 
 hostRules.add({
   hostType: 'gitlab',
@@ -26,10 +39,6 @@ describe('util/http/gitlab', () => {
       hostType: 'gitlab',
       token: 'abc123',
     });
-  });
-
-  afterEach(() => {
-    hostRules.clear();
   });
 
   it('paginates', async () => {
@@ -289,5 +298,23 @@ describe('util/http/gitlab', () => {
         HTTPError,
       );
     });
+
+    it.each([409, 400])(
+      'does not retry a %s error response without a body',
+      (statusCode) => {
+        const error = partial<RequestError>({
+          options: partial<Options>({ method: 'POST' }),
+          response: partial<Response>({ statusCode }),
+        });
+        const retryObject = partial<RetryObject>({
+          error,
+          attemptCount: 1,
+          retryOptions: partial<RetryOptions>({ limit: 2 }),
+        });
+        expect(
+          new RetryDelayGitlabHttp().retryDelay(retryObject),
+        ).toBeUndefined();
+      },
+    );
   });
 });

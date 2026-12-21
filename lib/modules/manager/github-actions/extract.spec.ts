@@ -695,7 +695,39 @@ describe('modules/manager/github-actions/extract', () => {
         versioning: 'github-actions',
         replaceString:
           'actions/cache/restore@b7e8d49f17405cc70c1c120101943203c98d3a4b # ratchet:actions/cache/restore@v4',
+        autoReplaceStringTemplate:
+          '{{depName}}/restore@{{#if newDigest}}{{newDigest}}{{#if newValue}} # ratchet:actions/cache/restore@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
       });
+    });
+
+    it('keeps ratchet comment prefix in autoReplaceStringTemplate', async () => {
+      const res = await extractPackageFile(
+        codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: "actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4
+                - uses: actions/checkout@689fcce700ae7ffc576f2b029b51b2ffb66d3abd # v4.1.0
+        `,
+        'workflow.yml',
+      );
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'actions/setup-java',
+          currentValue: 'v4',
+          currentDigest: '387ac29b308b003ca37ba93a6cab5eb57c8f5f93',
+          replaceString:
+            '"actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4',
+          autoReplaceStringTemplate:
+            '"{{depName}}@{{#if newDigest}}{{newDigest}}"{{#if newValue}} # ratchet:actions/setup-java@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}"{{/unless}}',
+        },
+        {
+          depName: 'actions/checkout',
+          currentValue: 'v4.1.0',
+          autoReplaceStringTemplate:
+            '{{depName}}@{{#if newDigest}}{{newDigest}}{{#if newValue}} # {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
+        },
+      ]);
     });
 
     it('extracts a reusable workflow call as a workflow', async () => {
@@ -955,6 +987,53 @@ describe('modules/manager/github-actions/extract', () => {
       expect(
         res?.deps.filter((d) => d.datasource === 'github-runners'),
       ).toHaveLength(4);
+    });
+
+    it('extracts multiple xcode action runners from yaml configuration file', async () => {
+      const runnerTestWorkflowXcode = codeBlock`
+      jobs:
+        test1:
+          runs-on: xcode-27
+        test2:
+          runs-on: xcode-27-xlarge
+        test3:
+          runs-on: xcode-latest
+      `;
+      const res = await extractPackageFile(
+        runnerTestWorkflowXcode,
+        'workflow.yml',
+      );
+
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'xcode',
+          currentValue: '27',
+          replaceString: 'xcode-27',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+        },
+        {
+          depName: 'xcode',
+          currentValue: '27-xlarge',
+          replaceString: 'xcode-27-xlarge',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+        },
+        {
+          depName: 'xcode',
+          currentValue: 'latest',
+          replaceString: 'xcode-latest',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+          skipReason: 'invalid-version',
+        },
+      ]);
+      expect(
+        res?.deps.filter((d) => d.datasource === 'github-runners'),
+      ).toHaveLength(3);
     });
 
     it('extracts multiple ubuntu action runners from yaml configuration file', async () => {
@@ -1409,6 +1488,87 @@ describe('modules/manager/github-actions/extract', () => {
       ).resolves.toBeNull();
     });
 
+    it('extracts the image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "docker://ghcr.io/ossf/scorecard-action:v2.5.0"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest: undefined,
+          currentValue: 'v2.5.0',
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString: 'ghcr.io/ossf/scorecard-action:v2.5.0',
+        },
+      ]);
+    });
+
+    it('extracts the digest-pinned image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "docker://ghcr.io/ossf/scorecard-action:v2.5.0@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest:
+            'sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+          currentValue: 'v2.5.0',
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString:
+            'ghcr.io/ossf/scorecard-action:v2.5.0@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+        },
+      ]);
+    });
+
+    it('extracts the digest-only image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "DOCKER://ghcr.io/ossf/scorecard-action@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest:
+            'sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+          currentValue: undefined,
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString:
+            'ghcr.io/ossf/scorecard-action@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+        },
+      ]);
+    });
+
+    it('ignores a docker container action which builds a Dockerfile', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: docker
+          image: Dockerfile
+        `;
+      await expect(
+        extractPackageFile(yamlContent, 'action.yml'),
+      ).resolves.toBeNull();
+    });
+
     it('extracts actions and with-version inputs nested in a parallel block', async () => {
       const yamlContent = codeBlock`
         jobs:
@@ -1541,6 +1701,42 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'dotnet-sdk',
           depType: 'uses-with',
           packageName: 'dotnet-sdk',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // a channel installs the latest patch release on it, rather than
+      // pinning a version
+      step: {
+        uses: 'actions/setup-dotnet@v4',
+        with: { 'dotnet-version': '8.0' },
+      },
+      expected: [
+        {
+          currentValue: '8.0',
+          datasource: 'dotnet-version',
+          depName: 'dotnet-sdk',
+          depType: 'uses-with',
+          packageName: 'dotnet-sdk',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // the idiomatic x-range form is a range too
+      step: {
+        uses: 'actions/setup-dotnet@v4',
+        with: { 'dotnet-version': '8.0.x' },
+      },
+      expected: [
+        {
+          currentValue: '8.0.x',
+          datasource: 'dotnet-version',
+          depName: 'dotnet-sdk',
+          depType: 'uses-with',
+          packageName: 'dotnet-sdk',
+          versioning: 'npm',
         },
       ],
     },
@@ -1557,6 +1753,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'dotnet-sdk',
           depType: 'uses-with',
           packageName: 'dotnet-sdk',
+          versioning: 'npm',
         },
       ],
     },
@@ -1575,6 +1772,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'dotnet-sdk',
           depType: 'uses-with',
           packageName: 'dotnet-sdk',
+          versioning: 'npm',
         },
       ],
     },
@@ -1590,6 +1788,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jdk',
           depType: 'uses-with',
           packageName: 'java-jdk',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -1605,6 +1804,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jdk',
           depType: 'uses-with',
           packageName: 'java-jdk',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -1624,6 +1824,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jre',
           depType: 'uses-with',
           packageName: 'java-jre',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -1674,6 +1875,143 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jdk',
           depType: 'uses-with',
           packageName: 'java-jdk',
+        },
+      ],
+    },
+    {
+      // a major.minor `java-version` is a range too, so it must keep its
+      // precision rather than gain a patch/build component
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21.0' },
+      },
+      expected: [
+        {
+          currentValue: '21.0',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // a fully-qualified `java-version` is pinned, not a range, so it's
+      // looked up with the default Java versioning
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21.0.9+11.0.LTS' },
+      },
+      expected: [
+        {
+          currentValue: '21.0.9+11.0.LTS',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21.0.9' },
+      },
+      expected: [
+        {
+          currentValue: '21.0.9',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21.0.9-ea' },
+      },
+      expected: [
+        {
+          currentValue: '21.0.9-ea',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+        },
+      ],
+    },
+    {
+      // `latest` isn't a version we can pin or bump
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': 'latest' },
+      },
+      expected: [
+        {
+          currentValue: 'latest',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          skipStage: 'extract',
+          skipReason: 'unsupported-version',
+        },
+      ],
+    },
+    {
+      // an `x`-range has no single version to bump it to
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21.x' },
+      },
+      expected: [
+        {
+          currentValue: '21.x',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          skipStage: 'extract',
+          skipReason: 'unsupported-version',
+        },
+      ],
+    },
+    {
+      // a comparator range has no single version to bump it to
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '>=21' },
+      },
+      expected: [
+        {
+          currentValue: '>=21',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          skipStage: 'extract',
+          skipReason: 'unsupported-version',
+        },
+      ],
+    },
+    {
+      // early-access releases aren't published by the java-version datasource
+      step: {
+        uses: 'actions/setup-java@v4',
+        with: { distribution: 'temurin', 'java-version': '21-ea' },
+      },
+      expected: [
+        {
+          currentValue: '21-ea',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          skipStage: 'extract',
+          skipReason: 'unsupported-version',
         },
       ],
     },
@@ -2252,7 +2590,26 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'prefix-dev/pixi',
           depType: 'uses-with',
           packageName: 'prefix-dev/pixi',
-          versioning: 'conda',
+          versioning: 'semver',
+        },
+      ],
+    },
+    {
+      // `'latest'` is the default `pixi-version`, which is not a version that can be bumped
+      step: {
+        uses: 'prefix-dev/setup-pixi@v0.8.3',
+        with: {
+          'pixi-version': 'latest',
+        },
+      },
+      expected: [
+        {
+          currentValue: 'latest',
+          datasource: 'github-releases',
+          depName: 'prefix-dev/pixi',
+          depType: 'uses-with',
+          packageName: 'prefix-dev/pixi',
+          versioning: 'semver',
         },
       ],
     },
@@ -2296,10 +2653,11 @@ describe('modules/manager/github-actions/extract', () => {
         {
           skipStage: 'extract',
           skipReason: 'unspecified-version',
-          datasource: 'npm',
+          datasource: 'github-releases',
           depName: 'deno',
           depType: 'uses-with',
-          packageName: 'deno',
+          packageName: 'denoland/deno',
+          versioning: 'npm',
         },
       ],
     },
@@ -2311,10 +2669,11 @@ describe('modules/manager/github-actions/extract', () => {
       expected: [
         {
           currentValue: '2.4.0',
-          datasource: 'npm',
+          datasource: 'github-releases',
           depName: 'deno',
           depType: 'uses-with',
-          packageName: 'deno',
+          packageName: 'denoland/deno',
+          versioning: 'npm',
         },
       ],
     },
@@ -2366,6 +2725,8 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // a short `ruby-version` is the latest release matching it, so it must
+      // keep its precision rather than gain a patch component
       step: {
         uses: 'ruby/setup-ruby@v1',
         with: { 'ruby-version': '3.4' },
@@ -2373,6 +2734,22 @@ describe('modules/manager/github-actions/extract', () => {
       expected: [
         {
           currentValue: '3.4',
+          datasource: 'ruby-version',
+          depName: 'ruby',
+          depType: 'uses-with',
+          packageName: 'ruby',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'ruby/setup-ruby@v1',
+        with: { 'ruby-version': '3.4.7' },
+      },
+      expected: [
+        {
+          currentValue: '3.4.7',
           datasource: 'ruby-version',
           depName: 'ruby',
           depType: 'uses-with',
@@ -2471,6 +2848,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'golangci/golangci-lint',
           depType: 'uses-with',
           packageName: 'golangci/golangci-lint',
+        },
+      ],
+    },
+    {
+      // a partial `version` resolves to the latest matching release, so it
+      // must keep both its precision and its `v` prefix
+      step: {
+        uses: 'golangci/golangci-lint-action@v9',
+        with: { version: 'v2.5' },
+      },
+      expected: [
+        {
+          currentValue: 'v2.5',
+          datasource: 'github-releases',
+          depName: 'golangci/golangci-lint',
+          depType: 'uses-with',
+          packageName: 'golangci/golangci-lint',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -2776,6 +3171,128 @@ describe('modules/manager/github-actions/extract', () => {
     },
     {
       step: {
+        uses: 'slsa-framework/actions/attest/actions@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/attester',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/attester',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      // the `repo` input overrides which repository's releases are tracked
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: { version: 'v1.2.3', repo: 'other-org/other-verifier' },
+      },
+      expected: [
+        {
+          currentValue: 'v1.2.3',
+          datasource: 'github-releases',
+          depName: 'other-org/other-verifier',
+          depType: 'uses-with',
+          packageName: 'other-org/other-verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/slsa_with_provenance@v0.1.0',
+        with: { version: 'v0.7.1' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.7.1',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/source-tool',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/source-tool',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/build@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/source@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/vsa@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
         uses: 'renovatebot/github-action@v43.0.0',
         with: { 'renovate-version': '43.100.0' },
       },
@@ -2877,6 +3394,28 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // `renovate-image` tag- and digest-pinned, with no `renovate-version`
+      // set: https://github.com/renovatebot/renovate/discussions/46969
+      step: {
+        uses: 'renovatebot/github-action@v43.0.0',
+        with: {
+          'renovate-image':
+            'ghcr.io/renovatebot/renovate:44.104.2@sha256:0f7ba2b70c5d1a7e2d95b0f6c3d5b4a1e2f6b6a1e2f6b6a1e2f6b6a1e2f6b6a1',
+        },
+      },
+      expected: [
+        {
+          currentValue: '44.104.2',
+          currentDigest:
+            'sha256:0f7ba2b70c5d1a7e2d95b0f6c3d5b4a1e2f6b6a1e2f6b6a1e2f6b6a1e2f6b6a1',
+          datasource: 'docker',
+          depName: 'ghcr.io/renovatebot/renovate',
+          depType: 'uses-with',
+          packageName: 'ghcr.io/renovatebot/renovate',
+        },
+      ],
+    },
+    {
       step: {
         uses: 'erlef/setup-beam@v1',
         with: {
@@ -2900,6 +3439,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'elixir-lang/elixir',
           depType: 'uses-with',
           packageName: 'elixir-lang/elixir',
+          versioning: 'npm',
         },
         {
           currentValue: '1.5.1',
@@ -2907,6 +3447,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'gleam-lang/gleam',
           depType: 'uses-with',
           packageName: 'gleam-lang/gleam',
+          versioning: 'npm',
         },
         {
           currentValue: '3.24.0',
@@ -2914,6 +3455,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'erlang/rebar3',
           depType: 'uses-with',
           packageName: 'erlang/rebar3',
+          versioning: 'npm',
         },
       ],
     },
@@ -2930,6 +3472,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'erlang/otp',
           depType: 'uses-with',
           packageName: 'erlang/otp',
+        },
+      ],
+    },
+    {
+      // the documented version specification form is a range, not a pinned
+      // version
+      step: {
+        uses: 'erlef/setup-beam@v1',
+        with: { 'elixir-version': '1.17.x' },
+      },
+      expected: [
+        {
+          currentValue: '1.17.x',
+          datasource: 'github-releases',
+          depName: 'elixir-lang/elixir',
+          depType: 'uses-with',
+          packageName: 'elixir-lang/elixir',
+          versioning: 'npm',
         },
       ],
     },
@@ -2958,6 +3518,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'erlang/rebar3',
           depType: 'uses-with',
           packageName: 'erlang/rebar3',
+          versioning: 'npm',
         },
       ],
     },
@@ -2984,6 +3545,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'gleam-lang/gleam',
           depType: 'uses-with',
           packageName: 'gleam-lang/gleam',
+          versioning: 'npm',
         },
       ],
     },
@@ -3068,6 +3630,100 @@ describe('modules/manager/github-actions/extract', () => {
     },
     {
       step: {
+        uses: 'fluxcd/flux-mirror/actions/setup@v0.13.0',
+        with: { version: 'v0.11.1' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.11.1',
+          datasource: 'github-releases',
+          depName: 'flux-mirror',
+          depType: 'uses-with',
+          packageName: 'fluxcd/flux-mirror',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'fluxcd/flux-mirror/actions/setup@v0.13.0',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'flux-mirror',
+          depType: 'uses-with',
+          packageName: 'fluxcd/flux-mirror',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'v0.37.18' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.37.18',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'v1' },
+      },
+      expected: [
+        {
+          currentValue: 'v1',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // `latest` is already a rolling channel, not a version to update.
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'latest' },
+      },
+      expected: [
+        {
+          currentValue: 'latest',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+        },
+      ],
+    },
+    {
+      step: {
         uses: 'GitTools/actions/gitversion/setup@v3',
         with: { versionSpec: '6.8.2' },
       },
@@ -3078,6 +3734,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'gitversion',
           depType: 'uses-with',
           packageName: 'GitTools/GitVersion',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // the documented `versionSpec` form is a range, not a pinned version
+      step: {
+        uses: 'GitTools/actions/gitversion/setup@v3',
+        with: { versionSpec: '6.8.x' },
+      },
+      expected: [
+        {
+          currentValue: '6.8.x',
+          datasource: 'github-releases',
+          depName: 'gitversion',
+          depType: 'uses-with',
+          packageName: 'GitTools/GitVersion',
+          versioning: 'npm',
         },
       ],
     },
@@ -3094,6 +3768,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'gitversion',
           depType: 'uses-with',
           packageName: 'GitTools/GitVersion',
+          versioning: 'npm',
         },
       ],
     },
@@ -3109,6 +3784,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'flutter',
           depType: 'uses-with',
           packageName: 'flutter/flutter',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // an x-range is a range, not a pinned version
+      step: {
+        uses: 'subosito/flutter-action@v2',
+        with: { 'flutter-version': '3.24.x' },
+      },
+      expected: [
+        {
+          currentValue: '3.24.x',
+          datasource: 'github-releases',
+          depName: 'flutter',
+          depType: 'uses-with',
+          packageName: 'flutter/flutter',
+          versioning: 'npm',
         },
       ],
     },
@@ -3125,6 +3818,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'flutter',
           depType: 'uses-with',
           packageName: 'flutter/flutter',
+          versioning: 'npm',
         },
       ],
     },
@@ -3573,6 +4267,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'terraform',
           depType: 'uses-with',
           packageName: 'hashicorp/terraform',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // a constraint string is a range, not a pinned version
+      step: {
+        uses: 'hashicorp/setup-terraform@v3',
+        with: { terraform_version: '~1.13.0' },
+      },
+      expected: [
+        {
+          currentValue: '~1.13.0',
+          datasource: 'github-releases',
+          depName: 'terraform',
+          depType: 'uses-with',
+          packageName: 'hashicorp/terraform',
+          versioning: 'npm',
         },
       ],
     },
@@ -3589,6 +4301,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'terraform',
           depType: 'uses-with',
           packageName: 'hashicorp/terraform',
+          versioning: 'npm',
         },
       ],
     },
@@ -3637,6 +4350,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'opentofu',
           depType: 'uses-with',
           packageName: 'opentofu/opentofu',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // a constraint string is a range, not a pinned version
+      step: {
+        uses: 'opentofu/setup-opentofu@v1',
+        with: { tofu_version: '<1.9.0' },
+      },
+      expected: [
+        {
+          currentValue: '<1.9.0',
+          datasource: 'github-releases',
+          depName: 'opentofu',
+          depType: 'uses-with',
+          packageName: 'opentofu/opentofu',
+          versioning: 'npm',
         },
       ],
     },
@@ -3653,6 +4384,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'opentofu',
           depType: 'uses-with',
           packageName: 'opentofu/opentofu',
+          versioning: 'npm',
         },
       ],
     },
@@ -4160,6 +4892,24 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // an SDK release version installs the latest patch release of that
+      // version, so it must keep its precision
+      step: {
+        uses: 'dart-lang/setup-dart@v1',
+        with: { sdk: '3.5' },
+      },
+      expected: [
+        {
+          currentValue: '3.5',
+          datasource: 'dart-version',
+          depName: 'dart',
+          depType: 'uses-with',
+          packageName: 'dart-lang/sdk',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
       step: {
         uses: 'dart-lang/setup-dart@v1',
         with: {},
@@ -4195,6 +4945,8 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // the action resolves `version` with node's semver package, so a
+      // partial version is a range rather than a pinned version
       step: {
         uses: 'julia-actions/setup-julia@v2',
         with: { version: '1.10' },
@@ -4206,6 +4958,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'julia',
           depType: 'uses-with',
           packageName: 'JuliaLang/julia',
+          versioning: 'npm',
         },
       ],
     },
@@ -4379,6 +5132,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jdk',
           depType: 'uses-with',
           packageName: 'java-jdk',
+          versioning: 'semver-partial',
         },
         {
           currentValue: '21.0.1',
@@ -4421,6 +5175,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'java-jdk',
           depType: 'uses-with',
           packageName: 'java-jdk',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -4432,6 +5187,41 @@ describe('modules/manager/github-actions/extract', () => {
         with: {},
       },
       expected: [],
+    },
+    {
+      // `java-version` is a range here too, so it must keep its precision
+      step: {
+        uses: 'graalvm/setup-graalvm@v1',
+        with: { 'java-version': '21.0.2' },
+      },
+      expected: [
+        {
+          currentValue: '21.0.2',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+        },
+      ],
+    },
+    {
+      // `dev` and `latest-ea` are documented `java-version`s that we have no
+      // version to bump them to
+      step: {
+        uses: 'graalvm/setup-graalvm@v1',
+        with: { 'java-version': 'latest-ea' },
+      },
+      expected: [
+        {
+          currentValue: 'latest-ea',
+          datasource: 'java-version',
+          depName: 'java-jdk',
+          depType: 'uses-with',
+          packageName: 'java-jdk',
+          skipStage: 'extract',
+          skipReason: 'unsupported-version',
+        },
+      ],
     },
     {
       step: {
@@ -4550,6 +5340,32 @@ describe('modules/manager/github-actions/extract', () => {
       ],
     },
     {
+      // a partial version installs the latest patch of that release series,
+      // so it must keep its precision
+      step: {
+        uses: 'crystal-lang/install-crystal@v1',
+        with: { crystal: '1.21', shards: '0.20' },
+      },
+      expected: [
+        {
+          currentValue: '1.21',
+          datasource: 'github-releases',
+          depName: 'crystal-lang/crystal',
+          depType: 'uses-with',
+          packageName: 'crystal-lang/crystal',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '0.20',
+          datasource: 'github-releases',
+          depName: 'crystal-lang/shards',
+          depType: 'uses-with',
+          packageName: 'crystal-lang/shards',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
       // neither input is set, so no deps should be extracted at all (rather
       // than emitting skipped deps for inputs no one set)
       step: {
@@ -4619,6 +5435,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'cmake',
           depType: 'uses-with',
           packageName: 'Kitware/CMake',
+          versioning: 'npm',
+        },
+      ],
+    },
+    {
+      // a wildcard version is a range, not a pinned version
+      step: {
+        uses: 'jwlawson/actions-setup-cmake@v2',
+        with: { 'cmake-version': '4.3.x' },
+      },
+      expected: [
+        {
+          currentValue: '4.3.x',
+          datasource: 'github-releases',
+          depName: 'cmake',
+          depType: 'uses-with',
+          packageName: 'Kitware/CMake',
+          versioning: 'npm',
         },
       ],
     },
@@ -4635,6 +5469,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'cmake',
           depType: 'uses-with',
           packageName: 'Kitware/CMake',
+          versioning: 'npm',
         },
       ],
     },
@@ -4650,6 +5485,24 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'swift',
           depType: 'uses-with',
           packageName: 'swiftlang/swift',
+        },
+      ],
+    },
+    {
+      // a partial `swift-version` resolves to the latest matching release,
+      // so it must keep its precision
+      step: {
+        uses: 'swift-actions/setup-swift@v2',
+        with: { 'swift-version': '6.3' },
+      },
+      expected: [
+        {
+          currentValue: '6.3',
+          datasource: 'github-releases',
+          depName: 'swift',
+          depType: 'uses-with',
+          packageName: 'swiftlang/swift',
+          versioning: 'semver-partial',
         },
       ],
     },
@@ -4752,6 +5605,220 @@ describe('modules/manager/github-actions/extract', () => {
       },
       expected: [],
     },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { version: '0.3.3' },
+      },
+      expected: [
+        {
+          currentValue: '0.3.3',
+          datasource: 'npm',
+          depName: 'vite-plus',
+          depType: 'uses-with',
+          packageName: 'vite-plus',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { 'node-version': '22.15.0' },
+      },
+      expected: [
+        {
+          currentValue: '22.15.0',
+          datasource: 'node-version',
+          depName: 'node',
+          depType: 'uses-with',
+          packageName: 'node',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { version: '0.3.3', 'node-version': '22.15.0' },
+      },
+      expected: [
+        {
+          currentValue: '0.3.3',
+          datasource: 'npm',
+          depName: 'vite-plus',
+          depType: 'uses-with',
+          packageName: 'vite-plus',
+        },
+        {
+          currentValue: '22.15.0',
+          datasource: 'node-version',
+          depName: 'node',
+          depType: 'uses-with',
+          packageName: 'node',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: {},
+      },
+      expected: [],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6.14' },
+      },
+      expected: [
+        {
+          currentValue: '0.6.14',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // installs the latest `0.6.x`
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6' },
+      },
+      expected: [
+        {
+          currentValue: '0.6',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'wasmtime@46.0.0' },
+      },
+      expected: [
+        {
+          currentValue: '46.0.0',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'shellcheck@0.10.0' },
+      },
+      expected: [
+        {
+          currentValue: '0.10.0',
+          datasource: 'github-releases',
+          depName: 'shellcheck',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'koalaman/shellcheck',
+        },
+      ],
+    },
+    {
+      // no crate of this name, so not the crates.io fallback
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'yq@4.54.1' },
+      },
+      expected: [
+        {
+          currentValue: '4.54.1',
+          datasource: 'github-releases',
+          depName: 'yq',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'mikefarah/yq',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'rust@1.90.0 + rustfmt' },
+      },
+      expected: [
+        {
+          currentValue: '1.90.0',
+          datasource: 'rust-version',
+          depName: 'rust',
+          depType: 'uses-with',
+          packageName: 'rust',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack, wasmtime@46.0.1' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '46.0.1',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-nextest@latest\nbiome@2.3.10\n' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-nextest',
+          depType: 'uses-with',
+          packageName: 'cargo-nextest',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '2.3.10',
+          datasource: 'github-releases',
+          depName: 'biome',
+          depType: 'uses-with',
+          extractVersion: '^(?:@biomejs/biome@|cli/v)(?<version>.+)$',
+          packageName: 'biomejs/biome',
+        },
+      ],
+    },
+    {
+      // the `@<tool>` shorthand ref has no `tool` input to extract
+      step: {
+        uses: 'taiki-e/install-action@cargo-hack',
+        with: {},
+      },
+      expected: [],
+    },
   ])('extract from $step.uses', async ({ step, expected }) => {
     const yamlContent = yaml.dump({ jobs: { build: { steps: [step] } } });
 
@@ -4763,7 +5830,7 @@ describe('modules/manager/github-actions/extract', () => {
 
   describe('actions.lock', () => {
     beforeEach(() => {
-      // the lock file is read through the memory cache, which production initialises per repository
+      // the lock file is read through the memory cache, which production initializes per repository
       memCache.init();
     });
 

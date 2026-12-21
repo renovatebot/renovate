@@ -96,6 +96,23 @@ async function dryRun(
 
 describe('workers/repository/dependency-dashboard', () => {
   describe('readDashboardBody()', () => {
+    it('leaves the config alone when there is no dashboard issue', async () => {
+      const conf: RenovateConfig = { prCreation: 'approval' };
+      platform.findIssue.mockResolvedValueOnce(null);
+
+      await dependencyDashboard.readDashboardBody(conf);
+
+      expect(conf).toEqual({
+        dependencyDashboardAllAwaitingSchedule: false,
+        dependencyDashboardAllPending: false,
+        dependencyDashboardAllRateLimited: false,
+        dependencyDashboardChecks: {},
+        dependencyDashboardRebaseAllOpen: false,
+        prCreation: 'approval',
+      });
+      expect(conf.dependencyDashboardIssue).toBeUndefined();
+    });
+
     it('parses invalid dashboard body without throwing error', async () => {
       const conf: RenovateConfig = {};
       conf.prCreation = 'approval';
@@ -114,7 +131,6 @@ describe('workers/repository/dependency-dashboard', () => {
         dependencyDashboardAllRateLimited: false,
         dependencyDashboardIssue: 1,
         dependencyDashboardRebaseAllOpen: false,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
       });
     });
@@ -141,7 +157,6 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         dependencyDashboardIssue: 1,
         dependencyDashboardRebaseAllOpen: true,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
       });
     });
@@ -167,8 +182,30 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         dependencyDashboardIssue: 1,
         dependencyDashboardRebaseAllOpen: false,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
+      });
+    });
+
+    it('ignores the dashboard issue but applies checkedBranches when mode=silent', async () => {
+      GlobalConfig.set({ checkedBranches: ['branch1'] });
+      const conf: RenovateConfig = {
+        dependencyDashboard: { enabled: true },
+        mode: 'silent',
+      };
+
+      await dependencyDashboard.readDashboardBody(conf);
+
+      expect(platform.findIssue).not.toHaveBeenCalled();
+      expect(conf).toEqual({
+        dependencyDashboard: { enabled: true },
+        dependencyDashboardAllAwaitingSchedule: false,
+        dependencyDashboardAllPending: false,
+        dependencyDashboardAllRateLimited: false,
+        dependencyDashboardChecks: {
+          branch1: 'global-config',
+        },
+        dependencyDashboardRebaseAllOpen: false,
+        mode: 'silent',
       });
     });
 
@@ -193,7 +230,6 @@ describe('workers/repository/dependency-dashboard', () => {
         dependencyDashboardIssue: 1,
         dependencyDashboardAllAwaitingSchedule: false,
         dependencyDashboardRebaseAllOpen: false,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
         dependencyDashboardAllPending: true,
         dependencyDashboardAllRateLimited: false,
@@ -221,7 +257,6 @@ describe('workers/repository/dependency-dashboard', () => {
         dependencyDashboardIssue: 1,
         dependencyDashboardAllAwaitingSchedule: false,
         dependencyDashboardRebaseAllOpen: false,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
         dependencyDashboardAllPending: false,
         dependencyDashboardAllRateLimited: true,
@@ -249,7 +284,6 @@ describe('workers/repository/dependency-dashboard', () => {
         dependencyDashboardIssue: 1,
         dependencyDashboardAllAwaitingSchedule: true,
         dependencyDashboardRebaseAllOpen: false,
-        dependencyDashboardTitle: 'Dependency Dashboard',
         prCreation: 'approval',
         dependencyDashboardAllPending: false,
         dependencyDashboardAllRateLimited: false,
@@ -301,10 +335,10 @@ describe('workers/repository/dependency-dashboard', () => {
     it('does not read dashboard body but applies checkedBranches regardless', async () => {
       GlobalConfig.set({ checkedBranches: ['branch1', 'branch2'] });
       const conf: RenovateConfig = {};
-      conf.dependencyDashboard = false;
+      conf.dependencyDashboard = { enabled: false };
       await dependencyDashboard.readDashboardBody(conf);
       expect(conf).toEqual({
-        dependencyDashboard: false,
+        dependencyDashboard: { enabled: false },
         dependencyDashboardAllAwaitingSchedule: false,
         dependencyDashboardAllPending: false,
         dependencyDashboardAllRateLimited: false,
@@ -319,10 +353,10 @@ describe('workers/repository/dependency-dashboard', () => {
     it('applies rebaseAllOpenBranches without dashboard', async () => {
       GlobalConfig.set({ rebaseAllOpenBranches: true });
       const conf: RenovateConfig = {};
-      conf.dependencyDashboard = false;
+      conf.dependencyDashboard = { enabled: false };
       await dependencyDashboard.readDashboardBody(conf);
       expect(conf).toEqual({
-        dependencyDashboard: false,
+        dependencyDashboard: { enabled: false },
         dependencyDashboardAllAwaitingSchedule: false,
         dependencyDashboardAllPending: false,
         dependencyDashboardAllRateLimited: false,
@@ -412,10 +446,10 @@ describe('workers/repository/dependency-dashboard', () => {
       await dryRun(branches, platform, 1, 0);
     });
 
-    it('closes Dependency Dashboard when there is 0 PR opened and dependencyDashboardAutoclose is true', async () => {
+    it('closes Dependency Dashboard when there is 0 PR opened and dependencyDashboard.autoclose is true', async () => {
       const branches: BranchConfig[] = [];
-      config.dependencyDashboard = true;
-      config.dependencyDashboardAutoclose = true;
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.autoclose = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -424,7 +458,7 @@ describe('workers/repository/dependency-dashboard', () => {
       );
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssueClosing.mock.calls[0][0]).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue).toHaveBeenCalledTimes(0);
 
@@ -432,7 +466,7 @@ describe('workers/repository/dependency-dashboard', () => {
       await dryRun(branches, platform, 1, 0);
     });
 
-    it('closes Dependency Dashboard when all branches are automerged and dependencyDashboardAutoclose is true', async () => {
+    it('closes Dependency Dashboard when all branches are automerged and dependencyDashboard.autoclose is true', async () => {
       const branches: BranchConfig[] = [
         {
           ...mock<BranchConfig>(),
@@ -446,8 +480,8 @@ describe('workers/repository/dependency-dashboard', () => {
           dependencyDashboardApproval: false,
         },
       ];
-      config.dependencyDashboard = true;
-      config.dependencyDashboardAutoclose = true;
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.autoclose = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -456,7 +490,7 @@ describe('workers/repository/dependency-dashboard', () => {
       );
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssueClosing.mock.calls[0][0]).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue).toHaveBeenCalledTimes(0);
 
@@ -464,11 +498,137 @@ describe('workers/repository/dependency-dashboard', () => {
       await dryRun(branches, platform, 1, 0);
     });
 
-    it('open or update Dependency Dashboard when all branches are closed and dependencyDashboardAutoclose is false', async () => {
+    describe('dependencyDashboardIssue', () => {
+      it.each(['created', 'updated'] as const)(
+        'records the issue number after the dashboard is %s',
+        async (result) => {
+          config.dependencyDashboard!.enabled = true;
+          platform.ensureIssue.mockResolvedValueOnce(result);
+          platform.findIssue.mockResolvedValueOnce({
+            number: 42,
+            title: config.dependencyDashboard!.title,
+          });
+          await dependencyDashboard.ensureDependencyDashboard(
+            config,
+            [],
+            {},
+            { result: 'no-migration' },
+          );
+          expect(platform.findIssue).toHaveBeenCalledExactlyOnceWith(
+            config.dependencyDashboard!.title,
+          );
+          expect(config.dependencyDashboardIssue).toBe(42);
+        },
+      );
+
+      it('does not look up the issue when its number is already known', async () => {
+        config.dependencyDashboard!.enabled = true;
+        config.dependencyDashboardIssue = 1;
+        platform.ensureIssue.mockResolvedValueOnce('updated');
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(platform.findIssue).not.toHaveBeenCalled();
+        expect(config.dependencyDashboardIssue).toBe(1);
+      });
+
+      it('is not set when the dashboard could not be ensured', async () => {
+        config.dependencyDashboard!.enabled = true;
+        platform.ensureIssue.mockResolvedValueOnce(null);
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(platform.findIssue).not.toHaveBeenCalled();
+        expect(config.dependencyDashboardIssue).toBeUndefined();
+      });
+
+      it('is not set when the ensured dashboard cannot be found', async () => {
+        config.dependencyDashboard!.enabled = true;
+        platform.ensureIssue.mockResolvedValueOnce('created');
+        platform.findIssue.mockResolvedValueOnce(null);
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(config.dependencyDashboardIssue).toBeUndefined();
+      });
+
+      it('is cleared when the dashboard is disabled and closed', async () => {
+        config.dependencyDashboardIssue = 1;
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(1);
+        expect(config.dependencyDashboardIssue).toBeUndefined();
+      });
+
+      it('is cleared when the dashboard is auto-closed', async () => {
+        config.dependencyDashboard!.enabled = true;
+        config.dependencyDashboard!.autoclose = true;
+        config.dependencyDashboardIssue = 1;
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(1);
+        expect(config.dependencyDashboardIssue).toBeUndefined();
+      });
+
+      it('is kept in dry run, since nothing is closed', async () => {
+        GlobalConfig.set({ dryRun: 'full' });
+        config.dependencyDashboard!.enabled = true;
+        config.dependencyDashboard!.autoclose = true;
+        config.dependencyDashboardIssue = 1;
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          [],
+          {},
+          { result: 'no-migration' },
+        );
+        expect(platform.ensureIssueClosing).not.toHaveBeenCalled();
+        expect(config.dependencyDashboardIssue).toBe(1);
+      });
+    });
+
+    it('renders no header and no abandonment section when both are off', async () => {
       const branches: BranchConfig[] = [];
-      config.dependencyDashboard = true;
-      config.dependencyDashboardHeader = 'This is a header';
-      config.dependencyDashboardFooter = 'And this is a footer';
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.header = '';
+      config.dependencyDashboard!.reportAbandonment = false;
+
+      await dependencyDashboard.ensureDependencyDashboard(
+        config,
+        branches,
+        {},
+        { result: 'no-migration' },
+      );
+
+      expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
+      const body = platform.ensureIssue.mock.calls[0][0].body;
+      expect(body).toStartWith(
+        'This repository currently has no open or pending branches.',
+      );
+      expect(body).not.toContain('Abandoned');
+    });
+
+    it('open or update Dependency Dashboard when all branches are closed and dependencyDashboard.autoclose is false', async () => {
+      const branches: BranchConfig[] = [];
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.header = 'This is a header';
+      config.dependencyDashboard!.footer = 'And this is a footer';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -478,7 +638,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       const body = platform.ensureIssue.mock.calls[0][0].body;
       expect(body).toStartWith('This is a header\n');
@@ -501,9 +661,9 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         {},
       ];
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.header =
         'This is a header for platform:{{platform}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for repository:{{repository}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -514,7 +674,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       const body = platform.ensureIssue.mock.calls[0][0].body;
       expect(body).toStartWith('This is a header for platform:github\n');
@@ -530,10 +690,10 @@ describe('workers/repository/dependency-dashboard', () => {
 
     it('supports renovateVersion templating in header and footer', async () => {
       const branches: BranchConfig[] = [];
-      config.dependencyDashboard = true;
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.header =
         'This is a header for renovateVersion:{{renovateVersion}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for renovateVersion:{{renovateVersion}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -621,7 +781,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName10',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -631,7 +791,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toBe(
         Fixtures.get('dependency-dashboard-with-10-PR.txt'),
@@ -720,7 +880,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName9',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -795,6 +955,224 @@ describe('workers/repository/dependency-dashboard', () => {
       await dryRun(branches, platform, 0, 1);
     });
 
+    describe('with multiple base branches', () => {
+      const branches: BranchConfig[] = [
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr0',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep0' }],
+          result: 'needs-approval',
+          baseBranch: 'main',
+          dependencyDashboardCategory: 'Category',
+          branchName: 'branchName0',
+        },
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr1',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep1' }],
+          result: 'needs-approval',
+          baseBranch: 'next',
+          dependencyDashboardCategory: 'Category',
+          branchName: 'branchName1',
+        },
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr2',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep2' }],
+          result: 'needs-approval',
+          baseBranch: 'main',
+          dependencyDashboardCategory: 'Category',
+          branchName: 'branchName2',
+        },
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr3',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep3' }],
+          result: 'needs-approval',
+          baseBranch: 'next',
+          branchName: 'branchName3',
+        },
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr4',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep4' }],
+          result: 'needs-approval',
+          baseBranch: 'main',
+          branchName: 'branchName4',
+        },
+        {
+          ...mock<BranchConfig>(),
+          prTitle: 'pr5',
+          upgrades: [{ ...mock<PrUpgrade>(), depName: 'dep5' }],
+          result: 'error',
+          baseBranch: 'next',
+          branchName: 'branchName5',
+        },
+      ];
+
+      beforeEach(() => {
+        config.dependencyDashboard!.enabled = true;
+      });
+
+      it('lists updates from all base branches together by default', async () => {
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches,
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ## Pending Approval
+
+          The following branches are pending approval. To create them, click on a checkbox below.
+
+          ### Category
+
+           - [ ] <!-- approve-branch=branchName0 -->pr0
+           - [ ] <!-- approve-branch=branchName1 -->pr1
+           - [ ] <!-- approve-branch=branchName2 -->pr2
+
+          ### Others
+
+           - [ ] <!-- approve-branch=branchName3 -->pr3
+           - [ ] <!-- approve-branch=branchName4 -->pr4
+
+          ### All
+
+           - [ ] <!-- approve-all-pending-prs -->🔐 **Create all pending approval PRs at once** 🔐
+
+          ## Errored
+
+          The following updates encountered an error and will be retried. To force a retry now, click on a checkbox below.
+
+           - [ ] <!-- retry-branch=branchName5 -->pr5
+        `);
+      });
+
+      it('groups updates by base branch when groupByBaseBranch is set', async () => {
+        config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main', 'next'];
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches,
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ## Pending Approval
+
+          The following branches are pending approval. To create them, click on a checkbox below.
+
+          ### Category
+
+           - \`main\`
+             - [ ] <!-- approve-branch=branchName0 -->pr0
+             - [ ] <!-- approve-branch=branchName2 -->pr2
+           - \`next\`
+             - [ ] <!-- approve-branch=branchName1 -->pr1
+
+          ### Others
+
+           - \`main\`
+             - [ ] <!-- approve-branch=branchName4 -->pr4
+           - \`next\`
+             - [ ] <!-- approve-branch=branchName3 -->pr3
+
+          ### All
+
+           - [ ] <!-- approve-all-pending-prs -->🔐 **Create all pending approval PRs at once** 🔐
+
+          ## Errored
+
+          The following updates encountered an error and will be retried. To force a retry now, click on a checkbox below.
+
+           - \`next\`
+             - [ ] <!-- retry-branch=branchName5 -->pr5
+        `);
+
+        // checkboxes nested under a base branch are still read back
+        platform.findIssue.mockResolvedValueOnce({
+          title: '',
+          number: 1,
+          body: body
+            .replace(
+              '- [ ] <!-- retry-branch=branchName5 -->',
+              '- [x] <!-- retry-branch=branchName5 -->',
+            )
+            .replace(
+              '- [ ] <!-- approve-all-pending-prs -->',
+              '- [x] <!-- approve-all-pending-prs -->',
+            ),
+        });
+        const conf: RenovateConfig = {
+          dependencyDashboard: { enabled: true },
+        };
+        await dependencyDashboard.readDashboardBody(conf);
+        expect(conf.dependencyDashboardChecks).toEqual({
+          branchName0: 'approve',
+          branchName1: 'approve',
+          branchName2: 'approve',
+          branchName3: 'approve',
+          branchName4: 'approve',
+          branchName5: 'retry',
+          configMigrationCheckboxState: 'no-checkbox',
+        });
+      });
+
+      it('lists the bulk checkbox separately from the base branches', async () => {
+        config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main', 'next'];
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches.filter((branch) => !branch.dependencyDashboardCategory),
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ## Pending Approval
+
+          The following branches are pending approval. To create them, click on a checkbox below.
+
+           - \`main\`
+             - [ ] <!-- approve-branch=branchName4 -->pr4
+           - \`next\`
+             - [ ] <!-- approve-branch=branchName3 -->pr3
+
+          ### All
+
+           - [ ] <!-- approve-all-pending-prs -->🔐 **Create all pending approval PRs at once** 🔐
+
+          ## Errored
+        `);
+      });
+
+      it('does not group updates when there is only one base branch', async () => {
+        config.dependencyDashboard!.groupByBaseBranch = true;
+        config.baseBranches = ['main'];
+        await dependencyDashboard.ensureDependencyDashboard(
+          config,
+          branches.filter((branch) => branch.baseBranch === 'main'),
+          {},
+          { result: 'no-migration' },
+        );
+        const body = platform.ensureIssue.mock.calls[0][0].body;
+        expect(body).toContain(codeBlock`
+          ### Category
+
+           - [ ] <!-- approve-branch=branchName0 -->pr0
+           - [ ] <!-- approve-branch=branchName2 -->pr2
+
+          ### Others
+
+           - [ ] <!-- approve-branch=branchName4 -->pr4
+        `);
+        expect(body).not.toContain('- `main`');
+      });
+    });
+
     it('checks an issue with 2 PR pr-edited', async () => {
       const branches: BranchConfig[] = [
         {
@@ -817,7 +1195,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName2',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -827,7 +1205,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toBe(
         Fixtures.get('dependency-dashboard-with-2-PR-edited.txt'),
@@ -867,7 +1245,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName3',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -877,7 +1255,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toBe(
         Fixtures.get('dependency-dashboard-with-3-PR-in-progress.txt'),
@@ -907,7 +1285,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName2',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -917,7 +1295,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toBe(
         Fixtures.get('dependency-dashboard-with-2-PR-closed-ignored.txt'),
@@ -936,7 +1314,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'groupBranch1',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -946,7 +1324,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       const body = platform.ensureIssue.mock.calls[0][0].body;
       expect(body).toContain(codeBlock`
@@ -995,7 +1373,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName4',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       config.dependencyDashboardPrApproval = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -1006,7 +1384,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toBe(
         Fixtures.get('dependency-dashboard-with-3-PR-in-approval.txt'),
@@ -1025,9 +1403,9 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         {},
       ];
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.header =
         'This is a header for platform:{{platform}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for repository:{{repository}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -1040,7 +1418,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toMatch(
         ' - [ ] <!-- create-config-migration-pr --> Select this checkbox to let Renovate create an automated Config Migration PR.',
@@ -1056,9 +1434,9 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         {},
       ];
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.header =
         'This is a header for platform:{{platform}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for repository:{{repository}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -1072,7 +1450,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toMatch(
         `## Config Migration Needed\n\n<!-- config-migration-pr-info --> See Config Migration PR:`,
@@ -1088,9 +1466,9 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         {},
       ];
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.header =
         'This is a header for platform:{{platform}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for repository:{{repository}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -1104,7 +1482,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).toMatch(
         'The Config Migration branch exists but has been modified by another user. Renovate will not push to this branch unless it is first deleted.',
@@ -1120,9 +1498,9 @@ describe('workers/repository/dependency-dashboard', () => {
         },
         {},
       ];
-      config.dependencyDashboardHeader =
+      config.dependencyDashboard!.header =
         'This is a header for platform:{{platform}}';
-      config.dependencyDashboardFooter =
+      config.dependencyDashboard!.footer =
         'And this is a footer for repository:{{repository}}';
       await dependencyDashboard.ensureDependencyDashboard(
         config,
@@ -1133,7 +1511,7 @@ describe('workers/repository/dependency-dashboard', () => {
       expect(platform.ensureIssueClosing).toHaveBeenCalledTimes(0);
       expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
       expect(platform.ensureIssue.mock.calls[0][0].title).toBe(
-        config.dependencyDashboardTitle,
+        config.dependencyDashboard!.title,
       );
       expect(platform.ensureIssue.mock.calls[0][0].body).not.toMatch(
         '## Config Migration Needed',
@@ -1182,8 +1560,19 @@ describe('workers/repository/dependency-dashboard', () => {
           msg: 'i am an artifact error',
           artifactErrors: {},
         },
+        {
+          level: WARN,
+          msg: 'Dependency is currently using a malicious version',
+          depName: 'fs',
+          packageFile: 'package.json',
+        },
+        {
+          level: WARN,
+          msg: 'i only name a file',
+          packageFile: 'Dockerfile',
+        },
       ]);
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -1203,6 +1592,8 @@ describe('workers/repository/dependency-dashboard', () => {
          - ❌ ERROR: i am a duplicated problem
          - ❌ ERROR: i am a non-duplicated problem
          - ⚠️ WARN: i am a non-duplicated problem
+         - ⚠️ WARN: Dependency is currently using a malicious version (fs in package.json)
+         - ⚠️ WARN: i only name a file (Dockerfile)
       `);
       expect(body).not.toContain('i am an artifact error');
       expect(body).toContain('## Pending Status Checks');
@@ -1227,8 +1618,8 @@ describe('workers/repository/dependency-dashboard', () => {
           msg: 'i am a non-duplicated problem',
         },
       ]);
-      config.dependencyDashboard = true;
-      config.customizeDashboard = {
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.customize = {
         repoProblemsHeader: 'platform is {{platform}}',
       };
 
@@ -1273,7 +1664,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName2',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       config.dependencyDashboardChecks = {
         branchName1: 'approve-branch',
         branchName2: 'approve-branch',
@@ -1323,7 +1714,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName2',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       config.dependencyDashboardChecks = {
         branchName1: 'unlimit-branch',
         branchName2: 'unlimit-branch',
@@ -1377,7 +1768,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName3',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       config.dependencyDashboardChecks = { branchName2: 'approve-branch' };
       config.dependencyDashboardIssue = 1;
       vi.mocked(platform.getIssue).mockResolvedValueOnce({
@@ -1425,7 +1816,7 @@ describe('workers/repository/dependency-dashboard', () => {
 
     it('skips fetching issue if content unchanged', async () => {
       const branches: BranchConfig[] = [];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       config.dependencyDashboardChecks = {};
       config.dependencyDashboardIssue = 1;
       vi.mocked(platform.getIssue).mockResolvedValueOnce({
@@ -1455,8 +1846,8 @@ None detected
 
     it('forwards configured labels to the ensure issue call', async () => {
       const branches: BranchConfig[] = [];
-      config.dependencyDashboard = true;
-      config.dependencyDashboardLabels = ['Renovate', 'Maintenance'];
+      config.dependencyDashboard!.enabled = true;
+      config.dependencyDashboard!.labels = ['Renovate', 'Maintenance'];
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -1473,6 +1864,22 @@ None detected
       await dryRun(branches, platform, 0, 1);
     });
 
+    it('compiles templates in configured labels', async () => {
+      config.dependencyDashboard!.enabled = true;
+      config.repository = 'some/repo';
+      config.dependencyDashboard!.labels = ['Renovate', 'repo:{{repository}}'];
+      await dependencyDashboard.ensureDependencyDashboard(
+        config,
+        [],
+        {},
+        { result: 'no-migration' },
+      );
+      expect(platform.ensureIssue.mock.calls[0][0].labels).toStrictEqual([
+        'Renovate',
+        'repo:some/repo',
+      ]);
+    });
+
     describe('checks detected dependencies section', () => {
       const packageFiles = Fixtures.getJson('./package-files.json');
       const packageFilesWithDigest = Fixtures.getJson(
@@ -1483,7 +1890,7 @@ None detected
       beforeAll(() => {
         GlobalConfig.reset();
         config = getConfig();
-        config.dependencyDashboard = true;
+        config.dependencyDashboard!.enabled = true;
       });
 
       describe('single base branch repo', () => {
@@ -1579,6 +1986,68 @@ None detected
           await dryRun(branches, platform, 0, 1);
         });
 
+        it('omits package files and managers without listed dependencies', async () => {
+          const branches: BranchConfig[] = [];
+          PackageFiles.clear();
+          PackageFiles.add('main', {
+            dockerfile: [{ packageFile: 'Dockerfile', deps: [] }],
+            npm: [
+              {
+                packageFile: 'package.json',
+                deps: [{ depName: 'foo', skipReason: 'unspecified-version' }],
+              },
+            ],
+          });
+          await dependencyDashboard.ensureDependencyDashboard(
+            config,
+            branches,
+            {},
+            { result: 'no-migration' },
+          );
+          expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
+          const body = platform.ensureIssue.mock.calls[0][0].body;
+          expect(body).toContain('## Detected Dependencies\n\nNone detected');
+          expect(body).not.toContain('<details>');
+        });
+
+        it('shows the new locked version for lockfile-only updates', async () => {
+          const branches: BranchConfig[] = [];
+          PackageFiles.clear();
+          PackageFiles.add('main', {
+            npm: [
+              {
+                packageFile: 'package.json',
+                deps: [
+                  {
+                    depName: 'js-yaml',
+                    currentValue: '^4.1.0',
+                    lockedVersion: '4.1.0',
+                    updates: [
+                      {
+                        newValue: '^4.1.0',
+                        newVersion: '4.1.1',
+                        isLockfileUpdate: true,
+                      },
+                      { newValue: '^5.0.0', newVersion: '5.0.0' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          });
+          await dependencyDashboard.ensureDependencyDashboard(
+            config,
+            branches,
+            {},
+            { result: 'no-migration' },
+          );
+          expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
+          const body = platform.ensureIssue.mock.calls[0][0].body;
+          expect(body).toContain(
+            ' - `js-yaml ^4.1.0` → [Updates: `lock file @ 4.1.1`, `^5.0.0`]',
+          );
+        });
+
         it('shows different combinations of version+digest for a given dependency', async () => {
           const branches: BranchConfig[] = [];
           PackageFiles.add('main', packageFilesWithDigest);
@@ -1590,20 +2059,15 @@ None detected
           );
           expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
           const body = platform.ensureIssue.mock.calls[0][0].body;
-          expect(body).toContain('<details><summary>dockerfile (4)</summary>');
+          expect(body).toContain('<details><summary>dockerfile (3)</summary>');
           expect(body).toContain(
             '<details><summary>digest-only/Dockerfile (1)</summary>',
           );
           expect(body).toContain(
             ' - `ubuntu sha256:06b5d30fabc1fc574f2ecab87375692299d45f8f190d9b71f512deb494114e1f`',
           );
-          // a dep with neither version nor digest gets no count and no entry
-          expect(body).toContain(codeBlock`
-            <details><summary>no-ver-no-digest/Dockerfile</summary>
-
-
-            </details>
-          `);
+          // a package file whose only dep is skipped is not listed
+          expect(body).not.toContain('no-ver-no-digest/Dockerfile');
           expect(body).toContain(
             '<details><summary>ver-and-digest/Dockerfile (1)</summary>',
           );
@@ -1639,7 +2103,7 @@ None detected
           );
           expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
           expect(platform.ensureIssue.mock.calls[0][0].body).toInclude(
-            'The following dependencies are either deprecated or have replacements available.',
+            '> The following dependencies are either deprecated or have replacements available.',
           );
           expect(platform.ensureIssue.mock.calls[0][0].body).toInclude(
             '| npm | [cookie-parser](https://redirect.github.com/expressjs/cookie-parser) | ![Unavailable]',
@@ -1663,6 +2127,7 @@ None detected
                 deps: [
                   {
                     depName: '@material-ui/core',
+                    packageName: '@material-ui/core',
                     deprecationMessage: 'This package is deprecated',
                     updates: [
                       {
@@ -1674,6 +2139,7 @@ None detected
                   },
                   {
                     depName: '@material-ui/icons',
+                    packageName: '@material-ui/icons',
                     updates: [
                       {
                         updateType: 'replacement',
@@ -1684,6 +2150,7 @@ None detected
                   },
                   {
                     depName: '@mui/material',
+                    packageName: '@mui/material',
                     updates: [
                       {
                         newValue: '^6.2.0',
@@ -1693,6 +2160,7 @@ None detected
                   },
                   {
                     depName: '@mui/icons-material',
+                    packageName: '@mui/icons-material',
                     updates: [
                       {
                         newValue: '^6.2.0',
@@ -1749,6 +2217,38 @@ None detected
                     lockedVersion: '3.0.0',
                   },
                   {
+                    depName: 'dep-with-locked-version-update',
+                    lockedVersion: '3.0.0',
+                    updates: [
+                      {
+                        newVersion: '3.0.1',
+                        updateType: 'patch' as const,
+                        isLockfileUpdate: true,
+                      },
+                    ],
+                  },
+                  {
+                    depName: 'dep-with-version-only-update',
+                    lockedVersion: '3.0.0',
+                    updates: [
+                      {
+                        newVersion: '3.0.1',
+                        updateType: 'patch' as const,
+                      },
+                    ],
+                  },
+                  {
+                    depName: 'dep-with-lock-file-update-without-version',
+                    currentValue: '^4.0.0',
+                    updates: [
+                      {
+                        newValue: '^4.0.0',
+                        updateType: 'patch' as const,
+                        isLockfileUpdate: true,
+                      },
+                    ],
+                  },
+                  {
                     depName: 'dep-with-no-version-info',
                   },
                 ],
@@ -1781,6 +2281,21 @@ None detected
           // Locked version fallback case
           expect(dashboardBody).toInclude(
             '`dep-with-locked-version-only lock file @ 3.0.0`',
+          );
+
+          // Locked version with a lock file update, which has no newValue
+          expect(dashboardBody).toInclude(
+            ' - `dep-with-locked-version-update lock file @ 3.0.0` → [Updates: `lock file @ 3.0.1`]',
+          );
+
+          // An update with no newValue that is not a lock file update
+          expect(dashboardBody).toInclude(
+            ' - `dep-with-version-only-update lock file @ 3.0.0` → [Updates: `3.0.1`]',
+          );
+
+          // A lock file update with no newVersion
+          expect(dashboardBody).toInclude(
+            ' - `dep-with-lock-file-update-without-version ^4.0.0` → [Updates: `^4.0.0`]',
           );
 
           // No version info case
@@ -2096,7 +2611,10 @@ None detected
       const result = await getDashboardMarkdownVulnerabilities(
         {
           ...config,
-          dependencyDashboardOSVVulnerabilitySummary: 'none',
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'none',
+          },
         },
         packageFiles,
       );
@@ -2113,7 +2631,10 @@ None detected
       const result = await getDashboardMarkdownVulnerabilities(
         {
           ...config,
-          dependencyDashboardOSVVulnerabilitySummary: 'all',
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
         },
         {},
       );
@@ -2154,7 +2675,10 @@ None detected
       const result = await getDashboardMarkdownVulnerabilities(
         {
           ...config,
-          dependencyDashboardOSVVulnerabilitySummary: 'all',
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
           osvVulnerabilityAlerts: true,
         },
         packageFiles,
@@ -2174,6 +2698,45 @@ None detected
       expect(result).toContain(
         '- [GHSA-35jh-r3h4-6jhm](https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm)',
       );
+    });
+
+    it('groups two vulnerabilities for the same package together', async () => {
+      const fetchVulnerabilitiesMock = vi.fn();
+      createVulnerabilitiesMock.mockResolvedValueOnce({
+        fetchVulnerabilities: fetchVulnerabilitiesMock,
+      });
+
+      fetchVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          packageName: 'express',
+          depVersion: '4.17.3',
+          fixedVersion: '4.18.1',
+          packageFileConfig: { manager: 'npm' },
+          vulnerability: { id: 'GHSA-29mw-wpgm-hmr9' },
+        },
+        {
+          packageName: 'express',
+          depVersion: '4.17.3',
+          packageFileConfig: { manager: 'npm' },
+          vulnerability: { id: 'GHSA-rv95-896h-c2vc' },
+        },
+      ]);
+
+      const result = await getDashboardMarkdownVulnerabilities(
+        {
+          ...config,
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
+          osvVulnerabilityAlerts: true,
+        },
+        packageFiles,
+      );
+
+      expect(result).toContain('<details><summary>express</summary>');
+      expect(result).toContain('GHSA-29mw-wpgm-hmr9');
+      expect(result).toContain('GHSA-rv95-896h-c2vc');
     });
 
     it('return unresolved vulnerabilities if set to "unresolved"', async () => {
@@ -2214,7 +2777,10 @@ None detected
       const result = await getDashboardMarkdownVulnerabilities(
         {
           ...config,
-          dependencyDashboardOSVVulnerabilitySummary: 'unresolved',
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'unresolved',
+          },
         },
         packageFiles,
       );
@@ -2227,6 +2793,32 @@ None detected
       // the vulnerability with a fixed version is left out
       expect(result).not.toContain('express');
       expect(result).not.toContain('GHSA-29mw-wpgm-hmr9');
+    });
+
+    it('returns a fallback message instead of throwing when the OSV database is unavailable', async () => {
+      createVulnerabilitiesMock.mockRejectedValueOnce(
+        new Error('Request failed with status code 404 (Not Found)'),
+      );
+
+      const result = await getDashboardMarkdownVulnerabilities(
+        {
+          ...config,
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
+        },
+        packageFiles,
+      );
+
+      expect(result).toBe(
+        '## Vulnerabilities\n\n' +
+          'Renovate was unable to fetch CVE information from [osv.dev](https://osv.dev) this run.\n\n',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Unable to read vulnerability information',
+      );
     });
   });
 
@@ -2280,6 +2872,9 @@ None detected
         '<summary>View abandoned dependencies (1)</summary>',
       );
       expect(result).toContain('> ℹ️ **Note**');
+      expect(result).toContain(
+        '> Packages are marked as abandoned when they exceed the [`abandonmentThreshold`]',
+      );
       // the note must stay outside the <details> block, otherwise GitHub
       // renders it as plain text rather than a note alert
       expect(result.indexOf('> ℹ️ **Note**')).toBeLessThan(
