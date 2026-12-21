@@ -28,6 +28,15 @@ const platformMapping: Record<string, string> = {
   gitlab: 'https://gitlab.com/',
 };
 
+function expandShortRepo(repository: string): string {
+  const shortMatch = repository.match(SHORT_REPO_REGEX);
+  if (shortMatch?.groups) {
+    const { platform = 'github', shortRepo } = shortMatch.groups;
+    return platformMapping[platform] + shortRepo;
+  }
+  return repository;
+}
+
 interface PackageSource {
   sourceUrl: string | null;
   sourceDirectory: string | null;
@@ -38,18 +47,10 @@ const PackageSource = z
     z
       .string()
       .nonempty()
-      .transform((repository): PackageSource => {
-        let sourceUrl: string | null = null;
-        const sourceDirectory = null;
-        const shortMatch = repository.match(SHORT_REPO_REGEX);
-        if (shortMatch?.groups) {
-          const { platform = 'github', shortRepo } = shortMatch.groups;
-          sourceUrl = platformMapping[platform] + shortRepo;
-        } else {
-          sourceUrl = repository;
-        }
-        return { sourceUrl, sourceDirectory };
-      }),
+      .transform((repository): PackageSource => ({
+        sourceUrl: expandShortRepo(repository),
+        sourceDirectory: null,
+      })),
     DeepNullish(
       z.object({
         url: z.string().nonempty().optional(),
@@ -59,7 +60,7 @@ const PackageSource = z
       const res: PackageSource = { sourceUrl: null, sourceDirectory: null };
 
       if (url) {
-        res.sourceUrl = url;
+        res.sourceUrl = expandShortRepo(url);
       }
 
       if (directory) {
