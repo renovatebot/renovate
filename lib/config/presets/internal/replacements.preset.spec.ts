@@ -28,9 +28,12 @@ describe('config/presets/internal/replacements.preset', () => {
     it.each`
       datasource           | versioning          | depName                     | currentValue | name                    | version
       ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'2.7.2'}   | ${'jdx/arbitre'}        | ${'3.0.0'}
-      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v2.7.2'}  | ${'jdx/arbitre'}        | ${'3.0.0'}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v2.7.2'}  | ${'jdx/arbitre'}        | ${'v3.0.0'}
       ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'3.0.0'}   | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.0.0'}  | ${'jdx/arbitre'}        | ${undefined}
+      ${'github-tags'}     | ${'github-actions'} | ${'jdx/jactionlint'}        | ${'v3.1.0'}  | ${'jdx/arbitre'}        | ${undefined}
       ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'2.7.2'}   | ${'arbitre'}            | ${'3.0.0'}
+      ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'v2.7.2'}  | ${'arbitre'}            | ${'v3.0.0'}
       ${'github-releases'} | ${'semver-coerced'} | ${'github:jdx/jactionlint'} | ${'2.6.0'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
       ${'github-tags'}     | ${'semver-coerced'} | ${'aqua:jdx/jactionlint'}   | ${'2.7.2'}   | ${'github:jdx/arbitre'} | ${'3.0.0'}
       ${'github-releases'} | ${'semver-coerced'} | ${'jactionlint'}            | ${'3.0.0'}   | ${'arbitre'}            | ${undefined}
