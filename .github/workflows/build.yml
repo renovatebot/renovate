@@ -398,9 +398,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.runner-timeout-minutes }}
 
-    permissions:
-      id-token: write # required for codecov OIDC
-
     strategy:
       fail-fast: false
       matrix:
@@ -463,16 +460,14 @@ jobs:
               --coverage ${{ matrix.coverage }}
           done
 
-      - name: Codecov Test
+      # uploaded to Codecov by the `codecov-test-results` job, so that this job, which runs the tests and all of their dependencies, doesn't need an OIDC token
+      - name: Save test results
         if: github.event_name != 'merge_group' && !cancelled()
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          use_oidc: true
-          report_type: test_results
-          directory: ./coverage/shard
-          # TODO: compute proper flags per job
-          # flags: ${{ matrix.name }}
-          verbose: true
+          name: test-results-${{ matrix.os }}-${{ matrix.cache-key }}
+          path: ./coverage/shard/**/junit.xml
+          retention-days: 1
 
       - name: Move coverage files
         if: success() && github.event.pull_request.draft != true && matrix.coverage
@@ -525,6 +520,39 @@ jobs:
 
       - name: Unit tests
         run: pnpm vitest --shard ${{ matrix.shard }} --coverage.enabled=false
+
+  # Uploads the test results on behalf of the `test` job, including for failed tests. This job doesn't run any code from the repository or its dependencies, so the OIDC token can't be requested by them.
+  codecov-test-results:
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && needs.test.result != 'skipped' }}
+    permissions:
+      id-token: write # required for codecov OIDC
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          filter: blob:none # we don't need all blobs
+          show-progress: false
+
+      # each artifact is extracted into its own directory, as the same shard can run on several platforms
+      - name: Download test results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-results-*
+          path: coverage/test-results
+
+      - name: Codecov Test
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          report_type: test_results
+          directory: ./coverage/test-results
+          # TODO: compute proper flags per job
+          verbose: true
 
   codecov:
     needs: [test]
