@@ -540,7 +540,9 @@ describe('config/presets/internal/workarounds', () => {
     const packageRules = presets.zigCodeberg.packageRules!;
 
     it('fetches ziglang/zig from Codeberg', async () => {
-      const res = await applyPackageRules({
+      const res = await applyPackageRules<
+        PackageRuleInputConfig & Pick<PackageRule, 'registryUrls'>
+      >({
         datasource: 'github-tags',
         depName: 'zig',
         packageName: 'ziglang/zig',
