@@ -28,6 +28,7 @@ export const presets: Record<string, Preset> = {
       'workarounds:guavaVariants',
       'workarounds:aospTagVersioning',
       'workarounds:mendRenovateSelfHostedImageVersioning',
+      'workarounds:zigCodeberg',
     ],
     overrideDescription: [
       'Apply crowd-sourced workarounds for known problems with packages.',
@@ -499,6 +500,18 @@ export const presets: Record<string, Preset> = {
         matchDatasources: ['docker'],
         matchDepNames: ['ubuntu'],
         versioning: 'ubuntu',
+      },
+    ],
+  },
+  zigCodeberg: {
+    description:
+      'Fetch `ziglang/zig` tags from Codeberg, as the GitHub repository has moved there.',
+    packageRules: [
+      {
+        matchDatasources: ['github-tags'],
+        matchPackageNames: ['ziglang/zig'],
+        overrideDatasource: 'forgejo-tags',
+        registryUrls: ['https://codeberg.org'],
       },
     ],
   },

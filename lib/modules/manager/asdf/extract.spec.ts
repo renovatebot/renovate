@@ -834,9 +834,8 @@ dummy 1.2.3
           },
           {
             currentValue: '0.9.1',
-            datasource: 'forgejo-tags',
+            datasource: 'github-tags',
             packageName: 'ziglang/zig',
-            registryUrls: ['https://codeberg.org'],
             depName: 'zig',
           },
           {
