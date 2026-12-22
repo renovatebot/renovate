@@ -535,4 +535,23 @@ describe('config/presets/internal/workarounds', () => {
       expect(matchRegexOrGlob(input, allowedVersions)).toEqual(expected);
     });
   });
+
+  describe('zigCodeberg', () => {
+    const packageRules = presets.zigCodeberg.packageRules!;
+
+    it('fetches ziglang/zig from Codeberg', async () => {
+      const res = await applyPackageRules<
+        PackageRuleInputConfig & Pick<PackageRule, 'registryUrls'>
+      >({
+        datasource: 'github-tags',
+        depName: 'zig',
+        packageName: 'ziglang/zig',
+        currentValue: '0.15.2',
+        packageRules,
+      });
+
+      expect(res.datasource).toBe('forgejo-tags');
+      expect(res.registryUrls).toEqual(['https://codeberg.org']);
+    });
+  });
 });
