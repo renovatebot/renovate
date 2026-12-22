@@ -163,11 +163,12 @@ async function updatePnpmWorkspace(
     return null;
   }
 
-  const { pnpmMinimumReleaseAgeExcludeSecurityUpdates } =
-    getToolSettingsOptions(updateArtifactsConfig.config.toolSettings);
-  if (!pnpmMinimumReleaseAgeExcludeSecurityUpdates) {
+  const { minimumReleaseAgeExcludeSecurityUpdates } = getToolSettingsOptions(
+    updateArtifactsConfig.config.toolSettings,
+  );
+  if (!minimumReleaseAgeExcludeSecurityUpdates) {
     logger.debug(
-      'toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates is disabled, not attempting to update pnpm-workspace.yaml',
+      'toolSettings.minimumReleaseAgeExcludeSecurityUpdates is disabled, not attempting to update pnpm-workspace.yaml',
     );
     return null;
   }

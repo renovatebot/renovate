@@ -81,7 +81,7 @@ $ npx --yes --package renovate -- renovate-config-validator first_config.json
 
 ### Providing global configuration
 
-If `renovate-config-validator` detects a `config.js`, or any [global self-hosed environment variables](./self-hosted-configuration.md), they will be set as global configuration.
+If `renovate-config-validator` detects a `config.js`, or any [global self-hosted environment variables](./self-hosted-configuration.md), they will be set as global configuration.
 
 For instance, if you had a `config.js`:
 

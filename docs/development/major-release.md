@@ -98,6 +98,9 @@ As a checklist to work down:
   - Copy the `renovate-schema.json`, `renovate-inherited-schema.json` and `renovate-global-schema.json`
   - See [schemastore#6732](https://github.com/SchemaStore/schemastore/pull/6732) as an example of what configuration may be needed to have the PR build pass
 - [ ] Update the `next` branch with `git merge --no-ff` from `main` (or PR from `main` to `next`)
+- [ ] Update the GitHub repo `renovatebot/gitlab`'s Renovate versions
+  - [ ] [for the Renovate CLI](https://github.com/renovatebot/gitlab/pull/23)
+  - [ ] [for the GitHub Action](https://github.com/renovatebot/gitlab/pull/22)
 
 Then, after some time (usually when the Mend Developer Platform has been live with the new major), mark the previous major version as deprecated:
 

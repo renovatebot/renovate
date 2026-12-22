@@ -73,7 +73,8 @@ Renovate's Docker image can be built locally like so:
 
 ```sh
 pnpm build
-pnpm build:docker
+pnpm build:docker build
+
 # or to customize the build
 env OWNER=jamietanna pnpm build:docker build --platform linux/amd64 --version 0.0.0-local
 ```
