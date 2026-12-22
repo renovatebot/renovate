@@ -990,6 +990,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       initRepoMock(scope, 'some/repo');
       const config = await github.initRepo({ repository: 'some/repo' });
+      expect(github.isForkMode()).toBeFalse();
       expect(config).toEqual({
         defaultBranch: 'master',
         isFork: false,
@@ -1061,6 +1062,7 @@ describe('modules/platform/github/index', () => {
         forkToken: 'token',
         forkCreation: true,
       });
+      expect(github.isForkMode()).toBeTrue();
       expect(config).toEqual({
         defaultBranch: 'master',
         isFork: false,
