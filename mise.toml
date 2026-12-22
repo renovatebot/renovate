@@ -2,7 +2,7 @@
 node = "26.15.1"
 pnpm = "11.29.1"
 uv   = "0.14.0"
-vale = "3.32.0"
+vale = "3.33.1"
 
 [hooks]
 postinstall = '''
