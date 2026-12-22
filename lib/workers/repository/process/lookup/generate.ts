@@ -32,9 +32,9 @@ function isPublishedBetween(
  * Whether any release after `currentVersion`, up to and including
  * `newRelease`, is marked by the datasource as a security release.
  *
- * When timestamps are available, the security release must also be published
- * after the current version and not after the new release. This skips security
- * releases of other release lines, e.g. for a major update.
+ * When timestamps are available, a security release before `newRelease` must
+ * also be published after the current version and not after the new release.
+ * This skips security releases of other release lines, e.g. for a major update.
  */
 export function hasSecurityRelease(
   versioningApi: VersioningApi,
@@ -43,6 +43,13 @@ export function hasSecurityRelease(
   currentVersionTimestamp: string | null | undefined,
   newRelease: Release,
 ): boolean {
+  if (
+    newRelease.isSecurityRelease &&
+    versioningApi.isGreaterThan(newRelease.version, currentVersion)
+  ) {
+    return true;
+  }
+
   return releases.some(
     ({ isSecurityRelease, version, releaseTimestamp }) =>
       isSecurityRelease === true &&

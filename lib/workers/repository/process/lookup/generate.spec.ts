@@ -172,7 +172,7 @@ describe('workers/repository/process/lookup/generate', () => {
         ${'1.0.1'}     | ${'2026-02-01T00:00:00.000Z'} | ${'2.0.1'} | ${false}
         ${'1.0.1'}     | ${'2026-02-01T00:00:00.000Z'} | ${'2.0.2'} | ${true}
         ${'1.0.1'}     | ${undefined}                  | ${'2.0.1'} | ${true}
-        ${'1.0.2'}     | ${'2026-04-01T00:00:00.000Z'} | ${'2.0.2'} | ${false}
+        ${'1.0.2'}     | ${'2026-04-01T00:00:00.000Z'} | ${'2.0.2'} | ${true}
         ${'2.0.2'}     | ${'2026-04-01T00:00:00.000Z'} | ${'2.0.3'} | ${true}
       `(
         'returns $expected for $currentVersion ($currentVersionTimestamp) -> $newVersion',
