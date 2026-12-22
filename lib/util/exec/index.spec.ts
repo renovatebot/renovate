@@ -1178,7 +1178,7 @@ describe('util/exec/index', () => {
     await expect(promise).rejects.toThrow('No tool releases found.');
   });
 
-  it('logs "Executing command" with the command and environment variable names', async () => {
+  it('logs "Executing command" with the command, environment variable names and current working directory', async () => {
     process.env = processEnv;
     cpExec.mockResolvedValue({ stdout: '', stderr: '' });
     GlobalConfig.set({ ...globalConfig, localDir: cwd });
@@ -1188,6 +1188,7 @@ describe('util/exec/index', () => {
     expect(logger.logger.debug).toHaveBeenCalledWith(
       {
         command: inCmd,
+        cwd: cwd,
         env: [
           'HTTP_PROXY',
           'HTTPS_PROXY',
