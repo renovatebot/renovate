@@ -333,7 +333,7 @@
     "nyc": "18.0.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
-    "rimraf": "6.1.4",
+    "rimraf": "6.1.5",
     "semantic-release": "25.0.9",
     "tmp-promise": "3.0.3",
     "tsdown": "0.23.10",
