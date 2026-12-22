@@ -29,22 +29,13 @@ export class BitbucketTagsDatasource extends GitHostTagsDigestDatasource<Bitbuck
   override readonly sourceUrlNote =
     'The source URL is determined by using the `packageName` and `registryUrl`.';
 
-  static getRegistryURL(registryUrl?: string): string {
-    // fallback to default API endpoint if custom not provided
-    return registryUrl ?? this.defaultRegistryUrls[0];
-  }
-
   static getSourceUrl(packageName: string, registryUrl?: string): string {
-    const url = BitbucketTagsDatasource.getRegistryURL(registryUrl);
+    const url = registryUrl ?? this.defaultRegistryUrls[0];
     const normalizedUrl = ensureTrailingSlash(url);
     return `${normalizedUrl}${packageName}`;
   }
 
-  protected getRegistryUrl(registryUrl?: string): string {
-    return BitbucketTagsDatasource.getRegistryURL(registryUrl);
-  }
-
-  protected getSourceUrl(packageName: string, registryUrl?: string): string {
+  getSourceUrl(packageName: string, registryUrl?: string): string {
     return BitbucketTagsDatasource.getSourceUrl(packageName, registryUrl);
   }
 
@@ -89,6 +80,7 @@ export class BitbucketTagsDatasource extends GitHostTagsDigestDatasource<Bitbuck
       {
         key: this.getCacheKey(registryUrl, repo, 'mainbranch'),
         ttlMinutes: 60,
+        public: this.isPublic(this.getRegistryUrl(registryUrl)),
       },
       () => this._getMainBranch(registryUrl, repo),
     );

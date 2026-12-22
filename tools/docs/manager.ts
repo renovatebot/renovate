@@ -6,6 +6,7 @@ import {
   isCustomManager,
 } from '../../lib/modules/manager/custom/index.ts';
 import { getManagers } from '../../lib/modules/manager/index.ts';
+import type { ManagerApi } from '../../lib/modules/manager/types.ts';
 import { readFile, updateFile } from '../utils/index.ts';
 import type { OpenItems } from './github-query-items.ts';
 import { generateFeatureAndBugMarkdown } from './github-query-items.ts';
@@ -47,12 +48,15 @@ export const CategoryNames: Record<Category, string> = {
   docker: 'Docker',
   dotnet: '.NET',
   elixir: 'Elixir',
+  elm: 'Elm',
+  erlang: 'Erlang',
   golang: 'Go',
   haskell: 'Haskell',
   helm: 'Helm',
   iac: 'Infrastructure as Code',
   java: 'Java',
   js: 'JavaScript',
+  julia: 'Julia',
   kubernetes: 'Kubernetes',
   node: 'Node.js',
   perl: 'Perl',
@@ -63,6 +67,32 @@ export const CategoryNames: Record<Category, string> = {
   swift: 'Swift',
   terraform: 'Terraform',
 };
+
+function generateDepTypesTable(allManagers: [string, ManagerApi][]): string {
+  let text = '\n| Manager | `depType` values |\n';
+  text += '| :-- | :-- |\n';
+  for (const [manager, definition] of allManagers) {
+    if (isCustomManager(manager)) {
+      text += `| [\`${manager}\`](${manager}/index.md) | <em>depends on your configuration</em> |\n`;
+      continue;
+    }
+    const items = (definition.knownDepTypes ?? []).map(
+      ({ depType }) => `<code>${depType}</code>`,
+    );
+    if (definition.supportsDynamicDepTypesNote) {
+      items.push(
+        items.length
+          ? "<em>also generates dynamic values, see the manager's page</em>"
+          : "<em>only dynamic values, see the manager's page</em>",
+      );
+    }
+    const cell = items.length
+      ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
+      : 'None';
+    text += `| [\`${manager}\`](${manager}/index.md#dependency-types) | ${cell} |\n`;
+  }
+  return text;
+}
 
 export async function generateManagers(
   dist: string,
@@ -175,8 +205,10 @@ export async function generateManagers(
       if (definition.supportsDynamicDepTypesNote) {
         md += `${definition.supportsDynamicDepTypesNote}\n\n`;
       }
+      const hasNoKnownDepTypes =
+        !definition.knownDepTypes || definition.knownDepTypes.length === 0;
       if (
-        (!definition.knownDepTypes || definition.knownDepTypes.length === 0) &&
+        hasNoKnownDepTypes &&
         definition.supportsDynamicDepTypesNote === undefined
       ) {
         md += 'This manager has no documented `depType` values.\n';
@@ -192,19 +224,19 @@ export async function generateManagers(
       }/readme.md`,
     );
 
-    if (!isCustomMgr && definition.supportsLockFileMaintenance) {
+    const lockFileSupport = definition.lockFileMaintenanceSupport;
+    if (!isCustomMgr && lockFileSupport) {
       md += '\n## Lock File Maintenance\n\n';
 
       md +=
         'This manager supports [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) for the following file(s):\n';
       md += '\n';
-      for (const lockFile of definition.lockFileNames) {
+      for (const lockFile of lockFileSupport.fileNames) {
         md += `- \`${lockFile}\`\n`;
       }
       md += '\n';
 
-      const delegated =
-        definition.lockFileMaintenanceIsDelegatedToPackageManager;
+      const delegated = lockFileSupport.delegatedToPackageManager;
       if (typeof delegated === 'string') {
         md += `${delegated}\n\n`;
       } else if (delegated === true) {
@@ -213,6 +245,11 @@ export async function generateManagers(
       } else if (delegated === false) {
         md +=
           'Renovate performs lock file maintenance itself, without calling the underlying package manager.\n\n';
+      }
+
+      if (lockFileSupport.extractListsLockFiles) {
+        md +=
+          'Renovate creates no lock file maintenance update for a package file without a lock file, as it would change nothing.\n\n';
       }
     }
 
@@ -249,5 +286,10 @@ export async function generateManagers(
 
   let indexContent = await readFile(`docs/usage/modules/manager/index.md`);
   indexContent = replaceContent(indexContent, categoryText);
+  indexContent = replaceContent(
+    indexContent,
+    generateDepTypesTable(allManagers),
+    '<!-- Autogenerate depTypes -->',
+  );
   await updateFile(`${dist}/modules/manager/index.md`, indexContent);
 }

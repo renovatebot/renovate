@@ -16,6 +16,7 @@ import { GoDatasource } from '../../../../modules/datasource/go/index.ts';
 import { MavenDatasource } from '../../../../modules/datasource/maven/index.ts';
 import { defaultRegistryUrl as npmDefaultRegistryUrl } from '../../../../modules/datasource/npm/common.ts';
 import { NpmDatasource } from '../../../../modules/datasource/npm/index.ts';
+import { NugetDatasource } from '../../../../modules/datasource/nuget/index.ts';
 import { PackagistDatasource } from '../../../../modules/datasource/packagist/index.ts';
 import { PypiDatasource } from '../../../../modules/datasource/pypi/index.ts';
 import { id as composerVersioningId } from '../../../../modules/versioning/composer/index.ts';
@@ -26,8 +27,10 @@ import { id as githubActionsVersioningId } from '../../../../modules/versioning/
 import { id as mavenVersioningId } from '../../../../modules/versioning/maven/index.ts';
 import { id as nodeVersioningId } from '../../../../modules/versioning/node/index.ts';
 import { id as npmVersioningId } from '../../../../modules/versioning/npm/index.ts';
+import { id as nugetVersioningId } from '../../../../modules/versioning/nuget/index.ts';
 import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/index.ts';
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
+import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
@@ -138,6 +141,44 @@ describe('workers/repository/process/lookup/index', () => {
           message: 'Unknown datasource "does not exist" for package some-dep',
         },
       ]);
+    });
+
+    it('removes URL credentials of the package name from the unknown datasource warning', async () => {
+      config.packageName = 'https://user:secret@git.example.com/org/repo';
+      config.datasource = 'does not exist';
+
+      const { warnings } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(warnings).toEqual([
+        {
+          topic: 'https://git.example.com/org/repo',
+          message:
+            'Unknown datasource "does not exist" for package https://git.example.com/org/repo',
+        },
+      ]);
+    });
+
+    it('removes URL credentials of the package name from the lookup failure warning', async () => {
+      config.currentValue = '1.0.0';
+      config.packageName = 'https://user:secret@git.example.com/org/repo';
+      config.datasource = GithubTagsDatasource.id;
+      // a datasource without a result for the package
+      getGithubTags.mockResolvedValueOnce(null);
+
+      const { warnings } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(warnings).toEqual([
+        {
+          topic: 'https://git.example.com/org/repo',
+          message:
+            'Failed to look up github-tags package https://git.example.com/org/repo: no-result',
+        },
+      ]);
+      expect(JSON.stringify(warnings)).not.toContain('secret');
     });
 
     it('handles error result from getPkgReleasesWithResult', async () => {
@@ -3422,6 +3463,39 @@ describe('workers/repository/process/lookup/index', () => {
       ]);
     });
 
+    it('removes URL credentials of the package name from the digest warning', async () => {
+      config.currentValue = 'v1.0.0';
+      config.currentDigest = 'bla';
+      config.digestOneAndOnly = true;
+      config.packageName = 'https://user:secret@git.example.com/org/repo';
+      config.datasource = GithubTagsDatasource.id;
+      getGithubTags.mockResolvedValueOnce({
+        releases: [
+          {
+            version: 'v2.0.0',
+            gitRef: 'v2.0.0',
+            releaseTimestamp: '2022-01-01' as Timestamp,
+          },
+        ],
+      });
+      const getDigest = vi
+        .spyOn(GithubTagsDatasource.prototype, 'getDigest')
+        .mockResolvedValueOnce(null);
+
+      const { warnings } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(getDigest).toHaveBeenCalled();
+      expect(warnings).toEqual([
+        {
+          message:
+            'Could not determine new digest for update (github-tags package https://git.example.com/org/repo)',
+          topic: 'https://git.example.com/org/repo',
+        },
+      ]);
+    });
+
     describe('digest managed externally', () => {
       it('does not create a pinDigest update', async () => {
         config.currentValue = 'v1.0.0';
@@ -3477,6 +3551,89 @@ describe('workers/repository/process/lookup/index', () => {
         ).unwrapOrThrow();
 
         expect(updates).toMatchObject([{ updateType: 'digest' }]);
+      });
+    });
+
+    describe('digest pinning unsupported', () => {
+      beforeEach(() => {
+        config.packageName = 'angular/angular';
+        config.pinDigests = true;
+        // for instance, a custom manager that can't write a digest
+        config.digestPinningUnsupported = true;
+        config.datasource = GithubTagsDatasource.id;
+        getGithubTags.mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v1.0.0',
+              gitRef: 'v1.0.0',
+              releaseTimestamp: '2022-01-01' as Timestamp,
+            },
+            {
+              version: 'v1.1.0',
+              gitRef: 'v1.1.0',
+              releaseTimestamp: '2022-02-01' as Timestamp,
+            },
+          ],
+        });
+      });
+
+      it('does not create a pinDigest update', async () => {
+        config.currentValue = 'v1.1.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toBeEmptyArray();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('does not resolve a new digest for a version update', async () => {
+        config.currentValue = 'v1.0.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          { updateType: 'minor', newValue: 'v1.1.0' },
+        ]);
+        expect(updates[0].newDigest).toBeUndefined();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('skips an unversioned value', async () => {
+        config.currentValue = 'latest';
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.skipReason).toBe('invalid-value');
+        expect(res.updates).toBeEmptyArray();
+      });
+
+      it('still refreshes a digest that is already inline', async () => {
+        // custom managers only mark deps without a digest; this checks the lookup contract
+        config.currentValue = 'v1.1.0';
+        config.currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          {
+            updateType: 'digest',
+            newDigest: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          },
+        ]);
       });
     });
 
@@ -4813,6 +4970,34 @@ describe('workers/repository/process/lookup/index', () => {
       });
     });
 
+    it('keeps the versionCompatibility variant for vulnerability fixes', async () => {
+      config.currentValue = '33.7.1-jre';
+      config.packageName = 'com.google.guava:guava';
+      config.versioning = mavenVersioningId;
+      config.versionCompatibility =
+        '^(?<version>.+)-(?<compatibility>jre|android)$';
+      config.datasource = MavenDatasource.id;
+      config.isVulnerabilityAlert = true;
+      config.vulnerabilityFixVersion = '33.7.2';
+      getMavenReleases.mockResolvedValueOnce({
+        releases: [
+          { version: '33.7.1-android' },
+          { version: '33.7.1-jre' },
+          { version: '33.7.2-android' },
+          { version: '33.7.2-jre' },
+          { version: '33.8.0-android' },
+          { version: '33.8.0-jre' },
+        ],
+      });
+      postprocessMavenRelease.mockImplementation((_, x) => Promise.resolve(x));
+
+      const res = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(res.updates).toMatchObject([{ newValue: '33.7.2-jre' }]);
+    });
+
     it('handles versionCompatibility mismatch', async () => {
       config.currentValue = '18.10.0-alpine';
       config.packageName = 'node';
@@ -4949,6 +5134,35 @@ describe('workers/repository/process/lookup/index', () => {
         ],
         versioning: 'github-actions',
         warnings: [],
+      });
+    });
+
+    it('keeps a deprecated nuget current version', async () => {
+      config.currentValue = '8.0.9';
+      config.rangeStrategy = 'bump';
+      config.packageName = 'Duende.IdentityServer';
+      config.versioning = nugetVersioningId;
+      config.datasource = NugetDatasource.id;
+      vi.spyOn(NugetDatasource.prototype, 'getReleases').mockResolvedValueOnce({
+        releases: [
+          { version: '8.0.9', isDeprecated: true },
+          { version: '8.0.11' },
+        ],
+      });
+
+      const res = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(res).toMatchObject({
+        currentVersion: '8.0.9',
+        updates: [
+          {
+            newValue: '8.0.11',
+            newVersion: '8.0.11',
+            updateType: 'patch',
+          },
+        ],
       });
     });
 
@@ -6490,6 +6704,69 @@ describe('workers/repository/process/lookup/index', () => {
       ]);
     });
 
+    it.each([
+      {
+        setting: 'replacementVersion',
+        rule: { replacementVersion: '3.2.1' },
+      },
+      {
+        setting: 'replacementVersionTemplate',
+        rule: {
+          replacementVersionTemplate:
+            "{{{replace '1.0' '3.2.1' currentValue}}}",
+        },
+      },
+    ])(
+      'preserves the full Rez $setting for a Dockerfile image replacement',
+      async ({ rule }) => {
+        config.manager = 'dockerfile';
+        config.currentValue = '1.0';
+        config.packageName = 'old/image';
+        config.replacementName = 'new/image';
+        config.datasource = DockerDatasource.id;
+        config.versioning = rezVersioningId;
+        config = { ...config, ...rule };
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [{ version: '1.0' }],
+        });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'new/image',
+            newValue: '3.2.1',
+          },
+        ]);
+      },
+    );
+
+    it('keeps Rez precision for an ordinary Dockerfile image update', async () => {
+      config.manager = 'dockerfile';
+      config.currentValue = '1.0';
+      config.packageName = 'old/image';
+      config.datasource = DockerDatasource.id;
+      config.versioning = rezVersioningId;
+      getDockerReleases.mockResolvedValueOnce({
+        releases: [{ version: '1.0' }, { version: '3.2.1' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([
+        expect.objectContaining({
+          newVersion: '3.2.1',
+          newValue: '3.2',
+          updateType: 'major',
+        }),
+      ]);
+    });
+
     it('handles replacements - can template replacement name without a replacement version', async () => {
       config.packageName = 'mirror.some.org/library/openjdk';
       config.currentValue = '17.0.0';
@@ -7151,6 +7428,39 @@ describe('workers/repository/process/lookup/index', () => {
         warnings: [],
       });
     });
+
+    it.each`
+      changelogUrl                                     | expected
+      ${'https://user:token@example.com/CHANGELOG.md'} | ${'https://example.com/CHANGELOG.md'}
+      ${undefined}                                     | ${undefined}
+    `(
+      'sets changelogUrl $expected over the dependency one for release changelogUrl $changelogUrl',
+      async ({ changelogUrl, expected }) => {
+        config.currentValue = '8.0.0';
+        config.packageName = 'node';
+        config.datasource = DockerDatasource.id;
+        getDockerReleases.mockResolvedValueOnce({
+          changelogUrl: 'https://example.com/dependency/CHANGELOG.md',
+          releases: [
+            {
+              version: '8.0.0',
+            },
+            {
+              changelogContent: 'testContent',
+              changelogUrl,
+              version: '8.1.0',
+            },
+          ],
+        });
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.changelogContent).toBe('testContent');
+        expect(res.changelogUrl).toBe(expected);
+      },
+    );
 
     it('handles changelog with content for ranges', async () => {
       config.currentValue = '[8.0,8.1)';

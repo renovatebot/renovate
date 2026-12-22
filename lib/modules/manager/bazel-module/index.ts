@@ -4,6 +4,7 @@ import { CrateDatasource } from '../../datasource/crate/index.ts';
 import { DockerDatasource } from '../../datasource/docker/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { MavenDatasource } from '../../datasource/maven/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { knownDepTypes } from './dep-types.ts';
@@ -24,6 +25,7 @@ export const supportedDatasources = [
   MavenDatasource.id,
 ];
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['MODULE.bazel.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['MODULE.bazel.lock'],
+  delegatedToPackageManager: true,
+};

@@ -11,12 +11,12 @@ export class AzureTagsDatasource extends GitHostTagsDatasource {
     super(AzureTagsDatasource.id);
   }
 
-  protected getRegistryUrl(registryUrl?: string): string {
+  protected override getRegistryUrl(registryUrl?: string): string {
     // the Azure DevOps organization URL is always known
     return registryUrl!;
   }
 
-  protected getSourceUrl(packageName: string, registryUrl?: string): string {
+  getSourceUrl(packageName: string, registryUrl?: string): string {
     const normalizedUrl = ensureTrailingSlash(this.getRegistryUrl(registryUrl));
     return `${normalizedUrl}_git/${packageName}`;
   }

@@ -1,9 +1,10 @@
 import { codeBlock } from 'common-tags';
-import { partial } from '~test/util.ts';
+import { logger, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { Result } from '../../../util/result.ts';
 import * as lookup from '../../../workers/repository/process/lookup/index.ts';
 import type { LookupUpdateConfig } from '../../../workers/repository/process/lookup/types.ts';
+import { CrateDatasource } from '../../datasource/crate/index.ts';
 import { GithubReleaseAttachmentsDatasource } from '../../datasource/github-release-attachments/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import type { PackageDependency } from '../types.ts';
@@ -22,6 +23,7 @@ describe('modules/manager/github-actions/integration', () => {
     GithubReleaseAttachmentsDatasource.prototype,
     'getDigest',
   );
+  const getCrateReleases = vi.spyOn(CrateDatasource.prototype, 'getReleases');
 
   let baseConfig: LookupUpdateConfig;
 
@@ -83,6 +85,37 @@ describe('modules/manager/github-actions/integration', () => {
         newValue: 'v2026.7.12',
         updateType: 'patch',
       }),
+    ]);
+  });
+
+  it('proposes a patch update for a taiki-e/install-action tool pinned to an exact version', async () => {
+    const workflow = codeBlock`
+      on: push
+      jobs:
+        test:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: taiki-e/install-action@v2
+              with:
+                tool: cargo-hack@0.6.14
+    `;
+
+    const extracted = await extractPackageFile(
+      workflow,
+      '.github/workflows/test.yml',
+      {},
+    );
+    const dep = extracted!.deps.find((d) => d.depName === 'cargo-hack');
+    getCrateReleases.mockResolvedValueOnce({
+      releases: [{ version: '0.6.14' }, { version: '0.6.15' }],
+    });
+
+    const { updates } = await Result.wrap(
+      lookup.lookupUpdates(makeConfig(dep!)),
+    ).unwrapOrThrow();
+
+    expect(updates).toEqual([
+      expect.objectContaining({ newValue: '0.6.15', updateType: 'patch' }),
     ]);
   });
 
@@ -509,6 +542,57 @@ describe('modules/manager/github-actions/integration', () => {
         updateType: 'digest',
       },
     ]);
+  });
+
+  it('warns about a missing `v` prefix when the digest cannot be determined for a SHA-pinned comment', async () => {
+    const workflow = codeBlock`
+      on: push
+      jobs:
+        build:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: actions/checkout@0000000000000000000000000000000000000000 # 1.0.0
+    `;
+
+    const extracted = await extractPackageFile(
+      workflow,
+      '.github/workflows/ci-pinning-no-v.yml',
+      {},
+    );
+    const dep = extracted!.deps.find((d) => d.depName === 'actions/checkout');
+    expect(dep).toBeDefined();
+
+    getGithubTags.mockResolvedValueOnce({
+      releases: [
+        {
+          version: 'v1.0.0',
+          newDigest: 'aaaaaaaabbbbbbbbccccccccddddddddeeeeeeee11111111',
+        },
+      ],
+    });
+    getGithubDigest.mockResolvedValue(null);
+
+    const { updates, warnings } = await Result.wrap(
+      lookup.lookupUpdates(makeConfig(dep!)),
+    ).unwrapOrThrow();
+
+    expect(updates).toBeEmpty();
+    expect(warnings).toEqual([
+      {
+        message:
+          'Could not determine new digest for update (github-tags package actions/checkout)',
+        topic: 'actions/checkout',
+      },
+    ]);
+    expect(logger.logger.warn).toHaveBeenCalledWith(
+      {
+        packageName: 'actions/checkout',
+        datasource: GithubTagsDatasource.id,
+        newValue: '1.0.0',
+        suggestedValue: 'v1.0.0',
+      },
+      'Could not determine new digest for update. Check the tag in the `newValue` - did you maybe mean the `suggestedValue`, with a `v` prefix?',
+    );
   });
 
   it('proposes minor and major updates for floating minor tag', async () => {

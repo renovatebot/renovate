@@ -6,9 +6,9 @@ import {
 import type { ConstraintsFilter } from '../../../config/types.ts';
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { detectPlatform } from '../../../util/common.ts';
-import { getEnv } from '../../../util/env.ts';
 import { filterMap } from '../../../util/filter-map.ts';
 import {
   queryReleases,
@@ -16,6 +16,7 @@ import {
 } from '../../../util/github/graphql/index.ts';
 import { GithubHttp } from '../../../util/http/github.ts';
 import { HttpError } from '../../../util/http/index.ts';
+import { isForbidden, isGone, isNotFound } from '../../../util/http/status.ts';
 import * as p from '../../../util/promises.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
 import type { Timestamp } from '../../../util/timestamp.ts';
@@ -27,15 +28,18 @@ import {
   trimTrailingSlash,
 } from '../../../util/url.ts';
 import goVersioning from '../../versioning/go-mod-directive/index.ts';
+import { parseVersionCommit } from '../../versioning/gomod/index.ts';
 import { Datasource } from '../datasource.ts';
 import { GithubReleasesDatasource } from '../github-releases/index.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { BaseGoDatasource } from './base.ts';
-import { getSourceUrl, isPublicGoPackage, publicGoproxyUrl } from './common.ts';
+import { getSourceUrl, isPublicGoPackage } from './common.ts';
+import { getGoEnv, publicGoproxyUrl } from './env.ts';
 import { parseGoproxy, parseNoproxy } from './goproxy-parser.ts';
 import { GoDirectDatasource } from './releases-direct.ts';
 import { VersionInfo } from './schema.ts';
 import { GoVersionTimestampCache } from './timestamp-cache.ts';
+import type { GoproxyItem } from './types.ts';
 
 /** TODO #42566 */
 const goVersionRegex = regEx(/^\s*go\s+(?<version>[^\s]+)\s*$/);
@@ -44,6 +48,10 @@ const modRegex = regEx(/^(?<baseMod>.*?)(?:[./]v(?<majorVersion>\d+))?$/);
 
 const versionTagRegex = regEx(/^v\d/);
 
+const gopkginMajorRegex = regEx(/\.v(?<digits>\d*)(?<unstable>-unstable)?$/);
+
+const majorSuffixRegex = regEx(/\/v(?<major>[\d.]+)$/);
+
 /**
  * Modules with a major version of v2 or above which have no `go.mod` are reported by a Go proxy with a `+incompatible` suffix, which is absent from the tag they were published as.
  *
@@ -51,26 +59,16 @@ const versionTagRegex = regEx(/^v\d/);
  */
 const incompatibleSuffixRegex = regEx(/\+incompatible$/);
 
-/**
- * @see https://go.dev/ref/mod#pseudo-versions
- */
-const pseudoVersionRegex = regEx(
-  /v\d+\.\d+\.\d+-(?:\w+\.)?(?:0\.)?(?<timestamp>\d{14})-(?<digest>[a-f0-9]{12})/i,
-);
-
 export function pseudoVersionToRelease(pseudoVersion: string): Release | null {
-  const match = pseudoVersion.match(pseudoVersionRegex)?.groups;
-  if (!match) {
+  const commit = parseVersionCommit(pseudoVersion);
+  if (!commit) {
     return null;
   }
 
-  const { digest: newDigest, timestamp } = match;
-  const releaseTimestamp = asTimestamp(timestamp);
-
   return {
     version: pseudoVersion,
-    newDigest,
-    releaseTimestamp,
+    newDigest: commit.revision,
+    releaseTimestamp: asTimestamp(commit.timestamp),
   };
 }
 
@@ -106,6 +104,54 @@ export function getTagPrefix(goModule: string, tags: Iterable<string>): string {
   return '';
 }
 
+/**
+ * Whether `path` can be the path of a module, by its major version suffix.
+ *
+ * @see https://github.com/golang/go/blob/0ef6ddc5c60e2bf2c5fdd01610d67263419df5aa/src/cmd/vendor/golang.org/x/mod/module/module.go#L530-L581
+ */
+function hasValidMajorVersionSuffix(path: string): boolean {
+  if (path.startsWith('gopkg.in/')) {
+    const match = gopkginMajorRegex.exec(path);
+    if (!match?.groups) {
+      return false;
+    }
+    const { digits, unstable = '' } = match.groups;
+    if (digits === '0') {
+      return unstable === '';
+    }
+    if (digits === '') {
+      return unstable !== '';
+    }
+    return !digits.startsWith('0');
+  }
+
+  const major = majorSuffixRegex.exec(path)?.groups?.major;
+  if (major === undefined) {
+    return true;
+  }
+  return !major.includes('.') && !major.startsWith('0') && major !== '1';
+}
+
+/**
+ * Returns the prefixes of a package path which could be the path of the module that provides it, longest first, as `go install` chooses its candidate modules.
+ * The package path itself is not included.
+ *
+ * @see https://github.com/golang/go/blob/0ef6ddc5c60e2bf2c5fdd01610d67263419df5aa/src/cmd/go/internal/modload/query.go#L838-L866
+ */
+export function getModulePathCandidates(packagePath: string): string[] {
+  const elements = packagePath.split('/');
+  const prefixes: string[] = [];
+  for (let length = elements.length - 1; length > 0; length -= 1) {
+    prefixes.push(elements.slice(0, length).join('/'));
+  }
+  return prefixes.filter(hasValidMajorVersionSuffix);
+}
+
+interface ProxyLookup {
+  result: ReleaseResult | null;
+  servedByProxy: boolean;
+}
+
 export class GoProxyDatasource extends Datasource {
   static readonly id = 'go-proxy';
 
@@ -122,47 +168,104 @@ export class GoProxyDatasource extends Datasource {
   ): Promise<ReleaseResult | null> {
     const { packageName } = config;
     logger.trace(`goproxy.getReleases(${packageName})`);
-    const goproxy = getEnv().GOPROXY ?? `${publicGoproxyUrl},direct`;
+    const goproxy = getGoEnv().GOPROXY ?? `${publicGoproxyUrl},direct`;
     if (goproxy === 'direct') {
-      return this.direct.getReleases(config);
+      return this.getDirectReleases(config);
     }
     const proxyList = parseGoproxy(goproxy);
     const noproxy = parseNoproxy();
 
-    let result: ReleaseResult | null = null;
-    let servedByProxy = false;
-
     if (noproxy?.test(packageName)) {
       logger.debug(`Fetching ${packageName} via GONOPROXY match`);
-      result = await this.direct.getReleases(config);
-      return result;
+      return this.getDirectReleases(config);
     }
 
+    let result: ReleaseResult | null = null;
+    let servedByProxy = false;
+    let modulePath = packageName;
+
+    // A package path is not a module path, so if nothing finds it, ask the
+    // proxies for each module that could provide it.
+    const paths = config.isGoPackagePath
+      ? [packageName, ...getModulePathCandidates(packageName)]
+      : [packageName];
+    for (const [index, path] of paths.entries()) {
+      const lookup = await this.queryProxies(
+        { ...config, packageName: path },
+        proxyList,
+        index > 0,
+      );
+      // A candidate module is only ever found with versions, while the path
+      // itself can be found without any, which is kept if no candidate has some.
+      if (index === 0 || lookup.result) {
+        ({ result, servedByProxy } = lookup);
+        modulePath = path;
+      }
+      if (result?.releases.length) {
+        break;
+      }
+    }
+
+    if (result && !result.sourceUrl) {
+      try {
+        const datasource = await BaseGoDatasource.getDatasource(modulePath);
+        const sourceUrl = getSourceUrl(datasource);
+        if (sourceUrl) {
+          result.sourceUrl = sourceUrl;
+        }
+      } catch (err) {
+        logger.trace({ err }, `Can't get datasource for ${modulePath}`);
+      }
+    }
+
+    if (result?.sourceUrl && servedByProxy) {
+      await this.addGithubTimestamps(
+        modulePath,
+        result.sourceUrl,
+        result.releases,
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Asks each entry of `GOPROXY` in turn for the versions of `config.packageName`, moving on past an entry as the entry's separator allows.
+   * For a Go package path, the first proxy error other than not found fails the lookup unless a later proxy finds versions or a `direct` entry is reached, which discards it; an error from `direct` is ignored, as for a module path.
+   * For a candidate module of a package path, it stops at a `direct` entry, keeping any proxy error, and returns only the module's own major version.
+   */
+  private async queryProxies(
+    config: GetReleasesConfig,
+    proxyList: GoproxyItem[],
+    isModuleCandidate = false,
+  ): Promise<ProxyLookup> {
+    let proxyError: Error | undefined;
     for (const { url, fallback } of proxyList) {
       try {
-        if (url === 'off') {
+        const skipsDirect = url === 'direct' && isModuleCandidate;
+        if (url === 'off' || skipsDirect) {
           break;
         } else if (url === 'direct') {
-          result = await this.direct.getReleases(config);
-          break;
+          proxyError = undefined;
+          const result = await this.getDirectReleases(config);
+          return { result, servedByProxy: false };
         }
 
         const res = await this.getVersionsWithInfo(
           url,
-          packageName,
+          config.packageName,
           config.constraintsFiltering,
+          !isModuleCandidate,
         );
         if (res.releases.length) {
-          result = res;
-          servedByProxy = true;
-          break;
+          return { result: res, servedByProxy: true };
         }
       } catch (err) {
         const potentialHttpError =
           err instanceof ExternalHostError ? err.err : err;
-        const statusCode = potentialHttpError?.response?.statusCode;
-        const canFallback =
-          fallback === '|' ? true : statusCode === 404 || statusCode === 410;
+        const isNotFoundError =
+          isNotFound(potentialHttpError) || isGone(potentialHttpError);
+        const canFallback = fallback === '|' || isNotFoundError;
         if (!canFallback) {
           logger.debug(
             { err },
@@ -174,30 +277,48 @@ export class GoProxyDatasource extends Datasource {
           { err },
           'Goproxy error: trying next URL provided with GOPROXY',
         );
-      }
-    }
-
-    if (result && !result.sourceUrl) {
-      try {
-        const datasource = await BaseGoDatasource.getDatasource(packageName);
-        const sourceUrl = getSourceUrl(datasource);
-        if (sourceUrl) {
-          result.sourceUrl = sourceUrl;
+        if (!isNotFoundError && url !== 'direct') {
+          proxyError ??= err;
         }
-      } catch (err) {
-        logger.trace({ err }, `Can't get datasource for ${packageName}`);
       }
     }
 
-    if (result?.sourceUrl && servedByProxy) {
-      await this.addGithubTimestamps(
-        packageName,
-        result.sourceUrl,
-        result.releases,
+    if (config.isGoPackagePath && proxyError) {
+      logger.debug(
+        { err: proxyError },
+        'Goproxy error: not looking up a shorter candidate module, rethrowing',
       );
+      this.handleGenericErrors(proxyError);
     }
 
-    return result;
+    return { result: null, servedByProxy: false };
+  }
+
+  /**
+   * Looks up a module directly from its source, or from the module proxy its `go-import` meta tag advertises with the `mod` VCS, as with private Buf Schema Registries.
+   */
+  private async getDirectReleases(
+    config: GetReleasesConfig,
+  ): Promise<ReleaseResult | null> {
+    const { packageName } = config;
+
+    const source = await BaseGoDatasource.getDatasource(packageName);
+    if (!source) {
+      const modProxyUrl = await BaseGoDatasource.getModProxyUrl(packageName);
+      if (modProxyUrl) {
+        logger.debug(
+          `Fetching ${packageName} via go-import mod proxy ${modProxyUrl}`,
+        );
+        const res = await this.getVersionsWithInfo(
+          modProxyUrl,
+          packageName,
+          config.constraintsFiltering,
+        );
+        return res.releases.length ? res : null;
+      }
+    }
+
+    return this.direct.getReleases(config);
   }
 
   /**
@@ -257,10 +378,13 @@ export class GoProxyDatasource extends Datasource {
     for (const release of releases) {
       const version = release.version.replace(incompatibleSuffixRegex, '');
       const releaseTimestamp = timestamps.get(`${tagPrefix}${version}`);
+      if (!releaseTimestamp) {
+        continue;
+      }
+
       if (
-        releaseTimestamp &&
-        (!release.releaseTimestamp ||
-          releaseTimestamp > release.releaseTimestamp)
+        !release.releaseTimestamp ||
+        releaseTimestamp > release.releaseTimestamp
       ) {
         release.releaseTimestamp = releaseTimestamp;
       }
@@ -272,7 +396,7 @@ export class GoProxyDatasource extends Datasource {
       {
         namespace: `datasource-${GoProxyDatasource.id}`,
         key: GoProxyDatasource.getCacheKey(config),
-        cacheable: isPublicGoPackage(config.packageName),
+        public: isPublicGoPackage(config.packageName),
         fallback: true,
       },
       () => this._getReleases(config),
@@ -354,7 +478,7 @@ export class GoProxyDatasource extends Datasource {
         key: GoProxyDatasource.getVersionedCacheKey(packageName, version),
         // a module's `go.mod` should /never/ change after it's published. If going via the Go Proxy and the Go Checksum Database, a change in this value will result in build failures.
         ttlMinutes: 100 * 24 * 60,
-        cacheable: isPublicGoPackage(packageName),
+        public: isPublicGoPackage(packageName),
       },
       () => this._retrieveGoDirectiveForModule(baseUrl, packageName, version),
     );
@@ -427,6 +551,7 @@ export class GoProxyDatasource extends Datasource {
     baseUrl: string,
     packageName: string,
     constraintsFiltering: ConstraintsFilter | undefined,
+    otherMajors = true,
   ): Promise<ReleaseResult> {
     const isGopkgin = packageName.startsWith('gopkg.in/');
     const majorSuffixSeparator = isGopkgin ? '.' : '/';
@@ -517,10 +642,11 @@ export class GoProxyDatasource extends Datasource {
       } catch (err) {
         const potentialHttpError =
           err instanceof ExternalHostError ? err.err : err;
-        const status = potentialHttpError.response?.statusCode;
+        const isNotFoundOrForbidden =
+          isNotFound(potentialHttpError) || isForbidden(potentialHttpError);
         if (
           potentialHttpError instanceof HttpError &&
-          (status === 404 || status === 403) &&
+          isNotFoundOrForbidden &&
           major !== packageMajor
         ) {
           break;
@@ -549,7 +675,7 @@ export class GoProxyDatasource extends Datasource {
         }
       }
 
-      if (!releases.length) {
+      if (!releases.length || !otherMajors) {
         break;
       }
     }
@@ -560,21 +686,31 @@ export class GoProxyDatasource extends Datasource {
   static getCacheKey({
     packageName,
     constraintsFiltering,
+    isGoPackagePath,
   }: GetReleasesConfig): string {
-    const goproxy = getEnv().GOPROXY;
+    const goproxy = getGoEnv().GOPROXY;
     const noproxy = parseNoproxy();
     const constraintsFilteringKey =
-      constraintsFiltering && constraintsFiltering !== 'none'
-        ? `@@${constraintsFiltering}`
-        : '';
-    // TODO: types (#22198)
-    return `${packageName}@@${goproxy}@@${noproxy?.toString()}${constraintsFilteringKey}`;
+      constraintsFiltering === 'none' ? '' : constraintsFiltering;
+    return buildCacheKey(
+      'getReleases',
+      packageName,
+      goproxy,
+      noproxy?.toString(),
+      constraintsFilteringKey,
+      ...(isGoPackagePath ? ['package-path'] : []),
+    );
   }
 
   static getVersionedCacheKey(packageName: string, version: string): string {
-    const goproxy = getEnv().GOPROXY;
+    const goproxy = getGoEnv().GOPROXY;
     const noproxy = parseNoproxy();
-    // TODO: types (#22198)
-    return `${packageName}@@${version}@@${goproxy}@@${noproxy?.toString()}`;
+    return buildCacheKey(
+      'goDirective',
+      packageName,
+      version,
+      goproxy,
+      noproxy?.toString(),
+    );
   }
 }

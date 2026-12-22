@@ -1,3 +1,4 @@
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import * as elmVersioning from '../../versioning/elm/index.ts';
@@ -8,6 +9,8 @@ import { ElmPackageReleases } from './schema.ts';
 export class ElmPackageDatasource extends Datasource {
   static readonly id = 'elm-package';
 
+  static readonly defaultRegistryUrl = 'https://package.elm-lang.org';
+
   constructor() {
     super(ElmPackageDatasource.id);
   }
@@ -17,7 +20,7 @@ export class ElmPackageDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://package.elm-lang.org'];
+    return [ElmPackageDatasource.defaultRegistryUrl];
   }
 
   override readonly defaultVersioning = elmVersioning.id;
@@ -65,9 +68,9 @@ export class ElmPackageDatasource extends Datasource {
     return withCache(
       {
         namespace: `datasource-${ElmPackageDatasource.id}`,
-        key: `${config.registryUrl}:${config.packageName}`,
+        key: buildCacheKey(config.registryUrl, config.packageName),
         fallback: true,
-        cacheable: true,
+        public: true,
       },
       () => this._getReleases(config),
     );
