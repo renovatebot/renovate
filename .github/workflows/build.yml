@@ -958,6 +958,10 @@ jobs:
     if: github.repository == 'renovatebot/renovate' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # The credentials needed to publish are only available to the `release` environment, which only release branches are allowed to deploy to.
+    # Dry-runs from any other ref, such as the merge queue, run without an environment, and so without those credentials.
+    # This must match `DO_RELEASE`, which can't be used here as the `env` context isn't available.
+    environment: ${{ (github.ref_name == github.event.repository.default_branch || github.ref_name == 'next' || startsWith(github.ref_name, 'maint/')) && 'release' || '' }}
     concurrency:
       group: ${{ github.workflow }}-release-${{ github.ref }}
       # never cancel a release that has already started, as it may have started pushing artifacts
@@ -1015,12 +1019,16 @@ jobs:
 
       - name: Docker registry login
         env:
-          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          # the Docker Hub credentials are only available to the `release` environment, which is only used on release branches
+          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
           DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
-          echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+          # the Docker Hub credentials are only available to the `release` environment, which is only used on release branches
+          if [[ "$DO_RELEASE" == "true" ]]; then
+            echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+          fi
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$REPOSITORY_OWNER" --password-stdin
 
       - name: Setup uv
