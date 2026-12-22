@@ -7,6 +7,19 @@ import { deleteLocalFile, readLocalFile } from '../../../util/fs/index.ts';
 import { getRepoStatus } from '../../../util/git/index.ts';
 import type { UpdateArtifactsResult } from '../types.ts';
 
+const command = 'bazel mod deps --lockfile_mode=update';
+
+export function isBazelModDepsAllowed(): boolean {
+  if (GlobalConfig.get('allowedUnsafeExecutions').includes('bazelModDeps')) {
+    return true;
+  }
+  logger.once.warn(
+    { command },
+    'Bazel command was requested to run, but `bazelModDeps` is not permitted in the allowedUnsafeExecutions',
+  );
+  return false;
+}
+
 export async function updateBazelLockfile(
   lockFileName: string,
   cwdFile: string,
@@ -14,15 +27,7 @@ export async function updateBazelLockfile(
   bazeliskConstraint: string | undefined,
 ): Promise<UpdateArtifactsResult[] | null> {
   try {
-    const allowlist = GlobalConfig.get('allowedUnsafeExecutions');
-
-    const command = 'bazel mod deps --lockfile_mode=update';
-
-    if (!allowlist.includes('bazelModDeps')) {
-      logger.once.warn(
-        { command },
-        'Bazel command was requested to run, but `bazelModDeps` is not permitted in the allowedUnsafeExecutions',
-      );
+    if (!isBazelModDepsAllowed()) {
       return null;
     }
 

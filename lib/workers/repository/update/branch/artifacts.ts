@@ -1,6 +1,8 @@
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
+import { localPathIsFile, writeLocalFile } from '../../../../util/fs/index.ts';
+import type { FileChange } from '../../../../util/git/types.ts';
 import type { BranchConfig } from '../../../types.ts';
 
 export async function setArtifactErrorStatus(
@@ -52,6 +54,21 @@ export async function setArtifactErrorStatus(
         description,
         state,
       });
+    }
+  }
+}
+
+/** Make pending package and artifact edits visible to post-update tools. */
+export async function writeUpdatedFiles(files: FileChange[]): Promise<void> {
+  for (const file of files) {
+    const canWriteFile = await localPathIsFile(file.path);
+    if (
+      file.type === 'addition' &&
+      !file.isSymlink &&
+      file.contents !== null &&
+      canWriteFile
+    ) {
+      await writeLocalFile(file.path, file.contents);
     }
   }
 }
