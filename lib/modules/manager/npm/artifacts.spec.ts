@@ -501,9 +501,9 @@ describe('modules/manager/npm/artifacts', () => {
   });
 
   describe('updatePnpmWorkspace()', () => {
-    describe('when using pnpmMinimumReleaseAgeExcludeSecurityUpdates=true', () => {
+    describe('when using minimumReleaseAgeExcludeSecurityUpdates=true', () => {
       const config: UpdateArtifactsConfig = {
-        toolSettings: { pnpmMinimumReleaseAgeExcludeSecurityUpdates: true },
+        toolSettings: { minimumReleaseAgeExcludeSecurityUpdates: true },
       };
 
       it('returns null if no security updates are found', async () => {
@@ -622,7 +622,7 @@ minimumReleaseAgeExclude:
         expect(res).toBeNull();
       });
 
-      it('returns null if toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates is disabled', async () => {
+      it('returns null if toolSettings.minimumReleaseAgeExcludeSecurityUpdates is disabled', async () => {
         fs.getSiblingFileName.mockReturnValueOnce('pnpm-workspace.yaml');
         fs.localPathExists.mockResolvedValueOnce(true);
         fs.readLocalFile.mockResolvedValueOnce(
@@ -641,7 +641,7 @@ minimumReleaseAgeExclude:
           newPackageFileContent: 'some new content',
           config: {
             toolSettings: {
-              pnpmMinimumReleaseAgeExcludeSecurityUpdates: false,
+              minimumReleaseAgeExcludeSecurityUpdates: false,
             },
           },
         });
