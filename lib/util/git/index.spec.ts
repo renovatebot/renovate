@@ -1262,6 +1262,25 @@ describe('util/git/index', { timeout: 30000 }, () => {
 
     // The local-only `checkoutBranch()` tests are in the reused-clone describe above.
     describe('checkoutBranch(branchName)', () => {
+      it('checks out the branch when its name is an abbreviated commit ID', async () => {
+        const repo = simpleGit(tmpDir.path);
+        const branchName = await repo.revparse(['--short', 'HEAD~1']);
+        const branchTip = await repo.revparse('HEAD');
+        await simpleGit(origin.path).branch([branchName, defaultBranch]);
+        await git.initRepo({ url: origin.path });
+
+        await expect(git.checkoutBranch(branchName)).resolves.toBe(branchTip);
+        await expect(repo.revparse(['--abbrev-ref', 'HEAD'])).resolves.toBe(
+          branchName,
+        );
+
+        // A later checkout must preserve work already committed on the local branch.
+        await repo.commit('local change', { '--allow-empty': null });
+        const localTip = await repo.revparse('HEAD');
+        await git.checkoutBranch(defaultBranch);
+        await expect(git.checkoutBranch(branchName)).resolves.toBe(localTip);
+      });
+
       describe('submodules', () => {
         beforeEach(async () => {
           const repo = simpleGit(base.path);

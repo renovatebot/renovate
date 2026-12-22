@@ -782,13 +782,21 @@ export async function checkoutBranch(
   logger.debug(`Setting current branch to ${branchName}`);
   await syncGit();
   try {
-    await gitRetry(() =>
-      git.checkout(
-        submodulesInitizialized
-          ? ['-f', '--recurse-submodules', branchName, '--']
-          : ['-f', branchName, '--'],
-      ),
-    );
+    const options = submodulesInitizialized
+      ? ['-f', '--recurse-submodules']
+      : ['-f'];
+    let target = [branchName];
+    // Git resolves a hex name as an object ID before looking for a remote branch.
+    if (
+      regEx(/^[0-9a-f]{4,64}$/i).test(branchName) &&
+      branchExists(branchName)
+    ) {
+      const existsLocally = await localBranchExists(branchName);
+      if (!existsLocally) {
+        target = ['-b', branchName, remoteBranchRef(branchName)];
+      }
+    }
+    await gitRetry(() => git.checkout([...options, ...target, '--']));
     config.currentBranch = branchName;
     config.currentBranchSha = toLongCommitSha(
       (await git.raw(['rev-parse', 'HEAD'])).trim(),
