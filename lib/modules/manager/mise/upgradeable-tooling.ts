@@ -1,6 +1,7 @@
 import miseRegistry from '../../../data/mise-registry.json' with { type: 'json' };
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
+import { ForgejoTagsDatasource } from '../../datasource/forgejo-tags/index.ts';
 import { GithubReleasesDatasource } from '../../datasource/github-releases/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HexpmBobDatasource } from '../../datasource/hexpm-bob/index.ts';
@@ -193,7 +194,8 @@ const miseCoreTooling: Record<string, ToolingDefinition> = {
     misePluginUrl: 'https://mise.jdx.dev/lang/zig.html',
     config: {
       packageName: 'ziglang/zig',
-      datasource: GithubTagsDatasource.id,
+      datasource: ForgejoTagsDatasource.id,
+      registryUrls: ['https://codeberg.org'],
     },
   },
 };

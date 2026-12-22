@@ -3,6 +3,7 @@ import { DartVersionDatasource } from '../../datasource/dart-version/index.ts';
 import { DockerDatasource } from '../../datasource/docker/index.ts';
 import { DotnetVersionDatasource } from '../../datasource/dotnet-version/index.ts';
 import { FlutterVersionDatasource } from '../../datasource/flutter-version/index.ts';
+import { ForgejoTagsDatasource } from '../../datasource/forgejo-tags/index.ts';
 import { GithubReleasesDatasource } from '../../datasource/github-releases/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HexpmBobDatasource } from '../../datasource/hexpm-bob/index.ts';
@@ -883,8 +884,9 @@ export const upgradeableTooling: Record<string, ToolingDefinition> = {
   zig: {
     asdfPluginUrl: 'https://github.com/cheetah/asdf-zig',
     config: {
-      datasource: GithubTagsDatasource.id,
+      datasource: ForgejoTagsDatasource.id,
       packageName: 'ziglang/zig',
+      registryUrls: ['https://codeberg.org'],
     },
   },
   maestro: {
