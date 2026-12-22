@@ -1863,7 +1863,8 @@ The above would mean Renovate would not include files matching the above glob pa
 
 ## `excludeReviewers`
 
-Use `excludeReviewers` to exclude users or teams from resolved list (`reviewers`, `reviewersFromCodeOwners` and `additionalReviewers`) before determining who to request a review from.
+Use `excludeReviewers` to exclude users or teams from the resolved list (`reviewers`, `reviewersFromCodeOwners` and `additionalReviewers`) before determining who to request a review from.
+If you use `expandCodeOwnersGroups`, exclude the group members instead of the group.
 
 For example, to request reviews from code owners but never from your bot account:
 
