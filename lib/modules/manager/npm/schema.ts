@@ -161,6 +161,10 @@ export const PackageJson = Json.pipe(
 
 export type PackageJson = z.infer<typeof PackageJson>;
 
+/**
+ * npm lockfile v3 and v4: npm 12 writes v4 when `patchedDependencies` or
+ * `packageExtensions` are used, with the same `packages` layout as v3.
+ */
 export const PackageLockV3Plus = z.object({
   lockfileVersion: z.union([z.literal(3), z.literal(4)]),
   packages: LooseRecord(
