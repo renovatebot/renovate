@@ -171,7 +171,7 @@ export class UvProcessor extends BasePyProjectProcessor {
 
   async extractLockedVersions(
     project: PyProject,
-    deps: PackageDependency[],
+    deps: PackageDependency<Pep621ManagerData>[],
     packageFile: string,
     config?: ExtractConfig,
   ): Promise<PackageDependency[]> {
@@ -193,7 +193,7 @@ export class UvProcessor extends BasePyProjectProcessor {
           logger.debug({ packageFile, err }, `Error parsing uv lock file`);
         } else {
           const { packages, declaredNames } = lockFileMapping;
-          for (const dep of deps as PackageDependency<Pep621ManagerData>[]) {
+          for (const dep of deps) {
             const packageName = dep.packageName;
             if (packageName && packageName in packages) {
               const locked = packages[packageName];
@@ -372,18 +372,33 @@ function pinnedUpgrade(dep: Upgrade<Pep621ManagerData>): string {
     : dep.packageName!;
 }
 
+/**
+ * The `--upgrade-package` argument for a direct dependency: pinned to the
+ * looked up version on a lock-file-only update of a PyPI package which the
+ * lock file holds once, else `name`.
+ */
+function directUpgrade(dep: Upgrade<Pep621ManagerData>, name: string): string {
+  // The range in `pyproject.toml` still allows newer versions than the one
+  // looked up, so an unpinned upgrade would resolve to the newest of them.
+  if (
+    dep.isLockfileUpdate &&
+    dep.datasource === PypiDatasource.id &&
+    !dep.managerData?.hasMultipleLockedEntries
+  ) {
+    return pinnedUpgrade(dep);
+  }
+  return name;
+}
+
 function generateCMD(updatedDeps: Upgrade<Pep621ManagerData>[]): string {
   const deps: string[] = [];
 
   for (const dep of updatedDeps) {
     switch (dep.depType) {
-      case depTypes.optionalDependencies: {
-        deps.push(dep.depName!);
-        break;
-      }
+      case depTypes.optionalDependencies:
       case depTypes.uvDevDependencies:
       case depTypes.uvSources: {
-        deps.push(dep.depName!);
+        deps.push(directUpgrade(dep, dep.depName!));
         break;
       }
       case depTypes.uvTransitiveDependencies: {
@@ -403,7 +418,7 @@ function generateCMD(updatedDeps: Upgrade<Pep621ManagerData>[]): string {
         }
         break;
       default: {
-        deps.push(dep.packageName!);
+        deps.push(directUpgrade(dep, dep.packageName!));
       }
     }
   }

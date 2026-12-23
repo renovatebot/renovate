@@ -8,6 +8,7 @@ import {
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { PackageHttpCacheProvider } from '../../../util/http/cache/package-http-cache-provider.ts';
 import { type Http, HttpError } from '../../../util/http/index.ts';
 import {
@@ -18,15 +19,21 @@ import {
   isUnauthorized,
 } from '../../../util/http/status.ts';
 import type { HttpOptions, HttpResponse } from '../../../util/http/types.ts';
+import {
+  getUrlReplacement,
+  isUrlReplacedError,
+  isUrlReplacementInconsistent,
+} from '../../../util/http/url-replacements.ts';
 import { refusedHostMessage } from '../../../util/http/util.ts';
 import { regEx } from '../../../util/regex.ts';
 import { Result } from '../../../util/result.ts';
 import { getS3Client, parseS3Url } from '../../../util/s3.ts';
 import { streamToString } from '../../../util/streams.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
-import { ensureTrailingSlash, isHttpUrl } from '../../../util/url.ts';
+import { ensureTrailingSlash, isHttpUrl, parseUrl } from '../../../util/url.ts';
+import { CLOJARS_REPO } from '../clojure/common.ts';
 import { getGoogleAuthToken } from '../util.ts';
-import { isMavenCentral } from './common.ts';
+import { MAVEN_CENTRAL_URLS, isMavenCentral } from './common.ts';
 import { CachedMavenXml } from './schema.ts';
 import type {
   DependencyInfo,
@@ -95,9 +102,13 @@ function selectCacheProvider(url: string): PackageHttpCacheProvider {
 const METADATA_NOT_FOUND_NAMESPACE =
   'datasource-maven:metadata-not-found' as const;
 const METADATA_NOT_FOUND_TTL_MINUTES = 60 * 12; // 12 hours
+export const MIRROR_NOT_FOUND_TTL_MINUTES = 15;
 
 /** introduces jitter to make sure that a given repo's cache expiring doesn't lead to many requests leading to high traffic and/or rate limits */
-function getMetadataNotFoundTtl(): number {
+function getMetadataNotFoundTtl(isMirror: boolean): number {
+  if (isMirror) {
+    return MIRROR_NOT_FOUND_TTL_MINUTES;
+  }
   const jitter = Math.floor(Math.random() * 60 * 2); // 0–120 minutes
   return METADATA_NOT_FOUND_TTL_MINUTES + jitter;
 }
@@ -106,17 +117,70 @@ function isMetadataUrl(url: string): boolean {
   return url.endsWith('/maven-metadata.xml');
 }
 
+/**
+ * Returns the not-found cache key of a metadata URL, which is marked as a mirror URL when `urlReplacements` rewrite it, or `undefined` for other URLs.
+ */
+function getNotFoundCacheKey(
+  url: string,
+  hostType: string,
+  opts: HttpOptions,
+): string | undefined {
+  if (!isMetadataUrl(url)) {
+    return undefined;
+  }
+  if (opts.noUrlReplacements) {
+    return url;
+  }
+  const mirrorUrl = getUrlReplacement(url, hostType);
+  if (mirrorUrl) {
+    return buildCacheKey('mirror', mirrorUrl);
+  }
+  return url;
+}
+
+interface FailedUrlMeta {
+  failedUrl: string;
+  mirror?: true;
+}
+
+/**
+ * Returns the log metadata of a failed request to `url`, with the requested mirror URL and `mirror: true` when `urlReplacements` rewrote the request.
+ */
+function getFailedUrlMeta(err: HttpError, url: string): FailedUrlMeta {
+  if (!isUrlReplacedError(err)) {
+    return { failedUrl: url };
+  }
+  return { failedUrl: err.options.url?.toString() ?? url, mirror: true };
+}
+
+const defaultRegistryUrls = [...MAVEN_CENTRAL_URLS, CLOJARS_REPO].map(
+  (registryUrl) => ensureTrailingSlash(parseUrl(registryUrl)!.href),
+);
+
+/** Returns whether the normalized URL is located below one of the default registries. */
+function isDefaultRegistryUrl(url: string): boolean {
+  const href = parseUrl(url)?.href;
+  if (!href) {
+    return false;
+  }
+  return defaultRegistryUrls.some((registryUrl) =>
+    href.startsWith(registryUrl),
+  );
+}
+
 export async function downloadHttpProtocol(
   http: Http,
   pkgUrl: URL | string,
   opts: HttpOptions = {},
 ): Promise<MavenFetchResult> {
   const url = pkgUrl.toString();
+  // responses of a mirror are cached apart from those of the original host
+  const notFoundCacheKey = getNotFoundCacheKey(url, http.hostType, opts);
 
-  if (isMetadataUrl(url)) {
+  if (notFoundCacheKey) {
     const cacheHasNotFoundResponse = await packageCache.get<true>(
       METADATA_NOT_FOUND_NAMESPACE,
-      url,
+      notFoundCacheKey,
     );
     if (cacheHasNotFoundResponse) {
       logger.trace(
@@ -131,11 +195,14 @@ export async function downloadHttpProtocol(
     http.getText(url, { ...opts, cacheProvider: selectCacheProvider(url) }),
   )
     .transform((res): MavenFetchSuccess => {
-      const result: MavenFetchSuccess = { data: res.body };
-
-      if (!res.authorization) {
-        result.isCacheable = true;
-      }
+      // a response must not end up under the cache key of its registry when its rewrite differs from that of the registry prefix
+      const result: MavenFetchSuccess = {
+        data: res.body,
+        isCacheable:
+          !res.authorization &&
+          isDefaultRegistryUrl(url) &&
+          !isUrlReplacementInconsistent(url, http.hostType),
+      };
 
       const lastModified = asTimestamp(res?.headers?.['last-modified']);
       if (lastModified) {
@@ -150,50 +217,64 @@ export async function downloadHttpProtocol(
         return Result.err({ type: 'unknown', err });
       }
 
-      const failedUrl = url;
+      const failedUrlMeta = getFailedUrlMeta(err, url);
+      const { failedUrl } = failedUrlMeta;
+      const mirrorMarker = failedUrlMeta.mirror
+        ? ' (urlReplacements mirror)'
+        : '';
       if ([HOST_BLOCKED, HOST_DISABLED].includes(err.message)) {
-        logger.trace({ failedUrl }, refusedHostMessage(err));
+        logger.trace(failedUrlMeta, refusedHostMessage(err));
         return Result.err({ type: 'host-disabled' });
       }
 
       if (isNotFoundError(err)) {
-        logger.trace({ failedUrl }, `Url not found`);
-        if (isMetadataUrl(failedUrl)) {
+        logger.trace(failedUrlMeta, `Url not found`);
+        const isMirror = isUrlReplacedError(err);
+        if (notFoundCacheKey) {
           await packageCache.set(
             METADATA_NOT_FOUND_NAMESPACE,
-            failedUrl,
+            notFoundCacheKey,
             true,
-            getMetadataNotFoundTtl(),
+            getMetadataNotFoundTtl(isMirror),
           );
+        }
+        if (isMirror) {
+          return Result.err({ type: 'not-found', isMirror });
         }
         return Result.err({ type: 'not-found' });
       }
 
       if (isHostError(err)) {
-        logger.debug(`Cannot connect to host ${failedUrl}`);
+        logger.debug(`Cannot connect to host ${failedUrl}${mirrorMarker}`);
         return Result.err({ type: 'host-error' });
       }
 
       if (isPermissionsIssue(err)) {
-        logger.debug(
-          `Dependency lookup unauthorized. Please add authentication with a hostRule for ${failedUrl}`,
-        );
+        if (failedUrlMeta.mirror) {
+          logger.debug(
+            `Dependency lookup unauthorized by the urlReplacements mirror ${failedUrl}`,
+          );
+        } else {
+          logger.debug(
+            `Dependency lookup unauthorized. Please add authentication with a hostRule for ${failedUrl}`,
+          );
+        }
         return Result.err({ type: 'permission-issue' });
       }
 
       if (isTemporaryError(err)) {
-        logger.debug({ failedUrl, err }, 'Temporary error');
+        logger.debug({ ...failedUrlMeta, err }, 'Temporary error');
 
         if (isMavenCentral(url)) {
           if (isRateLimited(err)) {
             if (packageCache.getCacheType() === 'redis') {
               logger.once.warn(
-                { failedUrl },
+                failedUrlMeta,
                 'Maven Central rate limiting detected despite Redis caching.',
               );
             } else {
               logger.once.warn(
-                { failedUrl },
+                failedUrlMeta,
                 'Maven Central rate limiting detected. Persistent caching required.',
               );
             }
@@ -204,16 +285,18 @@ export async function downloadHttpProtocol(
       }
 
       if (isConnectionError(err)) {
-        logger.debug(`Connection refused to maven registry ${failedUrl}`);
+        logger.debug(
+          `Connection refused to maven registry ${failedUrl}${mirrorMarker}`,
+        );
         return Result.err({ type: 'connection-error' });
       }
 
       if (isUnsupportedHostError(err)) {
-        logger.debug(`Unsupported host ${failedUrl}`);
+        logger.debug(`Unsupported host ${failedUrl}${mirrorMarker}`);
         return Result.err({ type: 'unsupported-host' });
       }
 
-      logger.info({ failedUrl, err }, 'Unknown HTTP download error');
+      logger.info({ ...failedUrlMeta, err }, 'Unknown HTTP download error');
       return Result.err({ type: 'unknown', err });
     });
 
@@ -276,7 +359,7 @@ export async function downloadS3Protocol(
         }
 
         const data = await streamToString(Body);
-        const result: MavenFetchSuccess = { data };
+        const result: MavenFetchSuccess = { data, isCacheable: false };
 
         const lastModified = asTimestamp(LastModified);
         if (lastModified) {
@@ -323,7 +406,8 @@ export async function downloadArtifactRegistryProtocol(
   http: Http,
   pkgUrl: URL,
 ): Promise<MavenFetchResult> {
-  const opts: HttpOptions = {};
+  // the registry keeps its own cache keys, so its requests are never rewritten
+  const opts: HttpOptions = { noUrlReplacements: true };
   const host = pkgUrl.host;
   const path = pkgUrl.pathname;
 
@@ -520,8 +604,12 @@ export async function getDependencyInfo(
   const pomUrl = getMavenUrl(dependency, repoUrl, path);
   const pomXmlResult = await downloadMavenXml(http, pomUrl);
   const dependencyInfoResult = await pomXmlResult.transform(
-    async ({ data: pomContent }) => {
+    async ({ data: pomContent, isCacheable }) => {
       const result: DependencyInfo = {};
+
+      if (isCacheable === false) {
+        result.isPrivate = true;
+      }
 
       const homepage = pomContent.valueWithPath('url');
       if (homepage && !containsPlaceholder(homepage)) {
@@ -588,6 +676,9 @@ export async function getDependencyInfo(
             parentVersion,
             recursionLimit - 1,
           );
+          if (parentInformation.isPrivate) {
+            result.isPrivate = true;
+          }
           if (!result.sourceUrl && parentInformation.sourceUrl) {
             result.sourceUrl = parentInformation.sourceUrl;
           }

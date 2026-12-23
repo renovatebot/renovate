@@ -327,7 +327,7 @@ You may choose from these values:
 - `fast-forward`, "fast-forwarding" the main branch reference, no new commits in the resultant tree
 - `merge-commit`, create a new merge commit
 - `rebase`, rewrite history as part of the merge, but usually keep the individual commits
-- `rebase-merge`, create a new merge commit, but rebase the commits prior merging (azure-only)
+- `rebase-merge`, create a new merge commit, but rebase the commits prior merging (Azure and Bitbucket Server only)
 - `squash`, flatten the commits that are being merged into a single new commit
 
 Platforms may only support _some_ of these merge strategies.
@@ -542,6 +542,7 @@ Currently, this config option only works with these managers:
 
 - `cargo`
 - `helmv3`
+- `julia`
 - `npm`
 - `nuget`
 - `maven`
@@ -1175,7 +1176,9 @@ image: my.new.registry/aRepository/andImage:1.21-alpine
 ```
 
 !!! note
-  Can only be used with the custom regex manager.
+  Renovate does not use the template for replacement updates, for example from [`replacementName`](#packagerulesreplacementname).
+  With the custom JSONata manager, the template replaces only the extracted `currentValue`, or the `currentDigest` on digest-only updates.
+  When both change, the JSONata manager writes the plain `newValue` and `newDigest` without the template.
 
 ### `customManagers.currentValueTemplate`
 
@@ -1571,6 +1574,33 @@ Supported fields:
 
 ### `dependencyDashboard.footer`
 
+### `dependencyDashboard.groupByBaseBranch`
+
+Set this to `true` to group the updates in each section of the Dependency Dashboard by their base branch.
+
+This is useful when you are using Renovate to manage multiple branches through [`baseBranchPatterns`](#basebranchpatterns), and want to see more clearly which update targets which branch.
+
+For example, instead of listing the updates as:
+
+```markdown
+- [ ] Update ubuntu Docker tag to v26
+- [ ] Update dependency @yarnpkg/core to v4.9.2
+```
+
+Renovate lists them as:
+
+```markdown
+- `main`
+  - [ ] Update ubuntu Docker tag to v26
+- `next`
+  - [ ] Update dependency @yarnpkg/core to v4.9.2
+```
+
+The base branches are listed in the order they are matched by `baseBranchPatterns`.
+If Renovate only manages one base branch, then the updates are not grouped.
+
+If you also use [`dependencyDashboardCategory`](#dependencydashboardcategory) then Renovate groups the updates by base branch within each category.
+
 ### `dependencyDashboard.header`
 
 ### `dependencyDashboard.osvVulnerabilitySummary`
@@ -1948,6 +1978,7 @@ But if you are embedding changelogs in commit information, you may use `fetchCha
 
 Renovate can fetch changelogs when they are hosted on one of these platforms:
 
+- Azure DevOps (.com)
 - Bitbucket Cloud
 - Bitbucket Server / Data Center
 - GitHub (.com and Enterprise Server)
@@ -2416,11 +2447,6 @@ Example config:
 
 Use an exact host for `matchHost` and not a domain (e.g. `api.github.com` as shown above and not `github.com`).
 Do not combine with `hostType` in the same rule or it will not work.
-
-### `hostRules.dnsCache`
-
-This option is deprecated and has no effect.
-Renovate removed its DNS cache in v38.0.0.
 
 ### `hostRules.enableHttp2`
 
@@ -3209,6 +3235,7 @@ Renovate only queries the OSV database for dependencies that use one of these da
 
 - [`crate`](./modules/datasource/crate/index.md)
 - [`go`](./modules/datasource/go/index.md)
+- [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)
 - [`hex`](./modules/datasource/hex/index.md)
 - [`maven`](./modules/datasource/maven/index.md)
@@ -4273,6 +4300,9 @@ Add to this object if you wish to define rules that apply only to PRs that pin d
 
 If enabled Renovate will pin Docker images or GitHub Actions by means of their SHA256 digest and not only by tag so that they are immutable.
 
+Renovate does not pin digests for dependencies from custom managers that cannot write a digest into the file.
+Read the [regex](modules/manager/regex/index.md#digest-pinning) and [JSONata](modules/manager/jsonata/index.md#digest-pinning) manager docs to learn more.
+
 ## `platformAutomerge`
 
 !!! note
@@ -4484,6 +4514,8 @@ Defaults to `update`, but can also be set to `branch`.
 This sets the level the postUpgradeTask runs on, if set to `update` the postUpgradeTask will be executed for every dependency on the branch.
 If set to `branch` the postUpgradeTask is executed for the whole branch.
 
+If multiple updates on the branch have different `postUpgradeTasks` with `executionMode=branch`, for instance when different `packageRules` match different files in the branch, each distinct set of tasks is executed once, in the order the updates appear in the branch.
+
 ### `postUpgradeTasks.fileFilters`
 
 A list of glob-style matchers that determine which files will be included in the final commit made by Renovate.
@@ -4532,6 +4564,32 @@ For example:
 
 !!! note
   The tool objects inside `installTools` currently do not expose any additional configurability.
+
+In the Renovate Docker image, `renovate-config-validator` runs the installed version when the `renovate` tool is installed, instead of the bundled one.
+The installed version comes from the matching `renovate` entry in [`constraints`](#constraints).
+Once installed, every later `renovate-config-validator` call in the same container, also for other repositories, uses that version.
+
+The `renovate` tool needs the Containerbase `node` tool.
+The full Renovate image has it, the slim image does not, so list `node` before `renovate`, as tools install in the order they are listed.
+
+```json title="Validating the config with the installed Renovate version"
+{
+  "packageRules": [
+    {
+      "matchPackageNames": ["renovate"],
+      "postUpgradeTasks": {
+        "commands": [
+          "renovate-config-validator --no-global --strict --migrate renovate.json"
+        ],
+        "installTools": {
+          "node": {},
+          "renovate": {}
+        }
+      }
+    }
+  ]
+}
+```
 
 ### `postUpgradeTasks.workingDirTemplate`
 
@@ -5296,10 +5354,57 @@ To allow repositories to use _more_ than 512m of heap during any invocations of 
 Initial heap size in MB for Java VMs. Must be less than or equal to `jvmMaxMemory`.
 Defaults to `jvmMaxMemory`.
 
+### `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`
+
+This option controls whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager.
+The [table of package managers](./key-concepts/minimum-release-age.md#my-package-manager-has-support-for-minimum-release-age-how-does-renovate-work-with-that-do-i-need-to-set-it-in-both) lists which package managers support it.
+
+For pnpm:
+
+When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
+This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
+With this option disabled, pnpm refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
+
+For npm:
+
+When a security update updates an npm package of a `package-lock.json` or `npm-shrinkwrap.json`, and the `.npmrc` next to the lock file sets `min-release-age` or `before`, Renovate passes the package name with `--min-release-age-exclude` while it updates the lock file.
+This needs npm v11.17.0 or later.
+Renovate does not change the `.npmrc`.
+Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as the flag replaces that list.
+
+!!! warning
+  npm excludes package names, not versions.
+  If the `package.json` uses a range for the package, npm installs the newest version in that range, even if it is younger than the minimum release age.
+  The dependencies of the package still follow the minimum release age.
+  Support for exact versions is requested in [this npm discussion](https://github.com/orgs/community/discussions/215162).
+
+For Cargo:
+
+When a security update updates a crate, Renovate passes `--config 'resolver.incompatible-publish-age="allow"'` to the `cargo update` command which updates that crate.
+This lets Cargo install the fixed version, even if it is younger than the `min-publish-age` of the Cargo config allows.
+Cargo checks the publish age since Rust 1.100.0, older versions ignore the flag.
+Renovate does not change the Cargo config.
+
+!!! warning
+  Cargo cannot exclude a single crate, so the flag turns off the publish age check for the whole command.
+  New dependencies which the fixed version pulls in can also be younger than the `min-publish-age`.
+  A later full `cargo update`, like lock file maintenance, can downgrade the fixed version again while it is younger than the `min-publish-age`, see [rust-lang/cargo#17642](https://github.com/rust-lang/cargo/issues/17642).
+
+Set this option to `true` to have Renovate add the exclusions.
+Be aware that this means a newly published release, which could be malicious, is installed without waiting for the minimum release age.
+
+You can set this option in the repository config and in the [global self-hosted configuration](./self-hosted-configuration.md).
+The repository config takes precedence over the global self-hosted configuration, unless the global self-hosted configuration sets it to `false`.
+This lets the administrator of a self-hosted Renovate instance prevent it for all repositories.
+
 ### `toolSettings.nodeMaxMemory`
 
 !!! note
   This does not apply to _every_ Node process created by Renovate, only the managers noted above.
+
+### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
+
+Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
 
 ## `updateInternalDeps`
 

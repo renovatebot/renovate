@@ -16,6 +16,7 @@ import { GoDatasource } from '../../../../modules/datasource/go/index.ts';
 import { MavenDatasource } from '../../../../modules/datasource/maven/index.ts';
 import { defaultRegistryUrl as npmDefaultRegistryUrl } from '../../../../modules/datasource/npm/common.ts';
 import { NpmDatasource } from '../../../../modules/datasource/npm/index.ts';
+import { NugetDatasource } from '../../../../modules/datasource/nuget/index.ts';
 import { PackagistDatasource } from '../../../../modules/datasource/packagist/index.ts';
 import { PypiDatasource } from '../../../../modules/datasource/pypi/index.ts';
 import { id as composerVersioningId } from '../../../../modules/versioning/composer/index.ts';
@@ -26,6 +27,7 @@ import { id as githubActionsVersioningId } from '../../../../modules/versioning/
 import { id as mavenVersioningId } from '../../../../modules/versioning/maven/index.ts';
 import { id as nodeVersioningId } from '../../../../modules/versioning/node/index.ts';
 import { id as npmVersioningId } from '../../../../modules/versioning/npm/index.ts';
+import { id as nugetVersioningId } from '../../../../modules/versioning/nuget/index.ts';
 import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/index.ts';
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
 import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
@@ -3552,6 +3554,89 @@ describe('workers/repository/process/lookup/index', () => {
       });
     });
 
+    describe('digest pinning unsupported', () => {
+      beforeEach(() => {
+        config.packageName = 'angular/angular';
+        config.pinDigests = true;
+        // for instance, a custom manager that can't write a digest
+        config.digestPinningUnsupported = true;
+        config.datasource = GithubTagsDatasource.id;
+        getGithubTags.mockResolvedValueOnce({
+          releases: [
+            {
+              version: 'v1.0.0',
+              gitRef: 'v1.0.0',
+              releaseTimestamp: '2022-01-01' as Timestamp,
+            },
+            {
+              version: 'v1.1.0',
+              gitRef: 'v1.1.0',
+              releaseTimestamp: '2022-02-01' as Timestamp,
+            },
+          ],
+        });
+      });
+
+      it('does not create a pinDigest update', async () => {
+        config.currentValue = 'v1.1.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toBeEmptyArray();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('does not resolve a new digest for a version update', async () => {
+        config.currentValue = 'v1.0.0';
+        const getDigest = vi.spyOn(GithubTagsDatasource.prototype, 'getDigest');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          { updateType: 'minor', newValue: 'v1.1.0' },
+        ]);
+        expect(updates[0].newDigest).toBeUndefined();
+        expect(getDigest).not.toHaveBeenCalled();
+      });
+
+      it('skips an unversioned value', async () => {
+        config.currentValue = 'latest';
+
+        const res = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(res.skipReason).toBe('invalid-value');
+        expect(res.updates).toBeEmptyArray();
+      });
+
+      it('still refreshes a digest that is already inline', async () => {
+        // custom managers only mark deps without a digest; this checks the lookup contract
+        config.currentValue = 'v1.1.0';
+        config.currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        vi.spyOn(
+          GithubTagsDatasource.prototype,
+          'getDigest',
+        ).mockResolvedValueOnce('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          {
+            updateType: 'digest',
+            newDigest: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+          },
+        ]);
+      });
+    });
+
     describe('pinning enabled but no existing digest', () => {
       it('should not warn if no new digest could be found', async () => {
         config.currentValue = 'v1.0.0';
@@ -5049,6 +5134,35 @@ describe('workers/repository/process/lookup/index', () => {
         ],
         versioning: 'github-actions',
         warnings: [],
+      });
+    });
+
+    it('keeps a deprecated nuget current version', async () => {
+      config.currentValue = '8.0.9';
+      config.rangeStrategy = 'bump';
+      config.packageName = 'Duende.IdentityServer';
+      config.versioning = nugetVersioningId;
+      config.datasource = NugetDatasource.id;
+      vi.spyOn(NugetDatasource.prototype, 'getReleases').mockResolvedValueOnce({
+        releases: [
+          { version: '8.0.9', isDeprecated: true },
+          { version: '8.0.11' },
+        ],
+      });
+
+      const res = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(res).toMatchObject({
+        currentVersion: '8.0.9',
+        updates: [
+          {
+            newValue: '8.0.11',
+            newVersion: '8.0.11',
+            updateType: 'patch',
+          },
+        ],
       });
     });
 

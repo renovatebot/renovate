@@ -65,6 +65,17 @@ describe('http-mock', () => {
     expect(message).not.toContain('missing-sensitive-body');
   });
 
+  it('fails when a request does not match the mocks of its host', async () => {
+    httpMock.scope('http://example.com').get('/mocked').reply(200);
+
+    await sendRequest('/unmatched');
+
+    const message = getClearError().message;
+    expect(message).toContain('*** Missing HTTP mocks ***');
+    expect(message).toContain('- GET http://example.com/unmatched');
+    expect(message).toContain('- GET http://example.com:80/mocked');
+  });
+
   it('does not expose request headers or bodies in diagnostics', async () => {
     httpMock
       .scope('http://example.com')

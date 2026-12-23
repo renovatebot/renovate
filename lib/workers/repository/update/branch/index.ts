@@ -588,6 +588,7 @@ export async function processBranch(
           await platform.reattemptPlatformAutomerge({
             number: branchPr.number,
             platformPrOptions,
+            sha: commitSha,
           });
         }
       }
@@ -597,6 +598,16 @@ export async function processBranch(
       }
     }
     if (!commitSha && !branchExists) {
+      // Artifact errors are normally reported on the PR. With nothing to commit
+      // there is no PR, e.g. when lock file maintenance fails, so warn instead.
+      // Avoid the `artifactErrors` key so the Dependency Dashboard shows it.
+      // Skip dry-run, where nothing is ever committed.
+      if (config.artifactErrors?.length && !GlobalConfig.get('dryRun')) {
+        logger.warn(
+          { errors: config.artifactErrors },
+          'Branch not created because artifact update failed',
+        );
+      }
       return {
         branchExists,
         result: 'no-work',
@@ -708,7 +719,7 @@ export async function processBranch(
     }
     // v8 ignore else -- TODO: add test #40625
     if (ensurePrResult.type === 'with-pr') {
-      const { pr } = ensurePrResult;
+      const { pr, isNewPr } = ensurePrResult;
       branchPr = pr;
       // Retry setting branch statuses after PR/MR creation so that
       // platforms using MR pipelines (e.g. GitLab) have a pipeline to
@@ -784,9 +795,9 @@ export async function processBranch(
 
         if (config.automerge) {
           logger.debug('PR is configured for automerge');
-          // skip automerge if there is a new commit since status checks aren't done yet
-          // v8 ignore else -- TODO: add test #40625
-          if (config.ignoreTests === true || !commitSha) {
+          // skip automerge if there is a new commit or a newly created PR since status checks aren't done yet
+          const statusChecksPending = !!commitSha || isNewPr;
+          if (config.ignoreTests === true || !statusChecksPending) {
             logger.debug('checking auto-merge');
             const prAutomergeResult = await checkAutoMerge(pr, config);
             if (prAutomergeResult?.automerged) {
@@ -796,6 +807,10 @@ export async function processBranch(
                 commitSha,
               };
             }
+          } else {
+            logger.debug(
+              'Skipping automerge until status checks are reported for the new commit or PR',
+            );
           }
         } else {
           logger.debug('PR is not configured for automerge');
