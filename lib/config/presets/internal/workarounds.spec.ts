@@ -120,6 +120,37 @@ describe('config/presets/internal/workarounds', () => {
     );
   });
 
+  describe('mendRenovateSelfHostedImageVersioning', () => {
+    const preset = presets.mendRenovateSelfHostedImageVersioning;
+    const packageRule = preset.packageRules![0];
+    const versioning = versionings.get(packageRule.versioning);
+
+    it.each`
+      input                  | expected
+      ${'latest'}            | ${false}
+      ${'16'}                | ${false}
+      ${'16.0'}              | ${false}
+      ${'16.0.0'}            | ${true}
+      ${'16.0.0-full'}       | ${true}
+      ${'16.0.0-beta1'}      | ${true}
+      ${'16.0.0-beta1-full'} | ${true}
+      ${'16.0.0-rc1'}        | ${false}
+    `('versioning("$input") == "$expected"', ({ input, expected }) => {
+      expect(versioning.isValid(input)).toEqual(expected);
+    });
+
+    it('treats a stable release as newer than its prerelease', () => {
+      expect(versioning.isGreaterThan('16.0.0', '16.0.0-beta1')).toBe(true);
+      expect(versioning.isStable('16.0.0')).toBe(true);
+      expect(versioning.isStable('16.0.0-beta1')).toBe(false);
+    });
+
+    it('only treats the same `-full` compatibility as compatible', () => {
+      expect(versioning.isCompatible('16.0.0-full', '15.0.0-full')).toBe(true);
+      expect(versioning.isCompatible('16.0.0', '15.0.0-full')).toBe(false);
+    });
+  });
+
   describe('libericaJdkDockerVersioning', () => {
     const preset = presets.libericaJdkDockerVersioning;
 
@@ -502,6 +533,25 @@ describe('config/presets/internal/workarounds', () => {
       ${'v1.13.1'} | ${true}
     `('allowedVersions("$input") == "$expected"', ({ input, expected }) => {
       expect(matchRegexOrGlob(input, allowedVersions)).toEqual(expected);
+    });
+  });
+
+  describe('zigCodeberg', () => {
+    const packageRules = presets.zigCodeberg.packageRules!;
+
+    it('fetches ziglang/zig from Codeberg', async () => {
+      const res = await applyPackageRules<
+        PackageRuleInputConfig & Pick<PackageRule, 'registryUrls'>
+      >({
+        datasource: 'github-tags',
+        depName: 'zig',
+        packageName: 'ziglang/zig',
+        currentValue: '0.15.2',
+        packageRules,
+      });
+
+      expect(res.datasource).toBe('forgejo-tags');
+      expect(res.registryUrls).toEqual(['https://codeberg.org']);
     });
   });
 });

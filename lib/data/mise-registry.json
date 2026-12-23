@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.12.7 linux-x64 (2026-12-12)"
+    "version": "2026.12.14 linux-x64 (2026-12-19)"
   },
   "tools": {
     "1password": {
@@ -139,6 +139,10 @@
     },
     "aqua": {
       "github": "aquaproj/aqua"
+    },
+    "arbitre": {
+      "github": "jdx/arbitre",
+      "packslip": "github.com/jdx/arbitre"
     },
     "arduino": {
       "aqua": "arduino/arduino-cli"
@@ -335,9 +339,6 @@
     "black": {
       "aqua": "psf/black"
     },
-    "blaze": {
-      "github": "indexable-inc/blaze"
-    },
     "blender": {
       "aqua": "blender/blender"
     },
@@ -396,6 +397,9 @@
     },
     "bundler": {
       "gem": "bundler"
+    },
+    "c3c": {
+      "github": "c3lang/c3c"
     },
     "cabal": {
       "aqua": "haskell/cabal/cabal-install"
@@ -1134,7 +1138,8 @@
       "asdf": "mise-plugins/mise-ghcup"
     },
     "ghorg": {
-      "aqua": "gabrie30/ghorg"
+      "aqua": "gabrie30/ghorg",
+      "packslip": "github.com/gabrie30/ghorg"
     },
     "ghq": {
       "aqua": "x-motemen/ghq"
@@ -2190,6 +2195,9 @@
     "nsc": {
       "github": "nats-io/nsc"
     },
+    "nsh": {
+      "github": "longbridge/nsh"
+    },
     "nu": {
       "aqua": "nushell/nushell"
     },
@@ -2593,7 +2601,8 @@
       "github": "FairwindsOps/reckoner"
     },
     "recyclarr": {
-      "github": "recyclarr/recyclarr"
+      "github": "recyclarr/recyclarr",
+      "packslip": "github.com/recyclarr/recyclarr"
     },
     "redis": {
       "conda": "redis-server",
@@ -2840,6 +2849,9 @@
       "aqua": "skim-rs/skim",
       "cargo": "skim",
       "github": "skim-rs/skim"
+    },
+    "skopeo": {
+      "conda": "skopeo"
     },
     "sloth": {
       "aqua": "slok/sloth"
@@ -3430,6 +3442,9 @@
       "aqua": "openclaw/wacli",
       "github": "openclaw/wacli"
     },
+    "wails3": {
+      "go": "github.com/wailsapp/wails/v3/cmd/wails3"
+    },
     "wait-for-gh-rate-limit": {
       "github": "jdx/wait-for-gh-rate-limit"
     },
@@ -3512,6 +3527,9 @@
     "xh": {
       "aqua": "ducaale/xh",
       "cargo": "xh"
+    },
+    "xtool": {
+      "github": "xtool-org/xtool"
     },
     "xxh": {
       "pypi": "xxh-xxh"

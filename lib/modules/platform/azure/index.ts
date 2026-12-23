@@ -56,7 +56,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { getNewBranchName, repoFingerprint } from '../util.ts';
+import { findPrInList, getNewBranchName, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { readOnlyIssueBody } from '../utils/read-only-issue-body.ts';
 import * as azureApi from './azure-got-wrapper.ts';
@@ -379,11 +379,10 @@ export async function getPr(pullRequestId: number): Promise<Pr | null> {
 export async function findPr({
   branchName,
   prTitle,
-  state = 'all',
+  state,
   targetBranch,
   includeOtherAuthors,
 }: FindPRConfig): Promise<Pr | null> {
-  let prsFiltered: Pr[] = [];
   try {
     if (includeOtherAuthors) {
       const azureApiGit = await azureApi.gitApi();
@@ -404,41 +403,17 @@ export async function findPr({
     }
 
     const prs = await getPrList();
-
-    prsFiltered = prs.filter(
-      (item) => item.sourceRefName === getNewBranchName(branchName),
+    const filter = { branchName, prTitle, state };
+    return (
+      findPrInList(prs, filter, (pr) => pr.targetBranch === targetBranch) ??
+      // Without a PR for the requested target branch, any other match will do
+      findPrInList(prs, filter) ??
+      null
     );
-
-    if (prTitle) {
-      prsFiltered = prsFiltered.filter(
-        (item) => item.title.toUpperCase() === prTitle.toUpperCase(),
-      );
-    }
-
-    switch (state) {
-      case 'all':
-        // no more filter needed, we can go further...
-        break;
-      case '!open':
-        prsFiltered = prsFiltered.filter((item) => item.state !== 'open');
-        break;
-      default:
-        prsFiltered = prsFiltered.filter((item) => item.state === state);
-        break;
-    }
   } catch (err) {
     logger.error({ err }, 'findPr error');
-  }
-  if (prsFiltered.length === 0) {
     return null;
   }
-  if (targetBranch && prsFiltered.length > 1) {
-    const pr = prsFiltered.find((item) => item.targetBranch === targetBranch);
-    if (pr) {
-      return pr;
-    }
-  }
-  return prsFiltered[0];
 }
 
 export async function getBranchPr(
