@@ -251,7 +251,7 @@
     "remark-gfm": "4.0.1",
     "remark-github": "12.0.0",
     "safe-stable-stringify": "2.5.0",
-    "sax": "1.6.1",
+    "sax": "1.6.2",
     "semver": "7.8.6",
     "semver-stable": "3.0.0",
     "semver-utils": "1.1.4",

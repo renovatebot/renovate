@@ -334,8 +334,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       sax:
-        specifier: 1.6.1
-        version: 1.6.1
+        specifier: 1.6.2
+        version: 1.6.2
       semver:
         specifier: 7.8.6
         version: 7.8.6
@@ -5275,8 +5275,8 @@ packages:
     resolution: {integrity: sha512-b3rppTKm9T+PsVCBEOUR46GWI7fdOs00VKZ1+9c1EWDaDMvjQc6tUwuFyIprgGgTcWoVHSKrU8H31ZHA2e0RHA==}
     engines: {node: '>=10'}
 
-  sax@1.6.1:
-    resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
+  sax@1.6.2:
+    resolution: {integrity: sha512-LsruXmwJLcJOFrllGfJTKFz77aqsretbvwhNhEW3Pk9t4M5WNiwT8wdxoHBnupsMVIw8LSGd/ZoXsWHo12YTew==}
     engines: {node: '>=11.0.0'}
 
   semantic-release@25.0.9:
@@ -10856,7 +10856,7 @@ snapshots:
 
   safe-stable-stringify@2.5.0: {}
 
-  sax@1.6.1: {}
+  sax@1.6.2: {}
 
   semantic-release@25.0.9(supports-color@7.2.0)(typescript@7.0.2):
     dependencies:
@@ -11526,7 +11526,7 @@ snapshots:
 
   xmldoc@3.0.0:
     dependencies:
-      sax: 1.6.1
+      sax: 1.6.2
 
   xtend@4.0.2: {}
 
