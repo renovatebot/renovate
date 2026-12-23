@@ -73,6 +73,26 @@ describe('workers/global/config/parse/env', () => {
       expect(res).toMatchObject({ token: 'abc' });
     });
 
+    it('parses Redis Sentinel options', async () => {
+      const config = await env.getConfig({
+        RENOVATE_REDIS_URL: 'rediss+sentinel://seed:26379/2',
+        RENOVATE_REDIS_SENTINEL_NAME: 'mymaster',
+        RENOVATE_REDIS_SENTINEL_NODES: 'other:26379,[::1]:26379',
+        RENOVATE_REDIS_SENTINEL_USERNAME: 'sentinel-user',
+        RENOVATE_REDIS_SENTINEL_PASSWORD: 'sentinel-pass',
+        RENOVATE_REDIS_SENTINEL_TLS: 'false',
+      });
+
+      expect(config).toMatchObject({
+        redisUrl: 'rediss+sentinel://seed:26379/2',
+        redisSentinelName: 'mymaster',
+        redisSentinelNodes: ['other:26379', '[::1]:26379'],
+        redisSentinelUsername: 'sentinel-user',
+        redisSentinelPassword: 'sentinel-pass',
+        redisSentinelTls: false,
+      });
+    });
+
     it('supports json', async () => {
       const envParam: NodeJS.ProcessEnv = {
         RENOVATE_LOCK_FILE_MAINTENANCE: '{}',
