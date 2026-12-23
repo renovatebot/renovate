@@ -2629,6 +2629,12 @@ const options: Readonly<RenovateOptions>[] = [
     default: 'immediate',
   },
   {
+    name: 'prCreationComment',
+    scopes: sharedScopes,
+    description: 'Comment to post when creating a Pull Request.',
+    type: 'string',
+  },
+  {
     name: 'prNotPendingHours',
     scopes: sharedScopes,
     description: 'Timeout in hours for when `prCreation=not-pending`.',
