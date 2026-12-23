@@ -90,6 +90,40 @@ describe('modules/manager/npm/extract/common/catalogs', () => {
     expect(resultYarn).toEqual([]);
   });
 
+  it('returns correct dependencies for nub', () => {
+    const sampleCatalog: Catalog[] = [
+      {
+        name: 'default',
+        dependencies: {
+          react: '^19.0.0',
+        },
+      },
+      {
+        name: 'testing',
+        dependencies: {
+          jest: '30.0.0',
+        },
+      },
+    ];
+    const result = extractCatalogDeps(sampleCatalog, 'nub');
+    expect(result).toEqual([
+      {
+        depType: 'nub.catalog.default',
+        depName: 'react',
+        currentValue: '^19.0.0',
+        datasource: 'npm',
+        prettyDepType: 'nub.catalog.default',
+      },
+      {
+        depType: 'nub.catalog.testing',
+        depName: 'jest',
+        currentValue: '30.0.0',
+        datasource: 'npm',
+        prettyDepType: 'nub.catalog.testing',
+      },
+    ]);
+  });
+
   it('returns correct dependencies for bun', () => {
     const sampleCatalog: Catalog[] = [
       {

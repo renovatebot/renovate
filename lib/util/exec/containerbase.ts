@@ -185,6 +185,12 @@ export const allToolConfig: Partial<Record<ToolName, ToolConfig>> = {
     packageName: 'npm',
     versioning: 'npm',
   },
+  nub: {
+    datasource: 'github-releases',
+    packageName: 'nubjs/nub',
+    extractVersion: '^v(?<version>.*)$',
+    versioning: 'npm',
+  },
   paket: {
     datasource: 'nuget',
     packageName: 'paket',
