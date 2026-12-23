@@ -10,6 +10,7 @@ import {
   findHelmSourceUrl,
   findLatestStable,
   getAuthHeaders,
+  getRegistryAuth,
   getRegistryRepository,
 } from './common.ts';
 import type { OciHelmConfig } from './schema.ts';
@@ -469,6 +470,171 @@ describe('modules/datasource/docker/common', () => {
 
         expect(first).toBeUndefined();
         expect(second).toEqual({ authorization: 'Bearer second' });
+      });
+
+      describe('when the registry rejects a request', () => {
+        const manifestPath = '/v2/repo/manifests/1';
+        const invalidToken = {
+          'www-authenticate': `${challenge['www-authenticate']},error="invalid_token"`,
+        };
+
+        async function getManifest(): Promise<string> {
+          const auth = await getRegistryAuth(http, registryHost, 'repo');
+          const res = await auth!.request((headers) =>
+            http.getText(`${registryHost}${manifestPath}`, {
+              headers,
+              noAuth: true,
+            }),
+          );
+          return res.body;
+        }
+
+        it('retries with a new token and keeps it for later requests', async () => {
+          httpMock
+            .scope(registryHost)
+            .get('/v2/')
+            .times(2)
+            .reply(401, '', challenge)
+            .get(tokenPath)
+            .reply(200, { token: 'first', expires_in: 300 })
+            .get(tokenPath)
+            .reply(200, { token: 'second', expires_in: 300 })
+            .get(manifestPath)
+            .matchHeader('authorization', 'Bearer first')
+            .reply(401, '', invalidToken)
+            .get(manifestPath)
+            .matchHeader('authorization', 'Bearer second')
+            .reply(200, 'manifest')
+            .get('/v2/repo/manifests/2')
+            .matchHeader('authorization', 'Bearer second')
+            .reply(200, 'other manifest');
+
+          const auth = await getRegistryAuth(http, registryHost, 'repo');
+          const bodies: string[] = [];
+          for (const tag of ['1', '2']) {
+            const res = await auth!.request((headers) =>
+              http.getText(`${registryHost}/v2/repo/manifests/${tag}`, {
+                headers,
+                noAuth: true,
+              }),
+            );
+            bodies.push(res.body);
+          }
+
+          expect(bodies).toEqual(['manifest', 'other manifest']);
+        });
+
+        it('shares one new token between concurrent rejected requests', async () => {
+          // Only the token requests are counted: a third one would find no mock.
+          httpMock
+            .scope(registryHost)
+            .get('/v2/')
+            .reply(401, '', challenge)
+            .persist();
+          httpMock
+            .scope(registryHost)
+            .get(tokenPath)
+            .reply(200, { token: 'first', expires_in: 300 })
+            .get(tokenPath)
+            .reply(200, { token: 'second', expires_in: 300 })
+            .get(manifestPath)
+            .matchHeader('authorization', 'Bearer first')
+            .reply(401, '', invalidToken)
+            .get(manifestPath)
+            .matchHeader('authorization', 'Bearer second')
+            .reply(200, 'manifest');
+
+          const bodies = await Promise.all([
+            getManifest(),
+            getManifest(),
+            getManifest(),
+          ]);
+
+          expect(bodies).toEqual(['manifest', 'manifest', 'manifest']);
+        });
+
+        it.each`
+          error
+          ${',error="insufficient_scope"'}
+          ${''}
+        `(
+          'does not retry a 401 with challenge suffix "$error"',
+          async ({ error }: { error: string }) => {
+            httpMock
+              .scope(registryHost)
+              .get('/v2/')
+              .reply(401, '', challenge)
+              .get(tokenPath)
+              .reply(200, { token: 'first', expires_in: 300 })
+              .get(manifestPath)
+              .reply(401, '', {
+                'www-authenticate': `${challenge['www-authenticate']}${error}`,
+              });
+
+            await expect(getManifest()).rejects.toMatchObject({
+              response: { statusCode: 401 },
+            });
+          },
+        );
+
+        it('does not retry other errors', async () => {
+          httpMock
+            .scope(registryHost)
+            .get('/v2/')
+            .reply(401, '', challenge)
+            .get(tokenPath)
+            .reply(200, { token: 'first', expires_in: 300 })
+            .get(manifestPath)
+            .reply(404);
+
+          await expect(getManifest()).rejects.toMatchObject({
+            response: { statusCode: 404 },
+          });
+        });
+
+        it.each`
+          renewal                     | status | body
+          ${'fails'}                  | ${401} | ${{}}
+          ${'returns the same token'} | ${200} | ${{ token: 'first', expires_in: 300 }}
+        `(
+          'throws the original error if the token renewal $renewal',
+          async ({ status, body }: { status: number; body: object }) => {
+            httpMock
+              .scope(registryHost)
+              .get('/v2/')
+              .times(2)
+              .reply(401, '', challenge)
+              .get(tokenPath)
+              .reply(200, { token: 'first', expires_in: 300 })
+              .get(tokenPath)
+              .reply(status, body)
+              .get(manifestPath)
+              .reply(401, '', invalidToken);
+
+            await expect(getManifest()).rejects.toMatchObject({
+              response: { statusCode: 401 },
+            });
+          },
+        );
+
+        it('gives up when the new token is rejected too', async () => {
+          httpMock
+            .scope(registryHost)
+            .get('/v2/')
+            .times(2)
+            .reply(401, '', challenge)
+            .get(tokenPath)
+            .reply(200, { token: 'first', expires_in: 300 })
+            .get(tokenPath)
+            .reply(200, { token: 'second', expires_in: 300 })
+            .get(manifestPath)
+            .times(2)
+            .reply(401, '', invalidToken);
+
+          await expect(getManifest()).rejects.toMatchObject({
+            response: { statusCode: 401 },
+          });
+        });
       });
     });
 

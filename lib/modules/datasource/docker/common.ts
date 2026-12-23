@@ -15,7 +15,7 @@ import { parseGitUrl } from '../../../util/git/url.ts';
 import { toSha256 } from '../../../util/hash.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { memCacheProvider } from '../../../util/http/cache/memory-http-cache-provider.ts';
-import type { Http } from '../../../util/http/index.ts';
+import { type Http, HttpError } from '../../../util/http/index.ts';
 import {
   isForbidden,
   isNotFound,
@@ -100,13 +100,14 @@ async function fetchRegistryToken(
 }
 
 /**
- * Returns the registry token issued by `authUrl`, reusing a token from earlier in the repository run until it is due for refresh.
- * Lookups that find the same token due for refresh share one new token request.
+ * Returns the registry token issued by `authUrl`, reusing a token from earlier in the repository run until it is due for refresh or is the one in `rejectedHeaders`.
+ * Lookups that need to replace the same token share one new token request.
  */
 async function getRegistryToken(
   http: Http,
   authUrl: string,
   opts: HttpOptions,
+  rejectedHeaders: OutgoingHttpHeaders | undefined,
 ): Promise<string | undefined> {
   const cacheKey = buildCacheKey(
     'datasource-docker',
@@ -119,7 +120,9 @@ async function getRegistryToken(
     );
     if (cachedToken) {
       const registryToken = await cachedToken;
-      if (DateTime.now() < registryToken.refreshAt) {
+      const isRejected =
+        rejectedHeaders?.authorization === `Bearer ${registryToken.token}`;
+      if (!isRejected && DateTime.now() < registryToken.refreshAt) {
         return registryToken.token;
       }
       // Another lookup waiting on the same token may have started its refresh
@@ -142,11 +145,16 @@ async function getRegistryToken(
   }
 }
 
+/**
+ * Returns the auth headers for requests to a repository in a registry, or `undefined` if they can't be obtained.
+ * A cached token that was sent in `rejectedHeaders` is replaced instead of reused.
+ */
 export async function getAuthHeaders(
   http: Http,
   registryHost: string,
   dockerRepository: string,
   apiCheckUrl = `${registryHost}/v2/`,
+  rejectedHeaders?: OutgoingHttpHeaders,
 ): Promise<OutgoingHttpHeaders | undefined> {
   try {
     const options = {
@@ -184,7 +192,13 @@ export async function getAuthHeaders(
         { apiCheckUrl },
         'Registry rejected n>1000 on auth probe; retrying auth check via base /v2/ endpoint',
       );
-      return getAuthHeaders(http, registryHost, dockerRepository);
+      return getAuthHeaders(
+        http,
+        registryHost,
+        dockerRepository,
+        undefined,
+        rejectedHeaders,
+      );
     }
     if (isRateLimitedOrServerError(apiCheckResponse)) {
       throw new ExternalHostError(
@@ -317,7 +331,12 @@ export async function getAuthHeaders(
       `Obtaining docker registry token`,
     );
     opts.noAuth = true;
-    const token = await getRegistryToken(http, authUrl.href, opts);
+    const token = await getRegistryToken(
+      http,
+      authUrl.href,
+      opts,
+      rejectedHeaders,
+    );
     /* v8 ignore next -- TODO: add test */
     if (!token) {
       logger.warn('Failed to obtain docker registry token');
@@ -381,6 +400,88 @@ export async function getAuthHeaders(
     );
     return undefined;
   }
+}
+
+// Only sent for a token that is expired or otherwise unusable. A 401 without it can
+// mean that access is denied, which a new token would not change.
+const invalidTokenRegex = regEx(/(?:^|[\s,])error="?invalid_token\b/);
+
+function isInvalidTokenError(err: unknown): boolean {
+  if (!(err instanceof HttpError) || !isUnauthorized(err)) {
+    return false;
+  }
+  const challenge = err.response?.headers['www-authenticate'];
+  return isString(challenge) && invalidTokenRegex.test(challenge);
+}
+
+type RenewHeaders = (
+  rejectedHeaders: OutgoingHttpHeaders,
+) => Promise<OutgoingHttpHeaders | undefined>;
+
+/**
+ * The auth headers for requests to one repository in a registry.
+ */
+export class RegistryAuth {
+  private headers: OutgoingHttpHeaders;
+  private readonly renewHeaders: RenewHeaders;
+
+  constructor(headers: OutgoingHttpHeaders, renewHeaders: RenewHeaders) {
+    this.headers = headers;
+    this.renewHeaders = renewHeaders;
+  }
+
+  /**
+   * Calls `send` with the auth headers, and once more with a new token if the registry rejects the current one as invalid.
+   */
+  async request<T>(
+    send: (headers: OutgoingHttpHeaders) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await send(this.headers);
+    } catch (err) {
+      if (!isInvalidTokenError(err)) {
+        throw err;
+      }
+      const headers = await this.renewHeaders(this.headers);
+      if (!headers || headers.authorization === this.headers.authorization) {
+        throw err;
+      }
+      this.headers = headers;
+    }
+    return await send(this.headers);
+  }
+}
+
+/**
+ * Returns the auth for requests to a repository in a registry, or `undefined` if it can't be obtained.
+ */
+export async function getRegistryAuth(
+  http: Http,
+  registryHost: string,
+  dockerRepository: string,
+  apiCheckUrl?: string,
+): Promise<RegistryAuth | undefined> {
+  const headers = await getAuthHeaders(
+    http,
+    registryHost,
+    dockerRepository,
+    apiCheckUrl,
+  );
+  if (!headers) {
+    return undefined;
+  }
+  return new RegistryAuth(headers, (rejectedHeaders) => {
+    logger.debug(
+      `Registry rejected the token for ${registryHost}/${dockerRepository}, requesting a new one`,
+    );
+    return getAuthHeaders(
+      http,
+      registryHost,
+      dockerRepository,
+      apiCheckUrl,
+      rejectedHeaders,
+    );
+  });
 }
 
 export function getRegistryRepository(

@@ -45,7 +45,7 @@ import {
   extractDigestFromResponseBody,
   findHelmSourceUrl,
   findLatestStable,
-  getAuthHeaders,
+  getRegistryAuth,
   getRegistryRepository,
   gitRefLabel,
   imageUrlLabel,
@@ -126,27 +126,29 @@ export class DockerDatasource extends Datasource {
       `getManifestResponse(${registryHost}, ${dockerRepository}, ${tag}, ${mode})`,
     );
     try {
-      const headers = await getAuthHeaders(
+      const auth = await getRegistryAuth(
         this.http,
         registryHost,
         dockerRepository,
       );
-      if (!headers) {
+      if (!auth) {
         logger.warn('No docker auth found - returning');
         return null;
       }
-      headers.accept = [
+      const accept = [
         'application/vnd.docker.distribution.manifest.list.v2+json',
         'application/vnd.docker.distribution.manifest.v2+json',
         'application/vnd.oci.image.manifest.v1+json',
         'application/vnd.oci.image.index.v1+json',
       ].join(', ');
       const url = `${registryHost}/v2/${dockerRepository}/manifests/${tag}`;
-      const manifestResponse = await this.http[mode](url, {
-        headers,
-        noAuth: true,
-        cacheProvider: memCacheProvider,
-      });
+      const manifestResponse = await auth.request((headers) =>
+        this.http[mode](url, {
+          headers: { ...headers, accept },
+          noAuth: true,
+          cacheProvider: memCacheProvider,
+        }),
+      );
       return manifestResponse;
     } catch (err) /* istanbul ignore next */ {
       if (err instanceof ExternalHostError) {
@@ -208,13 +210,13 @@ export class DockerDatasource extends Datasource {
       `getImageConfig(${registryHost}, ${dockerRepository}, ${configDigest})`,
     );
 
-    const headers = await getAuthHeaders(
+    const auth = await getRegistryAuth(
       this.http,
       registryHost,
       dockerRepository,
     );
     /* v8 ignore next -- should never happen */
-    if (!headers) {
+    if (!auth) {
       logger.warn('No docker auth found - returning');
       return undefined;
     }
@@ -225,13 +227,8 @@ export class DockerDatasource extends Datasource {
       'blobs',
       configDigest,
     );
-    return await this.http.getJson(
-      url,
-      {
-        headers,
-        noAuth: true,
-      },
-      OciImageConfig,
+    return await auth.request((headers) =>
+      this.http.getJson(url, { headers, noAuth: true }, OciImageConfig),
     );
   }
 
@@ -259,13 +256,13 @@ export class DockerDatasource extends Datasource {
       `getImageConfig(${registryHost}, ${dockerRepository}, ${configDigest})`,
     );
 
-    const headers = await getAuthHeaders(
+    const auth = await getRegistryAuth(
       this.http,
       registryHost,
       dockerRepository,
     );
     /* v8 ignore next -- should never happen */
-    if (!headers) {
+    if (!auth) {
       logger.warn('No docker auth found - returning');
       return undefined;
     }
@@ -276,13 +273,8 @@ export class DockerDatasource extends Datasource {
       'blobs',
       configDigest,
     );
-    return await this.http.getJson(
-      url,
-      {
-        headers,
-        noAuth: true,
-      },
-      OciHelmConfig,
+    return await auth.request((headers) =>
+      this.http.getJson(url, { headers, noAuth: true }, OciHelmConfig),
     );
   }
 
@@ -757,13 +749,13 @@ export class DockerDatasource extends Datasource {
     let url: string | null =
       `${registryHost}/${dockerRepository}/tags/list?n=${limit}`;
     url = ensurePathPrefix(url, '/v2');
-    const headers = await getAuthHeaders(
+    const auth = await getRegistryAuth(
       this.http,
       registryHost,
       dockerRepository,
       url,
     );
-    if (!headers) {
+    if (!auth) {
       logger.debug('Failed to get authHeaders for getTags lookup');
       return undefined;
     }
@@ -782,12 +774,15 @@ export class DockerDatasource extends Datasource {
     const allowCrossOrigin = isCrossOriginPaginationAllowed(dockerDatasourceId);
     let foundMaxResultsError = false;
     do {
+      const currentUrl = url;
       let res: HttpResponse<RegistryTagsList>;
       try {
-        res = await this.http.getJson(
-          url,
-          { headers, noAuth: true },
-          RegistryTagsList,
+        res = await auth.request((headers) =>
+          this.http.getJson(
+            currentUrl,
+            { headers, noAuth: true },
+            RegistryTagsList,
+          ),
         );
       } catch (err) {
         if (
