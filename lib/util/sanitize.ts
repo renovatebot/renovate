@@ -15,6 +15,7 @@ export const redactedFields = [
   'gitPrivateKey',
   'forkToken',
   'password',
+  'username',
   /* not actually sensitive, but redacted nonetheless */
   'httpsCertificate',
   'httpsPrivateKey',
