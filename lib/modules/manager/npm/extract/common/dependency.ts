@@ -95,6 +95,7 @@ export function extractDependency(
       dep.commitMessageTopic = 'Bun';
     } else if (depName === 'nub') {
       dep.datasource = NpmDatasource.id;
+      dep.packageName = '@nubjs/nub';
       dep.commitMessageTopic = 'nub';
     } else {
       dep.skipReason = 'unknown-engines';

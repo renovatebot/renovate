@@ -5,6 +5,15 @@ The `nub.lock` file uses the pnpm lockfile v9 format under a nub-specific name, 
 
 If a `package.json` is found to be part of `nub` manager results then the same file will be excluded from the `npm` manager results unless an npm/pnpm/yarn lock file is also found.
 
+Nub engine and `packageManager` pins are looked up from the npm package `@nubjs/nub`.
+
+### Lock file updates
+
+Renovate regenerates `nub.lock` with `nub install --lockfile-only --no-frozen-lockfile --minimum-release-age=0`.
+`--no-frozen-lockfile` is required because nub freezes the lockfile in CI.
+`--minimum-release-age=0` lets the rewrite use the version Renovate already selected, including versions still inside nub's default 24-hour age gate.
+Lock file maintenance uses the same command after deleting `nub.lock`, so transitive re-resolution also bypasses that age gate.
+
 ### Catalogs
 
 Renovate supports [nub catalogs](https://nubjs.com/docs/install), which let you share dependency versions across workspace packages.
@@ -38,3 +47,4 @@ When the same dependency appears more than once in a catalog, Renovate keeps one
 1. top-level `catalogs`
 
 Renovate does not create `replacement` updates for catalog entries, because workspace packages reference each entry by its package name.
+Workspace packages that depend on a catalog with the `catalog:` protocol are updated through those root catalog entries.

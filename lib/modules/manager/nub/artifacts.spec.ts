@@ -138,6 +138,7 @@ describe('modules/manager/nub/artifacts', () => {
           },
         },
       ]);
+      expect(fs.deleteLocalFile).toHaveBeenCalledWith('nub.lock');
     });
 
     it('supports lockFileMaintenance (without updated deps)', async () => {
@@ -158,6 +159,7 @@ describe('modules/manager/nub/artifacts', () => {
           },
         },
       ]);
+      expect(fs.deleteLocalFile).toHaveBeenCalledWith('nub.lock');
     });
 
     it('handles temporary error', async () => {

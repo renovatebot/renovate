@@ -299,10 +299,84 @@ describe('modules/manager/nub/extract', () => {
         const packageFiles = await extractAllPackageFiles({}, ['nub.lock']);
 
         expect(packageFiles).toMatchObject([
-          { extractedConstraints: { nub: '1.4.0' } },
+          {
+            extractedConstraints: { nub: '1.4.0' },
+            deps: [
+              {
+                depName: 'nub',
+                depType: 'engines',
+                currentValue: '1.2.0',
+                datasource: 'npm',
+                packageName: '@nubjs/nub',
+              },
+              {
+                depName: 'nub',
+                depType: 'devEngines.runtime',
+                currentValue: '1.4.0',
+                datasource: 'npm',
+                packageName: '@nubjs/nub',
+              },
+            ],
+          },
         ]);
       },
     );
+
+    it('extracts nub packageManager pins from the nub CLI package', async () => {
+      fs.getSiblingFileName.mockReturnValueOnce('package.json');
+      fs.readLocalFile.mockResolvedValueOnce(
+        JSON.stringify({
+          name: 'test',
+          packageManager: 'nub@0.11.8',
+        }),
+      );
+
+      const packageFiles = await extractAllPackageFiles({}, ['nub.lock']);
+
+      expect(packageFiles).toMatchObject([
+        {
+          extractedConstraints: { nub: '0.11.8' },
+          deps: [
+            {
+              depName: 'nub',
+              depType: 'packageManager',
+              currentValue: '0.11.8',
+              datasource: 'npm',
+              packageName: '@nubjs/nub',
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('extracts nub devEngines.packageManager pins from the nub CLI package', async () => {
+      fs.getSiblingFileName.mockReturnValueOnce('package.json');
+      fs.readLocalFile.mockResolvedValueOnce(
+        JSON.stringify({
+          name: 'test',
+          devEngines: {
+            packageManager: { name: 'nub', version: '0.11.8' },
+          },
+        }),
+      );
+
+      const packageFiles = await extractAllPackageFiles({}, ['nub.lock']);
+
+      expect(packageFiles).toMatchObject([
+        {
+          extractedConstraints: { nub: '0.11.8' },
+          deps: [
+            {
+              depName: 'nub',
+              depType: 'devEngines.packageManager',
+              currentValue: '0.11.8',
+              datasource: 'npm',
+              packageName: '@nubjs/nub',
+            },
+          ],
+        },
+      ]);
+    });
 
     it('extracts .npmrc from sibling or parent directory', async () => {
       fs.getSiblingFileName.mockReturnValueOnce('package.json');
