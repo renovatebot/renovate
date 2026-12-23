@@ -13,6 +13,7 @@ export async function updateArtifacts({
   updatedDeps,
   newPackageFileContent,
   config,
+  applyAdditionalUpdates,
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
   logger.debug(`bazel-module.updateArtifacts(${packageFileName})`);
   const { isLockFileMaintenance } = config;
@@ -37,5 +38,13 @@ export async function updateArtifacts({
     packageFileName,
     isLockFileMaintenance,
     await resolveToolConstraint(config, 'bazelisk'),
+    applyAdditionalUpdates
+      ? {
+          newPackageFileContent,
+          existingLockContent,
+          updatedDeps,
+          applyAdditionalUpdates,
+        }
+      : undefined,
   );
 }

@@ -397,7 +397,8 @@ export async function processBranch(
       config.reuseExistingBranch && config.cacheFingerprintMatch === 'matched'
     )) {
       await scm.checkoutBranch(config.baseBranch);
-      const res = await getUpdatedPackageFiles(config);
+      const { artifactsRefreshed, ...res } =
+        await getUpdatedPackageFiles(config);
       if (res.artifactErrors && config.artifactErrors) {
         res.artifactErrors = config.artifactErrors.concat(res.artifactErrors);
       }
@@ -477,6 +478,8 @@ export async function processBranch(
 
       removeMeta(['dep']);
 
+      const refreshedArtifacts =
+        artifactsRefreshed === true || !!config.updatedArtifacts?.length;
       if (config.artifactErrors?.length) {
         if (config.releaseTimestamp) {
           logger.debug(`Branch timestamp: ${config.releaseTimestamp}`);
@@ -498,8 +501,7 @@ export async function processBranch(
         } else {
           logger.debug('PR has no releaseTimestamp');
         }
-      } else if (config.updatedArtifacts?.length && branchPr) {
-        // If there are artifacts, no errors, and an existing PR then ensure any artifacts error comment is removed
+      } else if (refreshedArtifacts && branchPr) {
         if (GlobalConfig.get('dryRun')) {
           logger.info(
             `DRY-RUN: Would ensure comment removal in PR #${branchPr.number}`,
@@ -512,7 +514,6 @@ export async function processBranch(
             topic: artifactErrorTopic,
           });
 
-          // v8 ignore else -- TODO: add test #40625
           if (!config.artifactNotices?.length) {
             await ensureCommentRemoval({
               type: 'by-topic',

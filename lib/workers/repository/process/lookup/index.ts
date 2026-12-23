@@ -83,6 +83,7 @@ async function getTimestamp(
 
 export async function lookupUpdates(
   inconfig: LookupUpdateConfig,
+  exactVersion?: string,
 ): Promise<Result<UpdateResult>> {
   let config: LookupUpdateConfig = { ...inconfig };
   config.versioning ??= getDefaultVersioning(config.datasource);
@@ -432,6 +433,12 @@ export async function lookupUpdates(
       filteredReleases = vulnerabilityFix.releases;
       const { shrinkedViaVulnerability } = vulnerabilityFix;
 
+      if (exactVersion !== undefined) {
+        filteredReleases = filteredReleases.filter(
+          (release) =>
+            release.version === exactVersion && !release.isDeprecated,
+        );
+      }
       const buckets = groupReleasesIntoBuckets(
         config,
         currentVersion,

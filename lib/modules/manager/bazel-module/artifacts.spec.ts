@@ -37,6 +37,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
   });
 
   it('returns null if no MODULE.bazel.lock found', async () => {
+    const { updateBazelLockfile } = await import('./lockfile.ts');
     fs.getSiblingFileName.mockReturnValueOnce('MODULE.bazel.lock');
     fs.readLocalFile.mockResolvedValueOnce(null);
 
@@ -47,8 +48,10 @@ describe('modules/manager/bazel-module/artifacts', () => {
         newPackageFileContent:
           'bazel_dep(name = "rules_go", version = "0.42.0")',
         config,
+        applyAdditionalUpdates: vi.fn(),
       }),
     ).resolves.toBeNull();
+    expect(updateBazelLockfile).not.toHaveBeenCalled();
   });
 
   it('writes package file and delegates to updateBazelLockfile', async () => {
@@ -81,6 +84,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
       'MODULE.bazel',
       undefined,
       undefined,
+      undefined,
     );
     expect(result).toEqual([
       {
@@ -111,6 +115,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
       'MODULE.bazel',
       true,
       undefined,
+      undefined,
     );
   });
 
@@ -132,6 +137,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
       'MODULE.bazel',
       undefined,
       '>=1.18.0',
+      undefined,
     );
   });
 
@@ -153,6 +159,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
       'MODULE.bazel',
       undefined,
       '>=1.19.0',
+      undefined,
     );
   });
 
@@ -182,6 +189,7 @@ describe('modules/manager/bazel-module/artifacts', () => {
       'subdir/MODULE.bazel',
       undefined,
       undefined,
+      undefined,
     );
     expect(result).toEqual([
       {
@@ -193,4 +201,46 @@ describe('modules/manager/bazel-module/artifacts', () => {
       },
     ]);
   });
+
+  it.each`
+    postUpdateOptions
+    ${undefined}
+    ${[]}
+  `(
+    'passes the repair context with postUpdateOptions=$postUpdateOptions',
+    async ({ postUpdateOptions }) => {
+      const { updateBazelLockfile } = await import('./lockfile.ts');
+      fs.getSiblingFileName.mockReturnValueOnce('subdir/MODULE.bazel.lock');
+      fs.readLocalFile.mockResolvedValueOnce('old lock content');
+      const newPackageFileContent =
+        'bazel_dep(name = "rules_go", version = "0.42.0")';
+      const updatedDeps = [{ depName: 'rules_go' }];
+      const applyAdditionalUpdates = vi.fn();
+
+      await updateArtifacts({
+        packageFileName: 'subdir/MODULE.bazel',
+        updatedDeps,
+        newPackageFileContent,
+        config: {
+          ...config,
+          postUpdateOptions,
+          constraints: { bazelisk: '>=1.18.0' },
+        },
+        applyAdditionalUpdates,
+      });
+
+      expect(updateBazelLockfile).toHaveBeenCalledWith(
+        'subdir/MODULE.bazel.lock',
+        'subdir/MODULE.bazel',
+        undefined,
+        '>=1.18.0',
+        {
+          newPackageFileContent,
+          existingLockContent: 'old lock content',
+          updatedDeps,
+          applyAdditionalUpdates,
+        },
+      );
+    },
+  );
 });
