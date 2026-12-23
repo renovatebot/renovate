@@ -121,8 +121,8 @@ importers:
         specifier: 5.0.0
         version: 5.0.0
       '@renovatebot/good-enough-parser':
-        specifier: 4.0.3
-        version: 4.0.3
+        specifier: 4.0.4
+        version: 4.0.4
       '@renovatebot/osv-offline':
         specifier: 4.5.13
         version: 4.5.13(supports-color@7.2.0)(zod@4.6.7)
@@ -2041,8 +2041,8 @@ packages:
     resolution: {integrity: sha512-auJDVBrP3LtjjlZ7bLe1G2SXxAOpY77DmM56UacCQL9RTCfIj6wSEEUtTZIUMZemSc3+sCOVYwlMlhyzBMZ3wA==}
     engines: {node: '>=24.10.0', pnpm: '>=10.0.0'}
 
-  '@renovatebot/good-enough-parser@4.0.3':
-    resolution: {integrity: sha512-D8PRmC0voAmSzdXaPQT9JJNm+QeXpwQDXzbuf0hXIxg4EgSc4X8J+REseT3aaacOC9zht4Ntpb0tnjwQEL2nfg==}
+  '@renovatebot/good-enough-parser@4.0.4':
+    resolution: {integrity: sha512-5QJf+Jqdadal16NS/eNHbNNQIw6R1xgOms9DQ9m/ZLNqUDh/seoPQhRt4ub5TIo0qKUvJd4SBEUe6DRgtXuzyA==}
     engines: {node: '>=24.10.0', pnpm: '>=10.0.0'}
 
   '@renovatebot/osv-offline-db@4.5.13':
@@ -2275,36 +2275,36 @@ packages:
     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
     engines: {node: '>=10'}
 
-  '@thi.ng/api@8.12.28':
-    resolution: {integrity: sha512-SbC2c2fULIXtAsgtT9Vz7Dviv1KaZD3oYrvqy3zV405xHuipaFMZN1VbVr6LzN8JCdIFp0oH4b6OdNHdojdzcA==}
+  '@thi.ng/api@8.12.29':
+    resolution: {integrity: sha512-baKwW9MkKDmkSG24lkMS2S/hRH6j0qBFwVGqYvf2wfC0e9mzY1+wDuTv81YDuhqYDCkiphAKxqoiWXRw/E6B8w==}
     engines: {node: '>=18'}
 
-  '@thi.ng/arrays@2.14.26':
-    resolution: {integrity: sha512-sIzVJyXZRQC8KQQpRn7KZZlanRej2Q+bvmFsq9GhAh5kuzfCjaCGuXibTtJS2X5uEMfXvH2D6mi0auIBbZ+V9Q==}
+  '@thi.ng/arrays@2.14.28':
+    resolution: {integrity: sha512-kupFgACUaUTk2gFfwfOggYSDx4eiHkJpBENWoViLIp0bPHJArK6iJaa+U06Iv9DUT4qt0rOfdPjnzMJrmpo5Kw==}
     engines: {node: '>=18'}
 
-  '@thi.ng/checks@3.11.1':
-    resolution: {integrity: sha512-S64V2nAPA0Y66VwpJdi3fdwv4xP9G7M13nvQWzp6YTERsnusI6FtihbxhENt/DQ/k+iP+aVSsy+LgtqwkFvvag==}
+  '@thi.ng/checks@3.11.3':
+    resolution: {integrity: sha512-HnqVMeLW7v2x4f1UjbeiWR8gA6S2g8+WXT8msh+JjeuFWBNTu657imCoiEGWDXzUUVgX3TlJsqSYvq+iwlhsOg==}
     engines: {node: '>=18'}
 
-  '@thi.ng/compare@2.5.16':
-    resolution: {integrity: sha512-NSqurH5cqjHjcyKANPoKofDEbfQRNkL2Ct+3W5o1QdY6y/iSDysccOVdwA4oc5A49+bMwmOIUhnTyiiRIlYkWQ==}
+  '@thi.ng/compare@2.5.17':
+    resolution: {integrity: sha512-lDio4kODDCZseuhDlP33FaQIaM4MS+2cGUoBTJRm3y4KkvvF1z14z+Hz+tB/b/WQLCh4RgGEZJEY4dr6I0Y8Dw==}
     engines: {node: '>=18'}
 
-  '@thi.ng/equiv@2.1.117':
-    resolution: {integrity: sha512-HNZvfMsTMPMEh9TisOgasMVStG5kgEfLfKww+Am2RrOb2B1fQ6ZKJYRJCf+bMF8SOboaz74V9KewIDcMKTR8Qw==}
+  '@thi.ng/equiv@2.1.118':
+    resolution: {integrity: sha512-rpsP90NDydtVVMVhA6cgiTcNoIYYdYcLYbDiB62x6MiHyzuxxAx6aLwZq9MrA4ps+XC7iraNw1Z+NxdMmwBang==}
     engines: {node: '>=18'}
 
-  '@thi.ng/errors@2.6.17':
-    resolution: {integrity: sha512-momw7wo3EXes1wa6Smckr+l4BaJi/h+E67R3furYOBjQpciie1OgoTa43PXPb1POsuWxynkEF8OCnQgreE8twg==}
+  '@thi.ng/errors@2.6.19':
+    resolution: {integrity: sha512-P2USGv8iZonltwMyP9Fi6ziTl6vQeoF7lQ5hsVgHPEOO4Mrw/GJsvSV1j3krRegVukpnfoMnbNNhNU7282PAfA==}
     engines: {node: '>=18'}
 
-  '@thi.ng/random@4.1.54':
-    resolution: {integrity: sha512-h4sUHPlDd1abr78o3jmvFeAKMH97YHAbrcjCcb9YaQiAADLu64NvkR0hCA69kuAJSXCYJZ9k8e0EjmbuEhFuuQ==}
+  '@thi.ng/random@4.1.56':
+    resolution: {integrity: sha512-vnZi6jQxvKerwboI8EsHIDsxiOtFC20a867V8IO31vyicknzIV8mqSxvKLzpWCnNWZV5KAeaIevCCsGDdCGZrg==}
     engines: {node: '>=18'}
 
-  '@thi.ng/zipper@2.1.181':
-    resolution: {integrity: sha512-hNnVHHGjZziANFqIVokVIIHvSfr7ICZhLEWr5Azo/DCEFb+k6/u2Pi9esHFoC+8HNu5kIHRDW5J8eKNwab1fIA==}
+  '@thi.ng/zipper@2.1.183':
+    resolution: {integrity: sha512-z4jI+82yojurw3vo5k52t6NIMAKTErwAEbEtnKUEJN8X8NSydf57HRwZ2PcJp/z3s3HNV8u6uh9loNbxf7IgEw==}
     engines: {node: '>=18'}
 
   '@tsrs/darwin-arm64@7.1.0-rc.5':
@@ -7458,9 +7458,9 @@ snapshots:
       upath: 3.0.8
       zod: 4.6.7
 
-  '@renovatebot/good-enough-parser@4.0.3':
+  '@renovatebot/good-enough-parser@4.0.4':
     dependencies:
-      '@thi.ng/zipper': 2.1.181
+      '@thi.ng/zipper': 2.1.183
       '@types/moo': 0.5.10
       klona: 2.0.6
       moo: 0.5.3
@@ -7697,38 +7697,38 @@ snapshots:
     dependencies:
       defer-to-connect: 2.0.1
 
-  '@thi.ng/api@8.12.28': {}
+  '@thi.ng/api@8.12.29': {}
 
-  '@thi.ng/arrays@2.14.26':
+  '@thi.ng/arrays@2.14.28':
     dependencies:
-      '@thi.ng/api': 8.12.28
-      '@thi.ng/checks': 3.11.1
-      '@thi.ng/compare': 2.5.16
-      '@thi.ng/equiv': 2.1.117
-      '@thi.ng/errors': 2.6.17
-      '@thi.ng/random': 4.1.54
+      '@thi.ng/api': 8.12.29
+      '@thi.ng/checks': 3.11.3
+      '@thi.ng/compare': 2.5.17
+      '@thi.ng/equiv': 2.1.118
+      '@thi.ng/errors': 2.6.19
+      '@thi.ng/random': 4.1.56
 
-  '@thi.ng/checks@3.11.1': {}
+  '@thi.ng/checks@3.11.3': {}
 
-  '@thi.ng/compare@2.5.16':
+  '@thi.ng/compare@2.5.17':
     dependencies:
-      '@thi.ng/api': 8.12.28
+      '@thi.ng/api': 8.12.29
 
-  '@thi.ng/equiv@2.1.117': {}
+  '@thi.ng/equiv@2.1.118': {}
 
-  '@thi.ng/errors@2.6.17': {}
+  '@thi.ng/errors@2.6.19': {}
 
-  '@thi.ng/random@4.1.54':
+  '@thi.ng/random@4.1.56':
     dependencies:
-      '@thi.ng/api': 8.12.28
-      '@thi.ng/errors': 2.6.17
+      '@thi.ng/api': 8.12.29
+      '@thi.ng/errors': 2.6.19
 
-  '@thi.ng/zipper@2.1.181':
+  '@thi.ng/zipper@2.1.183':
     dependencies:
-      '@thi.ng/api': 8.12.28
-      '@thi.ng/arrays': 2.14.26
-      '@thi.ng/checks': 3.11.1
-      '@thi.ng/errors': 2.6.17
+      '@thi.ng/api': 8.12.29
+      '@thi.ng/arrays': 2.14.28
+      '@thi.ng/checks': 3.11.3
+      '@thi.ng/errors': 2.6.19
 
   '@tsrs/darwin-arm64@7.1.0-rc.5':
     optional: true

@@ -180,7 +180,7 @@
     "@redis/client": "6.4.0",
     "@renovatebot/base-image": "14.18.9",
     "@renovatebot/detect-tools": "5.0.0",
-    "@renovatebot/good-enough-parser": "4.0.3",
+    "@renovatebot/good-enough-parser": "4.0.4",
     "@renovatebot/osv-offline": "4.5.13",
     "@renovatebot/pep440": "6.0.1",
     "@renovatebot/pgp": "2.0.7",
