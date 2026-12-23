@@ -213,8 +213,18 @@ export async function writeUpdates(
               .filter(isString),
           ),
         ].sort();
+        const commitFingerprintConfig = generateCommitFingerprintConfig(branch);
+        // groupSlug survives when lazy grouping removes groupName from the last upgrade.
+        if (branch.groupSlug || branch.upgrades.length > 1) {
+          branch.groupFingerprint = {
+            sha: branchState.sha,
+            upgrades: fingerprint(commitFingerprintConfig),
+          };
+        }
+        // Invalidate old group cache entries which may describe a smaller group than the branch.
         const commitFingerprint = fingerprint({
-          commitFingerprintConfig: generateCommitFingerprintConfig(branch),
+          commitFingerprintConfig:
+            branch.groupFingerprint?.upgrades ?? commitFingerprintConfig,
           managers,
         });
         branch.cacheFingerprintMatch = compareCacheFingerprint(
