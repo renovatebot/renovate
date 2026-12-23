@@ -428,6 +428,16 @@ export const PoetryPyProject = Toml.pipe(
           // tool.poetry.dependencies *at the same time* and only errors if both
           // are not compatible - we require a single constraint per dependency.
           if (projectDep.currentValue && poetryDep.currentValue) {
+            logger.debug(
+              {
+                depName,
+                projectDepType: projectDep.depType,
+                projectValue: projectDep.currentValue,
+                poetryDepType: poetryDep.depType,
+                poetryValue: poetryDep.currentValue,
+              },
+              'Poetry: dependency is declared with a version in both the project and the tool.poetry section, so it is skipped - declare the version in only one of them.',
+            );
             mergedDep.skipReason = 'invalid-dependency-specification';
           }
           // When a skipReason is 'unspecified-version', we defer to the other skipReason,
