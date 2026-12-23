@@ -5,14 +5,10 @@ export const CrowStep = z.object({
   image: z.string().optional(),
 });
 
-export const CrowStepWithName = CrowStep.extend({
-  name: z.string(),
-});
-
 // Crow accepts both the map and the list form for every container section
 const CrowStepList = z.union([
   z.record(z.string(), CrowStep),
-  z.array(CrowStepWithName),
+  z.array(CrowStep),
 ]);
 
 export const CrowConfig = Yaml.pipe(

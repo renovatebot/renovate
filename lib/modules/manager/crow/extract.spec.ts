@@ -533,5 +533,23 @@ describe('modules/manager/crow/extract', () => {
         'postgres:16',
       ]);
     });
+
+    it('extracts images from list entries without a name', () => {
+      const res = extractPackageFile(
+        codeBlock`
+          steps:
+            - image: golang:1.22
+          services:
+            - image: postgres:16
+        `,
+        '',
+        {},
+      );
+
+      expect(res?.deps.map((dep) => dep.replaceString)).toEqual([
+        'golang:1.22',
+        'postgres:16',
+      ]);
+    });
   });
 });
