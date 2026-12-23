@@ -36,6 +36,20 @@ describe('logger/utils', () => {
     });
   });
 
+  it('sanitizes Redis TLS file contents', () => {
+    const input = {
+      socket: {
+        cert: Buffer.from('client certificate'),
+        key: Buffer.from('client private key'),
+        ca: Buffer.from('CA certificate'),
+      },
+    };
+
+    expect(sanitizeValue(input)).toEqual({
+      socket: { cert: '[content]', key: '[content]', ca: '[content]' },
+    });
+  });
+
   it('preserves secret template strings in redacted fields', () => {
     const input = {
       normal: 'value',

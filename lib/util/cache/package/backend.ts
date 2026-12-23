@@ -17,10 +17,23 @@ export function getCacheType(): typeof cacheType {
 export async function init(config: AllConfig): Promise<void> {
   await destroy();
   await instrument('init PackageCache', async () => {
+    const hasTlsConfig =
+      !!config.redisCertificate ||
+      !!config.redisPrivateKey ||
+      !!config.redisCertificateAuthority;
+    if (!config.redisUrl && hasTlsConfig) {
+      throw new Error('Redis TLS options require redisUrl');
+    }
+
     if (config.redisUrl) {
       cacheProxy = await PackageCacheRedis.create(
         config.redisUrl,
         config.redisPrefix,
+        {
+          redisCertificate: config.redisCertificate,
+          redisPrivateKey: config.redisPrivateKey,
+          redisCertificateAuthority: config.redisCertificateAuthority,
+        },
       );
       cacheType = 'redis';
       return;

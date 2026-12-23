@@ -74,9 +74,52 @@ describe('util/cache/package/backend', () => {
     expect(PackageCacheRedis.create).toHaveBeenCalledWith(
       'some-url',
       undefined,
+      {
+        redisCertificate: undefined,
+        redisPrivateKey: undefined,
+        redisCertificateAuthority: undefined,
+      },
     );
     expect(backend.getCacheType()).toBe('redis');
   });
+
+  it('passes Redis TLS file paths to the backend', async () => {
+    const tlsConfig = {
+      redisCertificate: '/secrets/client.crt',
+      redisPrivateKey: '/secrets/client.key',
+      redisCertificateAuthority: '/secrets/ca.crt',
+    };
+
+    await backend.init({
+      redisUrl: 'rediss://host',
+      redisPrefix: 'renovate:',
+      ...tlsConfig,
+    });
+
+    expect(PackageCacheRedis.create).toHaveBeenCalledWith(
+      'rediss://host',
+      'renovate:',
+      tlsConfig,
+    );
+  });
+
+  it.each`
+    config
+    ${{ redisCertificate: '/secrets/client.crt' }}
+    ${{ redisPrivateKey: '/secrets/client.key' }}
+    ${{ redisCertificateAuthority: '/secrets/ca.crt' }}
+  `(
+    'rejects TLS configuration without redisUrl: $config',
+    async ({ config }) => {
+      await expect(
+        backend.init({ cacheDir: 'some-dir', ...config }),
+      ).rejects.toThrow('Redis TLS options require redisUrl');
+
+      expect(PackageCacheRedis.create).not.toHaveBeenCalled();
+      expect(PackageCacheFile.create).not.toHaveBeenCalled();
+      expect(backend.getCacheType()).toBeUndefined();
+    },
+  );
 
   it('initializes sqlite backend', async () => {
     vi.stubEnv('RENOVATE_X_SQLITE_PACKAGE_CACHE', 'true');
