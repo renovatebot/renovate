@@ -17,7 +17,7 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
-        - 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+        - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1'
         - 'jdx/arbitre@e96132ce6c8d7f0053b56b652f86d8b5ae3e8ef5'
         - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
@@ -147,9 +147,9 @@ dependencies:
         commit: 'sha1-f5c8c510e089e72b67eb2bf04995ba45b546d7e4'
         owner_id: 24737434
         repo_id: 724591626
-    'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5':
-        ref: 'v7.1.1'
-        commit: 'sha1-303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+    'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32':
+        ref: 'v7.2.0'
+        commit: 'sha1-84b928902c8a96b3233d9019a0c1384c2a593d32'
         owner_id: 8226205
         repo_id: 200299178
         uses:
