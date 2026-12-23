@@ -49,6 +49,8 @@ utils.ts -> index.spec.ts
 [@config]
 defaults.ts -> index.spec.ts
 decrypt.ts, __fixtures__/private-pgp.pem -> decrypt/*.spec.ts
+global.ts -> validation.spec.ts, ../workers/global/index.spec.ts, @util/http/url-replacements.spec.ts
+index.ts, options/index.ts -> @repo/init/inherited.spec.ts
 migrated-content.ts -> @repo/config-migration/branch/migrated-data.spec.ts
 migration.ts -> migrate-validate.spec.ts, options/index.spec.ts
 modules-data.ts -> index.spec.ts, validation.spec.ts, /tools/docs/test/schema.spec.ts
@@ -119,6 +121,7 @@ api.ts, */index.ts, !@manager/custom/index.ts, !@support -> /test/other/validate
 api.ts -> common.spec.ts
 datasource.ts -> index.spec.ts, buildpacks-registry/index.spec.ts
 git-host-tags.ts -> {azure,bitbucket,gitea}-tags/index.spec.ts, git-tags/platforms.spec.ts
+index.ts -> maven/index.spec.ts
 metadata-manual.ts -> metadata.spec.ts
 metadata.ts -> index.spec.ts
 postprocess-release.ts -> @repo/process/lookup/filter-checks.spec.ts
@@ -279,10 +282,12 @@ package-lock/__fixtures__/package.json -> package-lock/dep-constraints.spec.ts
 yarn-lock/__fixtures__/*.lock -> yarn-lock/*.spec.ts
 
 [@platform]
+default-scm.ts -> {gerrit,github}/scm.spec.ts, scm.spec.ts
+{gerrit,github}/scm.ts -> scm.spec.ts
 index.ts -> @config/options/index.spec.ts
 pr-body.ts -> @repo/update/pr/index.spec.ts
 types.ts -> !types.spec.ts
-util.ts -> {azure,github}/index.spec.ts
+util.ts -> */index.spec.ts, !local/index.spec.ts
 utils/pr-body.ts ->
   github/index.spec.ts
   @repo/onboarding/pr/index.spec.ts
@@ -315,6 +320,7 @@ debian/**/*.ts, !@support -> @manager/dockerfile/extract.spec.ts
 deno/**/*.ts, !@support -> @manager/deno/schema.spec.ts
 devbox/**/*.ts, !@support -> @manager/devbox/extract.spec.ts
 elm/**/*.ts, !@support -> @manager/elm/artifacts.spec.ts
+{github-actions,npm,nuget}/**/*.ts, !@support -> @repo/process/lookup/current.spec.ts
 {go-mod-directive,gomod}/**/*.ts, !@support -> @datasource/go/releases-goproxy.spec.ts, @manager/gomod/integration.spec.ts
 gomod/**/*.ts, !@support -> @datasource/go/index.spec.ts, @manager/gomod/{line-parser,update}.spec.ts
 {gradle,loose,maven}/**/*.ts, !@support -> @repo/process/lookup/update-type.spec.ts
@@ -328,7 +334,11 @@ npm/**/*.ts, !@support ->
   {cargo,composer,deno,go-mod-directive,hashicorp,helm,hex,julia,node,poetry,rez}/index.spec.ts
   @manager/npm/extract/common/dependency.spec.ts
   @manager/npm/update/locked-dependency/index.spec.ts
-nuget/**/*.ts, !@support -> paket/index.spec.ts, @datasource/nuget/common.spec.ts, @manager/nuget/integration.spec.ts
+nuget/**/*.ts, !@support ->
+  paket/index.spec.ts
+  @datasource/nuget/common.spec.ts
+  @manager/nuget/integration.spec.ts
+  @repo/process/lookup/index.spec.ts
 pep440/**/*.ts, !@support ->
   {conda,poetry,rez}/index.spec.ts
   @datasource/pypi/index.spec.ts
@@ -375,7 +385,12 @@ fingerprint.ts -> @repo/process/write.spec.ts
 ignore.ts -> @manager/asdf/extract.spec.ts
 modules.ts -> @manager/index.spec.ts, @platform/index.spec.ts
 mutex.ts -> cache/package/with-cache.spec.ts
+sanitize.ts -> @repo/update/branch/commit.spec.ts
 stringify.ts -> clone.spec.ts, fingerprint.spec.ts
+url.ts -> url-replacements.spec.ts, @config/validation.spec.ts
+url-replacements.ts -> @config/validation.spec.ts, ../workers/global/initialize.spec.ts, http/url-replacements.spec.ts
+url-replacements.ts, http/url-replacements.ts -> http/index.spec.ts
+url-replacements.ts, http/{http,url-replacements}.ts, cache/package/key.ts -> @datasource/maven/{index,util}.spec.ts
 fs/util.ts -> @manager/gomod/package-tree.spec.ts
 json-writer/index.ts -> @repo/onboarding/branch/config.spec.ts
 json-writer/__fixtures__/* -> json-writer/editor-config.spec.ts
@@ -384,6 +399,7 @@ schema-utils/git.ts ->
   git/index.spec.ts
   @manager/{apm,github-actions,gitlabci,gitlabci-include,mise}/extract.spec.ts
 template/index.ts -> /test/docs/documentation.spec.ts, /test/other/validate-templatable-fields.spec.ts, @manager/flux/extract.spec.ts
+template/index.ts, package-rules/{index,current-value,datasources,package-names}.ts -> @config/presets/internal/replacements.preset.spec.ts
 vulnerability/ecosystem.ts -> @repo/process/vulnerabilities.spec.ts
 
 [@util/cache]
@@ -421,6 +437,7 @@ cache-strategies/abstract-cache-strategy.ts -> cache-strategies/*-cache-strategy
 query-adapters/*-adapter.ts -> index.spec.ts
 
 [@util/http]
+host-guard.ts, host-rules.ts -> index.spec.ts, url-replacements.spec.ts
 http.ts, legacy.ts -> index.spec.ts
 keep-alive.ts, types.ts -> got.spec.ts
 rate-limits.ts -> rate-limit.spec.ts
@@ -474,7 +491,7 @@ fetch.ts -> @manager/gomod/integration.spec.ts
 lookup/index.ts -> @manager/*/integration.spec.ts
 
 [@repo/process/lookup]
-digest.ts, __fixtures__/* -> index.spec.ts
+current.ts, digest.ts, __fixtures__/* -> index.spec.ts
 filter-checks.ts -> /test/docs/documentation.spec.ts
 
 [@repo/update/pr]
