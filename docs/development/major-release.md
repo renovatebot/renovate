@@ -50,7 +50,7 @@ When in the days before the release is ready to land:
 1. Once `main` is looking quiet, `next-major` is up-to-date, and CI is fully passing, you can proceed
 1. Use `git` CLI to push all commits from release branch to main
 
-- **NOTE** that this is a "I am going to `git push` and bypass branch protection requirements" rather than `git push --force`
+- **NOTE** that this is an "I am going to `git push` and bypass branch protection requirements" rather than `git push --force`
 - This needs to be separate commits, so they each get their own note in the CHANGELOG
 - For v42 release, we:
 

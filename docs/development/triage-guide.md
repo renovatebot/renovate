@@ -13,7 +13,7 @@ The general triage workflow is similar for bug reports and feature requests, but
 Take the following steps on an incoming bug report:
 
 1. Determine if this is a valid bug report at all, close and optionally delete obvious spam.
-1. If poster is asking a configuration question, or has not made a convincing case that it is really a bug, then convert to a "Ask a question" discussion, add either a response or at least a note that it is been converted.
+1. If poster is asking a configuration question, or has not made a convincing case that it is really a bug, then convert to an "Ask a question" discussion, add either a response or at least a note that it is been converted.
 1. Determine if this is a duplicate of an open issue/discussion, if duplicate: link to earlier issue/discussion, apply `duplicate` label and close the issue/discussion.
 1. Check what version of Renovate is used, if not on current major version: apply the `auto:retry-latest` label. This makes a bot comment to try again with a newer version of Renovate.
 1. Check if the _relevant_ logs are provided. If not apply the `auto:logs` label.
@@ -23,7 +23,7 @@ Take the following steps on an incoming bug report:
 Take the following steps on an incoming feature request:
 
 1. Determine if this is a valid feature request at all, close and optionally delete obvious spam.
-1. If poster is asking a configuration question, or has not made a convincing case that it is really a feature request, then convert to a "Ask a question" discussion, add either a response or at least a note that it is been converted.
+1. If poster is asking a configuration question, or has not made a convincing case that it is really a feature request, then convert to an "Ask a question" discussion, add either a response or at least a note that it is been converted.
 1. Determine if this is a duplicate of an open issue, if duplicate: link to earlier issue/discussion, apply `duplicate` label and close the issue/discussion.
 1. Check what version of Renovate is used, if not on current major version: apply the `auto:retry-latest` label. This makes a bot comment to try again with a newer version of Renovate.
 1. Make a best-effort judgment if this is a reasonable feature to put into Renovate. If in doubt, let the core maintainers decide.
@@ -122,7 +122,7 @@ Ideally warn the user with an `auto:bad-vibes` label first, and then use the `au
 
 ### Going from `status:requirements` to actionable issue
 
-One of the most important non-code contributions people can do is help features and fixes go from `status:requirements` to a actionable issue.
+One of the most important non-code contributions people can do is help features and fixes go from `status:requirements` to an actionable issue.
 We use the label `status:requirements` to mean "more information or research is needed before someone could start coding this".
 
 It can sometimes be an oversight of the maintainers, but more often it is because there are requirements or edge cases to consider and the user has not got an opinion or time to think about them and contribute enough.
