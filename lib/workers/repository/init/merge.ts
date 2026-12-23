@@ -511,6 +511,10 @@ export async function mergeRenovateConfig(
     };
   }
   const configFileParsed = coerceObject(repoConfig?.configFileParsed);
+  // Static and global presets are merged before config migration.
+  if (isString(configFileParsed.extends)) {
+    configFileParsed.extends = [configFileParsed.extends];
+  }
   const resolvedRepoConfig = await resolveStaticRepoConfig(
     configFileParsed,
     process.env.RENOVATE_X_STATIC_REPO_CONFIG_FILE,
