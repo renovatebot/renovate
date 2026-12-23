@@ -1,3 +1,4 @@
+import type { PlatformId } from '../../constants/index.ts';
 import { hash } from '../../util/hash.ts';
 import type { FindPRConfig, Pr } from './types.ts';
 
@@ -57,4 +58,27 @@ export function findPrInList<T extends Pr>(
     }
     return !extraFilter || extraFilter(p);
   });
+}
+
+const htmlCommentSupport: Record<PlatformId, boolean> = {
+  azure: false,
+  bitbucket: false,
+  'bitbucket-server': false,
+  codecommit: false,
+  forgejo: true,
+  gerrit: false,
+  gitea: true,
+  github: true,
+  gitlab: true,
+  local: false,
+  'scm-manager': false,
+};
+
+/**
+ * Whether the platform keeps HTML comments and renders task list checkboxes in
+ * PR bodies. Renovate stores the onboarding config hash in such a comment and
+ * offers the rebase checkbox only where this is `true`.
+ */
+export function supportsHtmlComments(platform: PlatformId): boolean {
+  return htmlCommentSupport[platform];
 }
