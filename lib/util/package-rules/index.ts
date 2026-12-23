@@ -15,6 +15,7 @@ import type { StageName } from '../../types/skip-reason.ts';
 import { coerceArray } from '../array.ts';
 import { compile } from '../template/index.ts';
 import matchers from './matchers.ts';
+import type { MatcherApi } from './types.ts';
 
 const slugify = _slugify;
 
@@ -25,11 +26,16 @@ function hasRegistryUrls(config: PackageRuleInputConfig): boolean {
   );
 }
 
-async function matchesRule(
+/**
+ * Whether `packageRule` matches `inputConfig`, judged by `ruleMatchers` - by
+ * default, all of them.
+ */
+export async function matchesRule(
   inputConfig: PackageRuleInputConfig,
   packageRule: PackageRule,
+  ruleMatchers: MatcherApi[] = matchers,
 ): Promise<boolean> {
-  for (const matcher of matchers) {
+  for (const matcher of ruleMatchers) {
     const isMatch = await matcher.matches(inputConfig, packageRule);
 
     // no rules are defined
