@@ -114,14 +114,14 @@ function getNewValue({
     }
 
     // Outside the range: raise the cap so that the new version is included.
-    // `..<` excludes its cap, so it must go above. `bump` also moves the lower
-    // bound, other strategies keep it.
+    // `..<` excludes its cap, so it must go above. For `..<`, `bump` also moves
+    // the lower bound; for `...` that would pin the dependency, so it is kept.
     const newUpperBound =
       op === '..<'
         ? raiseExclusiveCap(upperBound, cleanNewVersion)
         : cleanNewVersion;
     const newValue = replaceBound(currentValue, 'upper', newUpperBound);
-    return binaryRangeMatch && rangeStrategy === 'bump'
+    return binaryRangeMatch && op === '..<' && rangeStrategy === 'bump'
       ? replaceBound(newValue, 'lower', cleanNewVersion)
       : newValue;
   }
