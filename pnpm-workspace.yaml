@@ -17,13 +17,13 @@ dedupePeers: true
 
 catalog:
   esbuild: 0.28.2
-  tar: 8.0.4
-  vite: 8.4.0
+  tar: 8.1.9
+  vite: 8.4.4
 
 overrides:
   esbuild: 'catalog:'
   katex@>=0.11.0 <0.18.2: 0.19.1
-  re2js@>=2.2.0 <2.8.7: 2.10.0
+  re2js@>=2.2.0 <2.8.7: 2.11.0
   vite: 'catalog:'
 
 ignoredOptionalDependencies:
@@ -53,8 +53,8 @@ minimumReleaseAgeExclude:
   - '@containerbase/semantic-release-pnpm'
   # Renovate security update: glob@14.0.2
   - glob@14.0.2
-  # Renovate security update: minimatch@11.0.1
-  - minimatch@11.0.1
+  # Renovate security update: minimatch@11.0.1 || 11.0.10
+  - minimatch@11.0.1 || 11.0.10
   # Renovate security update: tar@8.0.2
   - tar@8.0.2
 

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.12.3 linux-x64 (2026-12-04)"
+    "version": "2026.12.14 linux-x64 (2026-12-19)"
   },
   "tools": {
     "1password": {
@@ -139,6 +139,10 @@
     },
     "aqua": {
       "github": "aquaproj/aqua"
+    },
+    "arbitre": {
+      "github": "jdx/arbitre",
+      "packslip": "github.com/jdx/arbitre"
     },
     "arduino": {
       "aqua": "arduino/arduino-cli"
@@ -335,9 +339,6 @@
     "black": {
       "aqua": "psf/black"
     },
-    "blaze": {
-      "github": "indexable-inc/blaze"
-    },
     "blender": {
       "aqua": "blender/blender"
     },
@@ -397,6 +398,9 @@
     "bundler": {
       "gem": "bundler"
     },
+    "c3c": {
+      "github": "c3lang/c3c"
+    },
     "cabal": {
       "aqua": "haskell/cabal/cabal-install"
     },
@@ -444,6 +448,9 @@
     },
     "cargo-release": {
       "github": "crate-ci/cargo-release"
+    },
+    "cargo-zigbuild": {
+      "aqua": "rust-cross/cargo-zigbuild"
     },
     "carthage": {
       "vfox": "jdx/vfox-carthage"
@@ -880,6 +887,9 @@
     "driftctl": {
       "aqua": "snyk/driftctl"
     },
+    "droast": {
+      "aqua": "immanuwell/dockerfile-roast"
+    },
     "drone": {
       "aqua": "harness/drone-cli"
     },
@@ -1012,6 +1022,9 @@
       "aqua": "firebase/firebase-tools",
       "npm": "firebase-tools"
     },
+    "fish": {
+      "aqua": "fish-shell/fish-shell"
+    },
     "fission": {
       "aqua": "fission/fission"
     },
@@ -1107,6 +1120,12 @@
     "gh": {
       "aqua": "cli/cli"
     },
+    "gh-actions-lock": {
+      "aqua": "github/gh-actions-lock"
+    },
+    "gh-stack": {
+      "aqua": "github/gh-stack"
+    },
     "ghalint": {
       "aqua": "suzuki-shunsuke/ghalint"
     },
@@ -1119,7 +1138,8 @@
       "asdf": "mise-plugins/mise-ghcup"
     },
     "ghorg": {
-      "aqua": "gabrie30/ghorg"
+      "aqua": "gabrie30/ghorg",
+      "packslip": "github.com/gabrie30/ghorg"
     },
     "ghq": {
       "aqua": "x-motemen/ghq"
@@ -1667,6 +1687,9 @@
     "kiota": {
       "aqua": "microsoft/kiota"
     },
+    "kiro-cli": {
+      "http": "kiro-cli"
+    },
     "kn": {
       "aqua": "knative/client"
     },
@@ -2058,6 +2081,9 @@
     "mongosh": {
       "github": "mongodb-js/mongosh"
     },
+    "moon": {
+      "aqua": "moonrepo/moon"
+    },
     "mosh": {
       "conda": "mosh"
     },
@@ -2169,6 +2195,9 @@
     "nsc": {
       "github": "nats-io/nsc"
     },
+    "nsh": {
+      "github": "longbridge/nsh"
+    },
     "nu": {
       "aqua": "nushell/nushell"
     },
@@ -2263,6 +2292,7 @@
     },
     "opencode": {
       "aqua": "anomalyco/opencode",
+      "github": "anomalyco/opencode",
       "npm": "@opencode/cli"
     },
     "openfaas-cli": {
@@ -2571,7 +2601,8 @@
       "github": "FairwindsOps/reckoner"
     },
     "recyclarr": {
-      "github": "recyclarr/recyclarr"
+      "github": "recyclarr/recyclarr",
+      "packslip": "github.com/recyclarr/recyclarr"
     },
     "redis": {
       "conda": "redis-server",
@@ -2671,6 +2702,9 @@
     "rumdl": {
       "aqua": "rvben/rumdl",
       "github": "rvben/rumdl"
+    },
+    "runs-on": {
+      "aqua": "runs-on/cli"
     },
     "rush": {
       "aqua": "shenwei356/rush"
@@ -2815,6 +2849,9 @@
       "aqua": "skim-rs/skim",
       "cargo": "skim",
       "github": "skim-rs/skim"
+    },
+    "skopeo": {
+      "conda": "skopeo"
     },
     "sloth": {
       "aqua": "slok/sloth"
@@ -3141,6 +3178,9 @@
     "tfupdate": {
       "aqua": "minamijoyo/tfupdate"
     },
+    "tgrep": {
+      "aqua": "microsoft/tgrep"
+    },
     "ticker": {
       "github": "achannarasappa/ticker"
     },
@@ -3223,6 +3263,13 @@
     },
     "trunk": {
       "npm": "@trunkio/launcher"
+    },
+    "trunk-rs": {
+      "github": "trunk-rs/trunk"
+    },
+    "trzsz": {
+      "aqua": "trzsz/trzsz-go",
+      "github": "trzsz/trzsz-go"
     },
     "trzsz-go": {
       "aqua": "trzsz/trzsz-go",
@@ -3395,6 +3442,9 @@
       "aqua": "openclaw/wacli",
       "github": "openclaw/wacli"
     },
+    "wails3": {
+      "go": "github.com/wailsapp/wails/v3/cmd/wails3"
+    },
     "wait-for-gh-rate-limit": {
       "github": "jdx/wait-for-gh-rate-limit"
     },
@@ -3477,6 +3527,9 @@
     "xh": {
       "aqua": "ducaale/xh",
       "cargo": "xh"
+    },
+    "xtool": {
+      "github": "xtool-org/xtool"
     },
     "xxh": {
       "pypi": "xxh-xxh"
@@ -3568,6 +3621,9 @@
       "aqua": "kkinnear/zprint",
       "asdf": "mise-plugins/mise-zprint",
       "github": "kkinnear/zprint"
+    },
+    "zstd": {
+      "conda": "zstd"
     }
   }
 }

@@ -24,6 +24,12 @@
   --md-typeset-a-color: #5aa9f5;
 }
 
+/* The announcement banner has a dark background in both color schemes */
+[data-md-color-primary='custom'] .md-banner .md-typeset {
+  --md-typeset-a-color: #5aa9f5;
+  --md-accent-fg-color: #a7d4ff;
+}
+
 .md-header .md-header__button.md-logo {
   padding: 0;
 }
