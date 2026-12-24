@@ -6,6 +6,7 @@ import { toSha256 } from '../../../util/hash.ts';
 import type { Http } from '../../../util/http/index.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import {
+  ChecksumValidationError,
   computeFileChecksum,
   parseChecksumsFromInRelease,
 } from './checksum.ts';
@@ -131,7 +132,7 @@ export async function downloadPackageFile(
     );
     if (actualChecksum !== expectedChecksum) {
       await fs.rmCache(compressedFile);
-      throw new Error('SHA256 checksum validation failed');
+      throw new ChecksumValidationError('SHA256 checksum validation failed');
     }
   }
 
