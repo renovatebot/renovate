@@ -1013,6 +1013,120 @@ describe('modules/manager/gradle/artifacts', () => {
       ]);
     });
 
+    it.each`
+      keyring                               | other
+      ${'gradle/verification-keyring.keys'} | ${'gradle/verification-keyring.gpg'}
+      ${'gradle/verification-keyring.gpg'}  | ${'gradle/verification-keyring.keys'}
+    `(
+      'exports keys and keeps only existing $keyring',
+      async ({ keyring, other }) => {
+        const execSnapshots = mockExecAll();
+        scm.getFileList.mockResolvedValue([
+          'gradlew',
+          'build.gradle',
+          'gradle/wrapper/gradle-wrapper.properties',
+          'gradle/verification-metadata.xml',
+          keyring,
+        ]);
+        git.getRepoStatus.mockResolvedValue(
+          partial<StatusResult>({
+            modified: ['build.gradle', keyring],
+          }),
+        );
+        fs.readLocalFile.mockImplementation(
+          (fileName: string): Promise<any> => {
+            if (fileName === 'gradle/verification-metadata.xml') {
+              return Promise.resolve(
+                '<verify-signatures>true</verify-signatures>',
+              );
+            }
+            return Promise.resolve('new keyring');
+          },
+        );
+
+        const res = await updateArtifacts({
+          packageFileName: 'build.gradle',
+          updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+          newPackageFileContent: '',
+          config: {},
+        });
+
+        expect(res).toEqual([
+          {
+            file: { type: 'addition', path: keyring, contents: 'new keyring' },
+          },
+        ]);
+        expect(execSnapshots).toMatchObject([
+          {
+            cmd: './gradlew -Dorg.gradle.jvmargs="-Xms512m -Xmx512m" --console=plain --dependency-verification lenient -q --write-verification-metadata sha256,pgp --export-keys dependencies',
+          },
+        ]);
+        expect(fs.deleteLocalFile).toHaveBeenCalledExactlyOnceWith(other);
+      },
+    );
+
+    it('keeps both keyring files when both exist', async () => {
+      const execSnapshots = mockExecAll();
+      scm.getFileList.mockResolvedValue([
+        'gradlew',
+        'build.gradle',
+        'gradle/wrapper/gradle-wrapper.properties',
+        'gradle/verification-metadata.xml',
+        'gradle/verification-keyring.keys',
+        'gradle/verification-keyring.gpg',
+      ]);
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({ modified: ['build.gradle'] }),
+      );
+      fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
+        Promise.resolve(
+          fileName === 'gradle/verification-metadata.xml'
+            ? '<verify-signatures>true</verify-signatures>'
+            : '',
+        ),
+      );
+
+      const res = await updateArtifacts({
+        packageFileName: 'build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res).toBeNull();
+      expect(execSnapshots).toMatchObject([
+        { cmd: expect.stringContaining('--export-keys') },
+      ]);
+      expect(fs.deleteLocalFile).not.toHaveBeenCalled();
+    });
+
+    it('does not export keys when signatures are not verified', async () => {
+      const execSnapshots = mockExecAll();
+      scm.getFileList.mockResolvedValue([
+        'gradlew',
+        'build.gradle',
+        'gradle/wrapper/gradle-wrapper.properties',
+        'gradle/verification-metadata.xml',
+        'gradle/verification-keyring.keys',
+      ]);
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({ modified: ['build.gradle'] }),
+      );
+
+      await updateArtifacts({
+        packageFileName: 'build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: expect.not.stringContaining('--export-keys'),
+        },
+      ]);
+    });
+
     it('does not write verification metadata, when no checksums exist and neither checksum nor signature verification is enabled', async () => {
       const execSnapshots = mockExecAll();
       scm.getFileList.mockResolvedValue([
