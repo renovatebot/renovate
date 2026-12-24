@@ -1,5 +1,10 @@
 import { hostRules } from '~test/host-rules.ts';
-import { getSourceUrl, isPublicGoPackage } from './common.ts';
+import {
+  getSourceUrl,
+  getSubmoduleTagPrefix,
+  isPublicGoPackage,
+  trimMajorVersionSuffix,
+} from './common.ts';
 
 describe('modules/datasource/go/common', () => {
   describe('isPublicGoPackage', () => {
@@ -120,6 +125,41 @@ describe('modules/datasource/go/common', () => {
       ({ expected, datasource, packageName }) => {
         const res = getSourceUrl({ datasource, packageName });
         expect(res).toEqual(expected);
+      },
+    );
+  });
+
+  describe('trimMajorVersionSuffix', () => {
+    it.each`
+      packageName                      | expected
+      ${'github.com/foo/bar'}          | ${'github.com/foo/bar'}
+      ${'github.com/foo/bar/v2'}       | ${'github.com/foo/bar'}
+      ${'github.com/foo/bar/v10'}      | ${'github.com/foo/bar'}
+      ${'github.com/foo/bar/sub/v3'}   | ${'github.com/foo/bar/sub'}
+      ${'github.com/foo/v2/bar'}       | ${'github.com/foo/v2/bar'}
+      ${'github.com/foo/bar/v2/'}      | ${'github.com/foo/bar/v2/'}
+      ${'github.com/foo/bar/v2beta'}   | ${'github.com/foo/bar/v2beta'}
+      ${'github.com/foo/bar/version2'} | ${'github.com/foo/bar/version2'}
+    `('$packageName -> $expected', ({ packageName, expected }) => {
+      expect(trimMajorVersionSuffix(packageName)).toBe(expected);
+    });
+  });
+
+  describe('getSubmoduleTagPrefix', () => {
+    it.each`
+      packageName                                     | repoPath                              | expected
+      ${'github.com/aws/aws-sdk-go-v2/service/s3'}    | ${'github.com/aws/aws-sdk-go-v2'}     | ${'service/s3/'}
+      ${'github.com/aws/aws-sdk-go-v2/service/s3/v2'} | ${'github.com/aws/aws-sdk-go-v2'}     | ${'service/s3/'}
+      ${'github.com/aws/aws-sdk-go-v2/config'}        | ${'github.com/aws/aws-sdk-go-v2.git'} | ${'config/'}
+      ${'github.com/aws/aws-sdk-go-v2/config'}        | ${'github.com/aws/aws-sdk-go-v2/'}    | ${'config/'}
+      ${'github.com/aws/aws-sdk-go-v2'}               | ${'github.com/aws/aws-sdk-go-v2'}     | ${null}
+      ${'github.com/google/btree/v2'}                 | ${'github.com/google/btree'}          | ${null}
+      ${'github.com/aws/aws-sdk-go-v2-extra/config'}  | ${'github.com/aws/aws-sdk-go-v2'}     | ${null}
+      ${'gitlab.com/aws/aws-sdk-go-v2/config'}        | ${'github.com/aws/aws-sdk-go-v2'}     | ${null}
+    `(
+      '$packageName in $repoPath -> $expected',
+      ({ packageName, repoPath, expected }) => {
+        expect(getSubmoduleTagPrefix(packageName, repoPath)).toBe(expected);
       },
     );
   });
