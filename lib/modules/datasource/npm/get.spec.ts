@@ -680,7 +680,6 @@ describe('modules/datasource/npm/get', () => {
                   deprecated: 'use 2.0.0',
                   gitHead: 'abc123',
                   dependencies: { foo: '^1.0.0' },
-                  devDependencies: { bar: '^2.0.0' },
                   engines: { node: '>=18' },
                   dist: {
                     attestations: {
@@ -769,7 +768,6 @@ describe('modules/datasource/npm/get', () => {
           releaseTimestamp: '2026-01-23T01:23:37.982Z',
           attestation: false,
           dependencies: undefined,
-          devDependencies: undefined,
           gitRef: undefined,
         },
         {
@@ -777,7 +775,6 @@ describe('modules/datasource/npm/get', () => {
           releaseTimestamp: '2026-04-15T18:50:36.431Z',
           attestation: false,
           dependencies: undefined,
-          devDependencies: undefined,
           gitRef: undefined,
         },
       ]);
@@ -803,7 +800,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
@@ -837,7 +833,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
@@ -871,7 +866,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
