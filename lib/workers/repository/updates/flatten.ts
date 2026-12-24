@@ -134,9 +134,12 @@ export async function flattenUpdates(
   for (const [manager, files] of Object.entries(packageFiles)) {
     const managerConfig = getManagerConfig(config, manager);
     for (const packageFile of files) {
+      // `deps` is left out, as the config is deep cloned once for every
+      // dependency and update
+      const { deps: _, ...packageFileWithoutDeps } = packageFile;
       const packageFileConfig: BranchUpgradeConfig = mergeChildConfig(
         managerConfig,
-        packageFile,
+        packageFileWithoutDeps,
       ) as never;
       packageFileConfig.minimumReleaseAgeRepository =
         managerConfig.minimumReleaseAge;
@@ -162,8 +165,6 @@ export async function flattenUpdates(
               ...dep.managerData,
             };
           }
-          // @ts-expect-error -- not easily typed
-          delete depConfig.deps;
           depConfig.depIndex = depIndex; // used for autoreplace
           for (const update of dep.updates!) {
             if (
@@ -268,8 +269,6 @@ export async function flattenUpdates(
           delete lockFileConfig[updateType];
         }
         delete lockFileConfig.packageRules;
-        // @ts-expect-error -- not easily typed
-        delete lockFileConfig.deps;
         generateBranchName(lockFileConfig);
         updates.push(lockFileConfig);
       }

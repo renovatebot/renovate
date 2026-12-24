@@ -56,7 +56,7 @@ function mergeExtractedConstraints(
 }
 
 async function lookup(
-  packageFileConfig: RenovateConfig & PackageFile,
+  packageFileConfig: RenovateConfig & Omit<PackageFile, 'deps'>,
   indep: PackageDependency,
 ): Promise<LookupResult> {
   const dep = clone(indep);
@@ -204,7 +204,12 @@ async function fetchManagerPackagerFileUpdates(
   pFile: PackageFile,
 ): Promise<void> {
   const { packageFile } = pFile;
-  const packageFileConfig = mergeChildConfig(managerConfig, pFile);
+  // `deps` is left out, as the config is deep cloned once for every dependency
+  const { deps: _, ...packageFileWithoutDeps } = pFile;
+  const packageFileConfig = mergeChildConfig(
+    managerConfig,
+    packageFileWithoutDeps,
+  );
   mergeExtractedConstraints(packageFileConfig, pFile, config);
   const { manager } = packageFileConfig;
   const queue = pFile.deps.map(

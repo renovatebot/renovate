@@ -693,6 +693,35 @@ describe('workers/repository/updates/flatten', () => {
       );
     });
 
+    it('does not copy the package file deps into the updates', async () => {
+      config.lockFileMaintenance!.enabled = true;
+      config.remediations = {
+        'package-lock.json': [
+          { depName: 'bar', currentVersion: '1.0.0', newVersion: '1.0.1' },
+        ],
+      };
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            packageFile: 'package.json',
+            lockFiles: ['package-lock.json'],
+            deps: [
+              { depName: 'foo', updates: [{ newValue: '2.0.0' }] },
+              { depName: 'baz', updates: [] },
+            ],
+          },
+        ],
+      };
+
+      const res = await flattenUpdates(config, packageFiles);
+
+      expect(res).toHaveLength(3);
+      for (const update of res) {
+        expect(update).not.toHaveProperty('deps');
+      }
+      expect(packageFiles.npm[0].deps).toHaveLength(2);
+    });
+
     it('merges dependency managerData into package file managerData', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         npm: [

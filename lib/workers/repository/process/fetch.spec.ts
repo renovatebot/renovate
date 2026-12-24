@@ -31,6 +31,30 @@ describe('workers/repository/process/fetch', () => {
       });
     });
 
+    it('does not copy the package file deps into dependency configs', async () => {
+      lookupUpdates.mockResolvedValue(Result.ok({ updates: [], warnings: [] }));
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            packageFile: 'package.json',
+            deps: [
+              { depName: 'foo', packageName: 'foo', datasource: 'npm' },
+              { depName: 'bar', packageName: 'bar', datasource: 'npm' },
+            ],
+          },
+        ],
+      };
+
+      await fetchUpdates(config, packageFiles);
+
+      expect(lookupUpdates).toHaveBeenCalledTimes(2);
+      for (const [lookupConfig] of lookupUpdates.mock.calls) {
+        expect(lookupConfig).toMatchObject({ packageFile: 'package.json' });
+        expect(lookupConfig).not.toHaveProperty('deps');
+      }
+      expect(packageFiles.npm[0].deps).toHaveLength(2);
+    });
+
     it('handles ignored, skipped and disabled', async () => {
       config.ignoreDeps = ['abcd'];
       config.packageRules = [
