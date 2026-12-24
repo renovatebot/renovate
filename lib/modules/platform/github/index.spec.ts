@@ -22,6 +22,7 @@ import * as _git from '../../../util/git/index.ts';
 import type { CommitResult } from '../../../util/git/types.ts';
 import { setBaseUrl } from '../../../util/http/github.ts';
 import { toBase64 } from '../../../util/string.ts';
+import { initForkRepo } from '../fork-mode.ts';
 import { hashBody } from '../pr-body.ts';
 import type {
   CreatePRConfig,
@@ -1057,7 +1058,7 @@ describe('modules/platform/github/index', () => {
         full_name: 'forked/repo',
         default_branch: 'master',
       });
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'token',
         forkCreation: true,
@@ -1077,7 +1078,7 @@ describe('modules/platform/github/index', () => {
         login: 'forked',
       });
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: false,
@@ -1121,7 +1122,7 @@ describe('modules/platform/github/index', () => {
         default_branch: 'master',
         ssh_url: 'git@github.com:forked/repo.git',
       });
-      await github.initRepo({
+      await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'token',
         forkCreation: true,
@@ -1141,7 +1142,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 200, branch, true);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1156,7 +1157,7 @@ describe('modules/platform/github/index', () => {
       forkInitRepoMock(scope, repo, false, 200, branch);
       scope.get('/user').reply(404);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1169,7 +1170,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 404);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1182,7 +1183,7 @@ describe('modules/platform/github/index', () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, repo, false, 500);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1199,7 +1200,7 @@ describe('modules/platform/github/index', () => {
       });
       scope.post(`/repos/${repo}/forks`).reply(500);
       await expect(
-        github.initRepo({
+        initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -1211,7 +1212,7 @@ describe('modules/platform/github/index', () => {
     it('should update fork when using forkToken and forkOrg', async () => {
       const scope = httpMock.scope(githubApiHost);
       forkInitRepoMock(scope, 'some/repo', true);
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'true',
         forkCreation: true,
@@ -1233,7 +1234,7 @@ describe('modules/platform/github/index', () => {
       });
       scope.post('/repos/forked/repo/git/refs').reply(200);
       scope.patch('/repos/forked/repo').reply(200);
-      const config = await github.initRepo({
+      const config = await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'true',
         forkCreation: true,
@@ -1546,7 +1547,7 @@ describe('modules/platform/github/index', () => {
         full_name: 'forked/repo',
         default_branch: 'master',
       });
-      await github.initRepo({
+      await initForkRepo(github.forkMode, {
         repository: 'some/repo',
         forkToken: 'fork-token',
         forkCreation: true,
@@ -2035,7 +2036,7 @@ describe('modules/platform/github/index', () => {
           default_branch: 'master',
         });
         scope.get(pagePath(1)).reply(200, [renovatePr, otherPr]);
-        await github.initRepo({
+        await initForkRepo(github.forkMode, {
           repository: 'some/repo',
           renovateUsername: 'renovate-bot',
           forkToken: 'some-token',
@@ -4634,7 +4635,7 @@ describe('modules/platform/github/index', () => {
           default_branch: 'master',
         });
 
-        await github.initRepo({
+        await initForkRepo(github.forkMode, {
           repository: 'some/repo',
           forkToken: 'true',
           forkCreation: true,
@@ -7737,6 +7738,131 @@ describe('modules/platform/github/index', () => {
       );
 
       expect(res).toBeNull();
+    });
+  });
+
+  describe('forkMode', () => {
+    it('exposes the fork operations', () => {
+      expect(github.forkMode.listForks).toBeFunction();
+      expect(github.forkMode.getTokenOwner).toBeFunction();
+      expect(github.forkMode.createFork).toBeFunction();
+      expect(github.forkMode.setForkDefaultBranch).toBeFunction();
+    });
+
+    it('getTokenOwner returns the login of the token user', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.get('/user').reply(200, { login: 'forked' });
+      await expect(github.forkMode.getTokenOwner('t')).resolves.toBe('forked');
+    });
+
+    it('listForks maps forks to ForkRepo', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.get('/repos/some/repo/forks?per_page=100').reply(200, [
+        {
+          full_name: 'forked/repo',
+          owner: { login: 'forked' },
+          default_branch: 'master',
+          ssh_url: 'git@github.com:forked/repo.git',
+        },
+      ]);
+      await expect(
+        github.forkMode.listForks('t', 'some/repo'),
+      ).resolves.toEqual([
+        {
+          fullName: 'forked/repo',
+          owner: 'forked',
+          defaultBranch: 'master',
+          sshUrl: 'git@github.com:forked/repo.git',
+        },
+      ]);
+    });
+
+    it('createFork posts the fork request and maps the response', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/some/repo/forks', {
+          organization: 'forked',
+          name: 'some-_-repo',
+          default_branch_only: true,
+        })
+        .reply(200, {
+          full_name: 'forked/some-_-repo',
+          owner: { login: 'forked' },
+          default_branch: 'master',
+          ssh_url: 'git@github.com:forked/some-_-repo.git',
+        });
+      await expect(
+        github.forkMode.createFork('t', 'some/repo', {
+          forkOrg: 'forked',
+          name: 'some-_-repo',
+        }),
+      ).resolves.toEqual({
+        fullName: 'forked/some-_-repo',
+        owner: 'forked',
+        defaultBranch: 'master',
+        sshUrl: 'git@github.com:forked/some-_-repo.git',
+      });
+    });
+
+    it('setForkDefaultBranch creates the branch and sets it as default', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs', {
+          ref: 'refs/heads/master',
+          sha: 'abc123',
+        })
+        .reply(201, {});
+      scope
+        .patch('/repos/forked/repo', {
+          name: 'repo',
+          default_branch: 'master',
+        })
+        .reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Successfully changed default branch for fork',
+      );
+    });
+
+    it('setForkDefaultBranch warns and continues when the branch cannot be created', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope
+        .post('/repos/forked/repo/git/refs')
+        .reply(500, { message: 'Server Error' });
+      scope.patch('/repos/forked/repo').reply(200, {});
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: expect.anything() }),
+        'Could not create parent defaultBranch in fork',
+      );
+    });
+
+    it('setForkDefaultBranch warns and continues when the default branch cannot be set', async () => {
+      const scope = httpMock.scope(githubApiHost);
+      scope.post('/repos/forked/repo/git/refs').reply(201, {});
+      scope
+        .patch('/repos/forked/repo')
+        .reply(422, { message: 'Validation Failed' });
+      await github.forkMode.setForkDefaultBranch(
+        't',
+        { fullName: 'forked/repo', defaultBranch: 'main' },
+        'master',
+        'abc123',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: expect.anything() }),
+        'Could not set default branch',
+      );
     });
   });
 });
