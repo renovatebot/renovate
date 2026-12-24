@@ -25,9 +25,102 @@ describe('modules/manager/npm/extract/yarn', () => {
         '.pnp.loader.mjs',
       ]);
     });
+
+    it('adds the pnp data file only when inlining is disabled', () => {
+      const base = ['./.yarn/cache/', '.pnp.cjs', '.pnp.js', '.pnp.loader.mjs'];
+      expect(getZeroInstallPaths('pnpEnableInlining: false')).toEqual([
+        ...base,
+        './.pnp.data.json',
+      ]);
+      expect(getZeroInstallPaths('pnpEnableInlining: "0"')).toEqual([
+        ...base,
+        './.pnp.data.json',
+      ]);
+      expect(
+        getZeroInstallPaths(
+          'pnpEnableInlining: 0\npnpDataPath: .yarn/pnp.json',
+        ),
+      ).toEqual([...base, '.yarn/pnp.json']);
+      expect(getZeroInstallPaths('pnpEnableInlining: true')).toEqual(base);
+      expect(getZeroInstallPaths('pnpEnableInlining: no')).toEqual(base);
+      expect(getZeroInstallPaths('cacheFolder: .yarn')).not.toContain(
+        './.pnp.data.json',
+      );
+    });
   });
 
   describe('.getYarnLock()', () => {
+    it('parses descriptors and ranges of all kinds', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(
+        [
+          '__metadata:',
+          '  version: 8',
+          '  cacheKey: 10c0',
+          '',
+          '"@scope/pkg@npm:^1.0.0, @scope/pkg@npm:^1.1.0":',
+          '  version: 1.1.0',
+          '"alias@npm:real@^2.0.0":',
+          '  version: 2.0.0',
+          '"fsevents@patch:fsevents@npm%3A2.3.3#optional!builtin<compat/fsevents>::version=2.3.3&hash=df0bf1":',
+          '  version: 2.3.3',
+          '"pkg-a@workspace:packages/a":',
+          '  version: 0.0.0-use.local',
+          '"pkg-b@https://example.com/b.tgz#abc123::hash=1":',
+          '  version: 1.0.0',
+          '"pkg-c@git@github.com:a/c.git#commit=abc":',
+          '  version: 3.0.0',
+          '"pkg-d@npm:%5E1.0.0":',
+          '  version: 4.0.0',
+          '"pkg-e@npm:a::b::c":',
+          '  version: 5.0.0',
+          '"pkg-f":',
+          '  version: 6.0.0',
+          '"pkg-g@x#a#b":',
+          '  version: 7.0.0',
+          '',
+        ].join('\n'),
+      );
+      const res = await getYarnLock('package.json');
+      expect(res.isYarn1).toBeFalse();
+      expect(res.lockfileVersion).toBe(10);
+      expect(res.lockedVersions).toEqual({
+        '@scope/pkg@^1.0.0': '1.1.0',
+        '@scope/pkg@^1.1.0': '1.1.0',
+        'alias@real@^2.0.0': '2.0.0',
+        'fsevents@optional!builtin<compat/fsevents>': '2.3.3',
+        'pkg-a@packages/a': '0.0.0-use.local',
+        'pkg-b@abc123': '1.0.0',
+        'pkg-c@commit=abc': '3.0.0',
+        'pkg-d@^1.0.0': '4.0.0',
+        'pkg-e@a': '5.0.0',
+        'pkg-f@unknown': '6.0.0',
+        'pkg-g@a#b': '7.0.0',
+      });
+    });
+
+    it('ignores invalid descriptors and ranges', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(
+        [
+          '"@@scope/pkg@^1.0.0":',
+          '  version: 1.0.0',
+          '"pkg-a@unknown":',
+          '  version: 2.0.0',
+          '"not/valid@^1.0.0":',
+          '  version: 3.0.0',
+          '"pkg-b@^1.0.0%E0%A4%A":',
+          '  version: 4.0.0',
+          '"pkg-c@^1.0.0#a\\nb":',
+          '  version: 5.0.0',
+          '"pkg-d@^1.0.0":',
+          '  version: 6.0.0',
+          '',
+        ].join('\n'),
+      );
+      const res = await getYarnLock('package.json');
+      expect(res.isYarn1).toBeTrue();
+      expect(res.lockedVersions).toEqual({ 'pkg-d@^1.0.0': '6.0.0' });
+    });
+
     it('returns empty if exception parsing', async () => {
       fs.readLocalFile.mockResolvedValueOnce('abcd');
       const res = await getYarnLock('package.json');
