@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import { LooseArray } from '../../../../util/schema-utils/index.ts';
 import { MavenDatasource } from '../../../datasource/maven/index.ts';
 import { id as versioning } from '../../../versioning/gradle/index.ts';
 import type { PackageDependency } from '../../types.ts';
@@ -7,6 +8,7 @@ import {
   StringArrayFragment,
   StringFragment,
 } from './fragments.ts';
+import type { ResultFragment } from './types.ts';
 
 const artifactTag = 'artifact';
 const installTag = 'install';
@@ -76,12 +78,12 @@ const MavenInstallTarget = ExtensionTagFragment.extend({
   })),
 );
 
-export const RuleToMavenPackageDep = z.union([
+const RuleToMavenPackageDep = z.union([
   MavenArtifactTarget,
   MavenInstallTarget,
 ]);
 
-export function fillRegistryUrls(
+function fillRegistryUrls(
   packageDeps: PackageDependency[][],
 ): PackageDependency[] {
   const artifactRules: PackageDependency[] = [];
@@ -111,4 +113,14 @@ export function fillRegistryUrls(
   }
 
   return result;
+}
+
+// Maven dependencies cannot be extracted individually due to the dependency
+// between `artifact` and `install` extension tags.
+export function extractMavenDeps(
+  records: ResultFragment[],
+): PackageDependency[] {
+  return LooseArray(RuleToMavenPackageDep)
+    .transform(fillRegistryUrls)
+    .parse(records);
 }
