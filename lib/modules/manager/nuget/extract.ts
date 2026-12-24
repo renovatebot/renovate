@@ -15,6 +15,7 @@ import type {
 } from '../types.ts';
 import { extractMsbuildGlobalManifest } from './extract/global-manifest.ts';
 import { extractPackagesFromSingleCsharpFile } from './extract/single-csharp-file.ts';
+import { getTargetFrameworkConstraint } from './target-framework.ts';
 import type { DotnetToolsManifest, NugetPackageDependency } from './types.ts';
 import {
   applyRegistries,
@@ -225,8 +226,9 @@ export async function extractPackageFile(
 
   let deps: PackageDependency[] = [];
   let packageFileVersion: string | undefined;
+  let parsedXml: XmlDocument | undefined;
   try {
-    const parsedXml = new XmlDocument(content);
+    parsedXml = new XmlDocument(content);
     deps = extractDepsFromXml(parsedXml).map((dep) =>
       applyRegistries(dep, registries),
     );
@@ -235,11 +237,19 @@ export async function extractPackageFile(
     logger.debug({ err, packageFile }, `Failed to parse XML`);
   }
 
-  if (!deps.length) {
+  if (!parsedXml || !deps.length) {
     return null;
   }
 
   const res: PackageFileContent = { deps, packageFileVersion };
+  const targetFramework = await getTargetFrameworkConstraint(
+    packageFile,
+    parsedXml,
+  );
+  if (targetFramework) {
+    res.extractedConstraints = { '%targetFramework': targetFramework };
+    res.constraintsVersioning = { '%targetFramework': 'nuget' };
+  }
   const lockFileName = getSiblingFileName(packageFile, 'packages.lock.json');
   if (await localPathExists(lockFileName)) {
     res.lockFiles = [lockFileName];
