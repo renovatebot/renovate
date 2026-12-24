@@ -3,7 +3,6 @@ import type {
   GetObjectCommandInput,
   PutObjectCommandInput,
 } from '@aws-sdk/client-s3';
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
 import { outputCacheFile } from '../../../fs/index.ts';
@@ -14,7 +13,6 @@ import type { RepoCacheRecord } from '../schema.ts';
 import { RepoCacheBase } from './base.ts';
 
 export class RepoCacheS3 extends RepoCacheBase {
-  private readonly s3Client;
   private readonly bucket;
   private readonly dir;
 
@@ -23,7 +21,6 @@ export class RepoCacheS3 extends RepoCacheBase {
     const { Bucket, Key } = parseS3Url(url)!;
     this.dir = this.getCacheFolder(Key);
     this.bucket = Bucket;
-    this.s3Client = getS3Client();
   }
 
   async read(): Promise<string | null> {
@@ -33,9 +30,9 @@ export class RepoCacheS3 extends RepoCacheBase {
       Key: cacheFileName,
     };
     try {
-      const { Body: res } = await this.s3Client.send(
-        new GetObjectCommand(s3Params),
-      );
+      const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+      const s3Client = await getS3Client();
+      const { Body: res } = await s3Client.send(new GetObjectCommand(s3Params));
       if (res instanceof Readable) {
         logger.debug('RepoCacheS3.read() - success');
         return await streamToString(res);
@@ -65,7 +62,9 @@ export class RepoCacheS3 extends RepoCacheBase {
       ContentType: 'application/json',
     };
     try {
-      await this.s3Client.send(new PutObjectCommand(s3Params));
+      const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+      const s3Client = await getS3Client();
+      await s3Client.send(new PutObjectCommand(s3Params));
       if (GlobalConfig.get('repositoryCacheForceLocal')) {
         const cacheLocalFileName = getLocalCacheFileName(
           this.platform,

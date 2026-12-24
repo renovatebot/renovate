@@ -1,5 +1,4 @@
 import { Readable } from 'node:stream';
-import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { XmlDocument } from 'xmldoc';
 import {
   HOST_BLOCKED,
@@ -331,9 +330,10 @@ export async function downloadS3Protocol(
     return Result.err({ type: 'invalid-url' });
   }
 
-  return await Result.wrap(() => {
+  return await Result.wrap(async () => {
+    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
     const command = new GetObjectCommand(s3Url);
-    const client = getS3Client();
+    const client = await getS3Client();
     return client.send(command);
   })
     .transform(

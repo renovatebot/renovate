@@ -3,7 +3,6 @@ import type {
   GetObjectCommandOutput,
   S3ClientConfig,
 } from '@aws-sdk/client-s3';
-import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
@@ -102,7 +101,12 @@ async function getS3RepositoryData(
   s3Url: S3UrlParts,
   indexUrl: string,
 ): Promise<HelmRepository> {
-  const client = getS3Client(undefined, undefined, getS3Credentials(indexUrl));
+  const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+  const client = await getS3Client(
+    undefined,
+    undefined,
+    getS3Credentials(indexUrl),
+  );
 
   let res: GetObjectCommandOutput;
   try {

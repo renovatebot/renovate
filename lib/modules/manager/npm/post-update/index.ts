@@ -354,7 +354,7 @@ async function updateYarnOffline(
     // both files may exist, so check for .yarnrc.yml first
     if (yarnrcYml) {
       // Yarn 2 (offline cache and zero-installs)
-      const paths = getZeroInstallPaths(yarnrcYml);
+      const paths = await getZeroInstallPaths(yarnrcYml);
       resolvedPaths.push(...paths.map((p) => upath.join(lockFileDir, p)));
     } else if (yarnrc) {
       // Yarn 1 (offline mirror)

@@ -2,8 +2,8 @@ import { Buffer } from 'node:buffer';
 import type {
   GetCommentsForPullRequestOutput,
   ListRepositoriesOutput,
+  PullRequestStatusEnum,
 } from '@aws-sdk/client-codecommit';
-import { PullRequestStatusEnum } from '@aws-sdk/client-codecommit';
 import {
   PLATFORM_BAD_CREDENTIALS,
   REPOSITORY_EMPTY,
@@ -86,7 +86,7 @@ export async function initPlatform({
   }
 
   // If any of the below fails, it will throw an exception stopping the program.
-  client.buildCodeCommitClient();
+  await client.buildCodeCommitClient();
   // To check if we have permission to codecommit, throws exception if failed.
   await client.listRepositories();
 
@@ -179,10 +179,7 @@ export async function getPrList(): Promise<CodeCommitPr[]> {
       sourceBranch: prInfo.pullRequestTargets![0].sourceReference!,
       destinationCommit: prInfo.pullRequestTargets![0].destinationCommit!,
       sourceCommit: prInfo.pullRequestTargets![0].sourceCommit!,
-      state:
-        prInfo.pullRequestStatus === PullRequestStatusEnum.OPEN
-          ? 'open'
-          : 'closed',
+      state: prInfo.pullRequestStatus === 'OPEN' ? 'open' : 'closed',
       number: Number.parseInt(prId, 10),
       title: prInfo.title!,
       body: prInfo.description!,
@@ -244,10 +241,7 @@ export async function getPr(
   if (prInfo.pullRequestTargets![0].mergeMetadata?.isMerged) {
     prState = 'merged';
   } else {
-    prState =
-      prInfo.pullRequestStatus === PullRequestStatusEnum.OPEN
-        ? 'open'
-        : 'closed';
+    prState = prInfo.pullRequestStatus === 'OPEN' ? 'open' : 'closed';
   }
 
   return {
@@ -414,10 +408,8 @@ export async function updatePr({
     await client.updatePrTitle(`${prNo}`, title);
   }
 
-  const prStatusInput =
-    state === 'closed'
-      ? PullRequestStatusEnum.CLOSED
-      : PullRequestStatusEnum.OPEN;
+  const prStatusInput: PullRequestStatusEnum =
+    state === 'closed' ? 'CLOSED' : 'OPEN';
   // v8 ignore else -- TODO: add test #40625
   if (cachedPr?.state !== prStatusInput) {
     try {

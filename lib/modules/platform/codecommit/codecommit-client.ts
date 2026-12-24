@@ -1,4 +1,5 @@
 import type {
+  CodeCommitClient,
   CreatePullRequestApprovalRuleInput,
   CreatePullRequestApprovalRuleOutput,
   CreatePullRequestInput,
@@ -19,6 +20,7 @@ import type {
   ListRepositoriesOutput,
   PostCommentForPullRequestInput,
   PostCommentForPullRequestOutput,
+  PullRequestStatusEnum,
   RepositoryMetadata,
   UpdateCommentInput,
   UpdateCommentOutput,
@@ -29,24 +31,6 @@ import type {
   UpdatePullRequestTitleInput,
   UpdatePullRequestTitleOutput,
 } from '@aws-sdk/client-codecommit';
-import {
-  CodeCommitClient,
-  CreatePullRequestApprovalRuleCommand,
-  CreatePullRequestCommand,
-  DeleteCommentContentCommand,
-  GetCommentsForPullRequestCommand,
-  GetFileCommand,
-  GetPullRequestCommand,
-  GetRepositoryCommand,
-  ListPullRequestsCommand,
-  ListRepositoriesCommand,
-  PostCommentForPullRequestCommand,
-  PullRequestStatusEnum,
-  UpdateCommentCommand,
-  UpdatePullRequestDescriptionCommand,
-  UpdatePullRequestStatusCommand,
-  UpdatePullRequestTitleCommand,
-} from '@aws-sdk/client-codecommit';
 import { isString } from '@sindresorhus/is';
 import aws4 from 'aws4';
 import { REPOSITORY_UNINITIATED } from '../../../constants/error-messages.ts';
@@ -56,7 +40,8 @@ import { regEx } from '../../../util/regex.ts';
 
 let codeCommitClient: CodeCommitClient;
 
-export function buildCodeCommitClient(): void {
+export async function buildCodeCommitClient(): Promise<void> {
+  const { CodeCommitClient } = await import('@aws-sdk/client-codecommit');
   if (!codeCommitClient) {
     codeCommitClient = new CodeCommitClient({});
   }
@@ -70,6 +55,8 @@ export function buildCodeCommitClient(): void {
 export async function deleteComment(
   commentId: string,
 ): Promise<DeleteCommentContentOutput> {
+  const { DeleteCommentContentCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: DeleteCommentContentInput = {
     commentId,
   };
@@ -80,6 +67,8 @@ export async function deleteComment(
 export async function getPrComments(
   pullRequestId: string,
 ): Promise<GetCommentsForPullRequestOutput> {
+  const { GetCommentsForPullRequestCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: GetCommentsForPullRequestInput = {
     pullRequestId,
   };
@@ -91,6 +80,7 @@ export async function updateComment(
   commentId: string,
   content: string,
 ): Promise<UpdateCommentOutput> {
+  const { UpdateCommentCommand } = await import('@aws-sdk/client-codecommit');
   const input: UpdateCommentInput = {
     commentId,
     content,
@@ -106,6 +96,8 @@ export async function createPrComment(
   beforeCommitId: string,
   afterCommitId: string,
 ): Promise<PostCommentForPullRequestOutput> {
+  const { PostCommentForPullRequestCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: PostCommentForPullRequestInput = {
     pullRequestId,
     repositoryName,
@@ -153,6 +145,8 @@ export async function updatePrStatus(
   pullRequestId: string,
   pullRequestStatus: PullRequestStatusEnum,
 ): Promise<UpdatePullRequestStatusOutput> {
+  const { UpdatePullRequestStatusCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: UpdatePullRequestStatusInput = {
     pullRequestId,
     pullRequestStatus,
@@ -165,6 +159,8 @@ export async function updatePrTitle(
   prNo: string,
   title: string,
 ): Promise<UpdatePullRequestTitleOutput> {
+  const { UpdatePullRequestTitleCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: UpdatePullRequestTitleInput = {
     pullRequestId: `${prNo}`,
     title,
@@ -177,6 +173,8 @@ export async function updatePrDescription(
   pullRequestId: string,
   description: string,
 ): Promise<UpdatePullRequestDescriptionOutput> {
+  const { UpdatePullRequestDescriptionCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: UpdatePullRequestDescriptionInput = {
     pullRequestId,
     description,
@@ -192,6 +190,8 @@ export async function createPr(
   destinationReference: string,
   repositoryName: string | undefined,
 ): Promise<CreatePullRequestOutput> {
+  const { CreatePullRequestCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: CreatePullRequestInput = {
     title,
     description,
@@ -212,21 +212,24 @@ export async function getFile(
   filePath: string,
   commitSpecifier: string | undefined,
 ): Promise<GetFileOutput> {
+  const { GetFileCommand } = await import('@aws-sdk/client-codecommit');
   const input: GetFileInput = {
     repositoryName,
     filePath,
     commitSpecifier,
   };
-  const cmd: GetFileCommand = new GetFileCommand(input);
+  const cmd = new GetFileCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
 export async function listPullRequests(
   repositoryName: string,
 ): Promise<ListPullRequestsOutput> {
+  const { ListPullRequestsCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: ListPullRequestsInput = {
     repositoryName,
-    pullRequestStatus: PullRequestStatusEnum.OPEN,
+    pullRequestStatus: 'OPEN',
   };
 
   const cmd = new ListPullRequestsCommand(input);
@@ -236,6 +239,7 @@ export async function listPullRequests(
 export async function getRepositoryInfo(
   repository: string,
 ): Promise<GetRepositoryOutput> {
+  const { GetRepositoryCommand } = await import('@aws-sdk/client-codecommit');
   const input: GetRepositoryInput = {
     repositoryName: `${repository}`,
   };
@@ -246,6 +250,7 @@ export async function getRepositoryInfo(
 export async function getPr(
   pullRequestId: string,
 ): Promise<GetPullRequestOutput | undefined> {
+  const { GetPullRequestCommand } = await import('@aws-sdk/client-codecommit');
   const input: GetPullRequestInput = {
     pullRequestId,
   };
@@ -260,6 +265,8 @@ export async function getPr(
 }
 
 export async function listRepositories(): Promise<ListRepositoriesOutput> {
+  const { ListRepositoriesCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: ListRepositoriesInput = {};
   const cmd = new ListRepositoriesCommand(input);
   return await codeCommitClient.send(cmd);
@@ -269,6 +276,8 @@ export async function createPrApprovalRule(
   pullRequestId: string,
   approvalRuleContent: string,
 ): Promise<CreatePullRequestApprovalRuleOutput> {
+  const { CreatePullRequestApprovalRuleCommand } =
+    await import('@aws-sdk/client-codecommit');
   const input: CreatePullRequestApprovalRuleInput = {
     approvalRuleContent,
     approvalRuleName: 'Reviewers By Renovate',

@@ -1,5 +1,4 @@
 import { isString } from '@sindresorhus/is';
-import { miscUtils, structUtils } from '@yarnpkg/core';
 import { parseSyml } from '@yarnpkg/parsers';
 import { logger } from '../../../../logger/index.ts';
 import {
@@ -17,6 +16,7 @@ import type { Catalog, LockFile } from './types.ts';
 export async function getYarnLock(filePath: string): Promise<LockFile> {
   // TODO #22198
   const yarnLockRaw = (await readLocalFile(filePath, 'utf8'))!;
+  const { structUtils } = await import('@yarnpkg/core');
   try {
     const parsed = parseSyml(yarnLockRaw);
     const lockedVersions: Record<string, string> = {};
@@ -68,7 +68,10 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
   }
 }
 
-export function getZeroInstallPaths(yarnrcYml: string): string[] {
+export async function getZeroInstallPaths(
+  yarnrcYml: string,
+): Promise<string[]> {
+  const { miscUtils } = await import('@yarnpkg/core');
   // TODO: fix type #22198
   let conf: any;
   try {
@@ -95,7 +98,7 @@ export async function isZeroInstall(yarnrcYmlPath: string): Promise<boolean> {
   const yarnrcYml = await readLocalFile(yarnrcYmlPath, 'utf8');
   // v8 ignore else -- TODO: add test #40625
   if (isString(yarnrcYml)) {
-    const paths = getZeroInstallPaths(yarnrcYml);
+    const paths = await getZeroInstallPaths(yarnrcYml);
     for (const p of paths) {
       if (await localPathExists(getSiblingFileName(yarnrcYmlPath, p))) {
         logger.debug(`Detected Yarn zero-install in ${p}`);

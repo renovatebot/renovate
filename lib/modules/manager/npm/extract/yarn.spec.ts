@@ -11,14 +11,16 @@ vi.mock('../../../../util/fs/index.ts');
 
 describe('modules/manager/npm/extract/yarn', () => {
   describe('.getZeroInstallPaths()', () => {
-    it('normalizes the cache folder for prefix matching', () => {
-      expect(getZeroInstallPaths('cacheFolder: .yarn')).toEqual([
+    it('normalizes the cache folder for prefix matching', async () => {
+      await expect(getZeroInstallPaths('cacheFolder: .yarn')).resolves.toEqual([
         '.yarn/',
         '.pnp.cjs',
         '.pnp.js',
         '.pnp.loader.mjs',
       ]);
-      expect(getZeroInstallPaths('cacheFolder: .yarn/cache/')).toEqual([
+      await expect(
+        getZeroInstallPaths('cacheFolder: .yarn/cache/'),
+      ).resolves.toEqual([
         '.yarn/cache/',
         '.pnp.cjs',
         '.pnp.js',

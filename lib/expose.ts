@@ -20,6 +20,14 @@ export function prettier(): typeof import('prettier') {
 }
 
 /**
+ * return's rattler
+ */
+export function rattler(): typeof import('@baszalmstra/rattler') {
+  // use `require` to load the WASM module on first use from synchronous code
+  return require('@baszalmstra/rattler');
+}
+
+/**
  * return's openpgp
  */
 export async function openpgp(): Promise<typeof import('openpgp')> {

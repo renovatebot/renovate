@@ -1,6 +1,9 @@
-import type { Filter, Image } from '@aws-sdk/client-ec2';
-import { DescribeImagesCommand, EC2Client } from '@aws-sdk/client-ec2';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import type {
+  DescribeImagesCommand,
+  EC2Client,
+  Filter,
+  Image,
+} from '@aws-sdk/client-ec2';
 import { coerceArray } from '../../../util/array.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import * as hostRules from '../../../util/host-rules.ts';
@@ -47,7 +50,10 @@ export class AwsMachineImageDatasource extends Datasource {
     return 'Name' in config && 'Values' in config;
   }
 
-  private getEC2Client(config: AwsClientConfig): EC2Client {
+  private async getEC2Client(config: AwsClientConfig): Promise<EC2Client> {
+    const { EC2Client } = await import('@aws-sdk/client-ec2');
+    const { fromNodeProviderChain } =
+      await import('@aws-sdk/credential-providers');
     const { profile, region } = config;
     const { password, token, username } = hostRules.find({
       hostType: AwsMachineImageDatasource.id,
@@ -65,7 +71,10 @@ export class AwsMachineImageDatasource extends Datasource {
     });
   }
 
-  private getAmiFilterCommand(filter: Filter[]): DescribeImagesCommand {
+  private async getAmiFilterCommand(
+    filter: Filter[],
+  ): Promise<DescribeImagesCommand> {
+    const { DescribeImagesCommand } = await import('@aws-sdk/client-ec2');
     return new DescribeImagesCommand({
       Filters: filter,
     });
@@ -91,8 +100,8 @@ export class AwsMachineImageDatasource extends Datasource {
     serializedAmiFilter: string,
   ): Promise<Image[]> {
     const [amiFilter, clientConfig] = this.loadConfig(serializedAmiFilter);
-    const amiFilterCmd = this.getAmiFilterCommand(amiFilter);
-    const ec2Client = this.getEC2Client(clientConfig);
+    const amiFilterCmd = await this.getAmiFilterCommand(amiFilter);
+    const ec2Client = await this.getEC2Client(clientConfig);
     const matchingImages = await ec2Client.send(amiFilterCmd);
     matchingImages.Images = coerceArray(matchingImages.Images);
     return matchingImages.Images.sort((image1, image2) => {

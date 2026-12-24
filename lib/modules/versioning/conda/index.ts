@@ -1,14 +1,25 @@
-import { Version, VersionSpec } from '@baszalmstra/rattler';
+import type { Version, VersionSpec } from '@baszalmstra/rattler';
 import type { SemVer } from 'semver';
 
+import { rattler } from '../../../expose.ts';
 import type { RangeStrategy } from '../../../types/versioning.ts';
 import { regEx } from '../../../util/regex.ts';
 import * as pep440 from '../pep440/index.ts';
 import type { NewValueConfig, VersioningApi } from '../types.ts';
 
+function newVersionObj(v: string): Version {
+  const { Version } = rattler();
+  return new Version(v);
+}
+
+function newVersionSpec(s: string): VersionSpec {
+  const { VersionSpec } = rattler();
+  return new VersionSpec(s);
+}
+
 function parse(v: string): Version | null {
   try {
-    return new Version(v);
+    return newVersionObj(v);
   } catch {
     return null;
   }
@@ -28,7 +39,7 @@ export const supportedRangeStrategies: RangeStrategy[] = [
 
 function isValidVersion(s: string): boolean {
   try {
-    new Version(s);
+    newVersionObj(s);
     return true;
   } catch {
     return false;
@@ -37,7 +48,7 @@ function isValidVersion(s: string): boolean {
 
 function isValidVersionSpec(s: string): boolean {
   try {
-    new VersionSpec(s);
+    newVersionSpec(s);
     return true;
   } catch {
     return false;
@@ -50,7 +61,7 @@ function isValid(input: string): boolean {
 
 function matches(version: string, range: string): boolean {
   try {
-    return new VersionSpec(range).matches(new Version(version));
+    return newVersionSpec(range).matches(newVersionObj(version));
   } catch {
     return false;
   }
@@ -84,7 +95,7 @@ function getNewValue({
     return null;
   }
 
-  const normalizedCurrentValue = new VersionSpec(currentValue).toString();
+  const normalizedCurrentValue = newVersionSpec(currentValue).toString();
 
   // it's valid range spec in conda to write `3.12.*`, translate to pep440 `==3.12.*`
   if (regEx(/^(?:\d+\.)+\*$/).test(normalizedCurrentValue)) {
@@ -110,7 +121,7 @@ function getNewValue({
 }
 
 function sortVersions(version: string, other: string): number {
-  return new Version(version).compare(new Version(other));
+  return newVersionObj(version).compare(newVersionObj(other));
 }
 
 function equals(version: string, other: string): boolean {
@@ -152,11 +163,11 @@ function getSatisfyingVersion(
   versions: string[],
   range: string,
 ): string | null {
-  const spec = new VersionSpec(range);
+  const spec = newVersionSpec(range);
 
   const satisfiedVersions = versions
     .map((v) => {
-      return [new Version(v), v] as const;
+      return [newVersionObj(v), v] as const;
     })
     .filter(([v, _raw]) => spec.matches(v))
     .sort((a, b) => {
@@ -174,11 +185,11 @@ function minSatisfyingVersion(
   versions: string[],
   range: string,
 ): string | null {
-  const spec = new VersionSpec(range);
+  const spec = newVersionSpec(range);
 
   const satisfiedVersions = versions
     .map((v) => {
-      return [new Version(v), v] as const;
+      return [newVersionObj(v), v] as const;
     })
     .filter(([v, _raw]) => spec.matches(v))
     .sort((a, b) => {

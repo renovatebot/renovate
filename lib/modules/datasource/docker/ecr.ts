@@ -1,5 +1,4 @@
 import type { ECRClientConfig } from '@aws-sdk/client-ecr';
-import { ECR } from '@aws-sdk/client-ecr';
 import { logger } from '../../../logger/index.ts';
 import type { HostRule } from '../../../types/index.ts';
 import type { HttpError } from '../../../util/http/index.ts';
@@ -35,6 +34,7 @@ export async function getECRAuthToken(
     };
   }
 
+  const { ECR } = await import('@aws-sdk/client-ecr');
   const ecr = new ECR(config);
   try {
     const data = await ecr.getAuthorizationToken({});

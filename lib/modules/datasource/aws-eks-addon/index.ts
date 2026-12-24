@@ -1,5 +1,4 @@
-import { DescribeAddonVersionsCommand, EKSClient } from '@aws-sdk/client-eks';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import type { EKSClient } from '@aws-sdk/client-eks';
 import { isTruthy } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
@@ -34,12 +33,15 @@ export class AwsEKSAddonDataSource extends Datasource {
 
     const filter = res.data;
 
+    const { DescribeAddonVersionsCommand } =
+      await import('@aws-sdk/client-eks');
     const cmd = new DescribeAddonVersionsCommand({
       kubernetesVersion: filter.kubernetesVersion,
       addonName: filter.addonName,
       maxResults: 1,
     });
-    const response = await this.getClient(filter).send(cmd);
+    const client = await this.getClient(filter);
+    const response = await client.send(cmd);
     const addons = coerceArray(response.addons);
     return {
       releases: addons
@@ -76,7 +78,13 @@ export class AwsEKSAddonDataSource extends Datasource {
     );
   }
 
-  private getClient({ region, profile }: EksAddonsFilter): EKSClient {
+  private async getClient({
+    region,
+    profile,
+  }: EksAddonsFilter): Promise<EKSClient> {
+    const { EKSClient } = await import('@aws-sdk/client-eks');
+    const { fromNodeProviderChain } =
+      await import('@aws-sdk/credential-providers');
     const clientKey = `${region ?? 'default'}#${profile ?? 'default'}`;
     if (!(clientKey in this.clients)) {
       const { password, token, username } = hostRules.find({
