@@ -522,6 +522,102 @@ describe('modules/manager/pep621/extract', () => {
       ]);
     });
 
+    it('should extract dependencies from hatch build targets and hooks', async () => {
+      const content = codeBlock`
+        [project]
+        name = "test"
+
+        [tool.hatch.build]
+        dependencies = ["foo==1.0.0"]
+
+        [tool.hatch.build.hooks.vcs]
+        dependencies = ["hatch-vcs>=0.4"]
+
+        [tool.hatch.build.targets.wheel]
+        dependencies = ["bar==2.0.0"]
+
+        [tool.hatch.build.targets.wheel.hooks.custom]
+        dependencies = ["baz==3.0.0"]
+
+        [tool.hatch.build.targets.sdist]
+        exclude = ["/tests"]
+
+        [tool.hatch.build.targets.sdist.hooks.empty]
+      `;
+
+      const result = await extractPackageFile(content, 'pyproject.toml');
+
+      expect(result?.deps).toEqual([
+        {
+          currentValue: '==1.0.0',
+          currentVersion: '1.0.0',
+          datasource: 'pypi',
+          depName: 'foo',
+          depType: 'tool.hatch.build',
+          packageName: 'foo',
+        },
+        {
+          currentValue: '>=0.4',
+          datasource: 'pypi',
+          depName: 'hatch-vcs',
+          depType: 'tool.hatch.build.hooks.vcs',
+          packageName: 'hatch-vcs',
+        },
+        {
+          currentValue: '==2.0.0',
+          currentVersion: '2.0.0',
+          datasource: 'pypi',
+          depName: 'bar',
+          depType: 'tool.hatch.build.targets.wheel',
+          packageName: 'bar',
+        },
+        {
+          currentValue: '==3.0.0',
+          currentVersion: '3.0.0',
+          datasource: 'pypi',
+          depName: 'baz',
+          depType: 'tool.hatch.build.targets.wheel.hooks.custom',
+          packageName: 'baz',
+        },
+      ]);
+    });
+
+    it('should skip invalid hatch build tables', async () => {
+      const content = codeBlock`
+        [project]
+        name = "test"
+        dependencies = ["requests==2.30.0"]
+
+        [tool.hatch.envs.default]
+        dependencies = ["pytest==8.0.0"]
+
+        [tool.hatch.build]
+        hooks = "invalid"
+        targets = "invalid"
+      `;
+
+      const result = await extractPackageFile(content, 'pyproject.toml');
+
+      expect(result?.deps).toEqual([
+        {
+          currentValue: '==2.30.0',
+          currentVersion: '2.30.0',
+          datasource: 'pypi',
+          depName: 'requests',
+          depType: 'project.dependencies',
+          packageName: 'requests',
+        },
+        {
+          currentValue: '==8.0.0',
+          currentVersion: '8.0.0',
+          datasource: 'pypi',
+          depName: 'pytest',
+          depType: 'tool.hatch.envs.default',
+          packageName: 'pytest',
+        },
+      ]);
+    });
+
     it('should extract project version', async () => {
       const content = codeBlock`
         [project]
