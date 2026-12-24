@@ -490,6 +490,208 @@ describe('modules/platform/azure/azure-helper', () => {
     });
   });
 
+  describe('getMergeMethod with overlapping policies', () => {
+    const repoId = 'repo-id';
+    const branchRef = 'refs/heads/main';
+
+    function policy(
+      strategy: 'allowSquash' | 'allowRebase',
+      ...scope: Record<string, string | null>[]
+    ): PolicyConfiguration {
+      return partial<PolicyConfiguration>({
+        settings: { [strategy]: true, scope },
+      });
+    }
+
+    function mockPolicies(policies: PolicyConfiguration[]): void {
+      azureApi.policyApi.mockResolvedValueOnce(
+        partial<IPolicyApi>({
+          getPolicyConfigurations: vi.fn().mockResolvedValue(policies),
+        }),
+      );
+    }
+
+    it('prefers a repository policy over a project-wide default branch policy listed first', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+        policy('allowRebase', {
+          matchKind: 'Exact',
+          refName: branchRef,
+          repositoryId: repoId,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('prefers a repository default branch policy over a project-wide exact policy', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'Exact',
+          refName: branchRef,
+          repositoryId: null,
+        }),
+        policy('allowRebase', {
+          matchKind: 'DefaultBranch',
+          repositoryId: repoId,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('ranks a policy with several scopes by its most specific scope', async () => {
+      mockPolicies([
+        policy('allowRebase', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: repoId,
+        }),
+        policy(
+          'allowSquash',
+          { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+          { matchKind: 'DefaultBranch', repositoryId: null },
+        ),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
+    });
+
+    it('prefers an exact policy over a prefix policy at the same level', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: null,
+        }),
+        policy('allowRebase', {
+          matchKind: 'Exact',
+          refName: 'refs/heads/release/1',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', 'refs/heads/release/1'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('prefers the longest matching prefix', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: repoId,
+        }),
+        policy('allowRebase', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/release/',
+          repositoryId: repoId,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', 'refs/heads/release/1'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('ignores an exact policy for another branch', async () => {
+      mockPolicies([
+        policy('allowRebase', {
+          matchKind: 'Exact',
+          refName: 'refs/heads/other',
+          repositoryId: repoId,
+        }),
+        policy('allowSquash', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
+    });
+
+    it('uses a strategy that every matching policy allows', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          settings: {
+            allowSquash: true,
+            allowRebase: true,
+            scope: [
+              { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+            ],
+          },
+        }),
+        policy('allowRebase', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
+    it('ignores disabled policies', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          isEnabled: false,
+          settings: {
+            allowRebase: true,
+            scope: [
+              { matchKind: 'Exact', refName: branchRef, repositoryId: repoId },
+            ],
+          },
+        }),
+        policy('allowSquash', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Squash);
+    });
+
+    it('uses no fast-forward when the matching policy allows no strategy', async () => {
+      mockPolicies([
+        partial<PolicyConfiguration>({
+          settings: {
+            allowSquash: false,
+            scope: [{ matchKind: 'DefaultBranch', repositoryId: null }],
+          },
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef, 'main'),
+      ).resolves.toBe(GitPullRequestMergeStrategy.NoFastForward);
+    });
+
+    it('ranks a policy by its most specific matching scope', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'Prefix',
+          refName: 'refs/heads/',
+          repositoryId: null,
+        }),
+        policy(
+          'allowRebase',
+          { matchKind: 'Exact', refName: branchRef, repositoryId: 'other' },
+          { matchKind: 'Prefix', refName: 'refs/heads/ma', repositoryId: null },
+        ),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(repoId, 'project', branchRef),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+  });
+
   describe('getPolicyEvaluations', () => {
     it('should get the policy evaluations for a pull request', async () => {
       const policyEvaluations = [{ status: 2 }];
