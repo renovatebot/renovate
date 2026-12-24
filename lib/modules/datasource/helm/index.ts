@@ -9,7 +9,7 @@ import { ExternalHostError } from '../../../types/errors/external-host-error.ts'
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import * as hostRules from '../../../util/host-rules.ts';
-import { isForbidden } from '../../../util/http/status.ts';
+import { isForbidden, isNotModified } from '../../../util/http/status.ts';
 import type { S3UrlParts } from '../../../util/s3.ts';
 import { getS3Client, parseS3Url } from '../../../util/s3.ts';
 import { streamToString } from '../../../util/streams.ts';
@@ -20,6 +20,14 @@ import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { HelmRepository } from './schema.ts';
 
+const defaultRepository = 'https://charts.helm.sh/stable';
+
+interface CachedIndex {
+  repository: HelmRepository;
+  etag?: string;
+  lastModified?: string;
+}
+
 export class HelmDatasource extends Datasource {
   static readonly id = 'helm';
 
@@ -28,7 +36,7 @@ export class HelmDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://charts.helm.sh/stable'];
+    return [defaultRepository];
   }
 
   override readonly defaultConfig = {
@@ -66,7 +74,47 @@ export class HelmDatasource extends Datasource {
     return val;
   }
 
-  getRepositoryData(helmRepository: string): Promise<HelmRepository> {
+  private async refreshDefaultIndex(
+    previous?: CachedIndex,
+  ): Promise<CachedIndex> {
+    const headers: Record<string, string> = {};
+    if (previous?.etag) {
+      headers['If-None-Match'] = previous.etag;
+    }
+    if (previous?.lastModified) {
+      headers['If-Modified-Since'] = previous.lastModified;
+    }
+    try {
+      const res = await this.http.getText(`${defaultRepository}/index.yaml`, {
+        headers,
+        memCache: false,
+      });
+      if (previous && isNotModified(res)) {
+        return previous;
+      }
+      return {
+        repository: parseSingleYaml(res.body, { customSchema: HelmRepository }),
+        etag: res.headers.etag,
+        lastModified: res.headers['last-modified'],
+      };
+    } catch (err) {
+      this.handleGenericErrors(err);
+    }
+  }
+
+  async getRepositoryData(helmRepository: string): Promise<HelmRepository> {
+    if (ensureTrailingSlash(helmRepository) === `${defaultRepository}/`) {
+      const index = await withCache<CachedIndex>(
+        {
+          namespace: 'datasource-helm',
+          key: 'default-repository-index',
+          revalidate: true,
+          public: true,
+        },
+        (_ctx, previous) => this.refreshDefaultIndex(previous),
+      );
+      return index.repository;
+    }
     return withCache(
       {
         namespace: `datasource-${HelmDatasource.id}`,
