@@ -7,10 +7,16 @@ vi.mock('fs-extra', async () =>
 );
 
 import { codeBlock } from 'common-tags';
+import { fs as memfs } from 'memfs';
 import { Fixtures } from '~test/fixtures.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type { LockFile } from './types.ts';
-import { composeLockFile, loadPackageJson, parseLockFile } from './utils.ts';
+import {
+  composeLockFile,
+  loadPackageJson,
+  parseLockFile,
+  withNpmrcHostRules,
+} from './utils.ts';
 
 describe('modules/manager/npm/utils', () => {
   describe('parseLockFile', () => {
@@ -123,6 +129,31 @@ describe('modules/manager/npm/utils', () => {
       Fixtures.mock({ '/bad/package.json': '{ invalid json' });
       const pkg = await loadPackageJson('/bad');
       expect(pkg).toStrictEqual({});
+    });
+  });
+
+  describe('withNpmrcHostRules', () => {
+    beforeEach(() => {
+      Fixtures.reset();
+      GlobalConfig.set({ localDir: '/', cacheDir: '/tmp/cache' });
+    });
+
+    it('restores the bytes of an .npmrc that is not UTF-8', async () => {
+      const original = Buffer.from(
+        '# configuración\nsave-exact=true\n',
+        'latin1',
+      );
+      Fixtures.mock({ '/repo/.npmrc': original });
+
+      await withNpmrcHostRules(
+        'repo',
+        ['//registry.example.com/:_authToken=token'],
+        () => Promise.resolve(),
+      );
+
+      await expect(memfs.promises.readFile('/repo/.npmrc')).resolves.toEqual(
+        original,
+      );
     });
   });
 });
