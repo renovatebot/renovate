@@ -845,6 +845,61 @@ describe('modules/manager/mise/extract', () => {
       });
     });
 
+    it('extracts forgejo backend tools from Codeberg and a custom server', async () => {
+      const content = codeBlock`
+        [tools]
+        "forgejo:forgejo/forgejo" = "17.0.0"
+        "forgejo:forgejo/runner" = { version = "13.2.0", api_url = "https://code.forgejo.org/api/v1" }
+        "forgejo:org/tool[version_prefix=v, api_url=https://git.example.org/api/v1]" = "1.0.0"
+      `;
+
+      const result = await extractPackageFile(content, miseFilename);
+
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'forgejo:forgejo/forgejo',
+          packageName: 'forgejo/forgejo',
+          datasource: 'forgejo-releases',
+          registryUrls: ['https://codeberg.org'],
+          currentValue: '17.0.0',
+        },
+        {
+          packageName: 'forgejo/runner',
+          registryUrls: ['https://code.forgejo.org'],
+          currentValue: '13.2.0',
+        },
+        {
+          packageName: 'org/tool',
+          registryUrls: ['https://git.example.org'],
+        },
+      ]);
+    });
+
+    it('skips invalid Forgejo URLs without losing other tools', async () => {
+      const content = codeBlock`
+        [tools]
+        "forgejo:org/bad" = { version = "1.0.0", api_url = false }
+        "forgejo:org/path" = { version = "1.0.0", api_url = "/api/v1" }
+        "forgejo:org/missing[api_url]" = "1.0.0"
+        "forgejo:org/equal[api_url=https://example.org/team=a/api/v1]" = "1.0.0"
+        "forgejo:org/tool[api_url=https://old.example.org/api/v1]" = { version = "1.0.0", api_url = "https://example.org:8443/git/api/v1/" }
+      `;
+      const result = await extractPackageFile(content, miseFilename);
+      expect(result?.deps).toMatchObject([
+        { packageName: 'org/bad', skipReason: 'unsupported-url' },
+        { packageName: 'org/path', skipReason: 'unsupported-url' },
+        { packageName: 'org/missing', skipReason: 'unsupported-url' },
+        {
+          packageName: 'org/equal',
+          registryUrls: ['https://example.org/team=a'],
+        },
+        {
+          packageName: 'org/tool',
+          registryUrls: ['https://example.org:8443/git'],
+        },
+      ]);
+    });
+
     it('extracts gitlab backend tools', async () => {
       const content = codeBlock`
       [tools]
@@ -1729,6 +1784,28 @@ describe('modules/manager/mise/extract', () => {
         allowedVersions: '/^(?:\\x76)?2(?:\\.|-|\\+|$)/',
         currentValue: '2',
         lockedVersion: '2.64.0',
+      });
+    });
+
+    it('allows v-prefixed Forgejo releases with api_url in the tool name', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        [[tools."forgejo:forgejo/runner"]]
+        version = "13.2.0"
+      `);
+      const content = codeBlock`
+        [tools]
+        "forgejo:forgejo/runner[api_url=https://code.forgejo.org/api/v1]" = "13"
+      `;
+
+      const result = await extractPackageFile(content, 'mise.toml');
+
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'forgejo:forgejo/runner',
+        registryUrls: ['https://code.forgejo.org'],
+        allowedVersions: '/^(?:\\x76)?13(?:\\.|-|\\+|$)/',
+        currentValue: '13',
+        lockedVersion: '13.2.0',
+        isLockfileOnly: true,
       });
     });
 

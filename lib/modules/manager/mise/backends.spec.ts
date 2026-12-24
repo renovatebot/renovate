@@ -3,6 +3,7 @@ import {
   createCargoToolConfig,
   createCondaToolConfig,
   createDotnetToolConfig,
+  createForgejoToolConfig,
   createGemToolConfig,
   createGithubToolConfig,
   createGitlabToolConfig,
@@ -105,6 +106,41 @@ describe('modules/manager/mise/backends', () => {
       expect(createDotnetToolConfig('GitVersion.Tool')).toStrictEqual({
         packageName: 'GitVersion.Tool',
         datasource: 'nuget',
+      });
+    });
+  });
+
+  describe('createForgejoToolConfig()', () => {
+    it.each([
+      '',
+      'file:///git',
+      'https://user@example.com',
+      'https://:pass@example.com',
+      'https://example.com/api/v1?query=1',
+      'https://example.com/api/v1#fragment',
+      'https://example.com/api/v1?',
+      'https://example.com/api/v1#',
+    ])('skips unsupported API URL %s', (apiUrl) => {
+      expect(
+        createForgejoToolConfig('org/tool', '1.0.0', { api_url: apiUrl }),
+      ).toStrictEqual({
+        packageName: 'org/tool',
+        skipReason: 'unsupported-url',
+      });
+    });
+
+    it('preserves the server subpath and escapes the version prefix', () => {
+      const config = createForgejoToolConfig('org/tool', '1.0.0', {
+        api_url: 'https://example.com/git/api/v1/',
+        version_prefix: 'release-',
+      });
+
+      expect(config).toStrictEqual({
+        packageName: 'org/tool',
+        datasource: 'forgejo-releases',
+        currentValue: '1.0.0',
+        registryUrls: ['https://example.com/git'],
+        extractVersion: '^\\x72elease\\x2d(?<version>.+)',
       });
     });
   });

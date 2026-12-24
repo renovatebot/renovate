@@ -11,6 +11,7 @@ import type { ConstraintName, ToolName } from '../../../util/exec/types.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
+import { ForgejoReleasesDatasource } from '../../datasource/forgejo-releases/index.ts';
 import { GithubReleasesDatasource } from '../../datasource/github-releases/index.ts';
 import { JavaVersionDatasource } from '../../datasource/java-version/index.ts';
 import { NodeVersionDatasource } from '../../datasource/node-version/index.ts';
@@ -25,6 +26,7 @@ import {
   createCargoToolConfig,
   createCondaToolConfig,
   createDotnetToolConfig,
+  createForgejoToolConfig,
   createGemToolConfig,
   createGithubToolConfig,
   createGitlabToolConfig,
@@ -245,7 +247,10 @@ function parseOptions(
 ): MiseToolOptions {
   const options = isNonEmptyString(optionsInName)
     ? Object.fromEntries(
-        optionsInName.split(',').map((option) => option.split('=', 2)),
+        optionsInName.split(',').map((option) => {
+          const [key, ...value] = option.split('=');
+          return [key.trim(), value.join('=')];
+        }),
       )
     : {};
   // Options in toolOptions will override options in the tool name
@@ -319,6 +324,8 @@ function getToolConfig(
       return createCondaToolConfig(toolName);
     case 'dotnet':
       return createDotnetToolConfig(toolName);
+    case 'forgejo':
+      return createForgejoToolConfig(toolName, version, toolOptions);
     case 'gem':
       return createGemToolConfig(toolName);
     case 'github':
@@ -430,6 +437,7 @@ function getSelectorConfig(
   if (effectivePrefix) {
     prefixPattern = `(?:${RegExp.escape(effectivePrefix)})?`;
   } else if (
+    datasource === ForgejoReleasesDatasource.id ||
     datasource === GithubReleasesDatasource.id ||
     datasource === NodeVersionDatasource.id
   ) {

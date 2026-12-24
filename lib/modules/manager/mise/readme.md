@@ -234,6 +234,8 @@ Renovate's `mise` manager supports the following [backends](https://mise.jdx.dev
 - [`aqua`](https://mise.jdx.dev/dev-tools/backends/aqua.html)
 - [`cargo`](https://mise.jdx.dev/dev-tools/backends/cargo.html)
 - [`conda`](https://mise.jdx.dev/dev-tools/backends/conda.html)
+- [`forgejo`](https://mise.jdx.dev/dev-tools/backends/forgejo.html) defaults to Codeberg.
+  For other servers, set `api_url`, for example `"forgejo:forgejo/runner" = { version = "13.2.0", api_url = "https://code.forgejo.org/api/v1" }`.
 - [`gem`](https://mise.jdx.dev/dev-tools/backends/gem.html)
 - [`github`](https://mise.jdx.dev/dev-tools/backends/github.html)
 - [`gitlab`](https://mise.jdx.dev/dev-tools/backends/gitlab.html)
