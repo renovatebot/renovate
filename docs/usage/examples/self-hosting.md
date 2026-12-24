@@ -454,6 +454,9 @@ If your environment uses an HTTP proxy configured via environment variables (`HT
 
 In some cases, you may need to adjust the `NO_PROXY` variable if Renovate encounters network or TLS errors when accessing internal or excluded domains.
 
+If `HTTP_PROXY` or `HTTPS_PROXY` is set to a value that is not an `http://` or `https://` URL, such as `socks5://proxy:1080` or `proxy:8080`, Renovate logs a warning that names the variable.
+Renovate v46 will stop at startup on such a value instead.
+
 Renovate uses the [global-agent](https://github.com/gajus/global-agent) library to manage proxy connections.
 
 To exclude a domain and all its subdomains, you must use a wildcard — for example:
