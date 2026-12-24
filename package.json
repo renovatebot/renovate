@@ -339,7 +339,7 @@
     "tsdown": "0.23.10",
     "tsrs": "7.1.0-rc.5",
     "type-fest": "5.10.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "unified": "11.0.5",
     "vite": "catalog:",
     "vitest": "5.1.2",
