@@ -1565,6 +1565,67 @@ describe('workers/repository/process/vulnerabilities', () => {
       expect(config.packageRules).toHaveLength(0);
     });
 
+    it('creates vulnerability alert for sbt package using its Maven coordinates', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        sbt: [
+          {
+            deps: [
+              {
+                depName: 'com.typesafe.akka:akka-http-core',
+                packageName: 'com.typesafe.akka:akka-http-core_2.13',
+                currentValue: '10.2.0',
+                datasource: 'sbt-package',
+              },
+            ],
+            packageFile: 'build.sbt',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          id: 'GHSA-3hw2-h67c-wq66',
+          modified: '',
+          aliases: ['CVE-2021-42697'],
+          affected: [
+            {
+              package: {
+                name: 'com.typesafe.akka:akka-http-core_2.13',
+                ecosystem: 'Maven',
+                purl: 'pkg:maven/com.typesafe.akka/akka-http-core_2.13',
+              },
+              ranges: [
+                {
+                  type: 'ECOSYSTEM',
+                  events: [{ introduced: '10.2.0-M1' }, { fixed: '10.2.7' }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'com.typesafe.akka:akka-http-core_2.13',
+      );
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['sbt-package'],
+          matchPackageNames: ['com.typesafe.akka:akka-http-core_2.13'],
+          versioning: 'ivy',
+          allowedVersions: '[10.2.7,)',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
     it('does not apply go stdlib toolchain remediation to the module go directive', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         gomod: [
