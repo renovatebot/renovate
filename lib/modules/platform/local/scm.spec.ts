@@ -83,7 +83,11 @@ describe('modules/platform/local/scm', () => {
 
       await expect(localFs.getFileList()).resolves.toHaveLength(2);
       await expect(localFs.getFileList()).resolves.toHaveLength(2);
-      expect(glob).toHaveBeenCalledOnce();
+      expect(glob).toHaveBeenCalledExactlyOnceWith('**', {
+        dot: true,
+        nodir: true,
+        posix: true,
+      });
     });
 
     it('should return file list using git', async () => {
