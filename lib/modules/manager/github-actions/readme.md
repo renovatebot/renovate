@@ -109,6 +109,7 @@ Local composite actions are still regenerated, as they can be transitive depende
   <br><br>
   This also applies if your organization or repository enables the [_Require actions to be pinned to a full-length commit SHA_](https://github.blog/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/) policy, found in your Actions settings: the lockfile satisfies the policy for onboarded workflows.
   Same-repository composite actions referenced with `uses: $/...` keep their digest pins.
+  Reusable workflow calls (`jobs.<id>.uses`) are not covered by `actions.lock` and keep their digest pins as well.
 
 Renovate pins the version of the `actions-lock` extension to provide deterministic updates, which is then bumped in a later Renovate release.
 
