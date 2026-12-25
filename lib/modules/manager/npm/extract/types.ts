@@ -108,6 +108,8 @@ export interface YarnManagerDataMinimalAgeGate extends YarnMinimalAgeGateSetting
   hasNpmPreapprovedPackages?: boolean;
   /** The Yarn constraint of the root `package.json` of the lock file */
   yarnConstraint?: string;
+  /** The exact Yarn version which runs for the lock file, from the `yarnPath` release of the `.yarnrc.yml` or the `packageManager` field, which takes precedence over `yarnConstraint` */
+  yarnVersion?: string;
 }
 
 /**
@@ -115,6 +117,8 @@ export interface YarnManagerDataMinimalAgeGate extends YarnMinimalAgeGateSetting
  */
 export interface YarnrcMinimalAgeGateSettings extends YarnMinimalAgeGateSettings {
   npmPreapprovedPackages?: string[];
+  /** The version in the file name of the `yarnPath` release, like `4.5.1` for `.yarn/releases/yarn-4.5.1.cjs` */
+  yarnPathVersion?: string;
 }
 
 /**

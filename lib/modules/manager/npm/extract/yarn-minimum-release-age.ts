@@ -1,5 +1,6 @@
 import { isNumber, isString } from '@sindresorhus/is';
 import semver from 'semver';
+import upath from 'upath';
 import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
 import {
@@ -19,8 +20,10 @@ import type {
 } from '../../types.ts';
 import { resolveToolConstraint } from '../../util.ts';
 import { DAY_MS, MINUTE_MS } from '../constants.ts';
-import { YarnrcMinimalAgeGate } from '../schema.ts';
+import { getPackageManagerVersion } from '../post-update/utils.ts';
+import { type PackageJson, YarnrcMinimalAgeGate } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
+import { loadPackageJson } from '../utils.ts';
 import type {
   YarnMinimalAgeGateSettings,
   YarnPreapprovedPackage,
@@ -45,6 +48,11 @@ const durationUnitMs: Record<string, number> = {
   w: 7 * DAY_MS,
 };
 const durationRegex = regEx(/^(?<num>\d*\.?\d+)(?<unit>ms|s|m|h|d|w)?$/);
+
+// the version in the file name of a `yarnPath` release like `yarn-4.5.1.cjs`
+const yarnPathVersionRegex = regEx(
+  /(?:^|[/\\])yarn-(?<version>\d+\.\d+\.\d+(?:-[\w.]+)?)\.c?js$/,
+);
 
 // the descriptor syntax of Yarn, like `foo`, `@scope/*` or `foo@^1.0.0`
 const descriptorRegex = regEx(
@@ -110,8 +118,15 @@ export async function readYarnrcMinimalAgeGate(
     );
     return {};
   }
-  const { npmMinimalAgeGate, npmPreapprovedPackages, npmScopes } = parsed.data;
+  const { npmMinimalAgeGate, npmPreapprovedPackages, npmScopes, yarnPath } =
+    parsed.data;
   const settings: YarnrcMinimalAgeGateSettings = {};
+  const yarnPathVersion = yarnPath
+    ? yarnPathVersionRegex.exec(yarnPath)?.groups?.version
+    : undefined;
+  if (yarnPathVersion) {
+    settings.yarnPathVersion = yarnPathVersion;
+  }
   const minutes = getMinutes(
     npmMinimalAgeGate,
     'npmMinimalAgeGate',
@@ -134,6 +149,28 @@ export async function readYarnrcMinimalAgeGate(
     settings.npmPreapprovedPackages = npmPreapprovedPackages;
   }
   return settings;
+}
+
+/**
+ * Returns the exact Yarn version which runs for a lock file, or `undefined` if it is not known and only the Yarn constraint applies.
+ * Yarn 2+ loads the release of `yarnPath` of the `.yarnrc.yml` instead of itself, whether Renovate installs Yarn 1 or corepack, which runs the `packageManager` version, so the `yarnPath` release takes precedence over `packageManager`.
+ * https://yarnpkg.com/configuration/yarnrc#yarnPath
+ */
+export function getRunningYarnVersion(
+  yarnPathVersion: string | undefined,
+  packageJson: PackageJson,
+): string | undefined {
+  if (yarnPathVersion) {
+    return yarnPathVersion;
+  }
+  // only the fields which corepack reads, not `volta` or `engines`, with
+  // `packageManager` before `devEngines` as in corepack
+  const version =
+    getPackageManagerVersion('yarn', {
+      packageManager: packageJson.packageManager,
+    }) ??
+    getPackageManagerVersion('yarn', { devEngines: packageJson.devEngines });
+  return version && semver.valid(version) ? version : undefined;
 }
 
 /**
@@ -290,6 +327,12 @@ export async function setYarnMinimumReleaseAge(
     }
     const settings = await readYarnrcMinimalAgeGate(yarnLock);
     const { npmMinimalAgeGate, npmScopes } = settings;
+    const yarnVersion = getRunningYarnVersion(
+      settings.yarnPathVersion,
+      await loadPackageJson(upath.dirname(yarnLock)),
+    );
+    // the version which runs, or else the constraint
+    const runningYarn = yarnVersion ?? yarnConstraint;
     const hasNpmPreapprovedPackages = !!settings.npmPreapprovedPackages?.length;
     // the .yarnrc.yml has no Yarn constraint of its own, so the root
     // package.json sets it for every package file of the lock file
@@ -299,6 +342,7 @@ export async function setYarnMinimumReleaseAge(
         npmScopes,
         ...(hasNpmPreapprovedPackages && { hasNpmPreapprovedPackages }),
         yarnConstraint,
+        yarnVersion,
       };
     }
     // a Yarn range which allows a version with a default gets it, as Renovate
@@ -307,17 +351,13 @@ export async function setYarnMinimumReleaseAge(
       settings,
       intersectsWith(
         npmVersioning,
-        yarnConstraint,
+        runningYarn,
         yarnDefaultMinimalAgeGateRange,
       ),
     );
     const scopeMinutes = getYarnScopeMinimalAgeGateMinutes(
       settings,
-      intersectsWith(
-        npmVersioning,
-        yarnConstraint,
-        yarnScopeMinimalAgeGateRange,
-      ),
+      intersectsWith(npmVersioning, runningYarn, yarnScopeMinimalAgeGateRange),
     );
     const rules = getYarnMinimumReleaseAgeRules(
       minutes,

@@ -178,7 +178,10 @@ async function yarnEnforcesMinimumReleaseAge(
     'yarn',
     () => settings.yarnConstraint,
   );
-  if (!isSubsetOf(npmVersioning, constraint, minimumReleaseAgeYarnRange)) {
+  // the version which runs, from the yarnPath release or packageManager, or
+  // else the constraint
+  const yarn = settings.yarnVersion ?? constraint;
+  if (!isSubsetOf(npmVersioning, yarn, minimumReleaseAgeYarnRange)) {
     return false;
   }
 
@@ -198,7 +201,7 @@ async function yarnEnforcesMinimumReleaseAge(
   // a scope without its own age may get the Yarn default
   const scopeMinutes = getYarnScopeMinimalAgeGateMinutes(
     settings,
-    intersectsWith(npmVersioning, constraint, yarnScopeMinimalAgeGateRange),
+    intersectsWith(npmVersioning, yarn, yarnScopeMinimalAgeGateRange),
   );
   for (const [scope, minutes] of Object.entries(scopeMinutes)) {
     if (!minutes || minutes * MINUTE_MS < lockFileMaintenanceAgeMs) {
@@ -215,7 +218,7 @@ async function yarnEnforcesMinimumReleaseAge(
   const yarnMinutes =
     getYarnMinimalAgeGateMinutes(
       settings,
-      isSubsetOf(npmVersioning, constraint, yarnDefaultMinimalAgeGateRange),
+      isSubsetOf(npmVersioning, yarn, yarnDefaultMinimalAgeGateRange),
     ) ?? 0;
   return (
     Math.max(

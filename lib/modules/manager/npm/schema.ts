@@ -159,6 +159,7 @@ export type PnpmWorkspaceMinimumReleaseAge = z.infer<
 export const YarnrcMinimalAgeGate = Yaml.pipe(
   z.object({
     npmMinimalAgeGate: z.unknown().optional(),
+    yarnPath: z.string().optional().catch(undefined),
     npmPreapprovedPackages: z
       .array(z.string())
       .or(z.string().transform((entries) => entries.split(',')))
