@@ -2,7 +2,7 @@ import { isNonEmptyStringAndNotWhitespace, isString } from '@sindresorhus/is';
 import type { XmlElement } from 'xmldoc';
 import { XmlDocument } from 'xmldoc';
 import { logger } from '../../../logger/index.ts';
-import { getSiblingFileName, localPathExists } from '../../../util/fs/index.ts';
+import { localPathExists } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
@@ -15,6 +15,7 @@ import type {
 } from '../types.ts';
 import { extractMsbuildGlobalManifest } from './extract/global-manifest.ts';
 import { extractPackagesFromSingleCsharpFile } from './extract/single-csharp-file.ts';
+import { getLockFileName } from './lock-file.ts';
 import type { DotnetToolsManifest, NugetPackageDependency } from './types.ts';
 import {
   applyRegistries,
@@ -240,7 +241,7 @@ export async function extractPackageFile(
   }
 
   const res: PackageFileContent = { deps, packageFileVersion };
-  const lockFileName = getSiblingFileName(packageFile, 'packages.lock.json');
+  const lockFileName = await getLockFileName(packageFile);
   if (await localPathExists(lockFileName)) {
     res.lockFiles = [lockFileName];
   }
