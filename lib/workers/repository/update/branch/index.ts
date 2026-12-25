@@ -713,7 +713,7 @@ export async function processBranch(
       return {
         branchExists,
         prBlockedBy,
-        result: prBlockedByToResult(prBlockedBy, config.isVulnerabilityAlert),
+        result: prBlockedByToResult(prBlockedBy),
         commitSha,
       };
     }
