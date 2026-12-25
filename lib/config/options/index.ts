@@ -3828,6 +3828,15 @@ const options: Readonly<RenovateOptions>[] = [
     default: false,
   },
   {
+    name: 'rememberPrAuthors',
+    description:
+      'Remember the accounts Renovate runs as, so it can reuse active PRs created by a previous account.',
+    type: 'boolean',
+    globalOnly: true,
+    default: true,
+    supportedPlatforms: ['azure'],
+  },
+  {
     name: 'allowedUnsafeExecutions',
     description: `List of possibly unsafe executions which are permitted to run. This enables global control over any implicit commands
         which are run as part of a renovate run. This is similar to \`allowedCommands\` but is specifically used to control executions

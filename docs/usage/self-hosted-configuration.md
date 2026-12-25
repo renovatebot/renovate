@@ -1524,6 +1524,19 @@ Renovate also supports connecting to Redis clusters as well. In order to connect
 
 Example URL structure: `redis+cluster://[[username]:[password]]@redis.cluster.local:6379/0`
 
+## `rememberPrAuthors`
+
+When enabled, Renovate stores each account it runs as for a repository in the repository cache.
+After you change that account, Renovate can reuse an active PR that a previously stored account created.
+It reuses a PR only when the PR's source branch already exists and the PR targets the same branch, so Renovate does not try to create a duplicate.
+Renovate makes this extra lookup only when the current account has no open PR for the branch.
+
+The stored accounts persist between runs only when [`repositoryCache`](#repositorycache) is enabled.
+Setting `rememberPrAuthors` to `false` clears the stored accounts.
+
+If the previous account was never stored, for example because it ran before you upgraded Renovate or without a repository cache, use [`ignorePrAuthor`](#ignoreprauthor) instead.
+This setting has no effect when `ignorePrAuthor` is enabled.
+
 ## `reportFormatting`
 
 This option only applies when [`reportType`](#reporttype) is `file` or `s3`.
