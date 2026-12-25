@@ -32,6 +32,7 @@ import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
 import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
+import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
 import * as McApi from '../../../../util/merge-confidence/index.ts';
@@ -62,6 +63,12 @@ const emptyGithubGraphqlPayload = {
 };
 
 let config: LookupUpdateConfig;
+
+function releasedDaysAgo(days: number): Timestamp {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date.toISOString() as Timestamp;
+}
 
 describe('workers/repository/process/lookup/index', () => {
   const getGithubReleases = vi.spyOn(
@@ -7093,6 +7100,464 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: '2.0.0',
         },
       ]);
+    });
+
+    describe('minimumReleaseAge for replacement updates', () => {
+      beforeEach(() => {
+        config.packageName = 'openjdk';
+        config.depName = 'openjdk';
+        config.currentValue = '17.0.0';
+        config.datasource = DockerDatasource.id;
+        config.versioning = dockerVersioningId;
+        config.replacementName = 'eclipse-temurin';
+        config.minimumReleaseAge = '3 days';
+        config.internalChecksFilter = 'strict';
+      });
+
+      it('does not look up the replacement package without minimumReleaseAge', async () => {
+        config.minimumReleaseAge = null;
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [{ version: '17.0.0' }],
+        });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+          },
+        ]);
+        expect(getDockerReleases).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not look up the replacement package if a packageRule turns minimumReleaseAge off for replacement updates', async () => {
+        config.packageRules = [
+          { matchUpdateTypes: ['replacement'], minimumReleaseAge: null },
+        ];
+        getDockerReleases.mockResolvedValueOnce({
+          releases: [{ version: '17.0.0' }],
+        });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+          },
+        ]);
+        expect(getDockerReleases).toHaveBeenCalledTimes(1);
+      });
+
+      it('sets the release timestamp of the replacement package once minimumReleaseAge has elapsed', async () => {
+        const releaseTimestamp = releasedDaysAgo(7);
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({
+            releases: [
+              { version: '17.0.0', releaseTimestamp },
+              { version: '18.0.0', releaseTimestamp: releasedDaysAgo(1) },
+            ],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+          },
+        ]);
+        expect(getDockerReleases).toHaveBeenLastCalledWith(
+          expect.objectContaining({ packageName: 'eclipse-temurin' }),
+        );
+      });
+
+      it('marks a too-new replacement update as pending when using `internalChecksFilter=strict`', async () => {
+        const releaseTimestamp = releasedDaysAgo(1);
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({
+            releases: [{ version: '17.0.0', releaseTimestamp }],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+            pendingChecks: true,
+          },
+        ]);
+      });
+
+      it.each(['flexible', 'none'] as const)(
+        'does not mark a too-new replacement update as pending when using `internalChecksFilter=%s`',
+        async (internalChecksFilter) => {
+          config.internalChecksFilter = internalChecksFilter;
+          const releaseTimestamp = releasedDaysAgo(1);
+          getDockerReleases
+            .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+            .mockResolvedValueOnce({
+              releases: [{ version: '17.0.0', releaseTimestamp }],
+            });
+
+          const { updates } = await Result.wrap(
+            lookup.lookupUpdates(config),
+          ).unwrapOrThrow();
+
+          expect(updates).toEqual([
+            {
+              updateType: 'replacement',
+              newName: 'eclipse-temurin',
+              newValue: '17.0.0',
+              releaseTimestamp,
+              newVersionAgeInDays: expect.any(Number),
+            },
+          ]);
+        },
+      );
+
+      it('respects a minimumReleaseAge packageRule scoped to matchUpdateTypes=replacement', async () => {
+        config.minimumReleaseAge = null;
+        config.packageRules = [
+          { matchUpdateTypes: ['replacement'], minimumReleaseAge: '3 days' },
+        ];
+        const releaseTimestamp = releasedDaysAgo(1);
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({
+            releases: [{ version: '17.0.0', releaseTimestamp }],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+            pendingChecks: true,
+          },
+        ]);
+      });
+
+      it('respects a `replacement.minimumReleaseAge` config for replacement updates', async () => {
+        config.minimumReleaseAge = null;
+        config.replacement = { minimumReleaseAge: '3 days' };
+        const releaseTimestamp = releasedDaysAgo(1);
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({
+            releases: [{ version: '17.0.0', releaseTimestamp }],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+            pendingChecks: true,
+          },
+        ]);
+      });
+
+      it('marks a replacement update as pending when no releaseTimestamp is available (when `minimumReleaseAgeBehaviour=timestamp-required`)', async () => {
+        config.minimumReleaseAgeBehaviour = 'timestamp-required';
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            pendingChecks: true,
+          },
+        ]);
+        expect(logger.logger.once.debug).toHaveBeenCalledWith(
+          {
+            depName: 'openjdk',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            minimumReleaseAgeBehaviour: 'timestamp-required',
+            check: 'minimumReleaseAge',
+          },
+          'replacement update of openjdk has no releaseTimestamp to age against',
+        );
+        expect(logger.logger.once.warn).not.toHaveBeenCalled();
+      });
+
+      it('does not mark a replacement update as pending when no releaseTimestamp is available (when `minimumReleaseAgeBehaviour=timestamp-optional`)', async () => {
+        config.minimumReleaseAgeBehaviour = 'timestamp-optional';
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+          },
+        ]);
+        expect(logger.logger.once.warn).toHaveBeenCalledWith(
+          "Some release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding. See debug logs for more information",
+        );
+      });
+
+      it('marks a replacement update as pending if the replacement package has no release matching the new value', async () => {
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce({
+            releases: [
+              { version: '18.0.0', releaseTimestamp: releasedDaysAgo(7) },
+            ],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            pendingChecks: true,
+          },
+        ]);
+      });
+
+      it('marks a replacement update as pending if the replacement package can not be looked up', async () => {
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockResolvedValueOnce(null);
+
+        const { updates, warnings } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '17.0.0',
+            pendingChecks: true,
+          },
+        ]);
+        expect(warnings).toBeEmptyArray();
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          { dependency: 'openjdk', packageFile: undefined },
+          'Failed to look up docker replacement package eclipse-temurin: no-result',
+        );
+      });
+
+      it('returns the external host error of the replacement package lookup', async () => {
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0' }] })
+          .mockRejectedValueOnce(new ExternalHostError(new Error('failure')));
+
+        const res = await lookup.lookupUpdates(config);
+
+        expect(() => res.unwrapOrThrow()).toThrow('external-host-error');
+      });
+
+      it.each`
+        currentValue    | description
+        ${undefined}    | ${'no new value'}
+        ${'alpine-jre'} | ${'an unversioned new value'}
+      `(
+        'marks a replacement update with $description as pending without looking up the replacement package',
+        async ({ currentValue }) => {
+          config.currentValue = currentValue;
+
+          const { updates } = await Result.wrap(
+            lookup.lookupUpdates(config),
+          ).unwrapOrThrow();
+
+          expect(updates).toEqual([
+            {
+              updateType: 'replacement',
+              newName: 'eclipse-temurin',
+              newValue: currentValue,
+              pendingChecks: true,
+            },
+          ]);
+          expect(getDockerReleases).not.toHaveBeenCalled();
+        },
+      );
+
+      it('ages a replacement update against the release with the same compatibility when using versionCompatibility', async () => {
+        config.currentValue = '17.0.0-alpine';
+        config.versionCompatibility =
+          '^(?<version>[^-]+)(?<compatibility>-.*)?$';
+        config.replacementVersion = '18.0.0';
+        const releaseTimestamp = releasedDaysAgo(7);
+        getDockerReleases
+          .mockResolvedValueOnce({ releases: [{ version: '17.0.0-alpine' }] })
+          .mockResolvedValueOnce({
+            releases: [
+              { version: '18.0.0', releaseTimestamp: releasedDaysAgo(1) },
+              { version: '18.0.0-alpine', releaseTimestamp },
+            ],
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'eclipse-temurin',
+            newValue: '18.0.0-alpine',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+          },
+        ]);
+      });
+
+      it('ages a replacement update with a range against the newest matching version of the replacement package', async () => {
+        config.packageName = 'q';
+        config.depName = 'q';
+        config.currentValue = '^1.0.0';
+        config.datasource = NpmDatasource.id;
+        config.versioning = npmVersioningId;
+        config.replacementName = 'r';
+        config.replacementVersion = '2.0.0';
+        const releaseTimestamp = releasedDaysAgo(1);
+        httpMock
+          .scope(npmDefaultRegistryUrl)
+          .get('/q')
+          .reply(200, qJson)
+          .get('/r')
+          .reply(200, {
+            name: 'r',
+            'dist-tags': { latest: '3.0.0' },
+            versions: { '2.0.0': {}, '2.1.0': {}, '3.0.0': {} },
+            time: {
+              '2.0.0': releasedDaysAgo(7),
+              '2.1.0': releaseTimestamp,
+              '3.0.0': releasedDaysAgo(7),
+            },
+          });
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toEqual([
+          {
+            updateType: 'replacement',
+            newName: 'r',
+            newValue: '^2.0.0',
+            releaseTimestamp,
+            newVersionAgeInDays: expect.any(Number),
+            pendingChecks: true,
+          },
+        ]);
+      });
+
+      describe('with a datasource which postprocesses releases', () => {
+        beforeEach(() => {
+          config.packageName = 'org.example:foo';
+          config.depName = 'org.example:foo';
+          config.currentValue = '2.0.0';
+          config.datasource = MavenDatasource.id;
+          config.versioning = mavenVersioningId;
+          delete config.replacementName;
+          getMavenReleases
+            .mockResolvedValueOnce({
+              releases: [{ version: '2.0.0' }],
+              replacementName: 'foo:bar',
+              replacementVersion: '2.1.0',
+            })
+            .mockResolvedValueOnce({ releases: [{ version: '2.1.0' }] });
+        });
+
+        it('sets the release timestamp of a replacement from the datasource', async () => {
+          const releaseTimestamp = releasedDaysAgo(7);
+          postprocessMavenRelease.mockImplementation((_, release) =>
+            Promise.resolve({ ...release, releaseTimestamp }),
+          );
+
+          const { updates } = await Result.wrap(
+            lookup.lookupUpdates(config),
+          ).unwrapOrThrow();
+
+          expect(updates).toEqual([
+            {
+              updateType: 'replacement',
+              newName: 'foo:bar',
+              newValue: '2.1.0',
+              releaseTimestamp,
+              newVersionAgeInDays: expect.any(Number),
+            },
+          ]);
+          expect(postprocessMavenRelease).toHaveBeenLastCalledWith(
+            {
+              packageName: 'foo:bar',
+              registryUrl: 'https://repo.maven.apache.org/maven2',
+            },
+            { version: '2.1.0' },
+          );
+        });
+
+        it('marks a replacement update as pending if the datasource rejects the release', async () => {
+          postprocessMavenRelease.mockResolvedValue('reject');
+
+          const { updates } = await Result.wrap(
+            lookup.lookupUpdates(config),
+          ).unwrapOrThrow();
+
+          expect(updates).toEqual([
+            {
+              updateType: 'replacement',
+              newName: 'foo:bar',
+              newValue: '2.1.0',
+              pendingChecks: true,
+            },
+          ]);
+        });
+      });
     });
 
     it('rollback for invalid version to last stable version', async () => {

@@ -43,6 +43,10 @@ import { filterVersions } from './filter.ts';
 import { filterInternalChecks } from './filter-checks.ts';
 import { generateUpdate } from './generate.ts';
 import { resolveRangeStrategy } from './range-strategy.ts';
+import {
+  applyMinimumReleaseAgeToReplacementUpdate,
+  isReplacementUpdate,
+} from './replacement.ts';
 import { getRollbackUpdate } from './rollback.ts';
 import { calculateMostRecentTimestamp } from './timestamps.ts';
 import type { LookupUpdateConfig, UpdateResult } from './types.ts';
@@ -595,6 +599,17 @@ export async function lookupUpdates(
 
     // massage versionCompatibility
     restoreVersionCompatibility(config, compareValue, res.updates);
+
+    // Runs after the compatibility part is back on `newValue`, and before the digest lookup narrows `config.registryUrls` to the registry of the current package.
+    const replacementUpdate = res.updates.find(isReplacementUpdate);
+    if (replacementUpdate) {
+      await applyMinimumReleaseAgeToReplacementUpdate(
+        replacementUpdate,
+        config,
+        res,
+        versioningApi,
+      );
+    }
 
     // Add digests if necessary
     if (supportsDigests(config.datasource)) {

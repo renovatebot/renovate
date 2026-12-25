@@ -36,7 +36,6 @@ describe('config/presets/internal/security.preset', () => {
         ),
       ).toEqual([
         ['lockFileMaintenance'],
-        ['replacement'],
         ['pin'],
         ['bump', 'lockfileUpdate', 'rollback'],
       ]);
