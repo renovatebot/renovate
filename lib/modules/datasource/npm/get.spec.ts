@@ -502,6 +502,37 @@ describe('modules/datasource/npm/get', () => {
     expect(dep?.sourceDirectory).toBe('packages/foo');
   });
 
+  it.each`
+    url                            | sourceUrl
+    ${'vercel/next.js'}            | ${'https://github.com/vercel/next.js'}
+    ${'github:vercel/next.js'}     | ${'https://github.com/vercel/next.js'}
+    ${'gitlab:some-org/some-repo'} | ${'https://gitlab.com/some-org/some-repo'}
+  `(
+    'expands short repository url $url in an object',
+    async ({ url, sourceUrl }) => {
+      httpMock
+        .scope('https://registry.npmjs.org')
+        .get('/next')
+        .reply(200, {
+          name: 'next',
+          repository: { type: 'git', url, directory: 'packages/next' },
+          versions: { '1.0.0': {} },
+          'dist-tags': { latest: '1.0.0' },
+        });
+
+      const dep = await getDependency(
+        http,
+        'https://registry.npmjs.org',
+        'next',
+      );
+
+      expect(dep).toMatchObject({
+        sourceUrl,
+        sourceDirectory: 'packages/next',
+      });
+    },
+  );
+
   it('handles full repository urls with release source directories', async () => {
     httpMock
       .scope('https://test.org')
