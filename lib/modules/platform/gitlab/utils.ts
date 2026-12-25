@@ -41,6 +41,7 @@ export function prInfo(mr: GitLabMergeRequest): GitlabPr {
     ...(mr.head_pipeline?.source && {
       headPipelineSource: mr.head_pipeline?.source,
     }),
+    ...(mr.head_pipeline?.ref && { headPipelineRef: mr.head_pipeline?.ref }),
 
     ...(isNonEmptyArray(mr.reviewers) && {
       reviewers: mr.reviewers?.map(({ username }) => username),

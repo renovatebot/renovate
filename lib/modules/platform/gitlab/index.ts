@@ -490,6 +490,13 @@ const gitlabToRenovateStatusMapping: Record<BranchState, BranchStatus> = {
 };
 
 // Returns the combined status for a branch.
+function isMergedResultsRef(ref: string | undefined, iid: number): boolean {
+  return (
+    ref === `refs/merge-requests/${iid}/merge` ||
+    ref === `refs/merge-requests/${iid}/train`
+  );
+}
+
 export async function getBranchStatus(
   branchName: string,
   internalChecksAsSuccess: boolean,
@@ -513,13 +520,23 @@ export async function getBranchStatus(
 
   const mr = await getBranchPr(branchName);
   if (mr && mr.sha !== mr.headPipelineSha && mr.headPipelineStatus) {
-    logger.debug(
-      'Merge request head pipeline has different sha to commit, assuming merged results pipeline',
-    );
-    branchStatuses.push({
-      status: mr.headPipelineStatus as BranchState,
-      name: 'head_pipeline',
-    });
+    // A merged results or merge train pipeline runs on a merge ref commit, so its jobs are
+    // not statuses of the branch commit. Any other head pipeline with a different sha ran on
+    // a previous commit of the branch and says nothing about the current one.
+    if (isMergedResultsRef(mr.headPipelineRef, mr.number)) {
+      logger.debug(
+        'Merge request head pipeline runs on a merge ref, using it as merged results pipeline',
+      );
+      branchStatuses.push({
+        status: mr.headPipelineStatus as BranchState,
+        name: 'head_pipeline',
+      });
+    } else {
+      logger.debug(
+        { headPipelineRef: mr.headPipelineRef },
+        'Merge request head pipeline is for a previous commit, ignoring it',
+      );
+    }
   }
   // ignore all skipped jobs
   const res = branchStatuses.filter((check) => check.status !== 'skipped');
@@ -627,6 +644,38 @@ async function ignoreApprovals(pr: number): Promise<void> {
   }
 }
 
+interface AutomergeMrPipeline {
+  sha?: string;
+  ref: string;
+  status: string;
+  source?: string;
+}
+
+interface AutomergeMr {
+  sha?: string;
+  merge_status?: string;
+  detailed_merge_status?: string;
+  merge_when_pipeline_succeeds?: boolean;
+  pipeline: AutomergeMrPipeline | null;
+  head_pipeline?: AutomergeMrPipeline | null;
+}
+
+/**
+ * Returns the merge request's `pipeline`, or its `head_pipeline` when `pipeline` is `null` and the head pipeline is not external.
+ */
+function getAutomergePipeline(mr: AutomergeMr): AutomergeMrPipeline | null {
+  if (mr.pipeline !== null) {
+    return mr.pipeline;
+  }
+  // `pipeline` comes from the merge request metrics, which only record a head pipeline that runs or succeeds
+  // while the merge request exists, so a branch pipeline that started before it and failed never shows up there.
+  // Commit statuses, Renovate's own included, create external pipelines even in projects without CI.
+  if (!mr.head_pipeline || mr.head_pipeline.source === 'external') {
+    return null;
+  }
+  return mr.head_pipeline;
+}
+
 /**
  * Enables platform automerge for the merge request.
  * With `sha`, waits until the merge request is at that commit, then enables
@@ -689,19 +738,12 @@ async function tryPrAutomerge(
 
       // Check for correct merge request status before setting `merge_when_pipeline_succeeds` to  `true`.
       for (let attempt = 1; attempt <= retryTimes; attempt += 1) {
-        const { body } = await gitlabApi.getJsonUnchecked<{
-          sha?: string;
-          merge_status?: string;
-          detailed_merge_status?: string;
-          merge_when_pipeline_succeeds?: boolean;
-          pipeline: {
-            sha?: string;
-            ref: string;
-            status: string;
-          } | null;
-        }>(`projects/${config.repository}/merge_requests/${pr}`, {
-          memCache: false,
-        });
+        const { body } = await gitlabApi.getJsonUnchecked<AutomergeMr>(
+          `projects/${config.repository}/merge_requests/${pr}`,
+          {
+            memCache: false,
+          },
+        );
         autoMergeEnabled = body.merge_when_pipeline_succeeds === true;
 
         if (sha) {
@@ -732,22 +774,23 @@ async function tryPrAutomerge(
 
         // Right after a push the MR can still point to the pipeline of the previous commit.
         // Merged results and merge train pipelines run on a merge ref, so their sha legitimately differs.
+        const pipeline = getAutomergePipeline(body);
         mrSha = body.sha;
-        pipelineSha = body.pipeline?.sha;
+        pipelineSha = pipeline?.sha;
         isPipelineOutdated =
           isNonEmptyString(body.sha) &&
-          isNonEmptyString(body.pipeline?.sha) &&
-          body.pipeline.sha !== body.sha &&
-          !mergedResultsRefs.includes(body.pipeline.ref);
+          isNonEmptyString(pipeline?.sha) &&
+          pipeline.sha !== body.sha &&
+          !mergedResultsRefs.includes(pipeline.ref);
 
         // Only continue if the merge request can be merged and has a pipeline for its latest commit.
         const merge_status_check =
           detailed_merge_status_check || deprecated_merge_status_check;
         if (
           merge_status_check &&
-          body.pipeline !== null &&
+          pipeline !== null &&
           !isPipelineOutdated &&
-          desiredPipelineStatus.includes(body.pipeline.status)
+          desiredPipelineStatus.includes(pipeline.status)
         ) {
           break;
         }
@@ -755,14 +798,13 @@ async function tryPrAutomerge(
         await setTimeout(mergeDelay * attempt ** 2); // exponential backoff
       }
 
+      // GitLab still sees the previous commit and its pipeline: enabling auto-merge now could merge
+      // immediately on that pipeline, taking the pushed commit along without any pipeline for it.
       if (sha && !mergeSha) {
-        logger.debug(`MR !${pr} did not reach pushed commit ${sha}`);
-        if (autoMergeEnabled) {
-          logger.debug(
-            'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
-          );
-          return;
-        }
+        logger.debug(
+          `Skipping platform automerge - MR !${pr} did not reach pushed commit ${sha}`,
+        );
+        return;
       }
 
       // Enabling auto-merge now could merge immediately without any pipeline for the latest commit.
