@@ -2157,6 +2157,7 @@ Renovate:
 - Only reads advisories from `github.com`, so set a [`github.com` token](./getting-started/running.md#githubcom-token-for-changelogs-and-tools) if you use another platform
 - Skips advisories that OSV already knows
 - Skips version ranges it cannot parse, because maintainers write these by hand, and logs them at `debug` level
+- Caches the advisories of each repository for an hour, and stops requesting more once GitHub rate limits it
 
 ## `goGetDirs`
 

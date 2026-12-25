@@ -6,6 +6,7 @@ import {
   mergeChildConfig,
 } from '../../../config/index.ts';
 import type { RenovateConfig } from '../../../config/types.ts';
+import { PLATFORM_RATE_LIMIT_EXCEEDED } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import type { GetPkgReleasesConfig } from '../../../modules/datasource/index.ts';
 import { getRawPkgReleases } from '../../../modules/datasource/index.ts';
@@ -15,6 +16,7 @@ import type {
 } from '../../../modules/manager/types.ts';
 import type { VersioningApi } from '../../../modules/versioning/index.ts';
 import { coerceArray } from '../../../util/array.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { GithubHttp } from '../../../util/http/github.ts';
 import { isNotFound } from '../../../util/http/status.ts';
@@ -24,6 +26,8 @@ import { regEx } from '../../../util/regex.ts';
 import { LooseArray, Nullish } from '../../../util/schema-utils/index.ts';
 
 const http = new GithubHttp();
+
+const rateLimitedCacheKey = 'github-repository-advisories-rate-limited';
 
 const githubRepositoryRegex = regEx(
   /^https:\/\/github\.com\/(?<repository>[^/]+\/[^/]+?)(?:\.git)?$/i,
@@ -340,6 +344,10 @@ function toOsvVulnerability(
 async function fetchRepositoryAdvisories(
   repository: string,
 ): Promise<RepositoryAdvisory[]> {
+  if (memCache.get<boolean>(rateLimitedCacheKey)) {
+    throw new Error(PLATFORM_RATE_LIMIT_EXCEEDED);
+  }
+
   try {
     const { body } = await http.getJson(
       `https://api.github.com/repos/${repository}/security-advisories?state=published&per_page=100`,
@@ -351,6 +359,9 @@ async function fetchRepositoryAdvisories(
     if (isNotFound(err)) {
       logger.debug(`Repository advisories: ${repository} not found`);
       return [];
+    }
+    if (err.message === PLATFORM_RATE_LIMIT_EXCEEDED) {
+      memCache.set(rateLimitedCacheKey, true);
     }
     throw err;
   }
@@ -417,6 +428,12 @@ export async function getRepositoryVulnerabilities(
         toOsvVulnerability(advisory, osvPackage, versioningApi),
       );
   } catch (err) {
+    if (err.message === PLATFORM_RATE_LIMIT_EXCEEDED) {
+      logger.once.warn(
+        'GitHub rate limit exceeded, skipping the remaining repository advisories',
+      );
+      return [];
+    }
     logger.warn(
       { err, packageName: osvPackage.name },
       'Error fetching repository advisories for package',

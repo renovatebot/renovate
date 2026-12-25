@@ -388,6 +388,24 @@ describe('workers/repository/process/repository-advisories', () => {
     );
   });
 
+  it('stops requesting advisories once rate limited', async () => {
+    httpMock
+      .scope('https://api.github.com')
+      .get(advisoriesPath)
+      .once()
+      .reply(403, { message: 'API rate limit exceeded for user ID 1.' });
+
+    await expect(getVulnerabilities()).resolves.toBeEmptyArray();
+    await expect(
+      getVulnerabilities({ sourceUrl: 'https://github.com/other/repo' }),
+    ).resolves.toBeEmptyArray();
+
+    expect(logger.logger.once.warn).toHaveBeenCalledWith(
+      'GitHub rate limit exceeded, skipping the remaining repository advisories',
+    );
+    expect(logger.logger.warn).not.toHaveBeenCalled();
+  });
+
   it('caches advisories per repository', async () => {
     const cache = new Map<string, unknown>();
     vi.spyOn(packageCache, 'get').mockImplementation((_ns, key) =>
