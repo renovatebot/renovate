@@ -215,6 +215,15 @@ runs:
 
 Renovate ignores a `runs.image` which points at a local `Dockerfile`.
 
+### Blacksmith Ubuntu runners
+
+Renovate updates [Blacksmith Ubuntu runner labels](https://docs.blacksmith.sh/blacksmith-runners/overview) such as `blacksmith-2vcpu-ubuntu-2404` (x64) and `blacksmith-4vcpu-ubuntu-2404-arm` (ARM).
+Updates preserve the vCPU count and architecture.
+Renovate ignores Blacksmith Windows and macOS labels, and labels with the `;scheduling=flex` suffix.
+
+These labels use the `blacksmith-runner` dependency type and the `blacksmith-ubuntu` package in the `github-runners` datasource.
+To target them separately from GitHub-hosted runners, use `matchDepTypes: ["blacksmith-runner"]` or `matchPackageNames: ["blacksmith-ubuntu"]` in a package rule.
+
 ### Non-support of Variables
 
 Renovate ignores any GitHub runners which are configured in variables.
