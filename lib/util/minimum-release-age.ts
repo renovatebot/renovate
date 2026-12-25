@@ -27,6 +27,22 @@ export interface MinimumReleaseAgeConfig {
   minimumReleaseAgeExtracted?: string | null;
 }
 
+/**
+ * Whether Renovate checks the minimum release age of `upgrade`, ignoring
+ * `minimumReleaseAgeExtracted` for security updates.
+ */
+export function hasMinimumReleaseAge(
+  upgrade: MinimumReleaseAgeConfig,
+): boolean {
+  if (isNonEmptyString(upgrade.minimumReleaseAge)) {
+    return true;
+  }
+  return (
+    !upgrade.isVulnerabilityAlert &&
+    isNonEmptyString(upgrade.minimumReleaseAgeExtracted)
+  );
+}
+
 function durationToMs(duration: string | null | undefined): number {
   return isNonEmptyString(duration) ? coerceNumber(toMs(duration), 0) : 0;
 }
