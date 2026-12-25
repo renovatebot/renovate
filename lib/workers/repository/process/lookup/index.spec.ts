@@ -24,6 +24,7 @@ import { id as debianVersioningId } from '../../../../modules/versioning/debian/
 import { id as dockerVersioningId } from '../../../../modules/versioning/docker/index.ts';
 import { id as gitVersioningId } from '../../../../modules/versioning/git/index.ts';
 import { id as githubActionsVersioningId } from '../../../../modules/versioning/github-actions/index.ts';
+import * as allVersioning from '../../../../modules/versioning/index.ts';
 import { id as mavenVersioningId } from '../../../../modules/versioning/maven/index.ts';
 import { id as nodeVersioningId } from '../../../../modules/versioning/node/index.ts';
 import { id as npmVersioningId } from '../../../../modules/versioning/npm/index.ts';
@@ -3634,6 +3635,40 @@ describe('workers/repository/process/lookup/index', () => {
             newDigest: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
           },
         ]);
+      });
+    });
+
+    describe('datasource without digest support', () => {
+      it('does not resolve the newest matching version for a minimumReleaseAge check', async () => {
+        config.currentValue = '1.0.0';
+        config.packageName = 'org.example:artifact';
+        config.datasource = MavenDatasource.id;
+        config.versioning = mavenVersioningId;
+        config.pinDigests = true;
+        config.packageRules = [{ minimumReleaseAge: '3 days' }];
+        getMavenReleases.mockResolvedValueOnce({
+          releases: [
+            { version: '1.0.0', releaseTimestamp: '2022-01-01' as Timestamp },
+            { version: '1.1.0', releaseTimestamp: '2022-02-01' as Timestamp },
+          ],
+        });
+        postprocessMavenRelease.mockImplementation((_, x) =>
+          Promise.resolve(x),
+        );
+        const matches = vi.spyOn(
+          allVersioning.get(mavenVersioningId),
+          'matches',
+        );
+
+        const { updates } = await Result.wrap(
+          lookup.lookupUpdates(config),
+        ).unwrapOrThrow();
+
+        expect(updates).toMatchObject([
+          { updateType: 'minor', newValue: '1.1.0' },
+        ]);
+        expect(updates[0].newDigest).toBeUndefined();
+        expect(matches).not.toHaveBeenCalledWith(expect.anything(), '1.0.0');
       });
     });
 
