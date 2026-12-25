@@ -947,6 +947,29 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('updates with helm value image/repository replacement when a digest is pinned but none is present', async () => {
+      const yml = codeBlock`
+        nginx:
+          image:
+            repository: docker.io/nginxinc/nginx-unprivileged
+            tag: 1.31.7-alpine
+      `;
+      upgrade.manager = 'helm-values';
+      upgrade.depName = 'docker.io/nginxinc/nginx-unprivileged';
+      upgrade.replaceString = '1.31.7-alpine';
+      upgrade.currentValue = '1.31.7-alpine';
+      upgrade.depIndex = 0;
+      upgrade.updateType = 'replacement';
+      upgrade.newName = 'docker.io/nginx/nginx-unprivileged';
+      upgrade.newValue = '1.31.7-alpine';
+      upgrade.newDigest = 'sha256:bc2c6cf6c2ec2ca26ee495cb23e4599a';
+      upgrade.packageFile = 'values.yml';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+
+      expect(res).toBe(yml.replace(upgrade.depName, upgrade.newName));
+    });
+
     it('updates with helm value image/repository wrong version', async () => {
       const yml = codeBlock`
         parser:
