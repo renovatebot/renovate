@@ -8,7 +8,7 @@ Renovate supports [Gitea](https://gitea.io).
 
 ## Authentication
 
-First, [create a Personal Access Token (PAT)](https://docs.gitea.io/en-us/api-usage/#authentication) for the Renovate account.
+First, [create a Personal Access Token (PAT)](https://docs.gitea.com/development/api-usage#authentication) for the Renovate account.
 The Renovate account should have full name and email address configured.
 Then let Renovate use your PAT by doing _one_ of the following:
 
