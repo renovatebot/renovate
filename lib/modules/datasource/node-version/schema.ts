@@ -8,6 +8,8 @@ export const NodeRelease = z.object({
   date: z.string().optional(),
   /** Is LTS release */
   lts: z.union([z.literal(false), z.string()]),
+  /** Contains security fixes */
+  security: z.boolean().optional().catch(undefined),
 });
 
 export type NodeRelease = z.infer<typeof NodeRelease>;
