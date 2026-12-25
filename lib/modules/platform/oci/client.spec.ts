@@ -45,7 +45,8 @@ describe('modules/platform/oci/client', () => {
         'content-length': String(Buffer.byteLength(serialized)),
         'x-content-sha256': digest,
         'opc-retry-token': (value) => isString(value) && value.length === 36,
-        authorization: (value) => value.startsWith('Signature version="1",'),
+        authorization: (value) =>
+          isString(value) && value.startsWith('Signature version="1",'),
       },
     });
     let signatureValid = false;
