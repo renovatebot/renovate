@@ -17,7 +17,7 @@ async function addCodeOwners(
   const codeOwners = await codeOwnersForPr(pr);
 
   let assignees = codeOwners;
-  if (config.expandCodeOwnersGroups && platform.expandGroupMembers) {
+  if (config.expandCodeOwnersGroups) {
     assignees = await platform.expandGroupMembers(codeOwners);
   }
 
@@ -28,7 +28,7 @@ function filterUnavailableUsers(
   config: RenovateConfig,
   users: string[],
 ): Promise<string[]> {
-  return config.filterUnavailableUsers && platform.filterUnavailableUsers
+  return config.filterUnavailableUsers
     ? platform.filterUnavailableUsers(users)
     : Promise.resolve(users);
 }

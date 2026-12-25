@@ -19,8 +19,9 @@ vi.mock('../init/merge.ts');
 vi.mock('../../../config/secrets.ts');
 vi.mock('../../../config/variables.ts');
 vi.mock('../../../modules/platform/index.ts', () => ({
-  platform: { initRepo: vi.fn() },
+  platform: { initRepo: vi.fn(), applyRepoConfig: vi.fn() },
   getPlatformList: vi.fn(),
+  platformSupports: vi.fn(),
 }));
 vi.unmock('../../../util/mutex.ts');
 
@@ -57,8 +58,7 @@ describe('workers/repository/init/index', () => {
     });
 
     it('applies the repo config to the platform after reading it', async () => {
-      const applyRepoConfig = vi.fn();
-      platform.applyRepoConfig = applyRepoConfig;
+      const applyRepoConfig = vi.mocked(platform.applyRepoConfig);
       apis.initApis.mockResolvedValue(partial<_apis.WorkerPlatformConfig>());
       onboarding.checkOnboardingBranch.mockResolvedValueOnce({});
       config.getRepoConfig.mockResolvedValueOnce({
@@ -76,7 +76,6 @@ describe('workers/repository/init/index', () => {
       expect(applyRepoConfig.mock.invocationCallOrder[0]).toBeGreaterThan(
         config.getRepoConfig.mock.invocationCallOrder[0],
       );
-      delete platform.applyRepoConfig;
     });
 
     it('warns on unsupported options', async () => {
