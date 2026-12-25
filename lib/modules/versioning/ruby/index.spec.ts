@@ -118,6 +118,20 @@ describe('modules/versioning/ruby/index', () => {
   });
 
   it.each`
+    left         | right        | expected
+    ${'1.18.10'} | ${'1.18.10'} | ${0}
+    ${'1.0'}     | ${'1.0.0'}   | ${0}
+    ${'1.0.0'}   | ${'1.0'}     | ${0}
+    ${'1.0.1'}   | ${'1.0'}     | ${1}
+    ${'1.0'}     | ${'1.0.1'}   | ${-1}
+  `(
+    'sortVersions("$left", "$right") === $expected',
+    ({ left, right, expected }) => {
+      expect(semverRuby.sortVersions(left, right)).toBe(expected);
+    },
+  );
+
+  it.each`
     versions                                                          | range                 | expected
     ${['2.1.5', '2.1.6']}                                             | ${'~> 2.1'}           | ${'2.1.5'}
     ${['2.1.6', '2.1.5']}                                             | ${'~> 2.1.6'}         | ${'2.1.6'}
