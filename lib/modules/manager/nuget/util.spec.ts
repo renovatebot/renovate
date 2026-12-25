@@ -410,5 +410,16 @@ describe('modules/manager/nuget/util', () => {
       const globalJson = await findGlobalJson('project.csproj');
       expect(globalJson).toEqual({ sdk: { version: '5.0.100' } });
     });
+
+    it('parses global.json with a UTF-8 BOM', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('global.json');
+      fs.readLocalFile.mockResolvedValueOnce(
+        '\uFEFF{ "sdk": { "version": "5.0.100" } }',
+      );
+
+      const globalJson = await findGlobalJson('project.csproj');
+
+      expect(globalJson).toEqual({ sdk: { version: '5.0.100' } });
+    });
   });
 });
