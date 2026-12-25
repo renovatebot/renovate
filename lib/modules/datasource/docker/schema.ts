@@ -223,14 +223,20 @@ export const RegistryTagsList = z.object({
 export type RegistryTagsList = z.infer<typeof RegistryTagsList>;
 
 /**
+ * Quay registry tag entry (Quay v1 API).
+ * `start_ts` (unix seconds) is the timestamp source.
+ */
+export const QuayTag = z.object({
+  name: z.string(),
+  start_ts: z.number().nullable().catch(null),
+});
+export type QuayTag = z.infer<typeof QuayTag>;
+
+/**
  * Quay registry tags list response (Quay v1 API).
  */
 export const QuayTagsResponse = z.object({
-  tags: LooseArray(
-    z.object({
-      name: z.string(),
-    }),
-  ),
+  tags: LooseArray(QuayTag),
   has_additional: z.boolean().default(false),
 });
 export type QuayTagsResponse = z.infer<typeof QuayTagsResponse>;
