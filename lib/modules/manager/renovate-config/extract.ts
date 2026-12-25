@@ -1,4 +1,5 @@
 import { isNonEmptyArray, isNullOrUndefined } from '@sindresorhus/is';
+import { GlobalConfig } from '../../../config/global.ts';
 import { parsePreset } from '../../../config/presets/parse.ts';
 import type { ParsedPreset } from '../../../config/presets/types.ts';
 import { logger } from '../../../logger/index.ts';
@@ -50,7 +51,13 @@ export function extractPackageFile(
       });
       continue;
     }
-    const datasource = supportedPresetSources[parsedPreset.presetSource];
+    const presetSource =
+      parsedPreset.presetSource === 'local'
+        ? GlobalConfig.get('platform')
+        : parsedPreset.presetSource;
+    const datasource = presetSource
+      ? supportedPresetSources[presetSource]
+      : undefined;
 
     if (isNullOrUndefined(datasource)) {
       if (parsedPreset.presetSource !== 'internal') {
