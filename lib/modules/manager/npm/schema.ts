@@ -77,8 +77,8 @@ function scopeRoutesFromRegistries(
 }
 
 export const PnpmCatalogs = z.object({
-  catalog: z.optional(z.record(z.string(), z.string())),
-  catalogs: z.optional(z.record(z.string(), z.record(z.string(), z.string()))),
+  catalog: Nullish(z.record(z.string(), z.string())),
+  catalogs: Nullish(z.record(z.string(), z.record(z.string(), z.string()))),
 });
 export type PnpmCatalogs = z.infer<typeof PnpmCatalogs>;
 
@@ -110,10 +110,10 @@ export type YarnConfig = z.infer<typeof YarnConfig>;
 export const PnpmWorkspaceFile = Yaml.pipe(
   z
     .object({
-      packages: z.array(z.string()).optional(),
+      packages: Nullish(z.array(z.string())),
       minimumReleaseAge: Nullish(z.number()),
-      minimumReleaseAgeExclude: z.array(z.string()).optional(),
-      overrides: z.record(z.string(), z.string()).optional(),
+      minimumReleaseAgeExclude: Nullish(z.array(z.string())),
+      overrides: Nullish(z.record(z.string(), z.string())),
       registry: Nullish(z.string()),
       // pnpm accepts `<scope>: <url>` and, since v11.23, `<url>: <registry>`.
       // The two shapes cannot be mixed, and an unparseable one is ignored so

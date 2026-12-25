@@ -454,6 +454,44 @@ describe('modules/manager/npm/extract/index', () => {
       ).toBeArrayIncludingOnly(['https://private.example.com/', undefined]);
     });
 
+    it('reads registries from pnpm-workspace.yaml with an empty overrides key', async () => {
+      fs.findLocalSiblingOrParent.mockImplementation(
+        (packageFile, otherFile): Promise<string | null> => {
+          if (
+            packageFile === 'package.json' &&
+            otherFile === 'pnpm-workspace.yaml'
+          ) {
+            return Promise.resolve('pnpm-workspace.yaml');
+          }
+          return Promise.resolve(null);
+        },
+      );
+      fs.readLocalFile.mockImplementation((fileName): Promise<any> => {
+        if (fileName === 'pnpm-workspace.yaml') {
+          return Promise.resolve(codeBlock`
+            registries:
+              "@babel": https://private.example.com/
+            overrides:
+              # only a comment
+          `);
+        }
+        return Promise.resolve(null);
+      });
+      const res = await npmExtract.extractPackageFile(
+        input02Content,
+        'package.json',
+        {},
+      );
+      expect(res?.deps).toMatchObject([
+        {
+          depName: '@babel/core',
+          registryUrls: ['https://private.example.com/'],
+        },
+        { depName: 'config' },
+        { depName: 'express>cookie' },
+      ]);
+    });
+
     it('reads url-keyed registries from pnpm-workspace.yaml', async () => {
       fs.findLocalSiblingOrParent.mockImplementation(
         (packageFile, otherFile): Promise<string | null> => {
@@ -1877,6 +1915,60 @@ describe('modules/manager/npm/extract/index', () => {
         },
       ]);
     });
+
+    it('extracts pnpm workspace yaml files with an empty catalog key', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+        catalog:
+          # only a comment
+
+        catalogs:
+          react17:
+            is-positive: 1.0.0
+      `);
+      const res = await extractAllPackageFiles(defaultExtractConfig, [
+        'pnpm-workspace.yaml',
+      ]);
+      expect(res).toMatchObject([
+        {
+          deps: [
+            {
+              depName: 'is-positive',
+              depType: 'pnpm.catalog.react17',
+            },
+          ],
+          packageFile: 'pnpm-workspace.yaml',
+        },
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each(['packages', 'minimumReleaseAgeExclude', 'overrides', 'catalogs'])(
+      'extracts pnpm workspace yaml files with an empty %s key',
+      async (key) => {
+        fs.readLocalFile.mockResolvedValueOnce(codeBlock`
+          ${key}:
+            # only a comment
+
+          catalog:
+            is-positive: 1.0.0
+        `);
+        const res = await extractAllPackageFiles(defaultExtractConfig, [
+          'pnpm-workspace.yaml',
+        ]);
+        expect(res).toMatchObject([
+          {
+            deps: [
+              {
+                depName: 'is-positive',
+                depType: 'pnpm.catalog.default',
+              },
+            ],
+            packageFile: 'pnpm-workspace.yaml',
+          },
+        ]);
+        expect(logger.warn).not.toHaveBeenCalled();
+      },
+    );
 
     it('extracts yarnrc.yml and adds it as packageFile', async () => {
       const yarnrc = codeBlock`
