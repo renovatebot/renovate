@@ -28,7 +28,7 @@ Follow these steps to see which version the Mend Renovate app used for a specifi
 
 1. Sign in to the [Mend Developer Portal](https://developer.mend.io/) with your GitHub or Bitbucket account
 1. Select your organization
-1. Select a installed repository
+1. Select an installed repository
 1. Select a job from the _Recent jobs_ overview
 1. Select the _Info_ Log Level from the dropdown menu
 1. You should see something like this:
@@ -66,7 +66,7 @@ We chose this behavior because:
 ### Get onboarding PRs from Renovate by getting out of silent mode
 
 If Renovate is installed, _and_ you can see a job log, but Renovate is _not_ onboarding your repository: look for `dryRun` in the logs to confirm you are in Silent mode.
-To get a onboarding PR from Renovate, change to Interactive mode either at the Repository level or Organization level.
+To get an onboarding PR from Renovate, change to Interactive mode either at the Repository level or Organization level.
 
 ### Installing Renovate into selected repositories always leads to onboarding PRs
 

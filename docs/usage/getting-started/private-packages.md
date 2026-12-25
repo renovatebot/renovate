@@ -240,7 +240,7 @@ The recommended approaches in order of preference are:
 
 1. **Self-hosted hostRules**: Configure a hostRules entry in your self-hosted `config.js` with the `hostType`, `matchHost` and `token` specified
 1. **The Mend Renovate app with private modules from npmjs.org**: Add an encrypted `npmToken` to your Renovate config
-1. **The Mend Renovate app with a private registry**: Add an plaintext `npmrc` plus an encrypted `npmToken` in config
+1. **The Mend Renovate app with a private registry**: Add a plaintext `npmrc` plus an encrypted `npmToken` in config
 
 These approaches are described in full below.
 

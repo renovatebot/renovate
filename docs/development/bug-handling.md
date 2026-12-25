@@ -15,7 +15,7 @@ We only create issues in this repository when we:
 - are in a state where someone could work on it
 
 We often need a minimal reproduction or logs, or even _both_, to pinpoint the exact problem.
-Because we need enough information for a actionable bug report, we may close Discussions that lack the needed info, even if it is highly likely the behavior is buggy.
+Because we need enough information for an actionable bug report, we may close Discussions that lack the needed info, even if it is highly likely the behavior is buggy.
 
 We have found that keeping Issues around that are not actionable just leads to them getting stale, and then closed.
 The Issues list is meant as a list of actionable things for a contributor or maintainer to pick up eventually.
