@@ -22,6 +22,7 @@ import * as _git from '../../../util/git/index.ts';
 import type { CommitResult } from '../../../util/git/types.ts';
 import { setBaseUrl } from '../../../util/http/github.ts';
 import { toBase64 } from '../../../util/string.ts';
+import { getCount, setCount } from '../../../workers/global/limits.ts';
 import { hashBody } from '../pr-body.ts';
 import type {
   CreatePRConfig,
@@ -7574,6 +7575,35 @@ describe('modules/platform/github/index', () => {
         fakeSha('1234567'),
       );
       expect(git.fetchBranch).toHaveBeenCalledExactlyOnceWith('foo/bar');
+    });
+
+    it('increments the hourly commit count', async () => {
+      const scope = httpMock.scope(githubApiHost);
+
+      initRepoMock(scope, 'some/repo');
+      await github.initRepo({ repository: 'some/repo' });
+
+      scope
+        .post('/repos/some/repo/git/trees')
+        .reply(200, { sha: '111' })
+        .post('/repos/some/repo/git/commits')
+        .reply(200, { sha: '0123456789abcdef0123456789abcdef01234567' })
+        .head(
+          '/repos/some/repo/git/commits/0123456789abcdef0123456789abcdef01234567',
+        )
+        .reply(200)
+        .post('/repos/some/repo/git/refs')
+        .reply(200);
+      vi.spyOn(branch, 'remoteBranchExists').mockResolvedValueOnce(false);
+      setCount('HourlyCommits', 0);
+
+      await github.commitFiles({
+        branchName: 'foo/bar',
+        files: [{ type: 'addition', path: 'foo.bar', contents: 'foobar' }],
+        message: 'Foobar',
+      });
+
+      expect(getCount('HourlyCommits')).toBe(1);
     });
 
     it('includes commit trailers in the platform-native commit message', async () => {

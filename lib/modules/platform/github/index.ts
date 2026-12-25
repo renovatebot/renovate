@@ -66,7 +66,10 @@ import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
 import { toLongCommitSha } from '../../../util/schema-utils/git.ts';
 import { looseEquals } from '../../../util/string.ts';
 import { ensureTrailingSlash, isHttpUrl, parseUrl } from '../../../util/url.ts';
-import { incLimitedValue } from '../../../workers/global/limits.ts';
+import {
+  incCountValue,
+  incLimitedValue,
+} from '../../../workers/global/limits.ts';
 import { normalizePythonDepName } from '../../datasource/pypi/common.ts';
 import type {
   AutodiscoverConfig,
@@ -2661,6 +2664,7 @@ async function pushFiles(
       },
     );
     incLimitedValue('Commits');
+    incCountValue('HourlyCommits');
     const remoteCommitSha = toLongCommitSha(commitRes.body.sha);
     await ensureBranchSha(branchName, remoteCommitSha);
     return remoteCommitSha;
