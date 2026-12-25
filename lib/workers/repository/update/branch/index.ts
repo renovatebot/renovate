@@ -22,6 +22,7 @@ import * as template from '../../../../util/template/index.ts';
 import { getCount, isLimitReached } from '../../../global/limits.ts';
 import type { BranchConfig } from '../../../types.ts';
 import { embedChangelogs } from '../../changelog/index.ts';
+import { autocloseUnmodifiedBranch } from '../../finalize/autoclose.ts';
 import {
   compileCommitBody,
   compileCommitTrailers,
@@ -225,6 +226,7 @@ export async function processBranch(
         result: 'commit-hourly-limit-reached',
       };
     }
+    let branchIsModified = false;
     if (branchExists) {
       // check if branch is labeled to stop
       config.stopUpdating = branchPr?.labels?.includes(
@@ -282,7 +284,7 @@ export async function processBranch(
       }
 
       logger.debug('Checking if PR has been edited');
-      const branchIsModified = await scm.isBranchModified(
+      branchIsModified = await scm.isBranchModified(
         config.branchName,
         config.baseBranch,
       );
@@ -610,6 +612,30 @@ export async function processBranch(
       }
       return {
         branchExists,
+        result: 'no-work',
+      };
+    }
+    const hasFilesToCommit =
+      !!config.updatedPackageFiles?.length || !!config.updatedArtifacts?.length;
+    if (
+      !commitSha &&
+      branchExists &&
+      !config.reuseExistingBranch &&
+      !hasFilesToCommit &&
+      config.updateType === 'lockFileMaintenance' &&
+      !config.artifactErrors?.length &&
+      !config.skipArtifactsUpdate &&
+      !branchIsModified &&
+      config.pruneStaleBranches !== false
+    ) {
+      const closed = await autocloseUnmodifiedBranch(
+        config.branchName,
+        branchPr,
+      );
+      const stillExists = !!GlobalConfig.get('dryRun') || !closed;
+      return {
+        branchExists: stillExists,
+        prNo: stillExists ? branchPr?.number : undefined,
         result: 'no-work',
       };
     }
