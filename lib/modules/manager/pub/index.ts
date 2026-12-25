@@ -6,6 +6,7 @@ import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
+export { getRangeStrategy } from './range.ts';
 
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['pubspec.lock'],
