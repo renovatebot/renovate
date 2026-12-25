@@ -7,6 +7,8 @@ import { updateArtifacts } from './artifacts.ts';
 import { extractPackageFile } from './extract.ts';
 import { updateLockedDependency } from './update-locked.ts';
 
+export { supportsDynamicDepTypesNote } from './dep-types.ts';
+
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['Gemfile.lock'],
   delegatedToPackageManager: true,
