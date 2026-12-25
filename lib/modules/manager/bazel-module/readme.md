@@ -19,8 +19,16 @@ maven.install(
     artifacts = [
         "org.seleniumhq.selenium:selenium-java:4.4.0",
     ],
+    boms = [
+        "org.seleniumhq.selenium:selenium-bom:4.4.0",
+    ],
+    repositories = [
+        "https://repo1.maven.org/maven2/",
+    ],
 )
+```
 
+```
 maven.artifact(
     artifact = "javapoet",
     group = "com.squareup",
@@ -28,6 +36,8 @@ maven.artifact(
     version = "1.11.1",
 )
 ```
+
+The `boms` attribute is parsed alongside `artifacts`, and each BOM inherits the enclosing `maven.install()` call's `repositories` as its registry URLs.
 
 ### Docker
 
