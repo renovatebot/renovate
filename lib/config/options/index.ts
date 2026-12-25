@@ -7,13 +7,12 @@ import {
   AllManagersListLiteral,
   CustomManagersListLiteral,
 } from '../../manager-list.generated.ts';
-import { getSupportedToolNames } from '../../util/exec/containerbase.ts';
-import type { ConstraintDefinition } from '../../util/exec/types.ts';
-import {
-  additionalConstraintDefinitions,
-  toolDefinitionDocumentation,
-} from '../../util/exec/types.ts';
 import { AllVersioningsListLiteral } from '../../versioning-list.generated.ts';
+import {
+  getAdditionalConstraints,
+  getSupportedToolNames,
+  getToolDescription,
+} from '../modules-data.ts';
 import { supportedDatasources } from '../presets/internal/merge-confidence.preset.ts';
 import {
   CustomDatasourceFormats,
@@ -30,8 +29,7 @@ function toolConstraintProperties(): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
 
   for (const toolName of getSupportedToolNames()) {
-    const def = toolDefinitionDocumentation.find((t) => t.name === toolName);
-    const description = def?.description ?? '';
+    const description = getToolDescription(toolName) ?? '';
 
     const base = `A constraint for the \`${toolName}\` Containerbase tool`;
     properties[toolName] = {
@@ -49,10 +47,7 @@ function toolConstraintProperties(): Record<string, unknown> {
 function additionalConstraintProperties(): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
 
-  for (const {
-    name,
-    description,
-  } of additionalConstraintDefinitions as readonly ConstraintDefinition[]) {
+  for (const { name, description } of getAdditionalConstraints()) {
     properties[name] = {
       type: 'string',
       // prioritize contraint definitions, as they're more useful than the generated one
@@ -71,8 +66,7 @@ function installToolProperties(): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
 
   for (const toolName of getSupportedToolNames()) {
-    const def = toolDefinitionDocumentation.find((t) => t.name === toolName);
-    const description = def?.description ?? '';
+    const description = getToolDescription(toolName) ?? '';
 
     const base = `A constraint for the \`${toolName}\` Containerbase tool`;
     properties[toolName] = {
@@ -208,6 +202,37 @@ const options: Readonly<RenovateOptions>[] = [
     default: `Renovate/{{renovateVersion}} (https://github.com/renovatebot/renovate)`,
     globalOnly: true,
     supportsTemplating: true,
+  },
+  {
+    name: 'urlReplacements',
+    description:
+      'Rules which rewrite the URL prefix for outbound HTTP requests that Renovate makes.',
+    type: 'array',
+    subType: 'object',
+    default: [],
+    globalOnly: true,
+    cli: false,
+    experimental: true,
+    advancedUse: true,
+    supportedDatasources: ['maven'],
+  },
+  {
+    name: 'matchUrlPrefix',
+    description: 'The URL prefix to match against the request URL.',
+    type: 'string',
+    parents: ['urlReplacements'],
+    globalOnly: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'replaceUrlPrefix',
+    description: 'The URL prefix which replaces the matched `matchUrlPrefix`.',
+    type: 'string',
+    parents: ['urlReplacements'],
+    globalOnly: true,
+    cli: false,
+    env: false,
   },
   {
     name: 'allowedCommands',
@@ -826,7 +851,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Change this value to override the default Renovate sidecar image.',
     type: 'string',
-    default: 'ghcr.io/renovatebot/base-image:13.177.0',
+    default: 'ghcr.io/renovatebot/base-image:14.21.1',
     globalOnly: true,
     deprecationMsg:
       'The usage of `binarySource=docker` is deprecated, and will be removed in the future',
@@ -882,7 +907,10 @@ const options: Readonly<RenovateOptions>[] = [
     description: 'Configuration to use for onboarding PRs.',
     stage: 'repository',
     type: 'object',
-    default: { $schema: 'https://docs.renovatebot.com/renovate-schema.json' },
+    default: {
+      $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+      extends: ['config:recommended'],
+    },
     globalOnly: true,
     inheritConfigSupport: true,
     mergeable: true,
@@ -1045,6 +1073,7 @@ const options: Readonly<RenovateOptions>[] = [
       title: 'Dependency Dashboard',
       header:
         'This issue lists Renovate updates and detected dependencies. Read the [Dependency Dashboard](https://docs.renovatebot.com/key-concepts/dashboard/) docs to learn more.',
+      groupByBaseBranch: false,
       osvVulnerabilitySummary: 'none',
       reportAbandonment: true,
       pinned: false,
@@ -1091,6 +1120,16 @@ const options: Readonly<RenovateOptions>[] = [
     type: 'string',
     parents: ['dependencyDashboard'],
     supportsTemplating: true,
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'groupByBaseBranch',
+    description:
+      'Set to `true` to group updates by their base branch in the Dependency Dashboard issue.',
+    type: 'boolean',
+    parents: ['dependencyDashboard'],
+    default: false,
     cli: false,
     env: false,
   },
@@ -1321,7 +1360,7 @@ const options: Readonly<RenovateOptions>[] = [
       'Set this to `false` if `allowScripts=true` and you wish to run scripts when updating lock files.',
     type: 'boolean',
     default: true,
-    supportedManagers: ['npm', 'bun', 'composer', 'copier'],
+    supportedManagers: ['npm', 'bun', 'composer', 'copier', 'julia'],
   },
   {
     name: 'platform',
@@ -2729,7 +2768,14 @@ const options: Readonly<RenovateOptions>[] = [
       'squash',
     ],
     default: 'auto',
-    supportedPlatforms: ['azure', 'bitbucket', 'forgejo', 'gitea', 'github'],
+    supportedPlatforms: [
+      'azure',
+      'bitbucket',
+      'bitbucket-server',
+      'forgejo',
+      'gitea',
+      'github',
+    ],
   },
   {
     name: 'automergeComment',
@@ -3398,19 +3444,6 @@ const options: Readonly<RenovateOptions>[] = [
     env: false,
   },
   {
-    name: 'dnsCache',
-    description: 'Enable got DNS cache.',
-    type: 'boolean',
-    default: false,
-    stage: 'repository',
-    parents: ['hostRules'],
-    cli: false,
-    env: false,
-    experimental: true,
-    deprecationMsg:
-      'This option is deprecated and will be removed in a future release.',
-  },
-  {
     name: 'keepAlive',
     description: 'Enable HTTP keep-alive for hosts.',
     type: 'boolean',
@@ -3807,6 +3840,7 @@ const options: Readonly<RenovateOptions>[] = [
       'bazelModDeps',
       'goGenerate',
       'gradleWrapper',
+      'mavenWrapper',
       'mise',
       'pixi',
     ],
@@ -4058,10 +4092,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Tool specific configuration. Global self-hosted configuration takes precedence.',
     type: 'object',
-    default: {
-      jvmMaxMemory: 512,
-      jvmMemory: 512,
-    },
+    mergeable: true,
     additionalProperties: false,
     cli: false,
   },
@@ -4070,6 +4101,7 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Maximum JVM memory in MB to use for updates that use a Java VM, like the Gradle Wrapper, defaults to 512. Repo configuration for this value will be ignored if it exceeds the global configuration for `toolSettings.jvmMaxMemory`',
     type: 'integer',
+    default: 512,
     parents: ['toolSettings'],
     supportedManagers: ['gradle-wrapper'],
     cli: false,
@@ -4090,6 +4122,28 @@ const options: Readonly<RenovateOptions>[] = [
     description:
       'Maximum memory in MiB for Node child processes invoked by Renovate. If unset, the Node process will automagically determine the memory limit to use. Repo configuration for this value will be ignored if it exceeds the global configuration for `toolSettings.nodeMaxMemory`',
     type: 'integer',
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'minimumReleaseAgeExcludeSecurityUpdates',
+    description:
+      'Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. For pnpm, Renovate adds the versions to the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml`. For npm, Renovate passes the package names with `--min-release-age-exclude` while it updates the lock file. For Cargo, Renovate turns off the publish age check for the `cargo update` command of the crate. Repo configuration can change this value, unless the global configuration sets it to `false`.',
+    type: 'boolean',
+    default: false,
+    parents: ['toolSettings'],
+    supportedManagers: ['npm'],
+    cli: false,
+    env: false,
+  },
+  {
+    name: 'pnpmMinimumReleaseAgeExcludePrune',
+    description:
+      'Whether pnpm removes entries from the `minimumReleaseAgeExclude` setting of the `pnpm-workspace.yaml` which the updated lock file no longer resolves.',
+    type: 'boolean',
+    default: true,
     parents: ['toolSettings'],
     supportedManagers: ['npm'],
     cli: false,

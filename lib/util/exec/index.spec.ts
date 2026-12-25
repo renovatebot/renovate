@@ -1178,7 +1178,7 @@ describe('util/exec/index', () => {
     await expect(promise).rejects.toThrow('No tool releases found.');
   });
 
-  it('logs "Executing command" with the command and environment variable names', async () => {
+  it('logs "Executing command" with the command, environment variable names and current working directory', async () => {
     process.env = processEnv;
     cpExec.mockResolvedValue({ stdout: '', stderr: '' });
     GlobalConfig.set({ ...globalConfig, localDir: cwd });
@@ -1188,6 +1188,7 @@ describe('util/exec/index', () => {
     expect(logger.logger.debug).toHaveBeenCalledWith(
       {
         command: inCmd,
+        cwd: cwd,
         env: [
           'HTTP_PROXY',
           'HTTPS_PROXY',
@@ -2015,6 +2016,71 @@ describe('util/exec/index', () => {
           });
         });
       });
+    });
+
+    describe('for pnpm settings', () => {
+      it.each`
+        global       | repo         | expected
+        ${undefined} | ${undefined} | ${false}
+        ${undefined} | ${false}     | ${false}
+        ${false}     | ${undefined} | ${false}
+        ${false}     | ${false}     | ${false}
+        ${false}     | ${true}      | ${false}
+        ${true}      | ${undefined} | ${true}
+        ${true}      | ${true}      | ${true}
+        ${true}      | ${false}     | ${false}
+      `(
+        'resolves minimumReleaseAgeExcludeSecurityUpdates to $expected with global $global and repo $repo',
+        ({ global, repo, expected }) => {
+          GlobalConfig.set({
+            toolSettings: {
+              minimumReleaseAgeExcludeSecurityUpdates: global,
+            },
+          });
+
+          const res = getToolSettingsOptions({
+            minimumReleaseAgeExcludeSecurityUpdates: repo,
+          });
+
+          expect(res.minimumReleaseAgeExcludeSecurityUpdates).toBe(expected);
+        },
+      );
+
+      it('when repo enables minimumReleaseAgeExcludeSecurityUpdates but global disables it, a debug log is logged', () => {
+        GlobalConfig.set({
+          toolSettings: { minimumReleaseAgeExcludeSecurityUpdates: false },
+        });
+
+        getToolSettingsOptions({
+          minimumReleaseAgeExcludeSecurityUpdates: true,
+        });
+
+        expect(logger.logger.once.debug).toHaveBeenCalledWith(
+          'Enabling minimumReleaseAgeExcludeSecurityUpdates is not permitted when the global configuration disables it. Using global configuration instead',
+        );
+      });
+
+      it.each`
+        global       | repo         | expected
+        ${undefined} | ${undefined} | ${true}
+        ${undefined} | ${false}     | ${false}
+        ${false}     | ${undefined} | ${false}
+        ${false}     | ${true}      | ${true}
+        ${true}      | ${false}     | ${false}
+      `(
+        'resolves pnpmMinimumReleaseAgeExcludePrune to $expected with global $global and repo $repo',
+        ({ global, repo, expected }) => {
+          GlobalConfig.set({
+            toolSettings: { pnpmMinimumReleaseAgeExcludePrune: global },
+          });
+
+          const res = getToolSettingsOptions({
+            pnpmMinimumReleaseAgeExcludePrune: repo,
+          });
+
+          expect(res.pnpmMinimumReleaseAgeExcludePrune).toBe(expected);
+        },
+      );
     });
   });
 

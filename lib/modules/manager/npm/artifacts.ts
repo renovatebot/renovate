@@ -3,6 +3,7 @@ import upath from 'upath';
 import type { Scalar, YAMLSeq } from 'yaml';
 import { isScalar, isSeq, parseDocument } from 'yaml';
 import { logger } from '../../../logger/index.ts';
+import { getToolSettingsOptions } from '../../../util/exec/index.ts';
 import {
   localPathExists,
   readLocalFile,
@@ -159,6 +160,16 @@ async function updatePnpmWorkspace(
   );
   // return early if no security updates are present
   if (isEmptyArray(upgrades)) {
+    return null;
+  }
+
+  const { minimumReleaseAgeExcludeSecurityUpdates } = getToolSettingsOptions(
+    updateArtifactsConfig.config.toolSettings,
+  );
+  if (!minimumReleaseAgeExcludeSecurityUpdates) {
+    logger.debug(
+      'toolSettings.minimumReleaseAgeExcludeSecurityUpdates is disabled, not attempting to update pnpm-workspace.yaml',
+    );
     return null;
   }
 

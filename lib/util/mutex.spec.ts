@@ -1,4 +1,4 @@
-import { acquireLock, getMutex } from './mutex.ts';
+import { acquireLock, getMutex, isTimeout } from './mutex.ts';
 
 vi.unmock('./mutex.ts');
 
@@ -24,6 +24,24 @@ describe('util/mutex', () => {
       expect(mutex.isLocked()).toBeTrue();
       releaseLock();
       expect(mutex.isLocked()).toBeFalse();
+    });
+  });
+
+  describe('isTimeout', () => {
+    afterEach(() => {
+      getMutex('timeout').release();
+    });
+
+    it('returns true for a lock timeout', async () => {
+      await acquireLock('timeout');
+      const err = await acquireLock('timeout', undefined, 1).catch(
+        (e: unknown) => e,
+      );
+      expect(isTimeout(err)).toBeTrue();
+    });
+
+    it('returns false for other errors', () => {
+      expect(isTimeout(new Error('timeout'))).toBeFalse();
     });
   });
 });

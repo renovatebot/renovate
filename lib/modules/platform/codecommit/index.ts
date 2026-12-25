@@ -32,7 +32,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { getNewBranchName, repoFingerprint } from '../util.ts';
+import { findPrInList, getNewBranchName, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import * as client from './codecommit-client.ts';
 import type { CodeCommitPr } from './types.ts';
@@ -200,39 +200,22 @@ export async function getPrList(): Promise<CodeCommitPr[]> {
 export async function findPr({
   branchName,
   prTitle,
-  state = 'all',
+  state,
 }: FindPRConfig): Promise<CodeCommitPr | null> {
-  let prsFiltered: CodeCommitPr[] = [];
   try {
     const prs = await getPrList();
-    const refsHeadBranchName = getNewBranchName(branchName);
-    prsFiltered = prs.filter(
-      (item) => item.sourceBranch === refsHeadBranchName,
+    return (
+      findPrInList(prs, {
+        // CodeCommit PRs keep the fully qualified ref as their source branch
+        branchName: getNewBranchName(branchName)!,
+        prTitle,
+        state,
+      }) ?? null
     );
-
-    if (prTitle) {
-      prsFiltered = prsFiltered.filter(
-        (item) => item.title.toUpperCase() === prTitle.toUpperCase(),
-      );
-    }
-
-    switch (state) {
-      case 'all':
-        break;
-      case '!open':
-        prsFiltered = prsFiltered.filter((item) => item.state !== 'open');
-        break;
-      default:
-        prsFiltered = prsFiltered.filter((item) => item.state === 'open');
-        break;
-    }
   } catch (err) {
     logger.error({ err }, 'findPr error');
-  }
-  if (prsFiltered.length === 0) {
     return null;
   }
-  return prsFiltered[0];
 }
 
 export async function getBranchPr(

@@ -12,6 +12,8 @@ import type { EmptyResultError } from './errors.ts';
 
 export type GotContextOptions = {
   authType?: string;
+  /** Whether `urlReplacements` rewrote the request URL. */
+  urlReplaced?: boolean;
 } & Record<string, unknown>;
 
 // TODO: Move options to context
@@ -93,6 +95,11 @@ export interface HttpOptions {
   memCache?: boolean;
   cacheProvider?: HttpCacheProvider;
   readOnly?: boolean;
+
+  /**
+   * Do not apply the global `urlReplacements`
+   */
+  noUrlReplacements?: boolean;
 
   /**
    * The response body becomes Renovate configuration, so an internal host must be permitted by a deliberately-scoped `allowInternal` grant rather than an implicit one - see `applyHostGuard`.

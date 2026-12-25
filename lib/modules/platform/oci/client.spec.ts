@@ -49,9 +49,9 @@ describe('modules/platform/oci/client', () => {
       },
     });
     let signatureValid = false;
-    scope.on('request', (req) => {
-      const headers = req.getHeaders();
-      const authorization = String(headers.authorization);
+    scope.on('request', (req: Request) => {
+      const { headers } = req;
+      const authorization = headers.get('authorization')!;
       const parts = Object.fromEntries(
         authorization
           .slice('Signature '.length)
@@ -67,7 +67,7 @@ describe('modules/platform/oci/client', () => {
           const value =
             header === '(request-target)'
               ? 'post /20210630/pullRequests'
-              : headers[header.toLowerCase()];
+              : headers.get(header);
           return `${header.toLowerCase()}: ${value}`;
         })
         .join('\n');
