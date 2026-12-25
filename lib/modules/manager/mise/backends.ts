@@ -5,7 +5,7 @@ import {
   isUrlString,
 } from '@sindresorhus/is';
 import { regEx } from '../../../util/regex.ts';
-import { stripVersionPrefix } from '../../../util/string.ts';
+import { hasVersionPrefix, stripVersionPrefix } from '../../../util/string.ts';
 import { CondaDatasource } from '../../datasource/conda/index.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
@@ -296,7 +296,7 @@ export function createUbiToolConfig(
 ): BackendToolingConfig {
   let extractVersion: string | undefined = undefined;
 
-  const hasVPrefix = version.startsWith('v');
+  const hasVPrefix = hasVersionPrefix(version);
   const setsTagRegex = !hasVPrefix || isString(toolOptions.tag_regex);
 
   if (setsTagRegex) {

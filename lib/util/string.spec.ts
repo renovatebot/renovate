@@ -1,6 +1,7 @@
 import {
   capitalize,
   coerceString,
+  hasVersionPrefix,
   looseEquals,
   replaceAt,
   stripTemplates,
@@ -8,6 +9,20 @@ import {
 } from './string.ts';
 
 describe('util/string', () => {
+  describe('hasVersionPrefix', () => {
+    it.each`
+      version      | expected
+      ${'v1.2.3'}  | ${true}
+      ${'V1.2.3'}  | ${true}
+      ${'1.2.3'}   | ${false}
+      ${'vv1.2.3'} | ${true}
+      ${'1.2.3v'}  | ${false}
+      ${''}        | ${false}
+    `('hasVersionPrefix("$version") === $expected', ({ version, expected }) => {
+      expect(hasVersionPrefix(version)).toBe(expected);
+    });
+  });
+
   describe('stripVersionPrefix', () => {
     it.each`
       version      | expected
