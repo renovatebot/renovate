@@ -2350,6 +2350,12 @@ describe('modules/platform/azure/index', () => {
         '[#\u200B32124](https://github.com/org/repo/issues/32124) by @\u200Bsomeone',
       );
     });
+
+    it('uses a higher limit for issue markdown than PR markdown', () => {
+      const input = 'a'.repeat(4100);
+      expect(azure.massageIssueMarkdown?.(input)).toBe(input);
+      expect(azure.massageMarkdown(input).length).toBeLessThan(input.length);
+    });
   });
 
   describe('setBranchStatus', () => {
