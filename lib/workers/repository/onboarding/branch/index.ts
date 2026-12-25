@@ -6,6 +6,7 @@ import { REPOSITORY_NO_PACKAGE_FILES } from '../../../../constants/error-message
 import { logger } from '../../../../logger/index.ts';
 import { type Pr, platform } from '../../../../modules/platform/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
+import { supportsHtmlComments } from '../../../../modules/platform/util.ts';
 import { getCache } from '../../../../util/cache/repository/index.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { getBranchCommit, setGitAuthor } from '../../../../util/git/index.ts';
@@ -141,7 +142,7 @@ export async function checkOnboardingBranch(
 function handleOnboardingManualRebase(onboardingPr: Pr): void {
   const pl = GlobalConfig.get('platform');
   const { rebaseRequested } = coerceObject(onboardingPr.bodyStruct);
-  if (!['github', 'gitlab', 'gitea', 'forgejo'].includes(pl)) {
+  if (!supportsHtmlComments(pl)) {
     logger.trace(`Platform '${pl}' does not support extended markdown`);
     OnboardingState.prUpdateRequested = true;
   } else if (isNullOrUndefined(rebaseRequested)) {
@@ -181,7 +182,7 @@ function isOnboardingCacheValid(
 function isConfigHashPresent(pr: Pr): boolean {
   const platform = GlobalConfig.get('platform');
   // if platform does not support html comments return true
-  if (!['github', 'gitlab', 'gitea', 'forgejo'].includes(platform)) {
+  if (!supportsHtmlComments(platform)) {
     return true;
   }
 
