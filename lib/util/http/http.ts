@@ -149,6 +149,7 @@ export abstract class HttpBase<
     options: InternalGotOptions & InternalHttpOptions;
     hostRule: CombinedHostRule;
     fetchUrl: URL;
+    urlReplacement?: UrlReplacementResult['urlReplacement'];
   } {
     let options = merge<InternalGotOptions, InternalHttpOptions>(
       {
@@ -211,7 +212,12 @@ export abstract class HttpBase<
       ];
     }
 
-    return { options, hostRule, fetchUrl };
+    return {
+      options,
+      hostRule,
+      fetchUrl,
+      urlReplacement: replacement.urlReplacement,
+    };
   }
 
   private async request(
@@ -240,7 +246,7 @@ export abstract class HttpBase<
 
     this.processOptions(resolvedUrl, httpOptions);
 
-    const { options, hostRule, fetchUrl } = this.prepareOptions(
+    const { options, hostRule, fetchUrl, urlReplacement } = this.prepareOptions(
       resolvedUrl,
       httpOptions,
     );
@@ -341,6 +347,10 @@ export abstract class HttpBase<
         }
         const resCopy = copyResponse(res, false);
         resCopy.authorization = !!options?.headers?.authorization;
+        if (urlReplacement) {
+          resCopy.fetchedUrl = fetchHref;
+          resCopy.urlReplacement = urlReplacement;
+        }
         this.handleResponse(resolvedUrl, resCopy);
         return await provider.wrapServerResponse(method, fetchHref, resCopy);
       };
@@ -370,12 +380,20 @@ export abstract class HttpBase<
         // identical requests share one response, so each caller gets its own copy
         const resCopy = copyResponse(res, true);
         resCopy.authorization = res.authorization;
+        if (urlReplacement) {
+          resCopy.fetchedUrl = fetchHref;
+          resCopy.urlReplacement = urlReplacement;
+        }
         return resCopy;
       }
 
       const deepCopyNeeded = !!memCacheKey && !isNotModified(res);
       const resCopy = copyResponse(res, deepCopyNeeded);
       resCopy.authorization = !!options?.headers?.authorization;
+      if (urlReplacement) {
+        resCopy.fetchedUrl = fetchHref;
+        resCopy.urlReplacement = urlReplacement;
+      }
 
       this.handleResponse(resolvedUrl, resCopy);
 

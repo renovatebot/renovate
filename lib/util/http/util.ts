@@ -5,7 +5,14 @@ import type { HttpResponse } from './types.ts';
 // Copying will help to avoid circular structure
 // and mutation of the cached response.
 export function copyResponse<T>(
-  { statusCode, headers, body, cached }: HttpResponse<T>,
+  {
+    statusCode,
+    headers,
+    body,
+    cached,
+    fetchedUrl,
+    urlReplacement,
+  }: HttpResponse<T>,
   deep: boolean,
 ): HttpResponse<T> {
   const res: HttpResponse<T> = { statusCode, headers, body };
@@ -24,6 +31,13 @@ export function copyResponse<T>(
 
   if (cached) {
     res.cached = true;
+  }
+
+  if (fetchedUrl) {
+    res.fetchedUrl = fetchedUrl;
+  }
+  if (urlReplacement) {
+    res.urlReplacement = urlReplacement;
   }
 
   return res;

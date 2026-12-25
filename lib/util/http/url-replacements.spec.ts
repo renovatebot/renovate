@@ -7,7 +7,6 @@ import {
   applyUrlReplacements,
   getRegistryUrlReplacements,
   getUrlReplacement,
-  isUrlReplacementInconsistent,
 } from './url-replacements.ts';
 
 const mavenCentral = 'https://repo.maven.apache.org/maven2/';
@@ -192,7 +191,7 @@ describe('util/http/url-replacements', () => {
         hostType: 'maven',
       });
 
-      expect(res).toEqual({
+      expect(res).toMatchObject({
         fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
         hostRule: expect.any(Object),
       });
@@ -362,7 +361,7 @@ describe('util/http/url-replacements', () => {
           applyUrlReplacements(parseUrl(artifactUrl)!, {
             hostType: 'maven',
           }),
-        ).toEqual({
+        ).toMatchObject({
           fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
           hostRule: expect.any(Object),
         });
@@ -413,7 +412,7 @@ describe('util/http/url-replacements', () => {
             hostType: 'maven',
             headers: { 'user-agent': 'renovate', authorization: '' },
           }),
-        ).toEqual({
+        ).toMatchObject({
           fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
           hostRule: expect.any(Object),
         });
@@ -492,38 +491,6 @@ describe('util/http/url-replacements', () => {
 
     it('returns undefined for an invalid url', () => {
       expect(getUrlReplacement('not a url', 'maven')).toBeUndefined();
-    });
-  });
-
-  describe('isUrlReplacementInconsistent', () => {
-    beforeEach(() => {
-      GlobalConfig.set({
-        urlReplacements: [
-          { matchUrlPrefix: mavenCentral, replaceUrlPrefix: mirror },
-        ],
-      });
-    });
-
-    afterEach(() => {
-      GlobalConfig.reset();
-    });
-
-    it.each`
-      name                                                  | rules                                                                                                       | url                                      | expected
-      ${'a replaced url'}                                   | ${[]}                                                                                                       | ${artifactUrl}                           | ${false}
-      ${'a url no rule matches'}                            | ${[]}                                                                                                       | ${'https://repo.example.com/maven2/foo'} | ${false}
-      ${'credentials for the whole host'}                   | ${[{ matchHost: 'repo.maven.apache.org', token: 'secret' }]}                                                | ${artifactUrl}                           | ${false}
-      ${'credentials below the rule'}                       | ${[{ matchHost: `${mavenCentral}org/example/`, token: 'secret' }]}                                          | ${artifactUrl}                           | ${true}
-      ${'credentials for another subtree'}                  | ${[{ matchHost: `${mavenCentral}org/other/`, token: 'secret' }]}                                            | ${artifactUrl}                           | ${false}
-      ${'a disabled prefix and an enabled path'}            | ${[{ matchHost: mavenCentral, enabled: false }, { matchHost: `${mavenCentral}org/`, enabled: true }]}       | ${artifactUrl}                           | ${true}
-      ${'credentials for the prefix and none for the path'} | ${[{ matchHost: mavenCentral, token: 'secret' }, { matchHost: `${mavenCentral}org/`, token: '' }]}          | ${artifactUrl}                           | ${true}
-      ${'a disabled prefix and another subtree'}            | ${[{ matchHost: mavenCentral, enabled: false }, { matchHost: `${mavenCentral}org/other/`, enabled: true }]} | ${artifactUrl}                           | ${false}
-    `('is $expected for $name', ({ rules, url, expected }) => {
-      for (const rule of rules) {
-        hostRules.add(rule);
-      }
-
-      expect(isUrlReplacementInconsistent(url, 'maven')).toBe(expected);
     });
   });
 
@@ -692,7 +659,7 @@ describe('util/http/url-replacements', () => {
 
       expect(
         applyUrlReplacements(parseUrl(artifactUrl)!, { hostType: 'maven' }),
-      ).toEqual({
+      ).toMatchObject({
         fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
         hostRule: expect.objectContaining(rule),
       });

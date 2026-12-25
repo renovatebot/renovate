@@ -11,6 +11,13 @@ export const HttpCacheResponse = z.object({
   body: z.unknown(),
   authorization: z.boolean().optional(),
   cached: z.boolean().optional(),
+  fetchedUrl: z.string().optional(),
+  urlReplacement: z
+    .object({
+      matchUrlPrefix: z.string(),
+      replaceUrlPrefix: z.string(),
+    })
+    .optional(),
 });
 export type HttpCacheResponse = z.infer<typeof HttpCacheResponse>;
 

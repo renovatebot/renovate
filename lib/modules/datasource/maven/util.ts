@@ -20,9 +20,9 @@ import {
 } from '../../../util/http/status.ts';
 import type { HttpOptions, HttpResponse } from '../../../util/http/types.ts';
 import {
+  getRegistryUrlReplacements,
   getUrlReplacement,
   isUrlReplacedError,
-  isUrlReplacementInconsistent,
 } from '../../../util/http/url-replacements.ts';
 import { refusedHostMessage } from '../../../util/http/util.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -195,14 +195,13 @@ export async function downloadHttpProtocol(
     http.getText(url, { ...opts, cacheProvider: selectCacheProvider(url) }),
   )
     .transform((res): MavenFetchSuccess => {
-      // a response must not end up under the cache key of its registry when its rewrite differs from that of the registry prefix
       const result: MavenFetchSuccess = {
         data: res.body,
-        isCacheable:
-          !res.authorization &&
-          isDefaultRegistryUrl(url) &&
-          !isUrlReplacementInconsistent(url, http.hostType),
+        isCacheable: !res.authorization && isDefaultRegistryUrl(url),
       };
+      if (res.urlReplacement) {
+        result.urlReplacement = res.urlReplacement;
+      }
 
       const lastModified = asTimestamp(res?.headers?.['last-modified']);
       if (lastModified) {
@@ -603,11 +602,13 @@ export async function getDependencyInfo(
 
   const pomUrl = getMavenUrl(dependency, repoUrl, path);
   const pomXmlResult = await downloadMavenXml(http, pomUrl);
+  const expectMirror =
+    getRegistryUrlReplacements(repoUrl, http.hostType).length > 0;
   const dependencyInfoResult = await pomXmlResult.transform(
-    async ({ data: pomContent, isCacheable }) => {
+    async ({ data: pomContent, isCacheable, urlReplacement }) => {
       const result: DependencyInfo = {};
 
-      if (isCacheable === false) {
+      if (isCacheable === false || expectMirror !== !!urlReplacement) {
         result.isPrivate = true;
       }
 
