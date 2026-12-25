@@ -19,6 +19,10 @@ const characterOrder =
   '~ ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+-.:';
 const numericChars = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+function isDigitOrEnd(char: string): boolean {
+  return char === '' || numericChars.includes(char);
+}
+
 class DebVersioningApi extends GenericVersioningApi {
   protected _parse(version: string): DebVersion | null {
     /* Splitting version into "[epoch:]upstream-version[-debian-revision]"
@@ -62,46 +66,50 @@ class DebVersioningApi extends GenericVersioningApi {
      * https://manpages.debian.org/unstable/dpkg-dev/deb-version.7.en.html#Sorting_algorithm
      * The string is compared by continuous blocks of a) non-digit and b) digit characters.
      * Non-digit blocks are compared lexicographically with a custom character order.
-     * Digit blocks are compared numerically.
+     * Digit blocks are compared numerically, a missing one counts as 0.
      * We are alternating between both modes until a difference is found.
      */
-    let charPos = 0;
-    while (charPos < a.length || charPos < b.length) {
-      const aChar = a.charAt(charPos);
-      const bChar = b.charAt(charPos);
-      if (numericChars.includes(aChar) && numericChars.includes(bChar)) {
+    // equal digit blocks can differ in length, like `01` and `1`
+    let aPos = 0;
+    let bPos = 0;
+    while (aPos < a.length || bPos < b.length) {
+      const aChar = a.charAt(aPos);
+      const bChar = b.charAt(bPos);
+      if (isDigitOrEnd(aChar) && isDigitOrEnd(bChar)) {
         // numeric comparison of the whole block
-        let aNumericEnd = charPos + 1;
+        let aNumericEnd = aPos;
         while (numericChars.includes(a.charAt(aNumericEnd))) {
           aNumericEnd += 1;
         }
-        let bNumericEnd = charPos + 1;
+        let bNumericEnd = bPos;
         while (numericChars.includes(b.charAt(bNumericEnd))) {
           bNumericEnd += 1;
         }
-        const numericCmp = a
-          .substring(charPos, aNumericEnd)
-          .localeCompare(b.substring(charPos, bNumericEnd), undefined, {
-            numeric: true,
-          });
+        const aNumeric = a.substring(aPos, aNumericEnd) || '0';
+        const bNumeric = b.substring(bPos, bNumericEnd) || '0';
+        const numericCmp = aNumeric.localeCompare(bNumeric, undefined, {
+          numeric: true,
+        });
         if (numericCmp !== 0) {
           return numericCmp;
         }
-        charPos = aNumericEnd; // the same as bNumericEnd as both are the same
+        aPos = aNumericEnd;
+        bPos = bNumericEnd;
         continue;
       }
       if (aChar !== bChar) {
         // Lexicographical comparison
         // numeric character is treated like end of string (they are part of a new block)
         const aPriority = characterOrder.indexOf(
-          numericChars.includes(aChar) || aChar === '' ? ' ' : aChar,
+          isDigitOrEnd(aChar) ? ' ' : aChar,
         );
         const bPriority = characterOrder.indexOf(
-          numericChars.includes(bChar) || bChar === '' ? ' ' : bChar,
+          isDigitOrEnd(bChar) ? ' ' : bChar,
         );
         return Math.sign(aPriority - bPriority);
       }
-      charPos += 1;
+      aPos += 1;
+      bPos += 1;
     }
     return 0;
   }
