@@ -283,8 +283,8 @@ importers:
         specifier: 3.1.0
         version: 3.1.0
       minimatch:
-        specifier: 11.0.17
-        version: 11.0.17
+        specifier: 11.0.18
+        version: 11.0.18
       moo:
         specifier: 0.5.3
         version: 0.5.3
@@ -4490,8 +4490,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.17:
-    resolution: {integrity: sha512-SdnhZOAOPrdJXUaAO1pFPHYX7qNmY7hqNPyPvIog8rB9hf4C0cHb0LIM6mAOK1dxZ/A+B3L4NrlfbXoZHkco1Q==}
+  minimatch@11.0.18:
+    resolution: {integrity: sha512-sL8R+gWZvASkF/qbV/71se5RXpyx5SkNvOZbJUVQX5fHHVnuMKJ5nm3l+pAyr+nlaYuKdRJLikWQDD4w324DvA==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -8513,7 +8513,7 @@ snapshots:
     dependencies:
       '@one-ini/wasm': 0.2.3
       commander: 15.1.0
-      minimatch: 11.0.17
+      minimatch: 11.0.18
       verkit: 0.5.0
 
   electron-to-chromium@1.5.497: {}
@@ -8903,13 +8903,13 @@ snapshots:
 
   glob@14.0.9:
     dependencies:
-      minimatch: 11.0.17
+      minimatch: 11.0.18
       minipass: 7.1.3
       path-scurry: 3.0.3
 
   glob@15.0.5:
     dependencies:
-      minimatch: 11.0.17
+      minimatch: 11.0.18
       path-scurry: 4.1.2
 
   global-agent@3.0.0:
@@ -9977,7 +9977,7 @@ snapshots:
     dependencies:
       brace-expansion: 5.1.2
 
-  minimatch@11.0.17:
+  minimatch@11.0.18:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.8
       brace-expansion: 5.1.2
