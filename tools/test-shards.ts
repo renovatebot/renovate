@@ -21,10 +21,6 @@ function toMatchPattern(path: string): string {
 export function getMatchingShards(files: string[]): string[] {
   const matchingShards = new Set<string>();
   for (const file of files) {
-    // Only lib/ files can match test shards
-    if (!file.startsWith('lib/')) {
-      continue;
-    }
     for (const [key, { matchPaths }] of Object.entries(testShards)) {
       const patterns = matchPaths.map(toMatchPattern);
 
