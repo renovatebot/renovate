@@ -8,6 +8,7 @@ import { addMeta, logger, removeMeta } from '../../../logger/index.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../types.ts';
 import { collectSharedConstraints } from '../extract/shared-constraints.ts';
+import { bindBazelDirectDependencyUpdates } from './bazel-direct-dependencies.ts';
 import { flattenUpdates } from './flatten.ts';
 import { generateBranchConfig } from './generate.ts';
 
@@ -18,6 +19,7 @@ export type BranchifiedConfig = Merge<
     branchList: string[];
   }
 >;
+
 export async function branchifyUpgrades(
   config: RenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
@@ -91,6 +93,11 @@ export async function branchifyUpgrades(
     );
     branch.branchName = branchName;
     branch.packageFiles = packageFiles;
+    bindBazelDirectDependencyUpdates(
+      config,
+      branch,
+      packageFiles['bazel-module'],
+    );
     if (hasLookupFailure && groupBranches.has(branchName)) {
       branch.skippedForLookupFailure = true;
     }

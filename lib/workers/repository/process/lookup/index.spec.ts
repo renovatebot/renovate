@@ -7,6 +7,7 @@ import { getConfig } from '../../../../config/defaults.ts';
 import { supportedDatasources as presetSupportedDatasources } from '../../../../config/presets/internal/merge-confidence.preset.ts';
 import type { AllConfig } from '../../../../config/types.ts';
 import { CONFIG_VALIDATION } from '../../../../constants/error-messages.ts';
+import { BazelDatasource } from '../../../../modules/datasource/bazel/index.ts';
 import { CustomDatasource } from '../../../../modules/datasource/custom/index.ts';
 import { DockerDatasource } from '../../../../modules/datasource/docker/index.ts';
 import { GitRefsDatasource } from '../../../../modules/datasource/git-refs/index.ts';
@@ -19,6 +20,7 @@ import { NpmDatasource } from '../../../../modules/datasource/npm/index.ts';
 import { NugetDatasource } from '../../../../modules/datasource/nuget/index.ts';
 import { PackagistDatasource } from '../../../../modules/datasource/packagist/index.ts';
 import { PypiDatasource } from '../../../../modules/datasource/pypi/index.ts';
+import { id as bazelModuleVersioningId } from '../../../../modules/versioning/bazel-module/index.ts';
 import { id as composerVersioningId } from '../../../../modules/versioning/composer/index.ts';
 import { id as debianVersioningId } from '../../../../modules/versioning/debian/index.ts';
 import { id as dockerVersioningId } from '../../../../modules/versioning/docker/index.ts';
@@ -101,6 +103,59 @@ describe('workers/repository/process/lookup/index', () => {
   });
 
   describe('.lookupUpdates()', () => {
+    it.each`
+      allowedVersions     | exactRelease   | expectedNormal | expectedExact
+      ${undefined}        | ${'available'} | ${'0.2.31'}    | ${['0.2.26']}
+      ${'/^0[.]2[.]31$/'} | ${'available'} | ${'0.2.31'}    | ${[]}
+      ${undefined}        | ${'yanked'}    | ${'0.2.31'}    | ${[]}
+      ${undefined}        | ${'missing'}   | ${'0.2.31'}    | ${[]}
+    `(
+      'checks an exact Bazel release ($exactRelease, allowedVersions=$allowedVersions)',
+      async ({
+        allowedVersions,
+        exactRelease,
+        expectedNormal,
+        expectedExact,
+      }) => {
+        Object.assign(config, {
+          datasource: BazelDatasource.id,
+          manager: 'bazel-module',
+          versioning: bazelModuleVersioningId,
+          currentValue: '0.2.25',
+          depName: 'rules_cc',
+          packageName: 'rules_cc',
+          allowedVersions,
+          ignoreDeprecated: false,
+        });
+        vi.spyOn(BazelDatasource.prototype, 'getReleases').mockResolvedValue({
+          releases: [
+            { version: '0.2.25' },
+            ...(exactRelease === 'missing'
+              ? []
+              : [
+                  {
+                    version: '0.2.26',
+                    isDeprecated: exactRelease === 'yanked',
+                  },
+                ]),
+            { version: '0.2.31' },
+          ],
+        });
+
+        const normal = (await lookup.lookupUpdates(config)).unwrapOrThrow();
+        const exact = (
+          await lookup.lookupUpdates(config, '0.2.26')
+        ).unwrapOrThrow();
+
+        expect(normal.updates.map((update) => update.newValue)).toEqual([
+          expectedNormal,
+        ]);
+        expect(exact.updates.map((update) => update.newValue)).toEqual(
+          expectedExact,
+        );
+      },
+    );
+
     it('returns null if invalid currentValue', async () => {
       // @ts-expect-error: testing invalid currentValue
       config.currentValue = 3;

@@ -18,6 +18,7 @@ import type {
   LookupUpdate,
   PackageDependency,
   PackageFile,
+  UpdateArtifact,
 } from '../modules/manager/types.ts';
 import type { PlatformPrOptions } from '../modules/platform/types.ts';
 import type { BranchStatus } from '../types/index.ts';
@@ -171,8 +172,12 @@ export type BranchResult =
 export type CacheFingerprintMatchResult =
   'matched' | 'no-match' | 'no-fingerprint';
 
+// This capability travels with the branch without becoming template or cache data.
+export const applyAdditionalUpdates = Symbol('applyAdditionalUpdates');
+
 export interface BranchConfig
   extends BranchUpgradeConfig, LegacyAdminConfig, PlatformPrOptions {
+  [applyAdditionalUpdates]?: UpdateArtifact['applyAdditionalUpdates'];
   automergeComment?: string;
   automergeLabel?: string;
   automergedPreviously?: boolean;
