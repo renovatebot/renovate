@@ -3,7 +3,7 @@ import { extractPackageFile } from './index.ts';
 describe('modules/manager/nvm/extract', () => {
   describe('extractPackageFile()', () => {
     it('returns a result', () => {
-      const res = extractPackageFile('8.4.0\n');
+      const res = extractPackageFile('8.4.0\n', '.nvmrc');
       expect(res.deps).toEqual([
         {
           currentValue: '8.4.0',
@@ -14,7 +14,7 @@ describe('modules/manager/nvm/extract', () => {
     });
 
     it('supports ranges', () => {
-      const res = extractPackageFile('8.4\n');
+      const res = extractPackageFile('8.4\n', '.nvmrc');
       expect(res.deps).toEqual([
         {
           currentValue: '8.4',
@@ -25,7 +25,7 @@ describe('modules/manager/nvm/extract', () => {
     });
 
     it('skips non ranges', () => {
-      const res = extractPackageFile('latest\n');
+      const res = extractPackageFile('latest\n', '.nvmrc');
       expect(res.deps).toEqual([
         {
           currentValue: 'latest',
@@ -38,6 +38,7 @@ describe('modules/manager/nvm/extract', () => {
     it('supports code comments', () => {
       const res = extractPackageFile(
         '# This is a comment\nv20.19.3 # This is an inline comment\n# This is another comment',
+        '.nvmrc',
       );
       expect(res.deps).toEqual([
         {
@@ -46,6 +47,30 @@ describe('modules/manager/nvm/extract', () => {
           depName: 'node',
         },
       ]);
+    });
+
+    describe('shared constraints', () => {
+      it.each`
+        content         | packageFile     | directory | value
+        ${'20.11.0\n'}  | ${'.nvmrc'}     | ${''}     | ${'20.11.0'}
+        ${'v20\n'}      | ${'a/b/.nvmrc'} | ${'a/b'}  | ${'20'}
+        ${'>=18 <21\n'} | ${'a/.nvmrc'}   | ${'a'}    | ${'>=18 <21'}
+        ${'lts/*\n'}    | ${'.nvmrc'}     | ${''}     | ${null}
+        ${'lts/iron\n'} | ${'.nvmrc'}     | ${''}     | ${null}
+        ${'node\n'}     | ${'.nvmrc'}     | ${''}     | ${null}
+        ${'latest\n'}   | ${'.nvmrc'}     | ${''}     | ${null}
+      `(
+        'shares $value for $content',
+        ({ content, packageFile, directory, value }) => {
+          expect(
+            extractPackageFile(content, packageFile).sharedConstraintsScope,
+          ).toEqual({
+            directory,
+            precedence: 1,
+            constraints: { node: { depName: 'node', value } },
+          });
+        },
+      );
     });
   });
 });
