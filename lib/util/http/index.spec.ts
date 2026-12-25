@@ -1474,6 +1474,35 @@ describe('util/http/index', () => {
       });
     });
 
+    it('keeps replacement metadata for shared in-flight requests', async () => {
+      GlobalConfig.set({ urlReplacements });
+      httpMock
+        .scope('https://mirror.example.com')
+        .get('/maven-public/foo')
+        .reply(200, 'mirrored');
+      vi.spyOn(memCacheProvider, 'bypassServer').mockImplementation(
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return null;
+        },
+      );
+
+      const options = { cacheProvider: memCacheProvider };
+      const [, res] = await Promise.all([
+        http.getText('https://repo.example.com/maven2/foo', options),
+        http.getText('https://repo.example.com/maven2/foo', options),
+      ]);
+
+      expect(res).toMatchObject({
+        body: 'mirrored',
+        fetchedUrl: 'https://mirror.example.com/maven-public/foo',
+        urlReplacement: {
+          matchUrlPrefix: 'https://repo.example.com/maven2/',
+          replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+        },
+      });
+    });
+
     it('returns the stale cacheProvider entry of the replaced url on errors', async () => {
       GlobalConfig.set({ urlReplacements });
       httpMock
