@@ -1,4 +1,4 @@
-import type { FileChange } from '../../../../util/git/types.ts';
+import type { FileAddition, FileChange } from '../../../../util/git/types.ts';
 import type {
   ArtifactError,
   ArtifactNotice,
@@ -16,6 +16,8 @@ export interface DetermineLockFileDirsResult {
 export interface AdditionalPackageFiles {
   npm?: Partial<NpmrcPackageFile<NpmManagerData>>[];
 }
+
+export type PnpmCatalogReferenceFile = FileAddition & { contents: string };
 
 export interface WriteExistingFilesResult {
   artifactErrors: ArtifactError[];
