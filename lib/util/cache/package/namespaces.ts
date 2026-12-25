@@ -114,6 +114,7 @@ export const packageCacheNamespaces = [
   'datasource-unpkg',
   'github-branches-datasource-v1',
   'github-releases-datasource-v2',
+  'github-repository-advisories',
   'github-tags-datasource-v2',
   'merge-confidence',
   'preset',
