@@ -101,10 +101,10 @@ export const Label = DeepNullish(
 );
 export type Label = z.infer<typeof Label>;
 
-export const PRState = z.enum(['open', 'closed', 'all']);
+export const PRState = z.enum(['open', 'closed']);
 export type PRState = z.infer<typeof PRState>;
 
-export const IssueState = z.enum(['open', 'closed', 'all']);
+export const IssueState = z.enum(['open', 'closed']);
 export type IssueState = z.infer<typeof IssueState>;
 
 // Lenient partial repo schema for embedded repo references in PRs (only full_name is read)
