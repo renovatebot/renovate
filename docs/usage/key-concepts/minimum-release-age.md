@@ -492,16 +492,18 @@ For such a registry, set `minimumReleaseAgeBehaviour` to `timestamp-optional` in
 
 Cargo has no per-package exclude.
 If a `minimumReleaseAge` from `packageRules` lowers the age of an updated crate whose release is younger than the passed age or has no timestamp, Renovate passes that smaller age, but not less than `registry.global-min-publish-age`.
-If the `rust` constraint only allows Rust 1.100.0 or later, Renovate also adds a notice to the pull request.
+If the Rust version is 1.100.0 or later, Renovate also adds a notice to the pull request.
 The smaller age applies to all crates of the lock file whose registry has no `min-publish-age` of its own.
 
 Renovate passes the age in the largest unit which keeps it a whole number, for example `36 hours`.
 
 Renovate takes the `rust` constraint from your config, or from the Rust version which another manager shares for the directory, like the `mise` or `rust-toolchain` manager, see [`constraints`](../configuration-options.md#constraints).
+With `binarySource=install` or `docker`, the Rust version which Renovate installs counts as well.
+Renovate installs the latest stable Rust that matches the constraint, so without a constraint the latest Rust counts, and it is 1.100.0 or later if the latest Rust is.
 
 Cargo enforces the minimum release age during lock file maintenance, so Renovate creates the branch without waiting for release timestamps, if:
 
-- the `rust` constraint only allows Rust 1.100.0 or later, for example `1.100.0` or `1.100`,
+- the Rust version is 1.100.0 or later: either the `rust` constraint only allows such versions, for example `1.100.0` or `1.100`, or, with `binarySource=install` or `docker`, the Rust version which Renovate installs is,
 - the lock file has no packages from git repositories, as cargo updates them without checking their age,
 - neither `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE` nor `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE` is set in the environment of Renovate, `customEnvVariables` or `env`, as such a value takes precedence over the one Renovate passes, and
 - no registry in the cargo config has a `min-publish-age` which is smaller than the `minimumReleaseAge` of lock file maintenance, invalid, or `"0"`
@@ -524,7 +526,7 @@ For example, with this config:
 ```
 
 - Without a cargo config, Renovate runs `cargo update` with `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE=7 days` and `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=deny`.
-- If a `rust-toolchain.toml` pins Rust `1.100.0`, lock file maintenance does not wait for release timestamps.
+- If a `rust-toolchain.toml` pins Rust `1.100.0`, or with `binarySource=docker` and no Rust constraint while the latest Rust is 1.100.0 or later, lock file maintenance does not wait for release timestamps.
 - An update of `cc` to a release which is 2 days old sets neither variable, and with Rust `1.100.0` the PR notes that cargo checked no publish age instead of 7 days.
 - With `registry.global-min-publish-age = "10 days"` in the `.cargo/config.toml`, Renovate waits 10 days before it raises an update, also for `cc`, and sets neither variable, as cargo applies its own 10 days.
 - With `registries.crates-io.min-publish-age = "2 days"` in the `.cargo/config.toml`, Renovate still waits 7 days and passes `7 days`, but cargo checks 2 days for crates from crates.io.

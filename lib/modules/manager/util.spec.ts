@@ -558,6 +558,22 @@ describe('modules/manager/util', () => {
     },
   );
 
+  it.each`
+    constraint   | resolved     | expected
+    ${'<1.99'}   | ${'1.98.0'}  | ${false}
+    ${'stable'}  | ${'1.101.0'} | ${true}
+    ${undefined} | ${'1.100.0'} | ${true}
+  `(
+    'checks a Rust lower bound against the installed $resolved for $constraint',
+    async ({ constraint, resolved, expected }) => {
+      GlobalConfig.set({ binarySource: 'docker' });
+      resolve.mockResolvedValueOnce(resolved);
+      await expect(
+        isToolVersionWithin({}, 'rust', constraint, '>=1.100.0'),
+      ).resolves.toBe(expected);
+    },
+  );
+
   it('resolves the Node version from the constraints for the tool', async () => {
     GlobalConfig.set({ binarySource: 'docker' });
     resolve.mockImplementation(({ toolName }) =>
