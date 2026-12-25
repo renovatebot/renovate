@@ -2,6 +2,7 @@ import * as httpMock from '~test/http-mock.ts';
 import { setBaseUrl } from '../../../util/http/bitbucket.ts';
 import * as comments from './comments.ts';
 import type { CommentsConfig } from './types.ts';
+import { commentsFieldsFilter } from './utils.ts';
 
 const baseUrl = 'https://api.bitbucket.org';
 
@@ -17,7 +18,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/3/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/3/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200);
       await expect(
         comments.ensureComment({
@@ -33,7 +36,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [] })
         .post('/2.0/repositories/some/repo/pullrequests/5/comments')
         .reply(200);
@@ -63,7 +68,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [prComment],
         });
@@ -88,7 +95,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [prComment],
         });
@@ -102,7 +111,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [
             {
@@ -126,7 +137,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [
             {
@@ -151,7 +164,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [] });
       await expect(
         comments.ensureCommentRemoval(config, {
@@ -166,7 +181,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [
             {
@@ -191,7 +208,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, {
           values: [
             {
@@ -216,7 +235,9 @@ describe('modules/platform/bitbucket/comments', () => {
       expect.assertions(1);
       httpMock
         .scope(baseUrl)
-        .get('/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100')
+        .get(
+          `/2.0/repositories/some/repo/pullrequests/5/comments?pagelen=100&fields=${commentsFieldsFilter}`,
+        )
         .reply(200, { values: [] });
 
       await expect(
