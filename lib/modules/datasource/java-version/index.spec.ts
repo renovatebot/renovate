@@ -7,8 +7,8 @@ import { range } from '../../../util/range.ts';
 import { getPkgReleases } from '../index.ts';
 import { adoptiumRegistryUrl } from './adoptium.ts';
 import { datasource, defaultRegistryUrl, pageSize } from './common.ts';
-import { getGraalvmReleases, graalvmRegistryUrl } from './graalvm.ts';
 import { JavaVersionDatasource } from './index.ts';
+import { getMiseJavaReleases, miseJavaRegistryUrl } from './mise-java.ts';
 
 function getPath(page: number, imageType = 'jdk', args = ''): string {
   return `/v3/info/release_versions?page_size=${pageSize}&image_type=${imageType}&project=jdk&release_type=ga&sort_method=DATE&sort_order=DESC${args}&page=${page}`;
@@ -241,60 +241,60 @@ describe('modules/datasource/java-version/index', () => {
 
       it('throws for network error', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .replyWithError('network error');
         await expect(
           getPkgReleases({
             datasource,
             packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).rejects.toThrow(EXTERNAL_HOST_ERROR);
       });
 
       it('returns null for 404', async () => {
-        httpMock.scope(graalvmRegistryUrl).get(graalvmBasePath).reply(404);
+        httpMock.scope(miseJavaRegistryUrl).get(graalvmBasePath).reply(404);
         await expect(
           getPkgReleases({
             datasource,
             packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).resolves.toBeNull();
       });
 
       it('returns null for empty result', async () => {
-        httpMock.scope(graalvmRegistryUrl).get(graalvmBasePath).reply(200, []);
+        httpMock.scope(miseJavaRegistryUrl).get(graalvmBasePath).reply(200, []);
         await expect(
           getPkgReleases({
             datasource,
             packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).resolves.toBeNull();
       });
 
       it('throws for 5xx', async () => {
-        httpMock.scope(graalvmRegistryUrl).get(graalvmBasePath).reply(502);
+        httpMock.scope(miseJavaRegistryUrl).get(graalvmBasePath).reply(502);
         await expect(
           getPkgReleases({
             datasource,
             packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).rejects.toThrow(EXTERNAL_HOST_ERROR);
       });
 
       it('processes real data for JDK', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res?.releases).toHaveLength(3);
         expect(res?.homepage).toBe('https://www.oracle.com/java/graalvm/');
@@ -303,17 +303,38 @@ describe('modules/datasource/java-version/index', () => {
         expect(versions).toContain('23.0.1');
         expect(versions).toContain('21.0.5');
         expect(versions).toContain('17.0.13');
+        // created_at is when mise-java recorded a GraalVM archive, not its release
+        expect(res?.releases.some((r) => r.releaseTimestamp)).toBeFalse();
+      });
+
+      it('accepts a missing or non-string created_at', async () => {
+        httpMock
+          .scope(miseJavaRegistryUrl)
+          .get(graalvmBasePath)
+          .reply(
+            200,
+            oracleGraalvmJdkReleases.map(
+              ({ created_at: _createdAt, ...release }, i) =>
+                i === 0 ? release : { ...release, created_at: 1743199472 },
+            ),
+          );
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
+          registryUrls: [miseJavaRegistryUrl],
+        });
+        expect(res?.releases).toHaveLength(3);
       });
 
       it('processes real data for JRE', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, oracleGraalvmJreReleases);
         const res = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jre?os=linux&architecture=x86_64',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res?.releases).toHaveLength(2);
       });
@@ -322,27 +343,27 @@ describe('modules/datasource/java-version/index', () => {
         vi.spyOn(process, 'arch', 'get').mockReturnValueOnce('x64');
         vi.spyOn(process, 'platform', 'get').mockReturnValueOnce('linux');
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jdk?system=true',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res?.releases).toHaveLength(3);
       });
 
       it('handles early access releases', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ea/linux/x86_64.json')
           .reply(200, []);
         const res = await getPkgReleases({
           datasource,
           packageName:
             'oracle-graalvm-jdk?os=linux&architecture=x86_64&release-type=ea',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res).toBeNull();
       });
@@ -383,13 +404,13 @@ describe('modules/datasource/java-version/index', () => {
 
       it('filters by vendor correctly', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res?.releases).toHaveLength(3);
         // The data has 4 items but only 3 have vendor=oracle-graalvm
@@ -401,7 +422,7 @@ describe('modules/datasource/java-version/index', () => {
 
       it('returns null for malformed releases instead of partial results', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ea/linux/x86_64.json')
           .reply(200, [
             oracleGraalvmJdkReleases[0],
@@ -412,14 +433,14 @@ describe('modules/datasource/java-version/index', () => {
             datasource,
             packageName:
               'oracle-graalvm-jdk?os=linux&architecture=x86_64&release-type=ea',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).resolves.toBeNull();
       });
 
       it('returns null for an undefined response body', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ea/linux/x86_64.json')
           .reply(200, undefined);
         await expect(
@@ -427,14 +448,14 @@ describe('modules/datasource/java-version/index', () => {
             datasource,
             packageName:
               'oracle-graalvm-jdk?os=linux&architecture=x86_64&release-type=ea',
-            registryUrls: [graalvmRegistryUrl],
+            registryUrls: [miseJavaRegistryUrl],
           }),
         ).resolves.toBeNull();
       });
 
       it('uses the default OS when it is omitted', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ga/linux/aarch64.json')
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
@@ -446,7 +467,7 @@ describe('modules/datasource/java-version/index', () => {
 
       it('uses the default architecture when it is omitted', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ga/windows/x86_64.json')
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
@@ -506,20 +527,20 @@ describe('modules/datasource/java-version/index', () => {
           },
         ];
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, nonMatchingReleases);
         const res = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(res).toBeNull();
       });
 
       it('falls back to default graalvm registry when registryUrl is undefined', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ga/linux/x86_64.json')
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
@@ -531,7 +552,7 @@ describe('modules/datasource/java-version/index', () => {
 
       it('uses default platform for a bare GraalVM package', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ga/linux/x86_64.json')
           .reply(200, oracleGraalvmJdkReleases);
         const res = await getPkgReleases({
@@ -543,14 +564,14 @@ describe('modules/datasource/java-version/index', () => {
 
       it('uses the default graalvm registry in the datasource directly', async () => {
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get('/jvm/ga/linux/x86_64.json')
           .reply(200, oracleGraalvmJdkReleases);
         const res = await new JavaVersionDatasource().getReleases({
           packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
         });
         expect(res?.releases).toHaveLength(3);
-        expect(res?.registryUrl).toBe(graalvmRegistryUrl);
+        expect(res?.registryUrl).toBe(miseJavaRegistryUrl);
       });
 
       it('uses adoptium registry for adoptium and graalvm registry for graalvm', async () => {
@@ -565,29 +586,110 @@ describe('modules/datasource/java-version/index', () => {
         });
         expect(adoptiumRes?.releases).toHaveLength(3);
 
-        // Test that GraalVM uses graalvmRegistryUrl
+        // Test that GraalVM uses miseJavaRegistryUrl
         httpMock
-          .scope(graalvmRegistryUrl)
+          .scope(miseJavaRegistryUrl)
           .get(graalvmBasePath)
           .reply(200, oracleGraalvmJdkReleases);
         const graalvmRes = await getPkgReleases({
           datasource,
           packageName: 'oracle-graalvm-jdk?os=linux&architecture=x86_64',
-          registryUrls: [graalvmRegistryUrl],
+          registryUrls: [miseJavaRegistryUrl],
         });
         expect(graalvmRes?.releases).toHaveLength(3);
       });
     });
+
+    describe('Eclipse Temurin', () => {
+      const basePath = '/jvm/ga/linux/x86_64.json';
+
+      function temurinRelease(
+        version: string,
+        createdAt: string | null,
+        imageType = 'jdk',
+        features: string[] = [],
+      ) {
+        return {
+          checksum: 'sha256:0',
+          created_at: createdAt,
+          features,
+          file_type: 'tar.gz',
+          image_type: imageType,
+          java_version: version,
+          jvm_impl: 'hotspot',
+          url: `https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${version}/OpenJDK21U-${imageType}_x64_linux_hotspot.tar.gz`,
+          vendor: 'temurin',
+          version,
+        };
+      }
+
+      const temurinReleases = [
+        temurinRelease('21.0.12.1+1.0.LTS', null),
+        temurinRelease('21.0.13+9.0.LTS', '2026-10-21T18:12:03'),
+        // out-of-band release: mise appends the fourth version part, Adoptium encodes it as 21.0.13+100000002
+        temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:30:41'),
+        // mise installs a musl archive as temurin-musl-21.0.14+7.0.LTS
+        temurinRelease('21.0.14+7.0.LTS', '2027-01-20T09:31:12', 'jdk', [
+          'musl',
+        ]),
+        temurinRelease('21.0.13.1+2.0.LTS', '2026-11-20T09:30:41', 'jre'),
+        ...oracleGraalvmJdkReleases,
+      ];
+
+      it('returns regular and out-of-band releases under the names mise installs', async () => {
+        httpMock
+          .scope(miseJavaRegistryUrl)
+          .get(basePath)
+          .reply(200, temurinReleases);
+
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'temurin-jdk',
+        });
+
+        expect(res).toMatchObject({
+          homepage: 'https://adoptium.net/',
+          sourceUrl: 'https://github.com/adoptium/temurin-build',
+          releases: [
+            { version: '21.0.12.1+1.0.LTS' },
+            {
+              version: '21.0.13+9.0.LTS',
+              releaseTimestamp: '2026-10-21T18:12:03.000Z',
+            },
+            {
+              version: '21.0.13.1+2.0.LTS',
+              releaseTimestamp: '2026-11-20T09:30:41.000Z',
+            },
+          ],
+        });
+      });
+
+      it('returns JRE releases', async () => {
+        httpMock
+          .scope(miseJavaRegistryUrl)
+          .get(basePath)
+          .reply(200, temurinReleases);
+
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'temurin-jre',
+        });
+
+        expect(res?.releases.map(({ version }) => version)).toEqual([
+          '21.0.13.1+2.0.LTS',
+        ]);
+      });
+    });
   });
 
-  describe('getGraalvmReleases', () => {
+  describe('getMiseJavaReleases', () => {
     it('re-throws non-HttpError', async () => {
       const mockHttp = {
         getJson: vi.fn().mockRejectedValue(new Error('unexpected')),
       };
 
       await expect(
-        getGraalvmReleases(
+        getMiseJavaReleases(
           partial<Http>(mockHttp),
           {
             vendor: 'oracle-graalvm',
@@ -595,7 +697,7 @@ describe('modules/datasource/java-version/index', () => {
             architecture: 'x86_64',
             os: 'linux',
           },
-          graalvmRegistryUrl,
+          miseJavaRegistryUrl,
         ),
       ).rejects.toThrow('unexpected');
     });
