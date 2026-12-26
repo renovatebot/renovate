@@ -2591,6 +2591,8 @@ A remote host may return a `4xx` response with a `Retry-After` header value, whi
 Renovate may try to contact the host again after waiting a certain time, that is set by the host.
 By default, Renovate tries again after the `Retry-After` header value has passed, up to a maximum of 60 seconds.
 If the `Retry-After` value is more than 60 seconds, Renovate will abort the request instead of waiting.
+If a `429` response has no `Retry-After` header, Renovate waits 10 seconds before the first retry and 20 seconds before the second.
+`maxRetryAfter` caps these waits too: a wait above it aborts the request.
 
 You can configure a different maximum value in seconds using `maxRetryAfter`:
 
