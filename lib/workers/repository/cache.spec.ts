@@ -21,10 +21,12 @@ describe('workers/repository/cache', () => {
           baseBranch: 'main',
           upgrades: [],
           artifactTargetsChanged: true,
+          artifactTargetFingerprint: 'final',
         },
       ]);
 
       expect(cache.branches?.[0].artifactTargetsChanged).toBeTrue();
+      expect(cache.branches?.[0].artifactTargetFingerprint).toBe('final');
     });
 
     it('strips credentials from cached upgrade fields', async () => {

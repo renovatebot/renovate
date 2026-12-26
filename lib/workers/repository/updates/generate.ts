@@ -314,6 +314,7 @@ export function refreshBranchConfig(
     const { currentVersion, newVersion } = upgrade;
     // Package rules and release checks approved only the original target.
     upgrade.automerge = false;
+    delete upgrade.releaseTimestamp;
     if (newVersion && versioningApi.isVersion(newVersion)) {
       upgrade.newMajor = versioningApi.getMajor(newVersion)!;
       upgrade.newMinor = versioningApi.getMinor(newVersion)!;
@@ -369,8 +370,8 @@ export function refreshBranchConfig(
   }
 
   const [firstUpgrade] = config.upgrades;
+  config.releaseTimestamp = latestReleaseTimestamp(config.upgrades);
   if (upgradesRemoved) {
-    config.releaseTimestamp = latestReleaseTimestamp(config.upgrades);
     config.toLowerCase = firstUpgrade.toLowerCase;
     config.semanticCommits = firstUpgrade.semanticCommits;
     config.semanticCommitType = firstUpgrade.semanticCommitType;

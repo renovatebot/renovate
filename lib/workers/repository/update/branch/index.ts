@@ -8,6 +8,7 @@ import {
 import { logger, removeMeta } from '../../../../logger/index.ts';
 import { updateActionsLockfile } from '../../../../modules/manager/github-actions/artifacts.ts';
 import { getAdditionalFiles } from '../../../../modules/manager/npm/post-update/index.ts';
+import type { ArtifactError } from '../../../../modules/manager/types.ts';
 import {
   ensureComment,
   ensureCommentRemoval,
@@ -18,6 +19,7 @@ import { scm } from '../../../../modules/platform/scm.ts';
 import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
 import { coerceArray } from '../../../../util/array.ts';
 import { emojify } from '../../../../util/emoji.ts';
+import { fingerprint } from '../../../../util/fingerprint.ts';
 import * as template from '../../../../util/template/index.ts';
 import { getCount, isLimitReached } from '../../../global/limits.ts';
 import type { BranchConfig } from '../../../types.ts';
@@ -56,6 +58,71 @@ import {
   setStability,
 } from './status-checks.ts';
 import type { ProcessBranchResult } from './types.ts';
+
+const artifactErrorTopic = emojify(':warning: Artifact update problem');
+
+async function reportArtifactErrors(
+  config: BranchConfig,
+  pr: Pr,
+  artifactErrors: ArtifactError[],
+): Promise<void> {
+  logger.warn({ artifactErrors }, 'artifactErrors');
+  let content = `Renovate failed to update `;
+  content += artifactErrors.length > 1 ? 'artifacts' : 'an artifact';
+  content += ' related to this branch. ';
+  content += template.compile(config.userStrings!.artifactErrorWarning, config);
+  content += emojify(
+    `\n\n:recycle: Renovate will retry this branch, including artifacts, only when one of the following happens:\n\n`,
+  );
+  content += ' - any of the package files in this branch needs updating, or \n';
+  content += ' - the branch becomes conflicted, or\n';
+  content += ' - you click the rebase/retry checkbox if found above, or\n';
+  content +=
+    ' - you rename this PR\'s title to start with "rebase!" to trigger it manually';
+  content += '\n\nThe artifact failure details are included below:\n\n';
+  // TODO: types (#22198)
+  for (const error of artifactErrors) {
+    content += `##### File name: ${error.fileName!}\n\n`;
+    content += `\`\`\`\n${error.stderr!}\n\`\`\`\n\n`;
+  }
+  content = platform.massageMarkdown(content, config.rebaseLabel);
+  // v8 ignore else -- TODO: add test #40625
+  if (!(
+    config.suppressNotifications!.includes('artifactErrors') ||
+    config.suppressNotifications!.includes('lockFileErrors')
+  )) {
+    if (GlobalConfig.get('dryRun')) {
+      logger.info(
+        `DRY-RUN: Would ensure lock file error comment in PR #${pr.number}`,
+      );
+    } else {
+      await ensureComment({
+        number: pr.number,
+        topic: artifactErrorTopic,
+        content,
+      });
+    }
+  }
+}
+
+async function shouldWaitForChecks(
+  config: BranchConfig,
+  branchExists: boolean,
+  dashboardRequested: boolean,
+): Promise<boolean> {
+  const status = await computeInternalChecksStatus(config);
+  if (!status) {
+    return false;
+  }
+  config.stabilityStatus = status.stabilityStatus;
+  config.confidenceStatus = status.confidenceStatus;
+  return (
+    !dashboardRequested &&
+    !branchExists &&
+    config.stabilityStatus === 'yellow' &&
+    ['not-pending', 'status-success'].includes(config.prCreation!)
+  );
+}
 
 async function setBranchStatusChecks(config: BranchConfig): Promise<void> {
   await setStability(config);
@@ -125,7 +192,6 @@ export async function processBranch(
     logger.debug(`PR rebase requested=${config.rebaseRequested}`);
   }
   const pendingRebaseTopic = emojify(':warning: Rebase not applied');
-  const artifactErrorTopic = emojify(':warning: Artifact update problem');
   const artifactNoticeTopic = emojify(
     ':information_source: Artifact update notice',
   );
@@ -349,27 +415,17 @@ export async function processBranch(
         'Branch + PR exists but is not scheduled -- will update if necessary',
       );
     }
-    //stability checks
-    const internalChecksStatus = await computeInternalChecksStatus(config);
-    if (internalChecksStatus) {
-      config.stabilityStatus = internalChecksStatus.stabilityStatus;
-      config.confidenceStatus = internalChecksStatus.confidenceStatus;
-
-      // Don't create a branch if we know it will be status 'pending'
-      if (
-        !dependencyDashboardCheck &&
-        !branchExists &&
-        config.stabilityStatus === 'yellow' &&
-        ['not-pending', 'status-success'].includes(config.prCreation!)
-      ) {
-        logger.debug(
-          'Skipping branch creation due to internal status checks not met',
-        );
-        return {
-          branchExists,
-          result: 'pending',
-        };
-      }
+    if (
+      await shouldWaitForChecks(
+        config,
+        branchExists,
+        !!dependencyDashboardCheck,
+      )
+    ) {
+      logger.debug(
+        'Skipping branch creation due to internal status checks not met',
+      );
+      return { branchExists, result: 'pending' };
     }
 
     const reuseDecision = decideBranchReuse({
@@ -387,18 +443,21 @@ export async function processBranch(
         result: 'no-work',
       };
     }
-    // The fingerprint covers lookup's targets. Rebuild from the base if a
-    // manager changed them, even when lookup produced the same versions again.
-    if (reuseDecision.action === 'no-reuse' || config.artifactTargetsChanged) {
+    if (reuseDecision.action === 'no-reuse') {
       config.reuseExistingBranch = false;
     } else if (reuseDecision.action === 'check-reuse') {
       config = await shouldReuseExistingBranch(config, branchPr);
     }
+    // Rebuild from the base to discover the manager's targets. Keep the
+    // rebase decision separate so an unchanged result needs no push.
+    const canReuse =
+      config.reuseExistingBranch && config.cacheFingerprintMatch === 'matched';
+    if (config.artifactTargetsChanged) {
+      config.reuseExistingBranch = false;
+    }
     // TODO: types (#22198)
     logger.debug(`Using reuseExistingBranch: ${config.reuseExistingBranch!}`);
-    if (!(
-      config.reuseExistingBranch && config.cacheFingerprintMatch === 'matched'
-    )) {
+    if (!canReuse || config.artifactTargetsChanged) {
       await scm.checkoutBranch(config.baseBranch);
       const previousTargets = new Map(
         config.upgrades.map((upgrade) => [{ ...upgrade }, upgrade]),
@@ -433,6 +492,9 @@ export async function processBranch(
         config,
         branchConfig.packageFiles!,
       );
+      config.artifactErrors = coerceArray(config.artifactErrors).concat(
+        additionalFiles.artifactErrors,
+      );
       // Managers report newValue/newVersion by mutating config.upgrades items
       // in place. updatedDeps holds copies. Dropping a no-op here changes only
       // metadata: the manager must return consistent package files and artifacts
@@ -466,6 +528,17 @@ export async function processBranch(
         );
       });
       if (!config.upgrades.length) {
+        if (config.artifactErrors.length) {
+          if (branchPr) {
+            await reportArtifactErrors(config, branchPr, config.artifactErrors);
+          } else if (!GlobalConfig.get('dryRun')) {
+            logger.warn(
+              { errors: config.artifactErrors },
+              'Branch not updated because artifact update failed',
+            );
+          }
+          return { branchExists, prNo: branchPr?.number, result: 'error' };
+        }
         logger.debug('No upgrades remain after updating artifacts');
         if (branchExists) {
           // a static import creates a cycle through finalize/prune.ts and process/index.ts
@@ -488,6 +561,34 @@ export async function processBranch(
         };
       }
       const targetsChanged = refreshBranchConfig(config, previousTargets);
+      if (targetsChanged) {
+        if (
+          !branchPr &&
+          !dependencyDashboardCheck &&
+          config.prTitle !== branchConfig.prTitle
+        ) {
+          const previousPr = await prAlreadyExisted(config);
+          if (previousPr?.state === 'closed') {
+            await handleClosedPr(config, previousPr);
+            return {
+              branchExists: false,
+              prNo: previousPr.number,
+              result: 'already-existed',
+            };
+          }
+        }
+        delete config.stabilityStatus;
+        delete config.confidenceStatus;
+        if (
+          await shouldWaitForChecks(
+            config,
+            branchExists,
+            !!dependencyDashboardCheck,
+          )
+        ) {
+          return { branchExists, result: 'pending' };
+        }
+      }
       if (
         !branchExists &&
         config.minimumGroupSize &&
@@ -502,9 +603,6 @@ export async function processBranch(
           result: 'minimum-group-size-not-met',
         };
       }
-      config.artifactErrors = coerceArray(config.artifactErrors).concat(
-        additionalFiles.artifactErrors,
-      );
       config.artifactNotices = coerceArray(config.artifactNotices).concat(
         coerceArray(additionalFiles.artifactNotices),
       );
@@ -632,12 +730,35 @@ export async function processBranch(
       // compiled after the body, as before, so the trailer context sees the full commit message
       config.commitTrailers = compileCommitTrailers(config, config);
 
-      // A push can succeed even if a later checkout or status update fails.
-      // Record the veto before the remote branch can change.
-      if (targetsChanged) {
-        branchConfig.artifactTargetsChanged = true;
+      // The matching lookup fingerprint already identifies the input upgrades.
+      // Include dropped upgrades because they can still affect the artifacts.
+      const finalTargets = targetsChanged
+        ? fingerprint(
+            [...previousTargets.keys()].map((upgrade) => [
+              upgrade.newValue,
+              upgrade.newVersion,
+              upgrade.newDigest,
+              upgrade.newName,
+            ]),
+          )
+        : undefined;
+      const reuseTargets =
+        canReuse &&
+        targetsChanged &&
+        config.artifactTargetFingerprint === finalTargets &&
+        !config.artifactErrors.length;
+      if (!reuseTargets) {
+        // A push can succeed even if a later checkout or status update fails.
+        // Record the veto before the remote branch can change.
+        if (targetsChanged) {
+          branchConfig.artifactTargetsChanged = true;
+          delete branchConfig.artifactTargetFingerprint;
+        }
+        commitSha = await commitFilesToBranch(config);
+        if (commitSha && !config.artifactErrors.length) {
+          branchConfig.artifactTargetFingerprint = finalTargets;
+        }
       }
-      commitSha = await commitFilesToBranch(config);
       // Checkout to base branch to ensure that the next branch processing always starts with git being on the baseBranch
       // baseBranch is not checked out at the start of processBranch() due to pull/16246
       await scm.checkoutBranch(config.baseBranch);
@@ -832,52 +953,7 @@ export async function processBranch(
         await setArtifactErrorStatus(config);
       }
       if (config.artifactErrors?.length) {
-        logger.warn(
-          { artifactErrors: config.artifactErrors },
-          'artifactErrors',
-        );
-        let content = `Renovate failed to update `;
-        content +=
-          config.artifactErrors.length > 1 ? 'artifacts' : 'an artifact';
-        content += ' related to this branch. ';
-        content += template.compile(
-          config.userStrings!.artifactErrorWarning,
-          config,
-        );
-        content += emojify(
-          `\n\n:recycle: Renovate will retry this branch, including artifacts, only when one of the following happens:\n\n`,
-        );
-        content +=
-          ' - any of the package files in this branch needs updating, or \n';
-        content += ' - the branch becomes conflicted, or\n';
-        content +=
-          ' - you click the rebase/retry checkbox if found above, or\n';
-        content +=
-          ' - you rename this PR\'s title to start with "rebase!" to trigger it manually';
-        content += '\n\nThe artifact failure details are included below:\n\n';
-        // TODO: types (#22198)
-        config.artifactErrors.forEach((error) => {
-          content += `##### File name: ${error.fileName!}\n\n`;
-          content += `\`\`\`\n${error.stderr!}\n\`\`\`\n\n`;
-        });
-        content = platform.massageMarkdown(content, config.rebaseLabel);
-        // v8 ignore else -- TODO: add test #40625
-        if (!(
-          config.suppressNotifications!.includes('artifactErrors') ||
-          config.suppressNotifications!.includes('lockFileErrors')
-        )) {
-          if (GlobalConfig.get('dryRun')) {
-            logger.info(
-              `DRY-RUN: Would ensure lock file error comment in PR #${pr.number}`,
-            );
-          } else {
-            await ensureComment({
-              number: pr.number,
-              topic: artifactErrorTopic,
-              content,
-            });
-          }
-        }
+        await reportArtifactErrors(config, pr, config.artifactErrors);
       } else {
         if (config.artifactNotices?.length) {
           const contentLines: string[] = [];
