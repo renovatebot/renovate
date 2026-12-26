@@ -29,6 +29,10 @@ Renovate will check the file for existing hash types (like `sha256`) and use the
   Because those algorithms are prone to collision attacks, Renovate ignores them.
   If Renovate encounters hashes that are generated with `md5` or `sha1` algorithms, Renovate uses `sha256` instead.
 
+If the repository already has a `gradle/verification-keyring.keys` or `gradle/verification-keyring.gpg` file, and `<verify-signatures>true</verify-signatures>` is set, Renovate adds `--export-keys` to the command.
+This keeps the [local keyring](https://docs.gradle.org/current/userguide/dependency_verification.html#sec:local-keyring) up to date, so Gradle does not need to download public keys from slow keyservers.
+Gradle writes both keyring formats, Renovate only keeps the file(s) that already existed in your repository.
+
 ### Rich version constraints
 
 Renovate extracts dependencies whose version comes from a Gradle [rich version constraint](https://docs.gradle.org/current/userguide/dependency_versions.html#sec:rich-version-constraints) declared in a `version { ... }` block, in both the Groovy and the Kotlin DSL:
