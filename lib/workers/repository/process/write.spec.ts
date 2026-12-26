@@ -51,6 +51,15 @@ beforeEach(() => {
 describe('workers/repository/process/write', () => {
   describe('writeUpdates()', () => {
     it('stops after automerge', async () => {
+      repoCache.getCache.mockReturnValue({
+        branches: [
+          partial<BranchCache>({
+            branchName: 'later',
+            artifactTargetsChanged: true,
+            artifactTargetFingerprint: 'final',
+          }),
+        ],
+      });
       const branches: BranchConfig[] = [
         {
           branchName: 'test_branch',
@@ -79,7 +88,7 @@ describe('workers/repository/process/write', () => {
           upgrades: [],
         },
         {
-          branchName: 'test_branch',
+          branchName: 'later',
           baseBranch: 'base',
           manager: 'npm',
           upgrades: [],
@@ -106,9 +115,21 @@ describe('workers/repository/process/write', () => {
       const res = await writeUpdates(config, branches);
       expect(res).toBe('automerged');
       expect(branchWorker.processBranch).toHaveBeenCalledTimes(4);
+      expect(branches[4]).toMatchObject({
+        artifactTargetsChanged: true,
+        artifactTargetFingerprint: 'final',
+      });
     });
 
     it('leaves branches of groups with a failed lookup unchanged', async () => {
+      repoCache.getCache.mockReturnValue({
+        branches: [
+          partial<BranchCache>({
+            branchName: 'group',
+            artifactTargetsChanged: true,
+          }),
+        ],
+      });
       const branches: BranchConfig[] = [
         {
           baseBranch: 'main',
@@ -136,6 +157,7 @@ describe('workers/repository/process/write', () => {
       expect(branchWorker.processBranch).toHaveBeenCalledTimes(1);
       expect(branchWorker.processBranch).toHaveBeenCalledWith(branches[1]);
       expect(branches[0].result).toBe('error');
+      expect(branches[0].artifactTargetsChanged).toBeTrue();
       expect(branches[1].result).toBe('pr-created');
       expect(limits.getConcurrentPrsCount).toHaveBeenCalledWith(
         config,
@@ -258,6 +280,62 @@ describe('workers/repository/process/write', () => {
         result: 'no-work',
       });
       await expect(writeUpdates(config, branches)).resolves.toBe('done');
+    });
+
+    it('passes the previous artifact target change to the branch worker', async () => {
+      const branch: BranchConfig = {
+        branchName: 'renovate/dep',
+        manager: 'npm',
+        baseBranch: 'main',
+        upgrades: [],
+      };
+      repoCache.getCache.mockReturnValueOnce({
+        branches: [
+          partial<BranchCache>({
+            branchName: branch.branchName,
+            artifactTargetsChanged: true,
+          }),
+        ],
+      });
+      branchWorker.processBranch.mockResolvedValueOnce({
+        branchExists: true,
+        result: 'done',
+      });
+
+      await writeUpdates(config, [branch]);
+
+      expect(branchWorker.processBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ artifactTargetsChanged: true }),
+      );
+    });
+
+    it('does not pair a new commit with a previous lookup after a checkout failure', async () => {
+      const branch = partial<BranchConfig>({
+        branchName: 'group',
+        baseBranch: 'main',
+        upgrades: [],
+        manager: 'npm',
+      });
+      scm.getBranchCommit.mockResolvedValue(branchSha);
+      repoCache.getCache.mockReturnValue({
+        branches: [
+          partial<BranchCache>({
+            branchName: 'group',
+            baseBranch: 'main',
+            sha: branchSha,
+            commitFingerprint: 'old',
+          }),
+        ],
+      });
+      branchWorker.processBranch.mockResolvedValueOnce({
+        result: 'error',
+        branchExists: true,
+        commitSha: newBranchSha,
+      });
+
+      await writeUpdates(config, [branch]);
+
+      expect(branch.commitFingerprint).toBeUndefined();
     });
 
     it('updates branch fingerprint when new commit is made', async () => {

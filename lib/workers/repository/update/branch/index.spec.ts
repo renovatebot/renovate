@@ -39,6 +39,7 @@ import type {
   CacheFingerprintMatchResult,
 } from '../../../types.ts';
 import * as _changelog from '../../changelog/index.ts';
+import { generateBranchConfig } from '../../updates/generate.ts';
 import * as _prAutomerge from '../pr/automerge.ts';
 import type { ResultWithPr } from '../pr/index.ts';
 import * as _prWorker from '../pr/index.ts';
@@ -990,6 +991,923 @@ describe('workers/repository/update/branch/index', () => {
         prNo: 5,
         result: 'done',
         commitSha,
+      });
+    });
+
+    describe('upgrade target changes during artifact updates', () => {
+      beforeEach(async () => {
+        const actualPrWorker =
+          await vi.importActual<typeof _prWorker>('../pr/index.ts');
+        prWorker.getPlatformPrOptions.mockImplementation(
+          actualPrWorker.getPlatformPrOptions,
+        );
+        npmPostExtract.getAdditionalFiles.mockResolvedValue({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+        config = {
+          ...config,
+          ...generateBranchConfig([
+            {
+              ...getConfig(),
+              major: undefined,
+              manager: 'npm',
+              versioning: 'npm',
+              branchName: 'renovate/vitest-5.x',
+              baseBranch: config.baseBranch,
+              depName: 'vitest',
+              packageName: 'vitest',
+              packageFile: 'package.json',
+              datasource: 'npm',
+              currentValue: '4.1.0',
+              currentVersion: '4.1.0',
+              newValue: '5.0.0',
+              newVersion: '5.0.0',
+              newMajor: 5,
+              newMinor: 0,
+              newPatch: 0,
+              updateType: 'major',
+              isMajor: true,
+              isSingleVersion: true,
+              isBreaking: true,
+              automerge: true,
+            },
+          ]),
+          cacheFingerprintMatch: 'no-match',
+          prCreation: 'immediate',
+        };
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'package.json',
+              contents: '{"devDependencies":{"vitest":"5.0.0"}}',
+            },
+          ],
+        });
+      });
+
+      function retargetTo(version: string): void {
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          branch.upgrades[0].newValue = version;
+          branch.upgrades[0].newVersion = version;
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+      }
+
+      it('checks the release age of the final target, not the lookup result', async () => {
+        Object.assign(config.upgrades[0], {
+          releaseTimestamp: '2020-01-01T00:00:00Z',
+          minimumReleaseAge: '1 day',
+          minimumReleaseAgeBehaviour: 'timestamp-required',
+        });
+        config.releaseTimestamp = config.upgrades[0].releaseTimestamp;
+        retargetTo('6.0.0');
+
+        await branchWorker.processBranch(config);
+
+        const [updated] = prWorker.ensurePr.mock.calls[0];
+        expect(updated.stabilityStatus).toBe('yellow');
+        expect(updated.releaseTimestamp).toBeUndefined();
+        expect(updated.upgrades[0].releaseTimestamp).toBeUndefined();
+      });
+
+      it('defers a new branch when the final target has no required timestamp', async () => {
+        config.prCreation = 'not-pending';
+        Object.assign(config.upgrades[0], {
+          releaseTimestamp: '2020-01-01T00:00:00Z',
+          minimumReleaseAge: '1 day',
+          minimumReleaseAgeBehaviour: 'timestamp-required',
+        });
+        retargetTo('6.0.0');
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('pending');
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+      });
+
+      it('checks merge confidence again for the new version', async () => {
+        config.upgrades[0].minimumConfidence = 'high';
+        mergeConfidence.isActiveConfidenceLevel.mockReturnValue(true);
+        mergeConfidence.satisfiesConfidenceLevel
+          .mockReturnValueOnce(true)
+          .mockReturnValueOnce(false);
+        retargetTo('6.0.0');
+
+        await branchWorker.processBranch(config);
+
+        expect(
+          mergeConfidence.getMergeConfidenceLevel,
+        ).toHaveBeenLastCalledWith('npm', 'vitest', '4.1.0', '6.0.0', 'major');
+        expect(prWorker.ensurePr.mock.calls[0][0].confidenceStatus).toBe(
+          'yellow',
+        );
+      });
+
+      it('respects a PR closed under its final title', async () => {
+        const actual = await vi.importActual<typeof _checkExisting>(
+          './check-existing.ts',
+        );
+        checkExisting.prAlreadyExisted.mockImplementation(
+          actual.prAlreadyExisted,
+        );
+        const closed = partial<Pr>({ number: 42, state: 'closed' });
+        platform.findPr.mockImplementation(({ prTitle }) =>
+          Promise.resolve(
+            prTitle === 'Update dependency vitest to v6' ? closed : null,
+          ),
+        );
+        platform.getPr.mockResolvedValue(closed);
+        retargetTo('6.0.0');
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result).toMatchObject({ result: 'already-existed', prNo: 42 });
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).not.toHaveBeenCalled();
+      });
+
+      it.each([false, true])(
+        'reports empty update failures without a PR, dryRun=%s',
+        async (dryRun) => {
+          if (dryRun) {
+            GlobalConfig.set({ dryRun: 'full' });
+          }
+          const error = { fileName: 'package.json', stderr: 'failed' };
+          getUpdated.getUpdatedPackageFiles
+            .mockReset()
+            .mockImplementationOnce((branch) => {
+              const [upgrade] = branch.upgrades;
+              upgrade.newValue = upgrade.currentValue!;
+              upgrade.newVersion = upgrade.currentVersion;
+              return Promise.resolve({
+                ...updatedPackageFiles,
+                artifactErrors: [error],
+              });
+            });
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result.result).toBe('error');
+          expect(vi.mocked(logger.warn).mock.calls).toEqual(
+            dryRun
+              ? []
+              : [
+                  [
+                    { errors: [error] },
+                    'Branch not updated because artifact update failed',
+                  ],
+                ],
+          );
+        },
+      );
+
+      it('reports artifact errors instead of pruning an empty update', async () => {
+        config.cacheFingerprintMatch = 'matched';
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({ number: 5, state: 'open' }),
+        );
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          const [upgrade] = branch.upgrades;
+          upgrade.newValue = upgrade.currentValue!;
+          upgrade.newVersion = upgrade.currentVersion;
+          return Promise.resolve({
+            artifactErrors: [{ fileName: 'pnpm-lock.yaml', stderr: 'failed' }],
+            updatedArtifacts: [],
+          });
+        });
+
+        const result = await branchWorker.processBranch(config, true);
+
+        expect(result).toMatchObject({
+          result: 'error',
+          branchExists: true,
+          prNo: 5,
+        });
+        expect(platform.ensureComment).toHaveBeenCalledWith(
+          expect.objectContaining({
+            number: 5,
+            content: expect.toIncludeMultiple([
+              'pnpm-lock.yaml',
+              'Renovate will retry on the next eligible run.',
+            ]),
+          }),
+        );
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+
+        config.reuseExistingBranch = true;
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+        });
+        retargetTo('6.0.0');
+        await branchWorker.processBranch(config);
+
+        expect(npmPostExtract.getAdditionalFiles).toHaveBeenCalledTimes(2);
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({ newVersion: '6.0.0', automerge: false }),
+        );
+      });
+
+      it.each`
+        version    | rebaseWhen              | conflicted | pushes
+        ${'6.0.0'} | ${'conflicted'}         | ${false}   | ${1}
+        ${'6.1.0'} | ${'conflicted'}         | ${false}   | ${2}
+        ${'6.0.0'} | ${'conflicted'}         | ${true}    | ${2}
+        ${'6.0.0'} | ${'auto'}               | ${false}   | ${1}
+        ${'6.0.0'} | ${'automerging'}        | ${false}   | ${1}
+        ${'6.0.0'} | ${'behind-base-branch'} | ${false}   | ${2}
+      `(
+        'rechecks $version with rebaseWhen=$rebaseWhen and conflicted=$conflicted',
+        async ({ version, rebaseWhen, conflicted, pushes }) => {
+          retargetTo('6.0.0');
+          await branchWorker.processBranch(config);
+          config.cacheFingerprintMatch = 'matched';
+          config.rebaseWhen = rebaseWhen;
+          scm.branchExists.mockResolvedValue(true);
+          platform.getBranchPr.mockResolvedValue(
+            partial<Pr>({ number: 5, state: 'open' }),
+          );
+          const actual = await vi.importActual<typeof _reuse>('./reuse.ts');
+          reuse.shouldReuseExistingBranch.mockImplementationOnce(
+            actual.shouldReuseExistingBranch,
+          );
+          scm.isBranchBehindBase.mockResolvedValue(true);
+          scm.isBranchConflicted.mockResolvedValue(conflicted);
+          scm.isBranchModified.mockResolvedValue(false);
+          getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+            ...updatedPackageFiles,
+          });
+          retargetTo(version);
+
+          await branchWorker.processBranch(config);
+
+          expect(commit.commitFilesToBranch).toHaveBeenCalledTimes(pushes);
+          expect(prWorker.ensurePr).toHaveBeenLastCalledWith(
+            expect.objectContaining({ newVersion: version, automerge: false }),
+          );
+        },
+      );
+
+      it('rechecks a previously retargeted branch even with a matching fingerprint', async () => {
+        const reused = {
+          ...config,
+          cacheFingerprintMatch: 'matched' as const,
+          reuseExistingBranch: true,
+          artifactTargetsChanged: true,
+        };
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({ number: 5, state: 'open' }),
+        );
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          Object.assign(branch.upgrades[0], {
+            newVersion: '6.0.0',
+            newValue: '6.0.0',
+          });
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        await branchWorker.processBranch(reused);
+
+        expect(getUpdated.getUpdatedPackageFiles).toHaveBeenCalledWith(
+          expect.objectContaining({ reuseExistingBranch: false }),
+        );
+
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({
+            newVersion: '6.0.0',
+            automerge: false,
+            prTitle: 'Update dependency vitest to v6',
+          }),
+        );
+      });
+
+      it('reports unsupported remediation without leaking changed targets to lookup', async () => {
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            branch.upgrades[0].remediationNotPossible = true;
+            return Promise.resolve({ ...updatedPackageFiles });
+          });
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+
+        await branchWorker.processBranch(config);
+
+        expect(config.upgrades[0].remediationNotPossible).toBeTrue();
+      });
+
+      it('keeps the retarget marker if checkout fails after a successful push', async () => {
+        config.cacheFingerprintMatch = 'matched';
+        scm.branchExists.mockResolvedValue(true);
+        scm.checkoutBranch
+          .mockResolvedValueOnce(fakeSha('base'))
+          .mockRejectedValueOnce(new Error('checkout failed'));
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          branch.upgrades[0].newValue = '6.0.0';
+          branch.upgrades[0].newVersion = '6.0.0';
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        const result = await branchWorker.processBranch(config, true);
+
+        expect(result).toMatchObject({ result: 'error', commitSha });
+        expect(config.artifactTargetsChanged).toBeTrue();
+      });
+
+      it('keeps automerge off when no commit confirms the original targets', async () => {
+        config.artifactTargetsChanged = true;
+        config.cacheFingerprintMatch = 'matched';
+        config.reuseExistingBranch = true;
+        scm.branchExists.mockResolvedValue(true);
+        commit.commitFilesToBranch.mockResolvedValueOnce(null);
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('no-work');
+        expect(config.artifactTargetsChanged).toBeTrue();
+        expect(automerge.tryBranchAutomerge).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).not.toHaveBeenCalled();
+      });
+
+      it('allows normal reuse again when the manager accepts the lookup targets', async () => {
+        config.artifactTargetsChanged = true;
+        config.cacheFingerprintMatch = 'matched';
+        config.reuseExistingBranch = true;
+        scm.branchExists.mockResolvedValue(true);
+
+        await branchWorker.processBranch(config);
+
+        expect(
+          commit.commitFilesToBranch.mock.calls[0][0].forceCommit,
+        ).toBeTrue();
+        expect(config.artifactTargetsChanged).toBeFalse();
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({ automerge: true, newVersion: '5.0.0' }),
+        );
+      });
+
+      it('refreshes versions, classification, commit text and PR title', async () => {
+        config.commitBody = 'Selected {{{newVersion}}}';
+        config.upgrades[0].prTitle = 'Align {{{depName}}} to {{{newVersion}}}';
+        config.prTitle = 'Align vitest to 5.0.0';
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            Object.assign(branch.upgrades[0], {
+              newValue: '4.1.11',
+              newVersion: '4.1.11',
+            });
+            branch.updatedPackageFiles = [
+              {
+                type: 'addition',
+                path: 'package.json',
+                contents: '{"devDependencies":{"vitest":"4.1.11"}}',
+              },
+            ];
+            return Promise.resolve({
+              updatedPackageFiles: branch.updatedPackageFiles,
+              artifactErrors: [],
+              artifactNotices: [{ file: 'package.json', message: 'Aligned' }],
+              updatedArtifacts: [
+                {
+                  type: 'addition',
+                  path: 'pnpm-lock.yaml',
+                  contents: 'aligned',
+                },
+              ],
+            });
+          });
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('pr-created');
+        const expected = expect.objectContaining({
+          branchName: 'renovate/vitest-5.x',
+          baseBranch: 'base-branch',
+          cacheFingerprintMatch: 'no-match',
+          newValue: '4.1.11',
+          newVersion: '4.1.11',
+          newMajor: 4,
+          newMinor: 1,
+          newPatch: 11,
+          prettyNewVersion: 'v4.1.11',
+          prettyNewMajor: 'v4',
+          displayTo: '4.1.11',
+          updateType: 'patch',
+          isMajor: false,
+          isMinor: false,
+          isPatch: true,
+          isBreaking: false,
+          automerge: false,
+          commitMessage:
+            'Update dependency vitest to v4.1.11\n\nSelected 4.1.11',
+          prTitle: 'Align vitest to 4.1.11',
+          artifactNotices: [{ file: 'package.json', message: 'Aligned' }],
+          updatedArtifacts: [
+            { type: 'addition', path: 'pnpm-lock.yaml', contents: 'aligned' },
+          ],
+        });
+        expect(commit.commitFilesToBranch).toHaveBeenCalledWith(expected);
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(expected);
+        expect(
+          commit.commitFilesToBranch.mock.calls[0][0].upgrades[0],
+        ).toMatchObject({
+          newVersion: '4.1.11',
+          isMajor: false,
+          isMinor: false,
+          isPatch: true,
+          isPin: false,
+          automerge: false,
+        });
+        expect(config.artifactTargetsChanged).toBeTrue();
+        expect(config.upgrades[0]).toMatchObject({
+          newVersion: '5.0.0',
+          isMajor: true,
+          automerge: true,
+        });
+      });
+
+      it('refreshes metadata again after retrying an artifact update', async () => {
+        config.reuseExistingBranch = true;
+        config.cacheFingerprintMatch = 'no-fingerprint';
+        config.commitBody = 'Selected {{{newVersion}}}';
+        const originalUpgrades = structuredClone(config.upgrades);
+        const selectedVersions: (string | undefined)[] = [];
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({ number: 5, state: 'open' }),
+        );
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockResolvedValueOnce({ ...updatedPackageFiles })
+          .mockResolvedValueOnce({
+            ...updatedPackageFiles,
+            updatedPackageFiles: [
+              {
+                type: 'addition',
+                path: 'package.json',
+                contents: '{"devDependencies":{"vitest":"5.0.0"}}',
+              },
+            ],
+          });
+        npmPostExtract.getAdditionalFiles.mockImplementation((branch) => {
+          selectedVersions.push(branch.upgrades[0].newVersion);
+          Object.assign(branch.upgrades[0], {
+            newValue: '4.1.11',
+            newVersion: '4.1.11',
+          });
+          branch.updatedPackageFiles = [
+            {
+              type: 'addition',
+              path: 'package.json',
+              contents: '{"devDependencies":{"vitest":"4.1.11"}}',
+            },
+          ];
+          return Promise.resolve({
+            artifactErrors: [],
+            updatedArtifacts: [
+              { type: 'addition', path: 'pnpm-lock.yaml', contents: 'aligned' },
+            ],
+          });
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(commit.commitFilesToBranch).toHaveBeenCalledTimes(1);
+        expect(commit.commitFilesToBranch.mock.calls[0][0]).toMatchObject({
+          branchName: 'renovate/vitest-5.x',
+          newValue: '4.1.11',
+          newVersion: '4.1.11',
+          updateType: 'patch',
+          isMajor: false,
+          isPatch: true,
+          isBreaking: false,
+          automerge: false,
+          commitMessage:
+            'Update dependency vitest to v4.1.11\n\nSelected 4.1.11',
+          prTitle: 'Update dependency vitest to v4.1.11',
+        });
+        expect(selectedVersions).toEqual(['5.0.0', '5.0.0']);
+        expect(config.upgrades).toEqual(originalUpgrades);
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({
+            newVersion: '4.1.11',
+            automerge: false,
+            prTitle: 'Update dependency vitest to v4.1.11',
+          }),
+        );
+      });
+
+      it('restarts artifact generation with untouched upgrade objects', async () => {
+        config.reuseExistingBranch = true;
+        config.cacheFingerprintMatch = 'no-fingerprint';
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({ number: 5, state: 'open' }),
+        );
+        const originalUpgrades = structuredClone(config.upgrades);
+        const selectedVersions: (string | undefined)[] = [];
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementation((branch) => {
+            selectedVersions.push(branch.upgrades[0].newVersion);
+            expect(branch.upgrades[0]).not.toBe(config.upgrades[0]);
+            Object.assign(branch.upgrades[0], {
+              newVersion: '4.1.11',
+              newValue: '4.1.11',
+            });
+            return Promise.resolve({
+              ...updatedPackageFiles,
+              updatedPackageFiles: [
+                {
+                  type: 'addition',
+                  path: 'package.json',
+                  contents: '{"devDependencies":{"vitest":"5.0.0"}}',
+                },
+              ],
+              updatedArtifacts: [
+                {
+                  type: 'addition',
+                  path: 'package.json',
+                  contents: '{"devDependencies":{"vitest":"4.1.11"}}',
+                },
+              ],
+            });
+          });
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('done');
+        expect(selectedVersions).toEqual(['5.0.0', '5.0.0']);
+        expect(config.upgrades).toEqual(originalUpgrades);
+        expect(npmPostExtract.getAdditionalFiles).toHaveBeenCalledTimes(1);
+        expect(commit.commitFilesToBranch).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ newVersion: '4.1.11', automerge: false }),
+        );
+      });
+
+      it.each`
+        branchExists | dashboardCheck | expectedResult                  | expectedCommits
+        ${false}     | ${undefined}   | ${'minimum-group-size-not-met'} | ${0}
+        ${false}     | ${'rebase'}    | ${'pr-created'}                 | ${1}
+        ${true}      | ${undefined}   | ${'done'}                       | ${1}
+      `(
+        'enforces minimumGroupSize after pruning with branchExists=$branchExists and dashboardCheck=$dashboardCheck',
+        async ({
+          branchExists,
+          dashboardCheck,
+          expectedResult,
+          expectedCommits,
+        }) => {
+          config.minimumGroupSize = 2;
+          config.upgrades[0].minimumGroupSize = 2;
+          config.upgrades.push({
+            ...config.upgrades[0],
+            depName: '@vitest/coverage-v8',
+            packageName: '@vitest/coverage-v8',
+          });
+          if (dashboardCheck) {
+            config.dependencyDashboardChecks = {
+              [config.branchName]: dashboardCheck,
+            };
+          }
+          scm.branchExists.mockResolvedValue(branchExists);
+          npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+            branch.upgrades[1].newValue = branch.upgrades[1].currentValue!;
+            branch.upgrades[1].newVersion = branch.upgrades[1].currentVersion;
+            return Promise.resolve({
+              artifactErrors: [],
+              updatedArtifacts: [],
+            });
+          });
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result.result).toBe(expectedResult);
+          expect(commit.commitFilesToBranch).toHaveBeenCalledTimes(
+            expectedCommits,
+          );
+          expect(prWorker.ensurePr).toHaveBeenCalledTimes(expectedCommits);
+        },
+      );
+
+      it('checks minimumGroupSize against the remaining upgrades', async () => {
+        config.minimumGroupSize = 3;
+        config.upgrades[0].minimumGroupSize = 2;
+        config.upgrades.push(
+          {
+            ...config.upgrades[0],
+            depName: '@vitest/coverage-v8',
+            packageName: '@vitest/coverage-v8',
+          },
+          {
+            ...config.upgrades[0],
+            depName: '@vitest/ui',
+            packageName: '@vitest/ui',
+            minimumGroupSize: 3,
+          },
+        );
+        scm.branchExists.mockResolvedValue(false);
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          branch.upgrades[2].newValue = branch.upgrades[2].currentValue!;
+          branch.upgrades[2].newVersion = branch.upgrades[2].currentVersion;
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('pr-created');
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({
+            minimumGroupSize: 2,
+            upgrades: [
+              expect.objectContaining({ depName: 'vitest' }),
+              expect.objectContaining({ depName: '@vitest/coverage-v8' }),
+            ],
+          }),
+        );
+      });
+
+      it.each`
+        change                       | fields                                                         | expectedResult
+        ${'a new digest'}            | ${{ currentDigest: 'sha256:aaa', newDigest: 'sha256:bbb' }}    | ${'pr-created'}
+        ${'a new package name'}      | ${{ newName: '@vitest/core' }}                                 | ${'pr-created'}
+        ${'a replacement'}           | ${{ isReplacement: true }}                                     | ${'pr-created'}
+        ${'the current digest'}      | ${{ currentDigest: 'sha256:aaa', newDigest: 'sha256:aaabbb' }} | ${'no-work'}
+        ${'an empty current digest'} | ${{ currentDigest: '', newDigest: 'sha256:aaabbb' }}           | ${'no-work'}
+      `(
+        'checks $change when a target returns to its current value',
+        async ({ fields, expectedResult }) => {
+          Object.assign(config.upgrades[0], fields);
+          npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+            branch.upgrades[0].newValue = branch.upgrades[0].currentValue!;
+            branch.upgrades[0].newVersion = branch.upgrades[0].currentVersion;
+            return Promise.resolve({
+              artifactErrors: [],
+              updatedArtifacts: [],
+            });
+          });
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result.result).toBe(expectedResult);
+        },
+      );
+
+      it.each([false, true])(
+        'returns no work when artifact updates remove all upgrades, branchExists=%s',
+        async (branchExists) => {
+          config.commitBody = 'Selected {{{newVersion}}}';
+          scm.branchExists
+            .mockResolvedValue(false)
+            .mockResolvedValueOnce(branchExists);
+          if (branchExists) {
+            const pr = partial<Pr>({
+              number: 5,
+              state: 'open',
+              title: 'Update dependency vitest to v5',
+            });
+            platform.getBranchPr.mockResolvedValueOnce(pr);
+            platform.findPr.mockResolvedValueOnce(pr);
+            platform.getPr.mockResolvedValueOnce(pr);
+          }
+          npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+            for (const upgrade of branch.upgrades) {
+              upgrade.newValue = upgrade.currentValue!;
+              upgrade.newVersion = upgrade.currentVersion;
+            }
+            branch.updatedPackageFiles = [];
+            return Promise.resolve({
+              artifactErrors: [],
+              updatedArtifacts: [],
+            });
+          });
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result).toEqual({
+            branchExists: false,
+            prNo: undefined,
+            result: 'no-work',
+          });
+          expect(platform.updatePr.mock.calls).toEqual(
+            branchExists
+              ? [
+                  [
+                    {
+                      number: 5,
+                      prTitle: 'Update dependency vitest to v5 - autoclosed',
+                      state: 'closed',
+                    },
+                  ],
+                ]
+              : [],
+          );
+          expect(scm.deleteBranch.mock.calls).toEqual(
+            branchExists ? [['renovate/vitest-5.x']] : [],
+          );
+          expect(scm.isBranchModified.mock.calls).toEqual(
+            branchExists
+              ? [
+                  ['renovate/vitest-5.x', 'base-branch'],
+                  ['renovate/vitest-5.x', 'base-branch'],
+                ]
+              : [],
+          );
+          expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+          expect(prWorker.ensurePr).not.toHaveBeenCalled();
+          expect(platform.refreshPr).not.toHaveBeenCalled();
+          expect(automerge.tryBranchAutomerge).not.toHaveBeenCalled();
+          expect(changelog.embedChangelogs).not.toHaveBeenCalled();
+        },
+      );
+
+      it('keeps an unchanged no-op target while dropping a reconciled no-op', async () => {
+        config.upgrades[0].currentValue = '5.0.0';
+        config.upgrades.push({
+          ...config.upgrades[0],
+          depName: '@vitest/coverage-v8',
+          currentValue: '4.1.0',
+        });
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            branch.upgrades[1].newValue = '4.1.0';
+            branch.upgrades[1].newVersion = '4.1.0';
+            return Promise.resolve({ ...updatedPackageFiles });
+          });
+
+        await branchWorker.processBranch(config);
+
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({
+            upgrades: [
+              expect.objectContaining({
+                depName: 'vitest',
+                currentValue: '5.0.0',
+                newValue: '5.0.0',
+              }),
+            ],
+          }),
+        );
+      });
+
+      it('drops a no-op target without a current version', async () => {
+        Object.assign(config.upgrades[0], {
+          currentValue: 'latest',
+          currentVersion: undefined,
+        });
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            branch.upgrades[0].newValue = 'latest';
+            branch.upgrades[0].newVersion = '4.1.0';
+            return Promise.resolve({ ...updatedPackageFiles });
+          });
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('no-work');
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+      });
+
+      it('keeps a lock file update whose version changed', async () => {
+        Object.assign(config.upgrades[0], {
+          currentValue: '^4.1.0',
+          newValue: '^4.1.0',
+          newVersion: '4.2.0',
+          isLockfileUpdate: true,
+        });
+        getUpdated.getUpdatedPackageFiles
+          .mockReset()
+          .mockImplementationOnce((branch) => {
+            branch.upgrades[0].newVersion = '4.1.3';
+            return Promise.resolve({ ...updatedPackageFiles });
+          });
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result.result).toBe('pr-created');
+        expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            upgrades: [
+              expect.objectContaining({
+                newValue: '^4.1.0',
+                newVersion: '4.1.3',
+              }),
+            ],
+          }),
+        );
+      });
+
+      it.each(['dry-run', 'pruning-disabled', 'branch-modified'])(
+        'preserves existing cleanup policy for a no-op with %s',
+        async (policy) => {
+          const pr = partial<Pr>({
+            number: 5,
+            state: 'open',
+            title: 'Update dependency vitest to v5',
+          });
+          scm.branchExists.mockResolvedValue(true);
+          platform.getBranchPr.mockResolvedValueOnce(pr);
+          platform.findPr.mockResolvedValueOnce(pr);
+          platform.getPr.mockResolvedValueOnce(pr);
+          if (policy === 'dry-run') {
+            GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+          } else if (policy === 'pruning-disabled') {
+            config.pruneStaleBranches = false;
+          } else {
+            scm.isBranchModified
+              .mockResolvedValueOnce(false)
+              .mockResolvedValueOnce(true);
+          }
+          npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+            for (const upgrade of branch.upgrades) {
+              upgrade.newValue = upgrade.currentValue!;
+              upgrade.newVersion = upgrade.currentVersion;
+            }
+            branch.updatedPackageFiles = [];
+            return Promise.resolve({
+              artifactErrors: [],
+              updatedArtifacts: [],
+            });
+          });
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result).toEqual({
+            branchExists: true,
+            prNo: 5,
+            result: 'no-work',
+          });
+          expect(scm.deleteBranch).not.toHaveBeenCalled();
+          expect(platform.updatePr).not.toHaveBeenCalledWith(
+            expect.objectContaining({ state: 'closed' }),
+          );
+          expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+          expect(prWorker.ensurePr).not.toHaveBeenCalled();
+        },
+      );
+
+      it('keeps the chosen group when only one upgrade remains', async () => {
+        config = {
+          ...config,
+          ...generateBranchConfig(
+            ['@vitest/coverage-v8', 'vitest'].map((depName) => ({
+              ...getConfig(),
+              major: undefined,
+              manager: 'npm',
+              versioning: 'npm',
+              branchName: 'renovate/vitest-group',
+              baseBranch: 'base-branch',
+              groupName: 'Vitest packages',
+              depName,
+              packageName: depName,
+              packageFile: 'package.json',
+              currentValue: '4.1.0',
+              currentVersion: '4.1.0',
+              newValue: '4.2.0',
+              newVersion: '4.2.0',
+              updateType: 'minor',
+              isMinor: true,
+              isSingleVersion: true,
+              automerge: true,
+              group: {
+                commitMessageTopic: '{{{groupName}}}',
+                prTitle: 'Align {{{groupName}}} to {{{newVersion}}}',
+              },
+            })),
+          ),
+          automerge: false,
+          prCreation: 'immediate',
+          commitBody: '{{{depName}}}: {{{newValue}}}',
+        };
+        npmPostExtract.getAdditionalFiles.mockImplementationOnce((branch) => {
+          branch.upgrades[0].newValue = branch.upgrades[0].currentValue!;
+          branch.upgrades[0].newVersion = branch.upgrades[0].currentVersion;
+          return Promise.resolve({ artifactErrors: [], updatedArtifacts: [] });
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            branchName: 'renovate/vitest-group',
+            groupName: 'Vitest packages',
+            isGroup: true,
+            depName: 'vitest',
+            automerge: false,
+            commitMessage: 'Update Vitest packages to v4.2.0\n\nvitest: 4.2.0',
+            prTitle: 'Align Vitest packages to 4.2.0',
+            upgrades: [expect.objectContaining({ depName: 'vitest' })],
+          }),
+        );
+        expect(prWorker.ensurePr).toHaveBeenCalledTimes(1);
       });
     });
 
