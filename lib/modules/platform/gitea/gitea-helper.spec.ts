@@ -10,6 +10,7 @@ import {
   createPR,
   deleteComment,
   getBranch,
+  getBranchProtections,
   getCombinedCommitStatus,
   getComments,
   getCurrentUser,
@@ -830,6 +831,34 @@ describe('modules/platform/gitea/gitea-helper', () => {
         otherMockBranch.name,
       );
       expect(res).toEqual(otherMockBranch);
+    });
+  });
+
+  describe('getBranchProtections', () => {
+    it('should call /api/v1/repos/[repo]/branch_protections endpoint', async () => {
+      httpMock
+        .scope(baseUrl)
+        .get(`/repos/${mockRepo.full_name}/branch_protections`)
+        .reply(200, [
+          {
+            branch_name: 'main',
+            rule_name: 'main',
+            block_on_outdated_branch: true,
+            enable_push: false,
+          },
+          { rule_name: 'release/*' },
+          'invalid',
+        ]);
+
+      const res = await getBranchProtections(giteaHttp, mockRepo.full_name);
+      expect(res).toEqual([
+        {
+          branch_name: 'main',
+          rule_name: 'main',
+          block_on_outdated_branch: true,
+        },
+        { rule_name: 'release/*' },
+      ]);
     });
   });
 });

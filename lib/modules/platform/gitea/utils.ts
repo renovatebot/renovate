@@ -4,11 +4,12 @@ import { CONFIG_GIT_URL_UNAVAILABLE } from '../../../constants/error-messages.ts
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import * as hostRules from '../../../util/host-rules.ts';
+import { minimatch } from '../../../util/minimatch.ts';
 import { regEx } from '../../../util/regex.ts';
 import { parseUrl } from '../../../util/url.ts';
 import { getPrBodyStruct } from '../pr-body.ts';
 import type { GitUrlOption, Pr } from '../types.ts';
-import type { PR, PRMergeMethod, Repo } from './schema.ts';
+import type { BranchProtection, PR, PRMergeMethod, Repo } from './schema.ts';
 import type { AllowedMergeMethods, GiteaPlatformKey } from './types.ts';
 
 export function smartLinks(body: string): string {
@@ -205,4 +206,24 @@ export function isAllowed(style: PRMergeMethod, repo: Repo): boolean {
     case 'fast-forward-only':
       return repo.allow_fast_forward_only_merge;
   }
+}
+
+/**
+ * Returns whether a branch protection rule applies to a branch, the way
+ * Gitea and Forgejo match them: a rule name without glob characters must
+ * equal the branch name (ignoring case), any other is a glob pattern where
+ * `*` stops at `/` and `**` does not.
+ */
+export function matchesBranchProtection(
+  rule: BranchProtection,
+  branchName: string,
+): boolean {
+  const ruleName = rule.rule_name ?? rule.branch_name;
+  if (!ruleName) {
+    return false;
+  }
+  if (!regEx(/[*?[\]{}\\]/).test(ruleName)) {
+    return ruleName.toLowerCase() === branchName.toLowerCase();
+  }
+  return minimatch(ruleName, { dot: true }).match(branchName);
 }
