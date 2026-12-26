@@ -1,22 +1,62 @@
 import { isEmptyArray } from '@sindresorhus/is';
+import { weave } from 'jsonc-weaver';
+import semver from 'semver';
 import { quote } from 'shlex';
 import upath from 'upath';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
-import { readLocalFile } from '../../../util/fs/index.ts';
+import { readLocalFile, writeLocalFile } from '../../../util/fs/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { processHostRules } from '../npm/post-update/rules.ts';
 import { withNpmrcHostRules } from '../npm/utils.ts';
-import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
+import type {
+  UpdateArtifact,
+  UpdateArtifactsResult,
+  Upgrade,
+} from '../types.ts';
 import {
   artifactError,
   artifactErrorResult,
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
+import { DenoLock } from './schema.ts';
 import type { DenoManagerData } from './types.ts';
+
+function cleanLockFile(
+  previous: Buffer,
+  content: string,
+  updates: Upgrade[],
+): string {
+  const before = DenoLock.parse(previous.toString());
+  const after = DenoLock.parse(content);
+  const lock: { specifiers: Record<string, string> } = JSON.parse(content);
+
+  for (const { depName, currentValue, newVersion } of updates) {
+    const prefix = `npm:${depName}@`;
+    // Deno normalizes ranges (e.g. ^1.0.0 to 1). An exact root or a
+    // different, overlapping range must not count as a successful update.
+    const range = semver.validRange(currentValue);
+    const key = Object.keys(before.lockedVersions).find(
+      (key) =>
+        key.startsWith(prefix) &&
+        semver.validRange(key.slice(prefix.length)) === range,
+    );
+    if (!range || !key || after.lockedVersions[key] !== newVersion) {
+      throw new Error(`Deno did not resolve ${depName} to ${newVersion}`);
+    }
+
+    // --no-save adds an exact root. Keeping it would retain the old
+    // dependency tree on the next update.
+    const target = prefix + newVersion;
+    if (!before.lockedVersions[target]) {
+      delete lock.specifiers[target];
+    }
+  }
+  return weave(content, lock);
+}
 
 export async function updateArtifacts(
   updateArtifact: UpdateArtifact<DenoManagerData>,
@@ -133,7 +173,42 @@ export async function updateArtifacts(
             contents: newPackageFileContent,
           },
           deleteLockFile: isLockFileMaintenance,
-          run: () => exec(command, execOptions),
+          run: async () => {
+            const lockUpdates = updatedDeps.filter(
+              (dep) =>
+                dep.isLockfileUpdate &&
+                dep.datasource === 'npm' &&
+                dep.depName &&
+                dep.newVersion,
+            );
+            if (!lockUpdates.length) {
+              return exec(command, execOptions);
+            }
+
+            // A plain install keeps compatible locked versions. deno update
+            // --lockfile-only can select a newer release than Renovate allowed.
+            const targets = lockUpdates.map((dep) =>
+              quote(`npm:${dep.depName}@${dep.newVersion}`),
+            );
+            try {
+              await exec(
+                `${command} --no-save --lockfile-only ${targets.join(' ')}`,
+                execOptions,
+              );
+              const content = await readLocalFile(lockFileName, 'utf8');
+              if (!content) {
+                throw new Error(`Failed to read "${lockFileName}"`);
+              }
+              await writeLocalFile(
+                lockFileName,
+                cleanLockFile(oldLockFileContent, content, lockUpdates),
+              );
+            } catch (err) {
+              // A later package file in this branch may share the lock file.
+              await writeLocalFile(lockFileName, oldLockFileContent);
+              throw err;
+            }
+          },
         });
       },
     );
