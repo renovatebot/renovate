@@ -1,1 +1,1 @@
-FROM ghcr.io/containerbase/devcontainer:15.1.59
+FROM ghcr.io/containerbase/devcontainer:15.1.60
