@@ -1,7 +1,9 @@
 import { isNonEmptyString, isString } from '@sindresorhus/is';
 import { escape as escapeGlob } from 'minimatch';
+import { quote } from 'shlex';
 import { logger } from '../../../logger/index.ts';
 import { getEnv } from '../../../util/env.ts';
+import { getToolSettingsOptions } from '../../../util/exec/index.ts';
 import { detachUrlCredentials } from '../../../util/host-rules.ts';
 import {
   calculateMinimumReleaseAgeMs,
@@ -31,6 +33,31 @@ import { DEFAULT_REGISTRY_ID, readCargoConfig } from './utils.ts';
 // Cargo respects `min-publish-age` since Rust 1.100.0
 // https://github.com/rust-lang/cargo/pull/17335
 export const minPublishAgeRustRange = '>=1.100.0';
+
+/**
+ * Returns the `--config` flag which turns off the `min-publish-age` check of cargo for a command which updates `upgrades`, if one of them is a security update of a crate and `toolSettings.minimumReleaseAgeExcludeSecurityUpdates` is enabled, else an empty string. Cargo has no list to exclude a crate, so the flag applies to the whole command, and Rust before 1.100.0 ignores it with a warning.
+ */
+export function getSecurityUpdatePublishAgeFlag(
+  config: UpdateArtifactsConfig,
+  upgrades: Upgrade[],
+): string {
+  if (
+    !getToolSettingsOptions(config.toolSettings)
+      .minimumReleaseAgeExcludeSecurityUpdates
+  ) {
+    return '';
+  }
+  if (
+    !upgrades.some(
+      (upgrade) =>
+        upgrade.isVulnerabilityAlert &&
+        upgrade.datasource === CrateDatasource.id,
+    )
+  ) {
+    return '';
+  }
+  return ` --config ${quote('resolver.incompatible-publish-age="allow"')}`;
+}
 
 const units = [
   { name: 'days', ms: 24 * 60 * 60 * 1000 },

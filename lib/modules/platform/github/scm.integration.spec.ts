@@ -82,7 +82,7 @@ describe('modules/platform/github/scm.integration', () => {
     setBaseUrl(githubApiHost);
     delete repository.getCache().platform;
 
-    git.commitFiles.mockResolvedValue(gitCommitSha);
+    git.pushPreparedCommit.mockResolvedValue(gitCommitSha);
     git.prepareCommit.mockImplementation(({ files }) =>
       Promise.resolve({
         parentCommitSha: fakeSha('1234567'),
@@ -119,8 +119,8 @@ describe('modules/platform/github/scm.integration', () => {
       });
 
       expect(res).toBe(gitCommitSha);
-      expect(git.commitFiles).toHaveBeenCalledOnce();
-      expect(git.prepareCommit).not.toHaveBeenCalled();
+      expect(git.prepareCommit).toHaveBeenCalledOnce();
+      expect(git.pushPreparedCommit).toHaveBeenCalledOnce();
       expect(git.pushCommitToRenovateRef).not.toHaveBeenCalled();
     },
   );
@@ -146,6 +146,6 @@ describe('modules/platform/github/scm.integration', () => {
     const res = await githubScm.commitAndPush(commitConfig);
 
     expect(res).toBe(fetchedSha);
-    expect(git.commitFiles).not.toHaveBeenCalled();
+    expect(git.pushPreparedCommit).not.toHaveBeenCalled();
   });
 });

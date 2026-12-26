@@ -485,6 +485,54 @@ describe('modules/platform/codecommit/index', () => {
       });
     });
 
+    it.each`
+      state       | number
+      ${'closed'} | ${2}
+      ${'open'}   | ${1}
+    `(
+      'only finds the $state pr when both exist',
+      async ({
+        state,
+        number,
+      }: {
+        state: 'open' | 'closed';
+        number: number;
+      }) => {
+        const pullRequestTargets = [
+          {
+            sourceReference: 'refs/heads/sourceBranch',
+            destinationReference: 'refs/heads/targetBranch',
+          },
+        ];
+        codeCommitClient
+          .on(ListPullRequestsCommand)
+          .resolvesOnce({ pullRequestIds: ['1', '2'] });
+        codeCommitClient
+          .on(GetPullRequestCommand)
+          .resolvesOnce({
+            pullRequest: {
+              title: 'someTitle',
+              pullRequestStatus: 'OPEN',
+              pullRequestTargets,
+            },
+          })
+          .resolvesOnce({
+            pullRequest: {
+              title: 'someTitle',
+              pullRequestStatus: 'CLOSED',
+              pullRequestTargets,
+            },
+          });
+
+        const res = await codeCommit.findPr({
+          branchName: 'sourceBranch',
+          state,
+        });
+
+        expect(res).toMatchObject({ state, number });
+      },
+    );
+
     it('returns empty list in case prs dont exist yet', async () => {
       const res = await codeCommit.findPr({
         branchName: 'sourceBranch',

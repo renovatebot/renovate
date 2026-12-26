@@ -4,7 +4,6 @@ import { quote } from 'shlex';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
-import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions, ToolConstraint } from '../../../util/exec/types.ts';
 import {
   deleteLocalFile,
@@ -15,8 +14,11 @@ import {
   readLocalFile,
   writeLocalFile,
 } from '../../../util/fs/index.ts';
+import { withGitEnvironment } from '../../../util/git/exec.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { regEx } from '../../../util/regex.ts';
+import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
+import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 
 import type {
   UpdateArtifact,
@@ -34,6 +36,11 @@ const hexRepoUrl = 'https://hex.pm/';
 const hexRepoOrgUrlRegex = regEx(
   `^https://hex\\.pm/api/repos/(?<organization>[a-z0-9_]+)/$`,
 );
+
+const gitExec = withGitEnvironment([
+  GitTagsDatasource.id,
+  GithubTagsDatasource.id,
+]);
 
 // oldest erlang major containerbase provides
 const defaultErlangConstraint = '24';
@@ -201,7 +208,7 @@ export async function updateArtifacts({
   }
 
   try {
-    await exec(command, execOptions);
+    await gitExec(command, execOptions);
   } catch (err) {
     /* v8 ignore if -- defensive rethrow of TEMPORARY_ERROR from exec, not reproduced in mix specs */
     if (err.message === TEMPORARY_ERROR) {

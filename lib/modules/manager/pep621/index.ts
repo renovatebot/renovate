@@ -8,7 +8,9 @@ import type {
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
+export { getRangeStrategy } from './range.ts';
 export { bumpPackageVersion } from './update.ts';
+export { updateLockedDependency } from './update-locked.ts';
 
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['pdm.lock', 'uv.lock'],

@@ -633,6 +633,7 @@ describe('modules/manager/mise/extract', () => {
             currentValue: '1.0.6',
             packageName: 'github.com/DarthSim/hivemind',
             datasource: 'go',
+            isGoPackagePath: true,
           },
         ],
       });
@@ -1438,6 +1439,26 @@ describe('modules/manager/mise/extract', () => {
       `;
       const result = await extractPackageFile(content, 'mise.toml');
       expect(result?.lockFiles).toEqual(['mise.lock']);
+    });
+
+    it('reads the root lock file of a monorepo', async () => {
+      fs.localPathExists.mockImplementation((path) =>
+        Promise.resolve(path === 'mise.toml'),
+      );
+      fs.readLocalFile.mockImplementation((path) =>
+        Promise.resolve(
+          path === 'mise.toml'
+            ? 'monorepo_root = true\n[monorepo]\nlockfile = true'
+            : lockFileContent,
+        ),
+      );
+      const content = codeBlock`
+        [tools]
+        node = "20"
+      `;
+      const result = await extractPackageFile(content, 'app/mise.toml');
+      expect(result?.lockFiles).toEqual(['mise.lock']);
+      expect(fs.readLocalFile).toHaveBeenCalledWith('mise.lock', 'utf8');
     });
 
     it('handles missing lock file gracefully', async () => {

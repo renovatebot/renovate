@@ -8,6 +8,10 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { detectPlatform } from '../../../util/common.ts';
 import { readLocalFile } from '../../../util/fs/index.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
+import {
+  isLongCommitSha,
+  isShortCommitSha,
+} from '../../../util/schema-utils/git.ts';
 import { parseUrl } from '../../../util/url.ts';
 import { GithubDigestDatasource } from '../../datasource/github-digest/index.ts';
 import { GithubRunnersDatasource } from '../../datasource/github-runners/index.ts';
@@ -22,13 +26,7 @@ import type {
   PackageFileContent,
 } from '../types.ts';
 import { actionsLockFile, isLockfileManaged } from './common.ts';
-import {
-  DOCKER_PREFIX,
-  isSha,
-  isShortSha,
-  parseUsesLine,
-  versionLikeRe,
-} from './parse.ts';
+import { DOCKER_PREFIX, parseUsesLine, versionLikeRe } from './parse.ts';
 import type { UsesStep } from './schema.ts';
 import { ActionsLockfile, CommunityActions, Workflow } from './schema.ts';
 import type {
@@ -125,7 +123,7 @@ function extractRepositoryAction(
   // - Pinned version or ref: include only up to the matched token (truncate trailing text)
   // - Ratchet exclude: include the full comment to preserve the marker
   let pinComment = commentData.pinnedVersion;
-  if (isSha(ref) || isShortSha(ref)) {
+  if (isLongCommitSha(ref) || isShortCommitSha(ref)) {
     pinComment ??= commentData.ref;
   }
   if (
@@ -142,10 +140,10 @@ function extractRepositoryAction(
       valueString + commentPrecedingWhitespace + parsed.commentString;
   }
 
-  if (isSha(ref)) {
+  if (isLongCommitSha(ref)) {
     dep.currentValue = commentData.pinnedVersion ?? commentData.ref;
     dep.currentDigest = ref;
-  } else if (isShortSha(ref)) {
+  } else if (isShortCommitSha(ref)) {
     dep.currentValue = commentData.pinnedVersion ?? commentData.ref;
     dep.currentDigestShort = ref;
   } else {
