@@ -3,12 +3,14 @@ import { scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
+import { detectSemanticCommits } from '../../../../util/git/semantic.ts';
 import { toSha256 } from '../../../../util/hash.ts';
 import * as _config from './config.ts';
 import { rebaseOnboardingBranch } from './rebase.ts';
 
 const configModule = vi.mocked(_config);
 
+vi.mock('../../../../util/git/semantic.ts');
 vi.mock('./config.ts');
 
 describe('workers/repository/onboarding/branch/rebase', () => {
@@ -17,6 +19,7 @@ describe('workers/repository/onboarding/branch/rebase', () => {
     const hash = 'hash';
 
     beforeEach(() => {
+      vi.mocked(detectSemanticCommits).mockResolvedValue('disabled');
       GlobalConfig.set({
         localDir: '',
         onboardingConfigFileName: 'renovate.json',
@@ -43,6 +46,16 @@ describe('workers/repository/onboarding/branch/rebase', () => {
       configModule.getOnboardingConfigContents.mockResolvedValueOnce(contents);
       await rebaseOnboardingBranch(config, toSha256(contents));
       expect(scm.commitAndPush).toHaveBeenCalledTimes(0);
+    });
+
+    it('uses the detected commit convention for the onboarding commit', async () => {
+      vi.mocked(detectSemanticCommits).mockResolvedValueOnce('enabled');
+
+      await rebaseOnboardingBranch(config, hash);
+
+      expect(scm.commitAndPush).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'chore(deps): add renovate.json' }),
+      );
     });
 
     it('rebases onboarding branch', async () => {

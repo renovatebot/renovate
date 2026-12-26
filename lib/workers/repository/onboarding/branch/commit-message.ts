@@ -1,12 +1,13 @@
 import { isNonEmptyString } from '@sindresorhus/is';
 import type { RenovateConfig } from '../../../../config/types.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
+import { detectSemanticCommits } from '../../../../util/git/semantic.ts';
 import { createConfigFileCommitMessage } from '../../model/commit-config-file.ts';
 
-export function getOnboardingCommitMessage(
+export async function getOnboardingCommitMessage(
   config: RenovateConfig,
   configFile: string,
-): string {
+): Promise<string> {
   const onboardingCommitMessage = getInheritedOrGlobal(
     'onboardingCommitMessage',
   );
@@ -14,5 +15,9 @@ export function getOnboardingCommitMessage(
     ? onboardingCommitMessage
     : `add ${configFile}`;
 
-  return createConfigFileCommitMessage(config, subject);
+  let { semanticCommits } = config;
+  if (semanticCommits === 'auto') {
+    semanticCommits = await detectSemanticCommits();
+  }
+  return createConfigFileCommitMessage({ ...config, semanticCommits }, subject);
 }
