@@ -1190,7 +1190,10 @@ describe('workers/repository/update/branch/index', () => {
         expect(platform.ensureComment).toHaveBeenCalledWith(
           expect.objectContaining({
             number: 5,
-            content: expect.toInclude('pnpm-lock.yaml'),
+            content: expect.toIncludeMultiple([
+              'pnpm-lock.yaml',
+              'Renovate will retry on the next eligible run.',
+            ]),
           }),
         );
         expect(scm.deleteBranch).not.toHaveBeenCalled();

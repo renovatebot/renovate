@@ -71,14 +71,19 @@ async function reportArtifactErrors(
   content += artifactErrors.length > 1 ? 'artifacts' : 'an artifact';
   content += ' related to this branch. ';
   content += template.compile(config.userStrings!.artifactErrorWarning, config);
-  content += emojify(
-    `\n\n:recycle: Renovate will retry this branch, including artifacts, only when one of the following happens:\n\n`,
-  );
-  content += ' - any of the package files in this branch needs updating, or \n';
-  content += ' - the branch becomes conflicted, or\n';
-  content += ' - you click the rebase/retry checkbox if found above, or\n';
-  content +=
-    ' - you rename this PR\'s title to start with "rebase!" to trigger it manually';
+  if (config.upgrades.length) {
+    content += emojify(
+      `\n\n:recycle: Renovate will retry this branch, including artifacts, only when one of the following happens:\n\n`,
+    );
+    content +=
+      ' - any of the package files in this branch needs updating, or \n';
+    content += ' - the branch becomes conflicted, or\n';
+    content += ' - you click the rebase/retry checkbox if found above, or\n';
+    content +=
+      ' - you rename this PR\'s title to start with "rebase!" to trigger it manually';
+  } else {
+    content += '\n\nRenovate will retry on the next eligible run.';
+  }
   content += '\n\nThe artifact failure details are included below:\n\n';
   // TODO: types (#22198)
   for (const error of artifactErrors) {
