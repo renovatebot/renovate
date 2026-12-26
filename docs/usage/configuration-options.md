@@ -2142,6 +2142,23 @@ Under the hood, it creates a MR-level approval rule where `approvals_required` i
 This option works only when `automerge=true` and either `automergeType=pr` or `automergeType=branch`.
 Also, approval rules overriding should not be [prevented in GitLab settings](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/settings.html#prevent-editing-approval-rules-in-merge-requests).
 
+## `githubRepositoryAdvisories`
+
+Maintainers can publish security advisories in their GitHub repository.
+Some of them reach the GitHub Advisory Database and [OSV](https://osv.dev/) late, or never.
+Set `githubRepositoryAdvisories` to `true` to also read these advisories from the GitHub repositories of your dependencies.
+
+You must also enable [`osvVulnerabilityAlerts`](#osvvulnerabilityalerts) to get pull requests, as this option adds to the advisories from OSV.
+The same datasources are supported, and only for _direct_ dependencies.
+
+Renovate:
+
+- Looks up every dependency in its registry to find its source repository, including dependencies you have disabled updates for
+- Only reads advisories from `github.com`, so set a [`github.com` token](./getting-started/running.md#githubcom-token-for-changelogs-and-tools) if you use another platform
+- Skips advisories that OSV already knows
+- Skips version ranges it cannot parse, because maintainers write these by hand, and logs them at `debug` level
+- Caches the advisories of each repository for an hour, and stops requesting more once GitHub rate limits it
+
 ## `goGetDirs`
 
 By default, Renovate will run `go get -d -t ./...` to update the `go.sum`.

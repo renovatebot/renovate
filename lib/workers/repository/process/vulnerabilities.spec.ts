@@ -2,6 +2,7 @@ import type { Osv, OsvOffline } from '@renovatebot/osv-offline';
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
 import { mockFn } from 'vitest-mock-extended';
+import * as httpMock from '~test/http-mock.ts';
 import { type RenovateConfig, logger, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
@@ -981,6 +982,72 @@ describe('workers/repository/process/vulnerabilities', () => {
       expect(logger.logger.trace).toHaveBeenCalledWith(
         'No vulnerabilities found in OSV database for lodash',
       );
+    });
+
+    it('adds repository advisories', async () => {
+      const url =
+        'https://github.com/some/lodash/security/advisories/GHSA-aaaa-bbbb-cccc';
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'lodash',
+                packageName: 'lodash',
+                currentValue: '4.17.11',
+                datasource: 'npm',
+                sourceUrl: 'https://github.com/some/lodash',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([]);
+      httpMock
+        .scope('https://api.github.com')
+        .get(
+          '/repos/some/lodash/security-advisories?state=published&per_page=100',
+        )
+        .reply(200, [
+          {
+            ghsa_id: 'GHSA-aaaa-bbbb-cccc',
+            html_url: url,
+            summary: 'Some summary',
+            severity: 'high',
+            state: 'published',
+            updated_at: '2026-12-16T18:38:15Z',
+            vulnerabilities: [
+              {
+                package: { ecosystem: 'npm', name: 'lodash' },
+                vulnerable_version_range: '<= 4.17.11',
+                patched_versions: '4.17.12',
+              },
+            ],
+          },
+        ]);
+      config.githubRepositoryAdvisories = true;
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['lodash'],
+          allowedVersions: '>= 4.17.12',
+          isVulnerabilityAlert: true,
+          vulnerabilitySeverity: 'HIGH',
+        },
+      ]);
+      const [notes] = config.packageRules![0].prBodyNotes!;
+      expect(notes).toContain(`[GHSA-aaaa-bbbb-cccc](${url})`);
+      expect(notes).toContain(
+        `This data is provided by a [GitHub repository advisory](${url}).`,
+      );
+      expect(notes).not.toContain('osv.dev');
     });
 
     it('vulnerability without affected field', async () => {
