@@ -1179,7 +1179,7 @@ describe('modules/datasource/maven/index', () => {
         );
       });
 
-      it('caches the rejection of a 404 of the original host below a mirrored registry under the plain key', async () => {
+      it('does not cache a rejection when the original host is fetched below a mirrored registry', async () => {
         const getSpy = vi.spyOn(packageCache, 'get');
         const setSpy = vi.spyOn(packageCache, 'set');
         hostRules.add({
@@ -1205,15 +1205,10 @@ describe('modules/datasource/maven/index', () => {
           'datasource-maven:postprocess-reject',
           `postprocessRelease:mirror:https://mirror.example.com/maven-public/:${MAVEN_REPO}:foo:bar::1.2.3`,
         );
-        expect(setSpy).toHaveBeenCalledExactlyOnceWith(
-          'datasource-maven:postprocess-reject',
-          `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
-          'reject',
-          24 * 60,
-        );
+        expect(setSpy).not.toHaveBeenCalled();
       });
 
-      it('caches the rejection of a 404 of the original host for 24 hours', async () => {
+      it('caches a rejection of the original host for 24 hours', async () => {
         const setSpy = vi.spyOn(packageCache, 'set');
         hostRules.add({ matchHost: 'repo.maven.apache.org', token: 'secret' });
         httpMock

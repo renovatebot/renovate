@@ -1,3 +1,4 @@
+import type { UrlReplacement } from '../../../config/types.ts';
 import type { Result } from '../../../util/result.ts';
 import type { ReleaseResult } from '../types.ts';
 
@@ -28,6 +29,7 @@ export type DependencyInfo = Pick<
 export interface MavenFetchSuccess<T = string> {
   isCacheable?: boolean;
   lastModified?: string;
+  urlReplacement?: UrlReplacement;
   data: T;
 }
 

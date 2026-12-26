@@ -244,7 +244,7 @@ describe('modules/datasource/maven/util', () => {
 
           const res = await downloadHttpProtocol(new Http('maven'), pomUrl);
 
-          expect(res.unwrap()).toEqual({
+          expect(res.unwrap()).toMatchObject({
             ok: true,
             val: { data: '<project/>', isCacheable: true },
           });

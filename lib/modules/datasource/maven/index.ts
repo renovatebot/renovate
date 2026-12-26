@@ -101,10 +101,12 @@ export class MavenDatasource extends Datasource {
   ): Promise<MetadataResults> {
     const metadataUrl = getMavenUrl(dependency, repoUrl, 'maven-metadata.xml');
     const metadataXmlResult = await downloadMavenXml(this.http, metadataUrl);
+    const expectMirror =
+      getRegistryUrlReplacements(repoUrl, this.http.hostType).length > 0;
     return metadataXmlResult
-      .transform(({ data: metadata, isCacheable }) => {
+      .transform(({ data: metadata, isCacheable, urlReplacement }) => {
         const res = extractVersions(metadata);
-        if (isCacheable === false) {
+        if (isCacheable === false || expectMirror !== !!urlReplacement) {
           res.isPrivate = true;
         }
         return res;
@@ -239,6 +241,11 @@ export class MavenDatasource extends Datasource {
     if (err) {
       if (err.type !== 'not-found') {
         return release;
+      }
+      const expectMirror =
+        getRegistryUrlReplacements(registryUrl, this.http.hostType).length > 0;
+      if (expectMirror !== !!err.isMirror) {
+        return 'reject';
       }
       // the rejection is stored under the key of the host which was requested
       if (err.isMirror) {
