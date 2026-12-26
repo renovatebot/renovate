@@ -5,6 +5,7 @@ import { fs, git, logger, partial, scm } from '~test/util.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { FileChange } from '../../../../util/git/types.ts';
 import type { PostUpdateConfig } from '../../types.ts';
+import * as pnpmExtract from '../extract/pnpm.ts';
 import type { NpmManagerData } from '../types.ts';
 import {
   determineLockFileDirs,
@@ -671,6 +672,103 @@ describe('modules/manager/npm/post-update/index', () => {
         additionalNpmrcContent: [],
         additionalYarnRcYml: undefined,
       });
+    });
+
+    it.each`
+      prefix     | catalog      | reference
+      ${''}      | ${'default'} | ${'catalog:'}
+      ${''}      | ${'default'} | ${'catalog:default'}
+      ${'apps/'} | ${'stable'}  | ${'catalog:stable'}
+    `(
+      'collects only $reference consumers in $prefix',
+      async ({ prefix, catalog, reference }) => {
+        const workspace = `${prefix}pnpm-workspace.yaml`;
+        const root = `${prefix}pnpm-lock.yaml`;
+        function member(name: string, currentValue: string) {
+          const dir = `${prefix}packages/${name}`;
+          return {
+            packageFile: `${dir}/package.json`,
+            managerData: { pnpmLockFile: `${dir}/pnpm-lock.yaml` },
+            deps: [{ depName: 'zod', currentValue }],
+          };
+        }
+        const consumer = member('consumer', reference);
+        const otherCatalog = member('other-catalog', 'catalog:nightly');
+        const noCatalog = member('no-catalog', '3.24.2');
+        const missing = member('missing-file', reference);
+        const excluded = member('excluded', reference);
+        const members = [consumer, otherCatalog, noCatalog, missing];
+        vi.spyOn(pnpmExtract, 'getPnpmWorkspacePackagePaths').mockResolvedValue(
+          members.map((m) => m.packageFile),
+        );
+        fs.getSiblingFileName.mockImplementation((file, name) =>
+          upath.join(upath.dirname(file), name),
+        );
+        fs.readLocalFile.mockImplementation((path) =>
+          Promise.resolve(
+            path === missing.managerData.pnpmLockFile ? null : 'member lock',
+          ),
+        );
+        git.getFile.mockResolvedValue('base lock');
+        spyPnpm.mockResolvedValue({ lockFile: 'root lock' });
+        const config = partial<PostUpdateConfig<NpmManagerData>>({
+          upgrades: [
+            {
+              depName: 'zod',
+              packageFile: workspace,
+              depType: `pnpm.catalog.${catalog}`,
+              managerData: { pnpmLockFile: root },
+            },
+          ],
+          updatedPackageFiles: [
+            { type: 'addition', path: workspace, contents: '' },
+          ],
+        });
+
+        const res = await getAdditionalFiles(config, {
+          npm: [
+            { packageFile: workspace, managerData: { pnpmLockFile: root } },
+            ...members,
+            excluded,
+          ],
+        });
+
+        expect(res.updatedArtifacts).toEqual([
+          { type: 'addition', path: root, contents: 'root lock' },
+          {
+            type: 'addition',
+            path: consumer.managerData.pnpmLockFile,
+            contents: 'member lock',
+          },
+        ]);
+        expect(spyPnpm).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('uses only the root lockfile for a catalog in a shared-lockfile workspace', async () => {
+      const root = 'pnpm-lock.yaml';
+      const workspace = 'pnpm-workspace.yaml';
+      const packageFile = {
+        packageFile: workspace,
+        managerData: { pnpmLockFile: root },
+      };
+      const config = partial<PostUpdateConfig<NpmManagerData>>({
+        upgrades: [
+          { ...packageFile, depName: 'zod', depType: 'pnpm.catalog.default' },
+        ],
+        updatedPackageFiles: [
+          { type: 'addition', path: workspace, contents: '' },
+        ],
+      });
+      spyPnpm.mockResolvedValue({ lockFile: 'root lock' });
+      const discover = vi.spyOn(pnpmExtract, 'getPnpmWorkspacePackagePaths');
+
+      const result = await getAdditionalFiles(config, { npm: [packageFile] });
+
+      expect(result.updatedArtifacts).toEqual([
+        { type: 'addition', path: root, contents: 'root lock' },
+      ]);
+      expect(discover).not.toHaveBeenCalled();
     });
 
     it.each(['packageManager', 'devEngines.packageManager'])(
