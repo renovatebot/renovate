@@ -239,9 +239,14 @@ export async function writeUpdates(
         branch.prBlockedBy = res?.prBlockedBy;
         branch.prNo = res?.prNo;
         branch.result = res?.result;
-        branch.commitFingerprint = res?.updatesVerified
-          ? commitFingerprint
-          : branchState.commitFingerprint;
+        // A push followed by a failed checkout invalidates the old lookup.
+        if (res?.updatesVerified) {
+          branch.commitFingerprint = commitFingerprint;
+        } else {
+          branch.commitFingerprint = res?.commitSha
+            ? undefined
+            : branchState.commitFingerprint;
+        }
 
         if (res?.commitSha) {
           // Get the commit timestamp for the new commit

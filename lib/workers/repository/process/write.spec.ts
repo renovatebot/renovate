@@ -309,6 +309,35 @@ describe('workers/repository/process/write', () => {
       );
     });
 
+    it('does not pair a new commit with a previous lookup after a checkout failure', async () => {
+      const branch = partial<BranchConfig>({
+        branchName: 'group',
+        baseBranch: 'main',
+        upgrades: [],
+        manager: 'npm',
+      });
+      scm.getBranchCommit.mockResolvedValue(branchSha);
+      repoCache.getCache.mockReturnValue({
+        branches: [
+          partial<BranchCache>({
+            branchName: 'group',
+            baseBranch: 'main',
+            sha: branchSha,
+            commitFingerprint: 'old',
+          }),
+        ],
+      });
+      branchWorker.processBranch.mockResolvedValueOnce({
+        result: 'error',
+        branchExists: true,
+        commitSha: newBranchSha,
+      });
+
+      await writeUpdates(config, [branch]);
+
+      expect(branch.commitFingerprint).toBeUndefined();
+    });
+
     it('updates branch fingerprint when new commit is made', async () => {
       const branches: BranchConfig[] = [
         {

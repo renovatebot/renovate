@@ -123,7 +123,19 @@ async function generateBranchCache(
     const upgrades: BranchUpgradeCache[] = branch.upgrades
       ? branch.upgrades.map(generateBranchUpgradeCache)
       : [];
-    const commitFingerprint = branch.commitFingerprint;
+    let commitFingerprint = branch.commitFingerprint;
+    // Skipped branches never ran syncBranchState. Reuse the lookup only
+    // when the branch still points to the commit with the confirmed targets.
+    if (
+      branch.artifactTargetFingerprint &&
+      !branch.cacheFingerprintMatch &&
+      branchSha
+    ) {
+      commitFingerprint = getCache().branches?.find(
+        (cached) =>
+          cached.branchName === branchName && cached.sha === branchSha,
+      )?.commitFingerprint;
+    }
     const prCache = getPrCache(branchName);
 
     return {

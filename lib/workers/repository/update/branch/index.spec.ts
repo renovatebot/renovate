@@ -1165,6 +1165,7 @@ describe('workers/repository/update/branch/index', () => {
       );
 
       it('reports artifact errors instead of pruning an empty update', async () => {
+        config.cacheFingerprintMatch = 'matched';
         scm.branchExists.mockResolvedValue(true);
         platform.getBranchPr.mockResolvedValue(
           partial<Pr>({ number: 5, state: 'open' }),
@@ -1179,7 +1180,7 @@ describe('workers/repository/update/branch/index', () => {
           });
         });
 
-        const result = await branchWorker.processBranch(config);
+        const result = await branchWorker.processBranch(config, true);
 
         expect(result).toMatchObject({
           result: 'error',
@@ -1194,20 +1195,35 @@ describe('workers/repository/update/branch/index', () => {
         );
         expect(scm.deleteBranch).not.toHaveBeenCalled();
         expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+
+        config.reuseExistingBranch = true;
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+        });
+        retargetTo('6.0.0');
+        await branchWorker.processBranch(config);
+
+        expect(npmPostExtract.getAdditionalFiles).toHaveBeenCalledTimes(2);
+        expect(prWorker.ensurePr).toHaveBeenCalledWith(
+          expect.objectContaining({ newVersion: '6.0.0', automerge: false }),
+        );
       });
 
       it.each`
-        version    | reuseBranch | pushes
-        ${'6.0.0'} | ${true}     | ${1}
-        ${'6.1.0'} | ${true}     | ${2}
-        ${'6.0.0'} | ${false}    | ${2}
+        version    | rebaseWhen              | conflicted | pushes
+        ${'6.0.0'} | ${'conflicted'}         | ${false}   | ${1}
+        ${'6.1.0'} | ${'conflicted'}         | ${false}   | ${2}
+        ${'6.0.0'} | ${'conflicted'}         | ${true}    | ${2}
+        ${'6.0.0'} | ${'auto'}               | ${false}   | ${1}
+        ${'6.0.0'} | ${'automerging'}        | ${false}   | ${1}
+        ${'6.0.0'} | ${'behind-base-branch'} | ${false}   | ${2}
       `(
-        'rechecks $version and pushes only for changed targets or a rebase (reuse=$reuseBranch)',
-        async ({ version, reuseBranch, pushes }) => {
+        'rechecks $version with rebaseWhen=$rebaseWhen and conflicted=$conflicted',
+        async ({ version, rebaseWhen, conflicted, pushes }) => {
           retargetTo('6.0.0');
           await branchWorker.processBranch(config);
           config.cacheFingerprintMatch = 'matched';
-          config.rebaseWhen = 'conflicted';
+          config.rebaseWhen = rebaseWhen;
           scm.branchExists.mockResolvedValue(true);
           platform.getBranchPr.mockResolvedValue(
             partial<Pr>({ number: 5, state: 'open' }),
@@ -1217,7 +1233,7 @@ describe('workers/repository/update/branch/index', () => {
             actual.shouldReuseExistingBranch,
           );
           scm.isBranchBehindBase.mockResolvedValue(true);
-          scm.isBranchConflicted.mockResolvedValue(!reuseBranch);
+          scm.isBranchConflicted.mockResolvedValue(conflicted);
           scm.isBranchModified.mockResolvedValue(false);
           getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
             ...updatedPackageFiles,

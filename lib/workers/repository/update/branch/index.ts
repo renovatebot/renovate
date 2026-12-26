@@ -529,6 +529,9 @@ export async function processBranch(
       });
       if (!config.upgrades.length) {
         if (config.artifactErrors.length) {
+          // A retry must rerun the manager even if lookup still matches.
+          branchConfig.artifactTargetsChanged = true;
+          delete branchConfig.artifactTargetFingerprint;
           if (branchPr) {
             await reportArtifactErrors(config, branchPr, config.artifactErrors);
           } else if (!GlobalConfig.get('dryRun')) {
