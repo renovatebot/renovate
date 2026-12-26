@@ -19,4 +19,9 @@ export const knownDepTypes = [
     depType: 'dotnet-sdk',
     description: '.NET SDK version from `global.json`',
   },
+  {
+    depType: 'dotnet-runtime',
+    description:
+      '.NET runtime version from the MSBuild `RuntimeFrameworkVersion` property',
+  },
 ] as const satisfies readonly DepTypeMetadata[];
