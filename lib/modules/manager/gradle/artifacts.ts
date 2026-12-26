@@ -62,6 +62,58 @@ function isLockFile(fileName: string): boolean {
   return fileName.endsWith('.lockfile') || isGcvLockFile(fileName);
 }
 
+function isVerificationMetadataFile(fileName: string): boolean {
+  return fileName.endsWith('gradle/verification-metadata.xml');
+}
+
+// Gradle reads the verification metadata of the build the wrapper belongs to
+function getVerificationMetadataFile(
+  fileList: string[],
+  gradlewFile: string,
+): string | undefined {
+  const expectedFile = upath.join(
+    upath.dirname(gradlewFile),
+    'gradle/verification-metadata.xml',
+  );
+  return fileList.find((fileName) => fileName === expectedFile);
+}
+
+function isInDirectory(fileName: string, dir: string): boolean {
+  return dir === '.' || fileName.startsWith(`${dir}/`);
+}
+
+function directoryDepth(dir: string): number {
+  return dir === '.' ? 0 : dir.split('/').length;
+}
+
+// Gradle only writes lockfiles of the build the wrapper belongs to,
+// so skip builds nested below it that have a wrapper of their own
+function getLockFilesForWrapper(
+  fileList: string[],
+  gradlewFile: string,
+): string[] {
+  const wrapperDir = upath.dirname(gradlewFile);
+  const wrapperName = upath.basename(gradlewFile);
+  const wrapperDirs = [
+    ...new Set([
+      wrapperDir,
+      ...fileList
+        .filter((fileName) => upath.basename(fileName) === wrapperName)
+        .map((fileName) => upath.dirname(fileName)),
+    ]),
+  ];
+
+  return fileList.filter((fileName) => {
+    if (!isLockFile(fileName)) {
+      return false;
+    }
+    const nearestWrapperDir = wrapperDirs
+      .filter((dir) => isInDirectory(fileName, dir))
+      .sort((a, b) => directoryDepth(b) - directoryDepth(a))[0];
+    return nearestWrapperDir === wrapperDir;
+  });
+}
+
 async function getUpdatedLockfiles(
   oldLockFileContentMap: Record<string, string | null>,
 ): Promise<UpdateArtifactsResult[]> {
@@ -70,10 +122,9 @@ async function getUpdatedLockfiles(
   const status = await getRepoStatus();
 
   for (const modifiedFile of status.modified) {
-    if (
-      isLockFile(modifiedFile) ||
-      modifiedFile.endsWith('gradle/verification-metadata.xml')
-    ) {
+    const isCollectedLockFile =
+      isLockFile(modifiedFile) && modifiedFile in oldLockFileContentMap;
+    if (isCollectedLockFile || isVerificationMetadataFile(modifiedFile)) {
       const newContent = await readLocalFile(modifiedFile, 'utf8');
       if (oldLockFileContentMap[modifiedFile] !== newContent) {
         res.push({
@@ -176,11 +227,9 @@ export async function updateArtifacts({
   logger.debug(`gradle.updateArtifacts(${packageFileName})`);
 
   const fileList = await scm.getFileList();
-  const lockFiles = fileList.filter((file) => isLockFile(file));
-  const verificationMetadataFile = fileList.find((fileName) =>
-    fileName.endsWith('gradle/verification-metadata.xml'),
-  );
-  if (!lockFiles.length && !verificationMetadataFile) {
+  const hasLockFiles = fileList.some(isLockFile);
+  const hasVerificationMetadata = fileList.some(isVerificationMetadataFile);
+  if (!hasLockFiles && !hasVerificationMetadata) {
     logger.debug(
       'No Gradle dependency lockfiles or verification metadata found - skipping update',
     );
@@ -195,6 +244,18 @@ export async function updateArtifacts({
   if (!gradlewFile) {
     logger.debug(
       'Found Gradle dependency lockfiles but no gradlew - aborting update',
+    );
+    return null;
+  }
+
+  const lockFiles = getLockFilesForWrapper(fileList, gradlewFile);
+  const verificationMetadataFile = getVerificationMetadataFile(
+    fileList,
+    gradlewFile,
+  );
+  if (!lockFiles.length && !verificationMetadataFile) {
+    logger.debug(
+      'No Gradle dependency lockfiles or verification metadata found for the Gradle wrapper in use - skipping update',
     );
     return null;
   }
