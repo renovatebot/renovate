@@ -14,8 +14,12 @@ describe('modules/versioning/semver-partial/index', () => {
       ${'1.2.3-alpha'}  | ${true}
       ${'v1'}           | ${true}
       ${'v1.2'}         | ${true}
+      ${' V1.2 '}       | ${true}
       ${'v1.2.3'}       | ${true}
       ${'v1.2.3-alpha'} | ${true}
+      ${'>=1.2.3'}      | ${false}
+      ${'^1.2.3'}       | ${false}
+      ${'release-1.2'}  | ${false}
       ${'invalid'}      | ${false}
       ${''}             | ${false}
     `('isValid("$version") === $expected', ({ version, expected }) => {
@@ -89,6 +93,7 @@ describe('modules/versioning/semver-partial/index', () => {
   describe('.matches()', () => {
     it.each`
       version             | range        | expected
+      ${'1.2.1'}          | ${'>=1.2.3'} | ${false}
       ${'1.1.0'}          | ${'1.0'}     | ${false}
       ${'1.0.0'}          | ${'1'}       | ${true}
       ${'1.2.0'}          | ${'1'}       | ${true}
