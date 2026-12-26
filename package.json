@@ -336,7 +336,7 @@
     "rimraf": "6.1.5",
     "semantic-release": "25.0.9",
     "tmp-promise": "3.0.3",
-    "tsdown": "0.23.10",
+    "tsdown": "0.23.11",
     "tsrs": "7.1.0",
     "type-fest": "5.10.0",
     "typescript": "7.1.2",
