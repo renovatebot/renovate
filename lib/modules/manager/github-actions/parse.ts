@@ -162,7 +162,7 @@ export function parseComment(commentBody: string): CommentData {
 }
 
 const usesLineRegex = regEx(
-  /^(?<prefix>\s+(?:-\s+)?uses\s*:\s*)(?<remainder>.+)$/,
+  /^(?<prefix>\s+(?:-\s+)?uses\s*:\s*(?:&\S+\s+)?)(?<remainder>.+)$/,
 );
 
 /**
@@ -170,7 +170,7 @@ const usesLineRegex = regEx(
  *
  * Expected line format:
  * ```
- * <indentation>[- ]uses: [quote]<action-reference>[quote][ # <comment>]
+ * <indentation>[- ]uses: [&anchor ][quote]<action-reference>[quote][ # <comment>]
  * ```
  *
  * Examples:
@@ -188,7 +188,7 @@ export function parseUsesLine(line: string): ParsedUsesLine | null {
 
   const { prefix, remainder } = match.groups;
 
-  if (remainder.startsWith('#')) {
+  if (remainder.startsWith('#') || remainder.startsWith('*')) {
     return null;
   }
 
