@@ -108,7 +108,11 @@ function getNewValue({
     if (isInRange) {
       // `bump` moves the lower bound and keeps the cap; a `..<"x"` / `..."x"`
       // range has no lower bound to move. Other strategies keep the range.
-      return binaryRangeMatch && rangeStrategy === 'bump'
+      // Moving the lower bound of a `...` range to its cap would pin the
+      // dependency, so that range is kept as well.
+      const pinsClosedRange =
+        op === '...' && semver.eq(cleanNewVersion, upperBound);
+      return binaryRangeMatch && rangeStrategy === 'bump' && !pinsClosedRange
         ? replaceBound(currentValue, 'lower', cleanNewVersion)
         : currentValue;
     }
