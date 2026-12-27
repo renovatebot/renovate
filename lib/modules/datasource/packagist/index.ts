@@ -114,6 +114,7 @@ export class PackagistDatasource extends Datasource {
       {
         namespace: `datasource-${PackagistDatasource.id}`,
         key: buildCacheKey('getRegistryMeta', regUrl),
+        public: !PackagistDatasource.isPrivatePackage(regUrl),
       },
       () => this._getRegistryMeta(regUrl),
     );
@@ -227,6 +228,7 @@ export class PackagistDatasource extends Datasource {
           packageName,
         ),
         ttlMinutes: 10,
+        public: !PackagistDatasource.isPrivatePackage(registryUrl),
       },
       () => this._packagistV2Lookup(registryUrl, metadataUrl, packageName),
     );

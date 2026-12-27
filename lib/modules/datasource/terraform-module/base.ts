@@ -4,6 +4,7 @@ import type { HttpError } from '../../../util/http/index.ts';
 import { isServiceUnavailable } from '../../../util/http/status.ts';
 import { ensureTrailingSlash } from '../../../util/url.ts';
 import { Datasource } from '../datasource.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { ServiceDiscoveryResponse } from './schema.ts';
 
 const terraformId = 'terraform';
@@ -15,6 +16,15 @@ export abstract class TerraformDatasource extends Datasource {
   static readonly terraformRegistryUrl = 'https://registry.terraform.io';
   static readonly openTofuApiUrl = 'https://api.opentofu.org';
   static readonly openTofuRegistryUrl = 'https://registry.opentofu.org';
+
+  protected static isPublicRegistry(registryUrl: string): boolean {
+    return isOfficialRegistry(
+      registryUrl,
+      TerraformDatasource.terraformRegistryUrl,
+      TerraformDatasource.openTofuApiUrl,
+      TerraformDatasource.openTofuRegistryUrl,
+    );
+  }
 
   private async _getTerraformServiceDiscoveryResult(
     registryUrl: string,
@@ -35,6 +45,7 @@ export abstract class TerraformDatasource extends Datasource {
         namespace: `datasource-${terraformId}`,
         key: TerraformDatasource.getDiscoveryUrl(registryUrl),
         ttlMinutes: 1440,
+        public: TerraformDatasource.isPublicRegistry(registryUrl),
       },
       () => this._getTerraformServiceDiscoveryResult(registryUrl),
     );

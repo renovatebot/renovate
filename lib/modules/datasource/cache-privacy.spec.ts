@@ -1,12 +1,18 @@
 import { withCache } from '../../util/cache/package/with-cache.ts';
+import * as hostRules from '../../util/host-rules.ts';
 import { parseUrl } from '../../util/url.ts';
 import datasources from './api.ts';
 import { AwsMachineImageDatasource } from './aws-machine-image/index.ts';
 import { DenoDatasource } from './deno/index.ts';
+import { DockerDatasource } from './docker/index.ts';
 import { GalaxyCollectionDatasource } from './galaxy-collection/index.ts';
 import { GitRefsDatasource } from './git-refs/index.ts';
 import { HermitDatasource } from './hermit/index.ts';
 import { JenkinsPluginsDatasource } from './jenkins-plugins/index.ts';
+import { OrbDatasource } from './orb/index.ts';
+import { PackagistDatasource } from './packagist/index.ts';
+import { SbtPackageDatasource } from './sbt-package/index.ts';
+import { TerraformProviderDatasource } from './terraform-provider/index.ts';
 
 vi.mock('../../util/cache/package/with-cache.ts', () => ({
   withCache: vi.fn(),
@@ -62,6 +68,15 @@ describe('modules/datasource/cache-privacy', () => {
     ${'gitlab-releases'}    | ${'https://gitlab.com'}                                | ${false}
     ${'hermit'}             | ${undefined}                                           | ${true}
     ${'hermit'}             | ${'https://github.com/example/hermit-packages'}        | ${false}
+    ${'orb'}                | ${undefined}                                           | ${true}
+    ${'orb'}                | ${'https://circleci.example.com/'}                     | ${false}
+    ${'terraform-module'}   | ${undefined}                                           | ${true}
+    ${'terraform-module'}   | ${'https://registry.opentofu.org'}                     | ${true}
+    ${'terraform-module'}   | ${'https://app.terraform.io'}                          | ${false}
+    ${'terraform-provider'} | ${undefined}                                           | ${true}
+    ${'terraform-provider'} | ${'https://releases.hashicorp.com'}                    | ${true}
+    ${'terraform-provider'} | ${'https://api.opentofu.org'}                          | ${true}
+    ${'terraform-provider'} | ${'https://registry.example.com'}                      | ${false}
   `(
     'caches $datasource releases of $registryUrl as public: $isPublic',
     async ({ datasource, registryUrl, isPublic }) => {
@@ -177,6 +192,128 @@ describe('modules/datasource/cache-privacy', () => {
     'caches the hermit manifest of $url as public: $isPublic',
     async ({ url, isPublic }) => {
       await new HermitDatasource().getHermitSearchManifest(parseUrl(url)!);
+
+      expect(getCacheOptions()[0].public).toBe(isPublic);
+    },
+  );
+
+  it('does not cache a private orb as public', async () => {
+    vi.spyOn(OrbDatasource.prototype as any, '_getReleases').mockResolvedValue({
+      isPrivate: true,
+      releases: [],
+    });
+    const ctx = { public: true, cacheable: true };
+
+    await new OrbDatasource().getReleases({
+      packageName: 'example/orb',
+      registryUrl: 'https://circleci.com/',
+    });
+    await vi.mocked(withCache).mock.calls[0][1](ctx);
+
+    expect(ctx.public).toBe(false);
+  });
+
+  it.each`
+    isPrivate    | isPublic
+    ${undefined} | ${true}
+    ${true}      | ${false}
+  `(
+    'caches an sbt-package release with isPrivate=$isPrivate as public: $isPublic',
+    async ({ isPrivate, isPublic }) => {
+      vi.spyOn(SbtPackageDatasource.prototype, 'getPomInfo').mockResolvedValue({
+        isPrivate,
+      });
+      const ctx = { public: true, cacheable: true };
+
+      await new SbtPackageDatasource().postprocessRelease(
+        {
+          packageName: 'org.example:example',
+          registryUrl: 'https://repo.example.com',
+        },
+        { version: '1.0.0' },
+      );
+      await vi.mocked(withCache).mock.calls[0][1](ctx);
+
+      expect(ctx.public).toBe(isPublic);
+    },
+  );
+
+  it.each`
+    registryHost                 | isPublic
+    ${'https://index.docker.io'} | ${true}
+    ${'https://ghcr.io'}         | ${false}
+  `(
+    'caches docker image data of $registryHost as public: $isPublic',
+    async ({ registryHost, isPublic }) => {
+      const docker = new DockerDatasource();
+
+      await docker.getImageConfig(registryHost, 'some/image', 'sha256:abc');
+      await docker.getHelmConfig(registryHost, 'some/image', 'sha256:abc');
+      await docker.getImageArchitecture(
+        registryHost,
+        'some/image',
+        'sha256:abc',
+      );
+      await docker.getLabels(registryHost, 'some/image', '1.0.0');
+      await docker.getDigest(
+        { packageName: 'some/image', registryUrl: registryHost },
+        '1.0.0',
+      );
+
+      expect(getCacheOptions().map((option) => option.public)).toEqual(
+        Array.from({ length: 5 }, () => isPublic),
+      );
+    },
+  );
+
+  it.each`
+    password     | isPublic
+    ${undefined} | ${true}
+    ${'some'}    | ${false}
+  `(
+    'caches packagist metadata with password=$password as public: $isPublic',
+    async ({ password, isPublic }) => {
+      const url = 'https://composer.example.com';
+      hostRules.add({ matchHost: url, username: 'some', password });
+      const packagist = new PackagistDatasource();
+
+      await packagist.getRegistryMeta(url);
+      await packagist.packagistV2Lookup(url, '/p2/%package%.json', 'a/b');
+
+      expect(getCacheOptions().map((option) => option.public)).toEqual([
+        isPublic,
+        isPublic,
+      ]);
+    },
+  );
+
+  it.each`
+    registryUrl                        | isPublic
+    ${'https://registry.terraform.io'} | ${true}
+    ${'https://registry.example.com'}  | ${false}
+  `(
+    'caches Terraform builds and service discovery of $registryUrl as public: $isPublic',
+    async ({ registryUrl, isPublic }) => {
+      const terraform = new TerraformProviderDatasource();
+
+      await terraform.getTerraformServiceDiscoveryResult(registryUrl);
+      await terraform.getBuilds(registryUrl, 'example/provider', '1.0.0');
+
+      expect(getCacheOptions().map((option) => option.public)).toEqual([
+        isPublic,
+        isPublic,
+      ]);
+    },
+  );
+
+  it.each`
+    url                                              | isPublic
+    ${'https://releases.hashicorp.com/a/SHA256SUMS'} | ${true}
+    ${'https://github.com/a/b/releases/SHA256SUMS'}  | ${false}
+  `(
+    'caches Terraform zip hashes of $url as public: $isPublic',
+    async ({ url, isPublic }) => {
+      await new TerraformProviderDatasource().getZipHashes(url);
 
       expect(getCacheOptions()[0].public).toBe(isPublic);
     },
