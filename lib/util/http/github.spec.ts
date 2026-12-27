@@ -1,4 +1,3 @@
-import { isObject } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
 import * as httpMock from '~test/http-mock.ts';
@@ -16,7 +15,7 @@ import * as _repositoryCache from '../cache/repository/index.ts';
 import type { RepoCacheData } from '../cache/repository/types.ts';
 import * as hostRules from '../host-rules.ts';
 import type { GraphqlPageCache } from './github.ts';
-import { GithubHttp, setBaseUrl } from './github.ts';
+import { GithubHttp, isPrAlreadyExistsError, setBaseUrl } from './github.ts';
 
 vi.mock('../cache/repository/index.ts');
 const repositoryCache = vi.mocked(_repositoryCache);
@@ -62,23 +61,25 @@ describe('util/http/github', () => {
   });
 
   afterEach(() => {
-    hostRules.clear();
     GlobalConfig.reset();
   });
 
   describe('HTTP', () => {
     it('supports app mode', async () => {
       hostRules.add({ hostType: 'github', token: 'x-access-token:123test' });
-      httpMock.scope(githubApiHost).get('/some-url').reply(200);
+      httpMock
+        .scope(githubApiHost, {
+          reqheaders: {
+            accept: 'some-accept, application/vnd.github.v3+json',
+            authorization: 'Bearer 123test',
+          },
+        })
+        .get('/some-url')
+        .reply(200);
       await githubApi.get('/some-url', {
         headers: { accept: 'some-accept' },
       });
-      const [req] = httpMock.getTrace();
-      expect(req).toBeDefined();
-      expect(req.headers.accept).toBe(
-        'some-accept, application/vnd.github.v3+json',
-      );
-      expect(req.headers.authorization).toBe('Bearer 123test');
+      expect(httpMock.allUsed()).toBeTrue();
     });
 
     it('supports different datasources', async () => {
@@ -88,11 +89,14 @@ describe('util/http/github', () => {
         hostType: GithubReleasesDatasource.id,
         token: 'def',
       });
-      httpMock.scope(githubApiHost).get('/some-url').reply(200);
+      httpMock
+        .scope(githubApiHost, {
+          reqheaders: { authorization: 'token def' },
+        })
+        .get('/some-url')
+        .reply(200);
       await githubApiDatasource.get('/some-url');
-      const [req] = httpMock.getTrace();
-      expect(req).toBeDefined();
-      expect(req.headers.authorization).toBe('token def');
+      expect(httpMock.allUsed()).toBeTrue();
     });
 
     it('paginates', async () => {
@@ -471,7 +475,7 @@ describe('util/http/github', () => {
         await expect(
           fail(401, { message: 'Some unauthorized' }),
         ).rejects.toThrow(
-          'Request failed with status code 401 (Some unauthorized): GET https://api.github.com/some-url',
+          'Request failed with status code 401 (Unauthorized): GET https://api.github.com/some-url',
         );
         expect(logger.logger.once.warn).toHaveBeenCalled();
       });
@@ -481,22 +485,7 @@ describe('util/http/github', () => {
         headers: httpMock.ReplyHeaders = {},
       ) {
         const url = '/some-url';
-        httpMock
-          .scope(githubApiHost)
-          .get(url)
-          .reply(
-            code,
-            // nock's reply callback binds `this.req` to the request object, requires regular function
-            // eslint-disable-next-line prefer-arrow-callback
-            function reply() {
-              // https://github.com/nock/nock/issues/1979
-              if (isObject(body) && 'message' in body) {
-                (this.req as any).response.statusMessage = body?.message;
-              }
-              return body;
-            },
-            headers,
-          );
+        httpMock.scope(githubApiHost).get(url).reply(code, body, headers);
         await githubApi.getJsonUnchecked(url);
       }
 
@@ -519,7 +508,7 @@ describe('util/http/github', () => {
         await expect(
           fail(410, { message: 'Issues are disabled for this repo' }),
         ).rejects.toThrow(
-          'Request failed with status code 410 (Issues are disabled for this repo): GET https://api.github.com/some-url',
+          'Request failed with status code 410 (Gone): GET https://api.github.com/some-url',
         );
       });
 
@@ -551,8 +540,6 @@ describe('util/http/github', () => {
       });
 
       it('when the rate limit is exceeded, but no host rules are set for GitHub.com, a warn is logged', async () => {
-        hostRules.clear();
-
         await expect(
           fail(403, {
             message:
@@ -573,7 +560,6 @@ describe('util/http/github', () => {
         GlobalConfig.set({
           productLinks: { documentation: 'https://custom.example.com/' },
         });
-        hostRules.clear();
 
         await expect(
           fail(403, {
@@ -601,23 +587,10 @@ describe('util/http/github', () => {
           httpMock
             .scope('https://github.enterprise.example.com') // using our Enterprise URL
             .get(url)
-            .reply(
-              code,
-              // nock's reply callback binds `this.req` to the request object, requires regular function
-              // eslint-disable-next-line prefer-arrow-callback
-              function reply() {
-                // https://github.com/nock/nock/issues/1979
-                if (isObject(body) && 'message' in body) {
-                  (this.req as any).response.statusMessage = body?.message;
-                }
-                return body;
-              },
-              headers,
-            );
+            .reply(code, body, headers);
           await githubApi.getJsonUnchecked(url);
         }
 
-        hostRules.clear();
         setBaseUrl('https://github.enterprise.example.com');
 
         await expect(
@@ -688,7 +661,9 @@ describe('util/http/github', () => {
       it('should throw for unauthorized integration2', async () => {
         await expect(
           fail(403, { message: 'Upgrade to GitHub Pro' }),
-        ).rejects.toThrow('Upgrade to GitHub Pro');
+        ).rejects.toThrow(
+          'Request failed with status code 403 (Forbidden): GET https://api.github.com/some-url',
+        );
       });
 
       it('should throw on abuse', async () => {
@@ -740,7 +715,7 @@ describe('util/http/github', () => {
             message: 'Review cannot be requested from pull request author.',
           }),
         ).rejects.toThrow(
-          'Review cannot be requested from pull request author.',
+          'Request failed with status code 422 (Unprocessable Entity): GET https://api.github.com/some-url',
         );
       });
 
@@ -750,7 +725,9 @@ describe('util/http/github', () => {
             message: 'Validation error',
             errors: [{ message: 'A pull request already exists' }],
           }),
-        ).rejects.toThrow('Validation error');
+        ).rejects.toThrow(
+          'Request failed with status code 422 (Unprocessable Entity): GET https://api.github.com/some-url',
+        );
       });
 
       it('should throw original error of unknown type', async () => {
@@ -758,7 +735,9 @@ describe('util/http/github', () => {
           fail(418, {
             message: 'Sorry, this is a teapot',
           }),
-        ).rejects.toThrow('Sorry, this is a teapot');
+        ).rejects.toThrow(
+          "Request failed with status code 418 (I'm a Teapot): GET https://api.github.com/some-url",
+        );
       });
 
       it('should throw original error when milestone not found', async () => {
@@ -777,9 +756,31 @@ describe('util/http/github', () => {
         };
 
         await expect(fail(422, milestoneNotFoundError)).rejects.toThrow(
-          'Validation Failed',
+          'Request failed with status code 422 (Unprocessable Entity): GET https://api.github.com/some-url',
         );
       });
+    });
+  });
+
+  describe('isPrAlreadyExistsError', () => {
+    const prExists = { errors: [{ message: 'A pull request already exists' }] };
+
+    it('detects the PR already exists error', () => {
+      expect(
+        isPrAlreadyExistsError({
+          response: { statusCode: 422, body: prExists },
+        }),
+      ).toBeTrue();
+    });
+
+    it.each`
+      response
+      ${undefined}
+      ${{ statusCode: 500, body: prExists }}
+      ${{ statusCode: 422 }}
+      ${{ statusCode: 422, body: { errors: [{ message: 'Other' }] } }}
+    `('returns false for $response', ({ response }) => {
+      expect(isPrAlreadyExistsError({ response })).toBeFalse();
     });
   });
 
@@ -855,23 +856,21 @@ describe('util/http/github', () => {
         .post('/api/graphql')
         .reply(200, { data: { repository } });
       await githubApi.requestGraphql(graphqlQuery, { token: 'abc' });
-      const [req] = httpMock.getTrace();
-      expect(req).toBeDefined();
-      expect(req.url).toBe('https://ghe.mycompany.com/api/graphql');
+      expect(httpMock.allUsed()).toBeTrue();
     });
 
     it('supports app mode', async () => {
       hostRules.add({ hostType: 'github', token: 'x-access-token:123test' });
       httpMock
-        .scope(githubApiHost)
+        .scope(githubApiHost, {
+          reqheaders: { accept: 'application/vnd.github.v3+json' },
+        })
         .post('/graphql')
         .reply(200, { data: { repository: { testItem: 'XXX' } } });
       await githubApi.queryRepoField(graphqlQuery, 'testItem', {
         paginate: false,
       });
-      const [req] = httpMock.getTrace();
-      expect(req).toBeDefined();
-      expect(req.headers.accept).toBe('application/vnd.github.v3+json');
+      expect(httpMock.allUsed()).toBeTrue();
     });
 
     it('returns empty array for undefined data', async () => {

@@ -1,21 +1,17 @@
 import fs from 'node:fs';
-import type { Url } from 'node:url';
 import is from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
 // oxlint-disable-next-line no-restricted-imports
 import nock from 'nock';
-import { makeGraphqlSnapshot } from './graphql-snapshot.ts';
 
-// oxlint-disable-next-line no-restricted-imports
-export type { Body, ReplyHeaders, Scope } from 'nock';
+export type Body = nock.Body;
+export type ReplyHeaders = nock.ReplyHeaders;
+export type Scope = nock.Scope;
 
 interface RequestLog {
-  headers: Record<string, string>;
   method: string;
   url: string;
-  status: number;
-  body?: any;
-  graphql?: any;
+  status: number | null | undefined;
 }
 
 interface MissingRequestLog {
@@ -23,22 +19,13 @@ interface MissingRequestLog {
   url: string;
 }
 
-type BasePath = string | RegExp | Url;
+type BasePath = string | RegExp | URL;
 
 let requestsDone: RequestLog[] = [];
 let requestsMissing: MissingRequestLog[] = [];
 
-interface TestRequest {
-  method: string;
-  href: string;
-}
-
-function onMissing(req: TestRequest, opts?: TestRequest): void {
-  if (opts) {
-    requestsMissing.push({ method: opts.method, url: opts.href });
-  } else {
-    requestsMissing.push({ method: req.method, url: req.href });
-  }
+function onMissing(req: Request): void {
+  requestsMissing.push({ method: req.method, url: req.url });
 }
 
 export function allUsed(): boolean {
@@ -86,32 +73,14 @@ export function clear(check = true): void {
 }
 
 export function scope(basePath: BasePath, options?: nock.Options): nock.Scope {
-  return nock(basePath, options).on('replied', (req) => {
-    const { headers, method } = req;
-    const url = req.options?.href;
-    const status = req.response?.statusCode;
-    const result: RequestLog = { headers, method, url, status };
-    const requestBody = req.requestBodyBuffers?.[0]?.toString();
-
-    if (requestBody && headers['content-type'] === 'application/json') {
-      try {
-        const body = JSON.parse(requestBody);
-        const graphql = makeGraphqlSnapshot(body);
-        if (graphql) {
-          result.graphql = graphql;
-        } else {
-          result.body = body;
-        }
-      } catch {
-        result.body = requestBody;
-      }
-    }
-    requestsDone.push(result);
-  });
-}
-
-export function getTrace(): RequestLog[] {
-  return requestsDone;
+  return nock(basePath, options).on(
+    'replied',
+    (req: Request, interceptor: { statusCode?: number | null }) => {
+      const { method, url } = req;
+      const status = interceptor.statusCode;
+      requestsDone.push({ method, url, status });
+    },
+  );
 }
 
 function massageHttpMockStacktrace(err: Error): void {

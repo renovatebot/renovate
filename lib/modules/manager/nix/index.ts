@@ -1,12 +1,14 @@
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 export { getRangeStrategy } from './range.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['flake.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['flake.lock'],
+  delegatedToPackageManager: true,
+};
 
 export const url = 'https://nix.dev';
 
