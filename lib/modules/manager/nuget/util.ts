@@ -171,6 +171,25 @@ export function findVersion(parsedXml: XmlDocument): XmlElement | null {
   return null;
 }
 
+/**
+ * Returns the target framework monikers of the `TargetFramework` and `TargetFrameworks` properties of a project.
+ */
+export function findTargetFrameworks(parsedXml: XmlDocument): string[] {
+  const targetFrameworks: string[] = [];
+  for (const propertyGroup of parsedXml.childrenNamed('PropertyGroup')) {
+    for (const tag of ['TargetFramework', 'TargetFrameworks']) {
+      for (const elem of propertyGroup.childrenNamed(tag)) {
+        for (const targetFramework of elem.val.split(';')) {
+          if (targetFramework.trim()) {
+            targetFrameworks.push(targetFramework.trim());
+          }
+        }
+      }
+    }
+  }
+  return targetFrameworks;
+}
+
 export function applyRegistries(
   dep: NugetPackageDependency,
   registries: Registry[] | undefined,

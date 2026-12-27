@@ -1002,6 +1002,7 @@ This feature is limited to the following datasources:
 - `go`
 - `jenkins-plugins`
 - `npm`
+- `nuget` (v3 feeds only)
 - `packagist`
 - `pub`
 - `pypi`

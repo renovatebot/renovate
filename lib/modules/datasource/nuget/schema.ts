@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { LooseArray } from '../../../util/schema-utils/index.ts';
+import { LooseArray, Nullish } from '../../../util/schema-utils/index.ts';
 
 export const ServicesIndexRaw = z.object({
   resources: LooseArray(
@@ -11,6 +11,14 @@ export const ServicesIndexRaw = z.object({
 });
 
 export type ServicesIndexRaw = z.infer<typeof ServicesIndexRaw>;
+
+// See https://learn.microsoft.com/en-us/nuget/api/registration-base-url-resource#package-dependency-group
+// A group without a valid `targetFramework` supports any target framework, so it leaves the release unconstrained.
+const DependencyGroup = z
+  .object({
+    targetFramework: Nullish(z.string()).catch(undefined),
+  })
+  .catch({ targetFramework: undefined });
 
 const Deprecation = z.object({
   reasons: z.array(z.string()),
@@ -24,6 +32,7 @@ export const CatalogEntry = z.object({
   listed: z.boolean().optional(),
   packageContent: z.string().optional(),
   deprecation: Deprecation.optional(),
+  dependencyGroups: Nullish(z.array(DependencyGroup)).catch(undefined),
 });
 
 export type CatalogEntry = z.infer<typeof CatalogEntry>;
