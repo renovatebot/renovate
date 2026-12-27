@@ -60,8 +60,9 @@ jobs:
       - name: Full semantic-release dry-run
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          # When we're preparing the next major release, on the `next-major` branch (or releasing it, by merging `next-major` into `main`), we're expecting that we would hit a major bump, so don't fail the job if so
+          ALLOW_MAJOR: ${{ github.repository == 'renovatebot/renovate' && (github.base_ref == 'next-major' || (github.base_ref == 'main' && github.head_ref == 'next-major' && github.event.pull_request.head.repo.full_name == github.repository)) }}
         run: |
           set -euo pipefail
 
@@ -75,6 +76,11 @@ jobs:
           #   * it is presented as a push to the base branch at the merge commit,
           #     i.e. exactly the state that would exist right after this PR merges.
 
+          # `next-major` is not a release branch, so evaluate it as `main`, which is where its changes will eventually be released.
+          if [[ "$ALLOW_MAJOR" == "true" ]]; then
+            BASE_REF=main
+          fi
+
           # Only main / next / maint/* ever publish a release.
           case "$BASE_REF" in
             main | next | maint/*) ;;
@@ -83,6 +89,14 @@ jobs:
               exit 0
               ;;
           esac
+
+          # The event payload's `base.sha` can be stale (for instance, on a long-lived PR), so use the first parent of the merge commit, which is the current tip of the base branch.
+          if ! git rev-parse --quiet --verify "$HEAD_SHA^2" > /dev/null; then
+            echo "::error::$HEAD_SHA is not a merge commit, so its base can't be determined."
+            exit 1
+          fi
+          BASE_SHA="$(git rev-parse "$HEAD_SHA^1")"
+          export BASE_SHA
 
           # The checkout is a detached merge commit; semantic-release runs
           # `git tag --merged <baseRef>`, so the base ref must exist locally.

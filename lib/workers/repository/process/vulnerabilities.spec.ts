@@ -1343,7 +1343,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['go'],
           matchPackageNames: ['stdlib'],
-          matchCurrentVersion: '1.7.5',
+          matchCurrentVersion: '/^\\x31\\.7\\.5$/',
           allowedVersions: '>= 1.7.6',
           isVulnerabilityAlert: true,
           // security updates inherit `vulnerabilityAlerts`, which disables `minimumReleaseAge`
@@ -1407,12 +1407,162 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['golang-version'],
           matchPackageNames: ['go'],
-          matchCurrentVersion: '1.23.6',
+          matchCurrentVersion: '/^\\x31\\.23\\.6$/',
           matchDepTypes: ['toolchain'],
           allowedVersions: '>= 1.23.8',
           isVulnerabilityAlert: true,
         },
       ]);
+    });
+
+    // Shape of the GitHub-reviewed record: one `affected` entry per release line
+    const gradleCoreVulnerability: Osv.Vulnerability = {
+      id: 'GHSA-w78c-w6vf-rw82',
+      modified: '',
+      aliases: ['CVE-2026-22816'],
+      affected: [
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '0' }, { fixed: '8.14.4' }],
+            },
+          ],
+        },
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '9.0.0' }, { fixed: '9.3.0' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    it('creates vulnerability alert for the gradle wrapper using gradle-core', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'gradle-wrapper': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle',
+                currentValue: '8.3',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: 'gradle/wrapper/gradle-wrapper.properties',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'org.gradle:gradle-core',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-w78c-w6vf-rw82 affects gradle 8.3',
+      );
+
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['gradle-version'],
+          matchPackageNames: ['gradle'],
+          matchCurrentVersion: '/^\\x38\\.3$/',
+          versioning: 'gradle',
+          allowedVersions: '[8.14.4,)',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('uses the fix of the release line for a gradle version set on setup-gradle', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'github-actions': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle/gradle',
+                currentValue: '9.1.0',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: '.github/workflows/build.yml',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['gradle-version'],
+          matchPackageNames: ['gradle/gradle'],
+          matchCurrentVersion: '/^\\x39\\.1\\.0$/',
+          allowedVersions: '[9.3.0,)',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('creates no vulnerability alert for a fixed gradle version', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'gradle-wrapper': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle',
+                currentValue: '9.3.0',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: 'gradle/wrapper/gradle-wrapper.properties',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'org.gradle:gradle-core',
+      );
+      expect(config.packageRules).toHaveLength(0);
     });
 
     it('does not apply go stdlib toolchain remediation to the module go directive', async () => {
@@ -1474,7 +1624,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['golang-version'],
           matchPackageNames: ['go'],
-          matchCurrentVersion: '1.26.5',
+          matchCurrentVersion: '/^\\x31\\.26\\.5$/',
           matchDepTypes: ['toolchain'],
           allowedVersions: '>= 1.26.6',
           isVulnerabilityAlert: true,
@@ -1565,11 +1715,153 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '4.17.10',
+          matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.11',
           isVulnerabilityAlert: true,
         },
       ]);
+    });
+
+    it('matches a dependency with only a locked version to its own fix', async () => {
+      const semver = {
+        depName: 'semver',
+        packageName: 'semver',
+        depType: 'package-lock.json',
+        datasource: 'npm',
+        skipReason: 'lockfile-only' as const,
+      };
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              { ...semver, lockedVersion: '5.7.1' },
+              { ...semver, lockedVersion: '7.5.1' },
+            ],
+            packageFile: 'package.json',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValue([
+        {
+          id: 'GHSA-c2qf-rxjj-qqgw',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '5.7.2' }],
+                },
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '7.0.0' }, { fixed: '7.5.2' }],
+                },
+              ],
+              package: { name: 'semver', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toMatchObject([
+        {
+          matchPackageNames: ['semver'],
+          matchCurrentVersion: '/^\\x35\\.7\\.1$/',
+          allowedVersions: '>= 5.7.2',
+        },
+        {
+          matchPackageNames: ['semver'],
+          matchCurrentVersion: '/^\\x37\\.5\\.1$/',
+          allowedVersions: '>= 7.5.2',
+        },
+      ]);
+
+      // each locked version takes only the fix for its own version
+      for (const [lockedVersion, allowedVersions] of [
+        ['5.7.1', '>= 5.7.2'],
+        ['7.5.1', '>= 7.5.2'],
+      ]) {
+        const dep: PackageRuleInputConfig & { allowedVersions?: string } =
+          await applyPackageRules({
+            packageRules: config.packageRules,
+            ...semver,
+            lockedVersion,
+            versioning: 'npm',
+          });
+        expect(dep.allowedVersions).toBe(allowedVersions);
+      }
+    });
+
+    it('matches a declared and a lock file only dep of the same package to their own fixes', async () => {
+      const semver = {
+        depName: 'semver',
+        packageName: 'semver',
+        datasource: 'npm',
+      };
+      const declared = {
+        ...semver,
+        depType: 'dependencies',
+        currentValue: '^7.5.0',
+        lockedVersion: '7.5.1',
+      };
+      const lockFileOnly = {
+        ...semver,
+        depType: 'package-lock.json',
+        lockedVersion: '5.7.1',
+        skipReason: 'lockfile-only' as const,
+      };
+      // the rules are created, and applied, in this order - so the rule for
+      // the declared dep is applied to the lock file only one last
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          { deps: [lockFileOnly], packageFile: 'a/package.json' },
+          { deps: [declared], packageFile: 'b/package.json' },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValue([
+        {
+          id: 'GHSA-c2qf-rxjj-qqgw',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '5.7.2' }],
+                },
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '7.0.0' }, { fixed: '7.5.2' }],
+                },
+              ],
+              package: { name: 'semver', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      for (const [dep, allowedVersions] of [
+        [declared, '>= 7.5.2'],
+        [lockFileOnly, '>= 5.7.2'],
+      ] as const) {
+        const res: PackageRuleInputConfig & { allowedVersions?: string } =
+          await applyPackageRules({
+            packageRules: config.packageRules,
+            ...dep,
+            versioning: 'npm',
+          });
+        expect(res.allowedVersions).toBe(allowedVersions);
+      }
     });
 
     it('sets default datasource versioning to align with allowedVersions on packageRule', async () => {
@@ -1637,7 +1929,7 @@ describe('workers/repository/process/vulnerabilities', () => {
           matchPackageNames: [
             'software.amazon.encryption.s3:amazon-s3-encryption-client-java',
           ],
-          matchCurrentVersion: '3.4.0',
+          matchCurrentVersion: '/^\\x33\\.4\\.0$/',
           allowedVersions: '[4.0.0,)',
           versioning: 'maven',
           isVulnerabilityAlert: true,
@@ -1709,7 +2001,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['pypi'],
           matchPackageNames: ['weasyprint'],
-          matchCurrentVersion: '69.0',
+          matchCurrentVersion: '/^\\x369\\.0$/',
           allowedVersions: '>= 70.0',
           versioning: 'poetry',
           isVulnerabilityAlert: true,
@@ -1873,7 +2165,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['pypi'],
           matchPackageNames: ['django'],
-          matchCurrentVersion: '3.2',
+          matchCurrentVersion: '/^\\x33\\.2$/',
           allowedVersions: '>= 3.2.16',
           isVulnerabilityAlert: true,
         },
@@ -1940,14 +2232,14 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['pypi'],
           matchPackageNames: ['django'],
-          matchCurrentVersion: '3.2',
+          matchCurrentVersion: '/^\\x33\\.2$/',
           allowedVersions: '>= 3.2.16',
           isVulnerabilityAlert: true,
         },
         {
           matchDatasources: ['pypi'],
           matchPackageNames: ['django'],
-          matchCurrentVersion: '3.2',
+          matchCurrentVersion: '/^\\x33\\.2$/',
           allowedVersions: '>= 3.3.8',
           isVulnerabilityAlert: true,
         },
@@ -2047,7 +2339,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['crate'],
           matchPackageNames: ['tiny_http'],
-          matchCurrentVersion: '0.1.2',
+          matchCurrentVersion: '/^\\x30\\.1\\.2$/',
           allowedVersions: '>= 0.6.3',
           isVulnerabilityAlert: true,
           prBodyNotes: [
@@ -2135,14 +2427,14 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '4.17.10',
+          matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.11',
           isVulnerabilityAlert: true,
         },
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '4.17.10',
+          matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.20',
           isVulnerabilityAlert: true,
         },
@@ -2200,7 +2492,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['hackage'],
           matchPackageNames: ['aeson'],
-          matchCurrentVersion: '0.4.0.0',
+          matchCurrentVersion: '/^\\x30\\.4\\.0\\.0$/',
           allowedVersions: '>= 2.0.1.0',
           isVulnerabilityAlert: true,
         },
@@ -2365,19 +2657,19 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['maven'],
           matchPackageNames: ['com.guicedee.services:log4j-core'],
-          matchCurrentVersion: '1.0.10.1',
+          matchCurrentVersion: '/^\\x31\\.0\\.10\\.1$/',
           allowedVersions: '[1.2.1.2-jre17,)',
         },
         {
           matchDatasources: ['nuget'],
           matchPackageNames: ['SharpZipLib'],
-          matchCurrentVersion: '1.3.0',
+          matchCurrentVersion: '/^\\x31\\.3\\.0$/',
           allowedVersions: '[1.3.3,)',
         },
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '4.17.15',
+          matchCurrentVersion: '/^\\x34\\.17\\.15$/',
           allowedVersions: '>= 4.17.21',
         },
       ]);
@@ -2432,7 +2724,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['maven'],
           matchPackageNames: ['com.guicedee.services:log4j-core'],
-          matchCurrentVersion: '1.0.10.1',
+          matchCurrentVersion: '/^\\x31\\.0\\.10\\.1$/',
           allowedVersions: '(1.2.1.2-jre17,)',
         },
       ]);
@@ -2484,7 +2776,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['clojure'],
           matchPackageNames: ['org.clojure:clojure'],
-          matchCurrentVersion: '1.10.0',
+          matchCurrentVersion: '/^\\x31\\.10\\.0$/',
           allowedVersions: '[1.11.0,)',
         },
       ]);
@@ -2541,7 +2833,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '0.5.0',
+          matchCurrentVersion: '/^\\x30\\.5\\.0$/',
           allowedVersions: '> 0.8.0',
           isVulnerabilityAlert: true,
           prBodyNotes: [
@@ -2625,7 +2917,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['pypi'],
           matchPackageNames: ['django-mfa2'],
-          matchCurrentVersion: '2.5.0',
+          matchCurrentVersion: '/^\\x32\\.5\\.0$/',
           allowedVersions: '>= 2.5.1',
           isVulnerabilityAlert: true,
           prBodyNotes: [
@@ -2718,7 +3010,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['mattermost-desktop'],
-          matchCurrentVersion: '5.8.0',
+          matchCurrentVersion: '/^\\x35\\.8\\.0$/',
           allowedVersions: '>= 5.9.0',
           isVulnerabilityAlert: true,
           prBodyNotes: [
@@ -2786,7 +3078,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['npm'],
           matchPackageNames: ['lodash'],
-          matchCurrentVersion: '4.17.10',
+          matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.11',
           isVulnerabilityAlert: true,
           prBodyNotes: [
@@ -2873,7 +3165,7 @@ describe('workers/repository/process/vulnerabilities', () => {
         {
           matchDatasources: ['crate'],
           matchPackageNames: ['sys-info'],
-          matchCurrentVersion: '0.6.0',
+          matchCurrentVersion: '/^\\x30\\.6\\.0$/',
           allowedVersions: '>= 0.8.0',
           isVulnerabilityAlert: true,
           prBodyNotes: [
