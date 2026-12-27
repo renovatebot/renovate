@@ -1,14 +1,7 @@
-import {
-  isNonEmptyArray,
-  isNonEmptyObject,
-  isNumber,
-  isString,
-} from '@sindresorhus/is';
-import { Duration } from 'luxon';
+import { isNonEmptyArray, isString } from '@sindresorhus/is';
 import { quote } from 'shlex';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
-import type { HostRule } from '../../../types/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
@@ -17,25 +10,23 @@ import {
   readLocalFile,
 } from '../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../util/git/exec.ts';
-import { find } from '../../../util/host-rules.ts';
-import { toMs } from '../../../util/pretty-time.ts';
 import { regEx } from '../../../util/regex.ts';
 import { Result } from '../../../util/result.ts';
 import {
   massage as massageToml,
   parse as parseToml,
 } from '../../../util/toml.ts';
-import { parseUrl } from '../../../util/url.ts';
-import { PypiDatasource } from '../../datasource/pypi/index.ts';
-import { getGoogleAuthHostRule } from '../../datasource/util.ts';
+import { findPypiIndexCredentials } from '../../datasource/pypi/host-rules.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import {
   artifactErrorResult,
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
+import { getMinReleaseAgeEnv } from './minimum-release-age.ts';
 import { Lockfile, PoetryPyProject } from './schema.ts';
 import type { PoetryFile, PoetrySource } from './types.ts';
+import { getLockfilePoetryVersion } from './utils.ts';
 
 const gitExec = withGitEnvironment(['poetry']);
 
@@ -73,28 +64,14 @@ export function getPoetryRequirement(
   pyProjectContent: string,
   existingLockFileContent: string,
 ): undefined | string | null {
-  // Read Poetry version from first line of poetry.lock
-  const firstLine = existingLockFileContent.split('\n')[0];
-  const poetryVersionMatch = regEx(/by Poetry (?<version>[\d\\.]+)/).exec(
-    firstLine,
-  );
-  if (poetryVersionMatch?.groups?.version) {
-    const poetryVersion = poetryVersionMatch.groups.version;
-    logger.debug(
-      `Using poetry version ${poetryVersion} from poetry.lock header`,
-    );
-    return poetryVersion;
-  }
-
-  const { val: lockfilePoetryConstraint } = Result.parse(
+  const lockfilePoetryVersion = getLockfilePoetryVersion(
     existingLockFileContent,
-    Lockfile.transform(({ poetryConstraint }) => poetryConstraint),
-  ).unwrap();
-  if (lockfilePoetryConstraint) {
+  );
+  if (lockfilePoetryVersion) {
     logger.debug(
-      `Using poetry version ${lockfilePoetryConstraint} from poetry.lock metadata`,
+      `Using poetry version ${lockfilePoetryVersion} from poetry.lock`,
     );
-    return lockfilePoetryConstraint;
+    return lockfilePoetryVersion;
   }
 
   const { val: pyprojectPoetryConstraint } = Result.parse(
@@ -134,31 +111,6 @@ function getPoetrySources(content: string, fileName: string): PoetrySource[] {
   return sourceArray;
 }
 
-async function getMatchingHostRule(url: string | undefined): Promise<HostRule> {
-  const scopedMatch = find({ hostType: PypiDatasource.id, url });
-  const hostRule = isNonEmptyObject(scopedMatch) ? scopedMatch : find({ url });
-  if (hostRule && Object.keys(hostRule).length !== 0) {
-    return hostRule;
-  }
-
-  const parsedUrl = parseUrl(url);
-  if (!parsedUrl) {
-    logger.once.debug(`Failed to parse URL ${url}`);
-    return {};
-  }
-
-  // v8 ignore else -- needs a non artifact-registry source url
-  if (parsedUrl.hostname.endsWith('.pkg.dev')) {
-    const hostRule = await getGoogleAuthHostRule();
-    if (hostRule && Object.keys(hostRule).length !== 0) {
-      return hostRule;
-    }
-    logger.once.debug(`Could not get Google access token (url=${url})`);
-  }
-
-  return {};
-}
-
 async function getSourceCredentialVars(
   pyprojectContent: string,
   packageFileName: string,
@@ -167,7 +119,7 @@ async function getSourceCredentialVars(
   const envVars: NodeJS.ProcessEnv = {};
 
   for (const source of poetrySources) {
-    const matchingHostRule = await getMatchingHostRule(source.url);
+    const matchingHostRule = await findPypiIndexCredentials(source.url);
     const formattedSourceName = source.name
       .replace(regEx(/(?:\.|-)+/g), '_')
       .toUpperCase();
@@ -224,6 +176,12 @@ export async function updateArtifacts({
     );
   }
 
+  const minReleaseAgeEnv = await getMinReleaseAgeEnv(
+    config,
+    packageFileName,
+    updatedDeps,
+  );
+
   try {
     return await updateLockFile({
       lockFileName,
@@ -247,20 +205,8 @@ export async function updateArtifacts({
             packageFileName,
           )),
           PIP_CACHE_DIR: await ensureCacheDir('pip'),
+          ...minReleaseAgeEnv,
         };
-
-        if (config.minimumReleaseAge) {
-          const ageMs = toMs(config.minimumReleaseAge);
-          if (isNumber(ageMs)) {
-            const days = Math.ceil(Duration.fromMillis(ageMs).as('days'));
-            extraEnv.POETRY_SOLVER_MIN_RELEASE_AGE = days.toString();
-          } else {
-            logger.debug(
-              { minimumReleaseAge: config.minimumReleaseAge },
-              'Invalid minimumReleaseAge, skipping POETRY_SOLVER_MIN_RELEASE_AGE',
-            );
-          }
-        }
 
         const execOptions: ExecOptions = {
           cwdFile: packageFileName,

@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import type { RenovateConfig } from '~test/util.ts';
 import { logger, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../config/global.ts';
+import type { AllConfig } from '../../config/types.ts';
 import { DockerDatasource } from '../../modules/datasource/docker/index.ts';
 import * as platform from '../../modules/platform/index.ts';
 import * as hostRules from '../../util/host-rules.ts';
@@ -117,6 +118,32 @@ describe('workers/global/index', () => {
       });
     });
 
+    it('ignores urlReplacements in a repositories[] entry', async () => {
+      const urlReplacements = [
+        {
+          matchUrlPrefix: 'https://repo.example.com/',
+          replaceUrlPrefix: 'https://mirror.example.com/',
+        },
+      ];
+      const config: AllConfig = { ...globalConfig, urlReplacements };
+      const repoConfig = await globalWorker.getRepositoryConfig(config, {
+        repository: 'test/repo',
+        urlReplacements: [
+          {
+            matchUrlPrefix: 'https://repo.example.com/',
+            replaceUrlPrefix: 'https://other.example.com/',
+          },
+        ],
+      });
+
+      expect(repoConfig.urlReplacements).toEqual(urlReplacements);
+      expect(repoConfig.repositoryEntryConfig).toBeUndefined();
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        { repository: 'test/repo', option: 'urlReplacements' },
+        'Ignoring a global option which a repositories[] entry cannot override',
+      );
+    });
+
     it('does not set repositoryEntryConfig when only admin-level options are present', async () => {
       const repoConfig = await globalWorker.getRepositoryConfig(globalConfig, {
         repository: 'test/repo',
@@ -136,6 +163,20 @@ describe('workers/global/index', () => {
       );
       GlobalConfig.set(repoConfig);
       expect(GlobalConfig.get('onboarding')).toBe(false);
+    });
+
+    it('GlobalConfig.set replaces global toolSettings with per-repo toolSettings', async () => {
+      const repoConfig = await globalWorker.getRepositoryConfig(
+        { ...globalConfig, toolSettings: { jvmMaxMemory: 2048 } },
+        {
+          repository: 'test/repo',
+          toolSettings: { nodeMaxMemory: 4096 },
+        },
+      );
+      GlobalConfig.set(repoConfig);
+      expect(GlobalConfig.get('toolSettings')).toStrictEqual({
+        nodeMaxMemory: 4096,
+      });
     });
 
     it('does not store repositoryEntryConfig for repositories[] string entries', async () => {
@@ -228,8 +269,34 @@ describe('workers/global/index', () => {
     await expect(globalWorker.start()).resolves.toBe(0);
   });
 
-  it("filters the self-hosted admin's own hostRules headers against allowedHeaders", async () => {
-    // `allowedHeaders` has never exempted the self-hosted admin - `applyHostRule` filters by header name whoever set it - so we drop them here, with a WARN, rather than leave them to be discarded at request time
+  it('exposes endpoint and internalHostAccess to the platform initialization', async () => {
+    // so a self-hosted Platform doesn't lead to an explicit allowlist when using `internalHostAccess=block`, or seeing a warning when using `internalHostAccess=warn`
+    let globalConfigDuringInit: Record<string, unknown> | undefined;
+    initPlatform.mockImplementation((input) => {
+      globalConfigDuringInit = { ...GlobalConfig.get() };
+      return Promise.resolve(input);
+    });
+    parseConfigs.mockResolvedValueOnce({
+      enabled: true,
+      repositories: [],
+      platform: 'gitea',
+      endpoint: 'https://gitea.internal/',
+      internalHostAccess: 'block',
+    });
+
+    await expect(globalWorker.start()).resolves.toBe(0);
+
+    expect(globalConfigDuringInit).toMatchObject({
+      platform: 'gitea',
+      endpoint: 'https://gitea.internal/',
+      internalHostAccess: 'block',
+    });
+    // still set for the preset validation and autodiscovery which follow initialization
+    expect(GlobalConfig.get('internalHostAccess')).toBe('block');
+  });
+
+  it("does not filter the self-hosted admin's own hostRules headers against allowedHeaders", async () => {
+    // `allowedHeaders` constrains what a repository or preset may set, not the self-hosted administrator
     parseConfigs.mockResolvedValueOnce({
       enabled: true,
       repositories: ['a'],
@@ -245,17 +312,20 @@ describe('workers/global/index', () => {
     await expect(globalWorker.start()).resolves.toBe(0);
 
     expect(hostRules.find({ url: 'https://registry.example.com' })).toEqual({
-      headers: { 'X-Allowed': 'yes' },
+      headers: { 'X-Allowed': 'yes', Authorization: 'from-admin' },
       internalHostGrant: { implicit: true },
+      trustedHeaderNames: ['X-Allowed', 'Authorization'],
     });
-    expect(logger.logger.warn).toHaveBeenCalledWith(
-      { denied: ['Authorization'] },
-      "Ignoring hostRules headers not permitted by this Renovate instance's `allowedHeaders`",
+    const denialWarnings = logger.logger.warn.mock.calls.filter(
+      ([, message]) =>
+        message ===
+        "Ignoring hostRules headers not permitted by this Renovate instance's `allowedHeaders`",
     );
+    expect(denialWarnings).toHaveLength(0);
   });
 
-  it("honors a repositories[] entry's allowedHeaders override when filtering the admin's own hostRules", async () => {
-    // `GlobalConfig` still reflects the previous repository (or the global config) when the admin's hostRules are re-registered per repo, so the filter must use this repository's own `allowedHeaders` - including any `repositories[]` entry override - and must not carry an override over to the next repository
+  it("carries the admin's own hostRules headers over to every repository, regardless of a repositories[] entry's own allowedHeaders", async () => {
+    // `GlobalConfig` still reflects the previous repository (or the global config) when the admin's hostRules are re-registered per repo - this must not matter, as the admin's own headers are exempt from `allowedHeaders` altogether
     const headersSeenPerRepo: (string | undefined)[] = [];
     vi.mocked(repositoryWorker.renovateRepository).mockImplementation(() => {
       headersSeenPerRepo.push(
@@ -281,31 +351,7 @@ describe('workers/global/index', () => {
 
     await expect(globalWorker.start()).resolves.toBe(0);
 
-    expect(headersSeenPerRepo).toEqual(['from-admin', undefined]);
-  });
-
-  it('warns about disallowed admin hostRules headers once, not once per repository', async () => {
-    parseConfigs.mockResolvedValueOnce({
-      enabled: true,
-      allowedHeaders: ['X-*'],
-      repositories: ['a', 'b', 'c'],
-      hostRules: [
-        {
-          matchHost: 'registry.example.com',
-          headers: { Authorization: 'from-admin' },
-        },
-      ],
-    });
-
-    await expect(globalWorker.start()).resolves.toBe(0);
-
-    const denialWarnings = logger.logger.warn.mock.calls.filter(
-      ([, message]) =>
-        message ===
-        "Ignoring hostRules headers not permitted by this Renovate instance's `allowedHeaders`",
-    );
-    // once from `setGlobalHostRules` during initialization, and not again for its second registration nor for any repository in the loop
-    expect(denialWarnings).toHaveLength(1);
+    expect(headersSeenPerRepo).toEqual(['from-admin', 'from-admin']);
   });
 
   it('processes repositories break', async () => {

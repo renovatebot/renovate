@@ -19,10 +19,6 @@ import {
 vi.mock('../../util/fs/index.ts');
 
 describe('modules/manager/util', () => {
-  beforeEach(() => {
-    hostRules.clear();
-  });
-
   it('applies GitHub source for tag', () => {
     const dependency: PackageDependency = {};
     const git = 'https://github.com/foo/bar';
@@ -318,6 +314,49 @@ describe('modules/manager/util', () => {
 
       expect(constraint).toBeUndefined();
     });
+
+    it.each`
+      toolName  | shared       | derived      | extracted    | expected
+      ${'rust'} | ${'1.80.0'}  | ${undefined} | ${undefined} | ${'1.80.0'}
+      ${'node'} | ${'20.11.0'} | ${'>=18'}    | ${undefined} | ${'20.11.0'}
+      ${'node'} | ${'20'}      | ${'>=18'}    | ${undefined} | ${'20'}
+      ${'node'} | ${'22.1.0'}  | ${'^20'}     | ${undefined} | ${'^20'}
+      ${'node'} | ${'20'}      | ${'20.11.0'} | ${undefined} | ${'20.11.0'}
+      ${'node'} | ${'foo'}     | ${'>=18'}    | ${undefined} | ${'>=18'}
+      ${'node'} | ${'20.11.0'} | ${'foo'}     | ${undefined} | ${'foo'}
+      ${'pnpm'} | ${'9.12.0'}  | ${undefined} | ${'>=9'}     | ${'9.12.0'}
+      ${'pnpm'} | ${'9.12.0'}  | ${'9.15.0'}  | ${'>=9'}     | ${'9.15.0'}
+      ${'uv'}   | ${'0.5.3'}   | ${'>=0.4'}   | ${undefined} | ${'0.5.3'}
+      ${'uv'}   | ${'==0.5.*'} | ${'>=0.4'}   | ${undefined} | ${'>=0.4'}
+      ${'go'}   | ${'1.22.0'}  | ${'1.21'}    | ${undefined} | ${'1.21'}
+      ${'node'} | ${''}        | ${undefined} | ${'>=18'}    | ${'>=18'}
+    `(
+      'returns $expected for the shared $toolName $shared and the required $derived or $extracted',
+      async ({ toolName, shared, derived, extracted, expected }) => {
+        const constraint = await resolveToolConstraint(
+          {
+            extractedConstraints: { [toolName]: extracted },
+            sharedConstraints: { [toolName]: shared },
+          },
+          toolName,
+          () => derived,
+        );
+
+        expect(constraint).toBe(expected);
+      },
+    );
+
+    it('prefers the user configured constraint over the shared one', async () => {
+      const constraint = await resolveToolConstraint(
+        {
+          constraints: { node: '>=18' },
+          sharedConstraints: { node: '20.11.0' },
+        },
+        'node',
+      );
+
+      expect(constraint).toBe('>=18');
+    });
   });
 
   it('builds an addition result', () => {
@@ -374,6 +413,7 @@ describe('modules/manager/util', () => {
         'new package file',
       );
       expect(fs.deleteLocalFile).toHaveBeenCalledWith('foo.lock');
+      expect(fs.readLocalFile).toHaveBeenCalledWith('foo.lock', 'utf8');
       expect(run).toHaveBeenCalledOnce();
     });
 
@@ -409,6 +449,43 @@ describe('modules/manager/util', () => {
         updateLockFile({
           lockFileName: 'foo.lock',
           existingLockFileContent: 'old content',
+          run: () => Promise.resolve(),
+        }),
+      ).resolves.toBeNull();
+    });
+
+    it('reads and returns the lock file as bytes when given a Buffer', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(
+        Buffer.from('new content') as never,
+      );
+
+      const res = await updateLockFile({
+        lockFileName: 'foo.lockb',
+        existingLockFileContent: Buffer.from('old content'),
+        run: () => Promise.resolve(),
+      });
+
+      expect(res).toEqual([
+        {
+          file: {
+            type: 'addition',
+            path: 'foo.lockb',
+            contents: Buffer.from('new content'),
+          },
+        },
+      ]);
+      expect(fs.readLocalFile).toHaveBeenCalledWith('foo.lockb');
+    });
+
+    it('returns null when a binary lock file is unchanged', async () => {
+      fs.readLocalFile.mockResolvedValueOnce(
+        Buffer.from('old content') as never,
+      );
+
+      await expect(
+        updateLockFile({
+          lockFileName: 'foo.lockb',
+          existingLockFileContent: Buffer.from('old content'),
           run: () => Promise.resolve(),
         }),
       ).resolves.toBeNull();
