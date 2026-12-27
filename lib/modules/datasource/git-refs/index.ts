@@ -25,6 +25,7 @@ export class GitRefsDatasource extends GitDatasource {
     return this.cached(
       {
         key: config.packageName,
+        public: false,
         fallback: true,
       },
       async () => {

@@ -3,6 +3,7 @@ import type { MockProxy } from 'vitest-mock-extended';
 import { mock } from 'vitest-mock-extended';
 import { Fixtures } from '~test/fixtures.ts';
 import { clearEnv } from '~test/util.ts';
+import { GlobalConfig } from '../../../config/global.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
 import * as git from '../../../util/git/index.ts';
 import { getPkgReleases } from '../index.ts';
@@ -18,6 +19,10 @@ const datasource = GitRefsDatasource.id;
 
 describe('modules/datasource/git-refs/index', () => {
   let gitMock: MockProxy<SimpleGit>;
+
+  afterEach(() => {
+    GlobalConfig.reset();
+  });
 
   beforeEach(() => {
     clearEnv();
@@ -109,6 +114,7 @@ describe('modules/datasource/git-refs/index', () => {
     });
 
     it('caches the source URL without the URL credentials of the package name', async () => {
+      GlobalConfig.set({ cachePrivatePackages: true });
       gitMock.listRemote.mockResolvedValue(lsRemote1);
       const setWithRawTtl = vi.spyOn(packageCache, 'setWithRawTtl');
 

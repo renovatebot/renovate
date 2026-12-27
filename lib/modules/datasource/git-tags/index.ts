@@ -29,6 +29,7 @@ export class GitTagsDatasource extends GitDatasource {
     return this.cached(
       {
         key: config.packageName,
+        public: false,
         fallback: true,
       },
       () => this.getTagReleases(config),

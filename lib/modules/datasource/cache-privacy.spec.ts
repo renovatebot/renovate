@@ -1,8 +1,11 @@
 import { withCache } from '../../util/cache/package/with-cache.ts';
+import { parseUrl } from '../../util/url.ts';
 import datasources from './api.ts';
 import { AwsMachineImageDatasource } from './aws-machine-image/index.ts';
 import { DenoDatasource } from './deno/index.ts';
 import { GalaxyCollectionDatasource } from './galaxy-collection/index.ts';
+import { GitRefsDatasource } from './git-refs/index.ts';
+import { HermitDatasource } from './hermit/index.ts';
 import { JenkinsPluginsDatasource } from './jenkins-plugins/index.ts';
 
 vi.mock('../../util/cache/package/with-cache.ts', () => ({
@@ -52,6 +55,13 @@ describe('modules/datasource/cache-privacy', () => {
     ${'aws-eks-addon'}      | ${'https://registry.example.com'}                      | ${false}
     ${'aws-rds'}            | ${'https://registry.example.com'}                      | ${false}
     ${'aws-machine-image'}  | ${'https://registry.example.com'}                      | ${false}
+    ${'git-refs'}           | ${undefined}                                           | ${false}
+    ${'git-tags'}           | ${undefined}                                           | ${false}
+    ${'github-digest'}      | ${'https://github.com'}                                | ${false}
+    ${'gitlab-packages'}    | ${'https://gitlab.com'}                                | ${false}
+    ${'gitlab-releases'}    | ${'https://gitlab.com'}                                | ${false}
+    ${'hermit'}             | ${undefined}                                           | ${true}
+    ${'hermit'}             | ${'https://github.com/example/hermit-packages'}        | ${false}
   `(
     'caches $datasource releases of $registryUrl as public: $isPublic',
     async ({ datasource, registryUrl, isPublic }) => {
@@ -60,7 +70,7 @@ describe('modules/datasource/cache-privacy', () => {
       await ds.getReleases({
         packageName: 'example/package',
         registryUrl:
-          registryUrl ?? ds.getDefaultRegistryUrls('example/package')![0],
+          registryUrl ?? ds.getDefaultRegistryUrls('example/package')?.[0],
       });
 
       expect(getCacheOptions()[0].public).toBe(isPublic);
@@ -143,4 +153,32 @@ describe('modules/datasource/cache-privacy', () => {
       false,
     ]);
   });
+
+  it('does not cache git refs and GitHub digests as public', async () => {
+    await new GitRefsDatasource().getRawRefs({
+      packageName: 'https://git.example.com/repo',
+    });
+    await datasources.get('github-digest')!.getDigest!(
+      { packageName: 'some/repo' },
+      'main',
+    );
+
+    expect(getCacheOptions().map((option) => option.public)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it.each`
+    url                                             | isPublic
+    ${'https://github.com/cashapp/hermit-packages'} | ${true}
+    ${'https://github.com/example/hermit-packages'} | ${false}
+  `(
+    'caches the hermit manifest of $url as public: $isPublic',
+    async ({ url, isPublic }) => {
+      await new HermitDatasource().getHermitSearchManifest(parseUrl(url)!);
+
+      expect(getCacheOptions()[0].public).toBe(isPublic);
+    },
+  );
 });

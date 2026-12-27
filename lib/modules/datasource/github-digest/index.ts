@@ -43,6 +43,7 @@ export class GithubDigestDatasource extends Datasource<GithubHttp> {
     return this.cached(
       {
         key: buildCacheKey(registryUrl, repo, 'releases'),
+        public: false,
       },
       async () => {
         const [tagsSettled, branchesSettled] = await Promise.allSettled([
@@ -105,6 +106,7 @@ export class GithubDigestDatasource extends Datasource<GithubHttp> {
     return await this.cached(
       {
         key: buildCacheKey(registryUrl, repo, 'digest', newValue),
+        public: false,
       },
       async () => {
         const config = { packageName: repo, registryUrl };

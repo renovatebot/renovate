@@ -107,6 +107,7 @@ export abstract class GitDatasource extends Datasource {
       {
         namespace: `datasource-${gitId}`,
         key: config.packageName,
+        public: false,
       },
       () => this._getRawRefs(config),
     );

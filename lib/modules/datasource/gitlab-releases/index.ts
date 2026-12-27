@@ -71,6 +71,7 @@ export class GitlabReleasesDatasource extends Datasource<GitlabHttp> {
       {
         namespace: `datasource-${GitlabReleasesDatasource.id}`,
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: false,
         fallback: true,
       },
       () => this._getReleases(config),
