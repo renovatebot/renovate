@@ -32,7 +32,7 @@ function expandShortRepo(repository: string): string {
   const shortMatch = repository.match(SHORT_REPO_REGEX);
   if (shortMatch?.groups) {
     const { platform = 'github', shortRepo } = shortMatch.groups;
-    return platformMapping[platform] + shortRepo;
+    return `${platformMapping[platform]}${shortRepo}`;
   }
   return repository;
 }
