@@ -13,6 +13,7 @@ import {
 } from '../../versioning/semver/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { datasource, defaultRegistryUrl } from './common.ts';
 import type { PackageType } from './types.ts';
 
@@ -91,6 +92,7 @@ export class HexpmBobDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this.fetchReleases(config),

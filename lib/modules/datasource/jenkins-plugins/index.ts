@@ -1,15 +1,19 @@
 import { type ZodType } from 'zod/v4';
 import { logger } from '../../../logger/index.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { clone } from '../../../util/clone.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import { ensureTrailingSlash } from '../../../util/url.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import {
   JenkinsPluginsInfoResponse,
   JenkinsPluginsVersionsResponse,
 } from './schema.ts';
+
+const defaultRegistryUrl = 'https://updates.jenkins.io';
 
 export class JenkinsPluginsDatasource extends Datasource {
   static readonly id = 'jenkins-plugins';
@@ -23,7 +27,7 @@ export class JenkinsPluginsDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://updates.jenkins.io'];
+    return [defaultRegistryUrl];
   }
 
   override readonly registryStrategy = 'hunt';
@@ -85,7 +89,8 @@ export class JenkinsPluginsDatasource extends Datasource {
     return withCache(
       {
         namespace: `datasource-${JenkinsPluginsDatasource.id}`,
-        key: 'info',
+        key: buildCacheKey('info', updateSiteUrl),
+        public: isOfficialRegistry(updateSiteUrl, defaultRegistryUrl),
         ttlMinutes: 1440,
       },
       () => this._getJenkinsPluginInfo(updateSiteUrl),
@@ -126,7 +131,8 @@ export class JenkinsPluginsDatasource extends Datasource {
     return withCache(
       {
         namespace: `datasource-${JenkinsPluginsDatasource.id}`,
-        key: 'versions',
+        key: buildCacheKey('versions', updateSiteUrl),
+        public: isOfficialRegistry(updateSiteUrl, defaultRegistryUrl),
       },
       () => this._getJenkinsPluginVersions(updateSiteUrl),
     );

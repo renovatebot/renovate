@@ -8,6 +8,7 @@ import {
 } from '../../versioning/semver/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 
 const lineTerminationRegex = regEx(`\r?\n`);
 const releaseBeginningChar = '\t{';
@@ -144,6 +145,10 @@ export class GolangVersionDatasource extends Datasource {
     return this.cached(
       {
         key: config.registryUrl!,
+        public: isOfficialRegistry(
+          config.registryUrl,
+          ...this.getDefaultRegistryUrls(''),
+        ),
         fallback: true,
       },
       () => this.fetchReleases(config),

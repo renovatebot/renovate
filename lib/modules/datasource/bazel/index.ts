@@ -10,6 +10,7 @@ import { BzlmodVersion } from '../../versioning/bazel-module/bzlmod-version.ts';
 import { id as bazelVersioningId } from '../../versioning/bazel-module/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { BazelModuleMetadata } from './schema.ts';
 
 export class BazelDatasource extends Datasource {
@@ -90,6 +91,10 @@ export class BazelDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(
+          config.registryUrl,
+          BazelDatasource.bazelCentralRepoUrl,
+        ),
         fallback: true,
       },
       () => this.fetchReleases(config),

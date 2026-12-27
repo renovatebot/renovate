@@ -16,9 +16,11 @@ import {
 } from '../../../util/http/status.ts';
 import { refusedHostMessage } from '../../../util/http/util.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
+import { coerceString } from '../../../util/string.ts';
 import { Datasource } from '../datasource.ts';
 import { massageGithubUrl } from '../metadata.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 
 type URLFormatOptions =
   | 'withShardWithSpec'
@@ -94,16 +96,29 @@ function isDefaultRepo(url: string): boolean {
   return false;
 }
 
+/**
+ * Whether `registryUrl` is served by the public CocoaPods CDN, which also
+ * replaces the default specs repository.
+ */
+function isPublicRegistry(registryUrl: string | undefined): boolean {
+  return (
+    isOfficialRegistry(registryUrl, defaultRegistryUrl) ||
+    isDefaultRepo(coerceString(registryUrl))
+  );
+}
+
 function releasesCDNUrl(packageName: string, registryUrl: string): string {
   const shard = shardParts(packageName).join('_');
   return `${registryUrl}/all_pods_versions_${shard}.txt`;
 }
 
+const defaultRegistryUrl = 'https://cdn.cocoapods.org';
+
 export class PodDatasource extends Datasource {
   static readonly id = 'pod';
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://cdn.cocoapods.org'];
+    return [defaultRegistryUrl];
   }
 
   override readonly registryStrategy = 'hunt';
@@ -251,6 +266,7 @@ export class PodDatasource extends Datasource {
         ttlMinutes: 30,
         namespace: `datasource-${PodDatasource.id}`,
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isPublicRegistry(config.registryUrl),
         fallback: true,
       },
       () => this._getReleases(config),
