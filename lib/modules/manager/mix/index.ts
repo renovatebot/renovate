@@ -2,6 +2,7 @@ import type { Category } from '../../../constants/index.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HexDatasource } from '../../datasource/hex/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { knownDepTypes } from './dep-types.ts';
@@ -15,9 +16,11 @@ export const defaultConfig = {
   managerFilePatterns: ['/(^|/)mix\\.exs$/'],
 };
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['mix.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['mix.lock'],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 export const supportedDatasources = [
   GithubTagsDatasource.id,
   GitTagsDatasource.id,

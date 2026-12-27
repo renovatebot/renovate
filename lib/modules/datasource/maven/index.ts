@@ -1,6 +1,12 @@
 import type { XmlDocument } from 'xmldoc';
 import { logger } from '../../../logger/index.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
+import type { Http } from '../../../util/http/index.ts';
+import {
+  getRegistryUrlReplacements,
+  getUrlReplacement,
+} from '../../../util/http/url-replacements.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import { ensureTrailingSlash } from '../../../util/url.ts';
 import { compare } from '../../versioning/maven/compare.ts';
@@ -17,6 +23,7 @@ import type {
 import { MAVEN_CENTRAL_URLS, MAVEN_REPO } from './common.ts';
 import type { MavenDependency, MetadataResults } from './types.ts';
 import {
+  MIRROR_NOT_FOUND_TTL_MINUTES,
   createUrlForDependencyPom,
   downloadMaven,
   downloadMavenXml,
@@ -69,7 +76,9 @@ export class MavenDatasource extends Datasource {
 
   override readonly caching = true;
 
-  override readonly defaultRegistryUrls = defaultRegistryUrls;
+  override getDefaultRegistryUrls(_packageName: string): string[] {
+    return defaultRegistryUrls;
+  }
 
   override readonly defaultVersioning: string = mavenVersioning.id;
 
@@ -82,8 +91,8 @@ export class MavenDatasource extends Datasource {
   override readonly sourceUrlNote =
     'The source URL is determined from the `scm` tags in the results.';
 
-  constructor(id = MavenDatasource.id) {
-    super(id);
+  constructor(id = MavenDatasource.id, http?: Http) {
+    super(id, http);
   }
 
   async fetchVersionsFromMetadata(
@@ -93,7 +102,13 @@ export class MavenDatasource extends Datasource {
     const metadataUrl = getMavenUrl(dependency, repoUrl, 'maven-metadata.xml');
     const metadataXmlResult = await downloadMavenXml(this.http, metadataUrl);
     return metadataXmlResult
-      .transform(({ data: metadata }) => extractVersions(metadata))
+      .transform(({ data: metadata, isCacheable }) => {
+        const res = extractVersions(metadata);
+        if (isCacheable === false) {
+          res.isPrivate = true;
+        }
+        return res;
+      })
       .onError((err) => {
         logger.debug(
           `Maven: error fetching versions for "${dependency.display}": ${err.type}`,
@@ -114,11 +129,13 @@ export class MavenDatasource extends Datasource {
     const dependency = getDependencyParts(packageName);
     const repoUrl = ensureTrailingSlash(registryUrl);
 
-    if (
+    const isGradlePlugin =
       // groupId
-      (packageName.includes('.gradle.plugin:') ||
-        // artifactId
-        packageName.endsWith('.gradle.plugin')) &&
+      packageName.includes('.gradle.plugin:') ||
+      // artifactId
+      packageName.endsWith('.gradle.plugin');
+    if (
+      isGradlePlugin &&
       MAVEN_CENTRAL_URLS.some((url) => repoUrl === ensureTrailingSlash(url))
     ) {
       logger.debug(
@@ -140,14 +157,15 @@ export class MavenDatasource extends Datasource {
     );
 
     const latestSuitableVersion = getLatestSuitableVersion(releases);
-    const dependencyInfo =
-      latestSuitableVersion &&
-      (await getDependencyInfo(
+    let dependencyInfo;
+    if (latestSuitableVersion) {
+      dependencyInfo = await getDependencyInfo(
         this.http,
         dependency,
         repoUrl,
         latestSuitableVersion,
-      ));
+      );
+    }
 
     const result: ReleaseResult = {
       ...dependency,
@@ -162,7 +180,7 @@ export class MavenDatasource extends Datasource {
       }
     }
 
-    if (!this.defaultRegistryUrls.includes(registryUrl)) {
+    if (metadata.isPrivate) {
       result.isPrivate = true;
     }
 
@@ -174,18 +192,6 @@ export class MavenDatasource extends Datasource {
     release: Release,
   ): Promise<PostprocessReleaseResult> {
     const { version, versionOrig } = release;
-    const cacheKey = versionOrig
-      ? `postprocessRelease:${registryUrl}:${packageName}:${versionOrig}:${version}`
-      : `postprocessRelease:${registryUrl}:${packageName}:${version}`;
-    const cachedResult = await packageCache.get<PostprocessReleaseResult>(
-      'datasource-maven:postprocess-reject',
-      cacheKey,
-    );
-
-    /* v8 ignore if: hard to test */
-    if (cachedResult) {
-      return cachedResult;
-    }
 
     if (!packageName || !registryUrl) {
       return release;
@@ -201,21 +207,56 @@ export class MavenDatasource extends Datasource {
     );
 
     const artifactUrl = getMavenUrl(dependency, registryUrl, pomUrl);
+
+    // results of a mirror are cached apart from those of the original registry, chosen by the rewrite of the pom url
+    const releaseKey = [registryUrl, packageName, versionOrig, version];
+    const plainCacheKey = buildCacheKey('postprocessRelease', ...releaseKey);
+    const mirrorCacheKey = buildCacheKey(
+      'postprocessRelease',
+      'mirror',
+      ...getRegistryUrlReplacements(registryUrl, this.http.hostType),
+      ...releaseKey,
+    );
+    const cacheKey = getUrlReplacement(
+      artifactUrl.toString(),
+      this.http.hostType,
+    )
+      ? mirrorCacheKey
+      : plainCacheKey;
+    const cachedResult = await packageCache.get<PostprocessReleaseResult>(
+      'datasource-maven:postprocess-reject',
+      cacheKey,
+    );
+
+    /* v8 ignore if: hard to test */
+    if (cachedResult) {
+      return cachedResult;
+    }
+
     const fetchResult = await downloadMaven(this.http, artifactUrl);
     const { val, err } = fetchResult.unwrap();
 
     if (err) {
-      const result: PostprocessReleaseResult =
-        err.type === 'not-found' ? 'reject' : release;
-      if (result === 'reject') {
+      if (err.type !== 'not-found') {
+        return release;
+      }
+      // the rejection is stored under the key of the host which was requested
+      if (err.isMirror) {
         await packageCache.set(
           'datasource-maven:postprocess-reject',
-          cacheKey,
-          result,
+          mirrorCacheKey,
+          'reject',
+          MIRROR_NOT_FOUND_TTL_MINUTES,
+        );
+      } else {
+        await packageCache.set(
+          'datasource-maven:postprocess-reject',
+          plainCacheKey,
+          'reject',
           24 * 60,
         );
       }
-      return result;
+      return 'reject';
     }
 
     if (val.lastModified) {

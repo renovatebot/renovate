@@ -1,7 +1,9 @@
 import type { WebApiTeam } from 'azure-devops-node-api/interfaces/CoreInterfaces.js';
 import type {
   GitCommit,
+  GitItem,
   GitRef,
+  GitTreeRef,
 } from 'azure-devops-node-api/interfaces/GitInterfaces.js';
 import { GitPullRequestMergeStrategy } from 'azure-devops-node-api/interfaces/GitInterfaces.js';
 import type {
@@ -148,11 +150,10 @@ export async function getMergeMethod(
     matchKind: 'Prefix' | 'Exact' | 'DefaultBranch';
   }
   function isRelevantScope(scope: Scope): boolean {
-    if (
-      scope.matchKind === 'DefaultBranch' &&
-      // TODO: types (#22198)
-      (!branchRef || branchRef === `refs/heads/${defaultBranch!}`)
-    ) {
+    // TODO: types (#22198)
+    const isDefaultBranchRef =
+      !branchRef || branchRef === `refs/heads/${defaultBranch!}`;
+    if (scope.matchKind === 'DefaultBranch' && isDefaultBranchRef) {
       return true;
     }
     if (scope.repositoryId !== repoId && scope.repositoryId !== null) {
@@ -229,4 +230,38 @@ export async function getAllProjectTeams(
   } while (top <= length);
 
   return allTeams;
+}
+
+export async function getItem(
+  repoId: string,
+  path: string,
+  project?: string,
+  includeContent?: boolean,
+): Promise<GitItem> {
+  logger.trace(`getItem(${repoId}, ${path})`);
+  const azureApiGit = await azureApi.gitApi();
+  return await azureApiGit.getItem(
+    repoId,
+    path,
+    project,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    includeContent,
+    undefined,
+    undefined,
+  );
+}
+
+export async function getTrees(
+  repoId: string,
+  sha1: string,
+  project?: string,
+): Promise<GitTreeRef> {
+  logger.trace(`getTrees(${repoId}, ${sha1})`);
+  const azureApiGit = await azureApi.gitApi();
+  return await azureApiGit.getTree(repoId, sha1, project);
 }

@@ -14,15 +14,19 @@ if (!(await fs.pathExists('data'))) {
   process.exit(0);
 }
 
+// imported dynamically, as `lib` is not available in the sparse checkout of the CI `setup` jobs, which is handled by the guards above
+const { quickStringify } = await import('../lib/util/stringify.ts');
+
 /**
  *
  * @param {string} file
  * @param {string} code
  */
 async function updateFile(file, code) {
-  const oldCode = (await fs.pathExists(file))
-    ? await fs.readFile(file, 'utf8')
-    : null;
+  let oldCode = null;
+  if (await fs.pathExists(file)) {
+    oldCode = await fs.readFile(file, 'utf8');
+  }
   if (code !== oldCode) {
     await fs.writeFile(file, code);
   }
@@ -124,7 +128,7 @@ async function generateData() {
     const key = file.replace(/\\/g, '/');
 
     const rawFileContent = await fs.readFile(file, 'utf8');
-    const value = JSON.stringify(rawFileContent);
+    const value = quickStringify(rawFileContent);
 
     contentMapAssignments.push(`data.set('${key}', ${value});`);
   }
@@ -174,24 +178,37 @@ async function generateManagerDefaultConfigs() {
   const { default: managers } = await import('../lib/modules/manager/api.ts');
   const { default: customManagers } =
     await import('../lib/modules/manager/custom/api.ts');
+  const { getDisplayName } = await import('./docs/utils.ts');
 
   const allManagers = new Map([
     ...managers.entries(),
     ...customManagers.entries(),
   ]);
-  /** @type {Record<string, Record<string, unknown>>} */
+  /** @type {Record<string, { displayName: string, defaultConfig: Record<string, unknown> }>} */
   const managerDefaultConfigs = {};
   for (const [name, manager] of allManagers) {
     if (manager.defaultConfig) {
-      managerDefaultConfigs[name] = manager.defaultConfig;
+      managerDefaultConfigs[name] = {
+        displayName: getDisplayName(name, manager),
+        defaultConfig: manager.defaultConfig,
+      };
     }
   }
 
   const content = `
-export const managerDefaultConfigs: Record<string, Record<string, unknown>> = ${JSON.stringify(managerDefaultConfigs, null, 2)};
+export const managerDefaultConfigs: Record<string, { displayName: string; defaultConfig: Record<string, unknown> }> = ${quickStringify(managerDefaultConfigs, null, 2)};
 `;
 
   await updateFile('lib/manager-default-configs.generated.ts', content);
+}
+
+async function generateModulesData() {
+  const { getModulesData } = await import('./utils/modules-data.ts');
+
+  await updateFile(
+    'lib/config/modules.generated.json',
+    `${quickStringify(await getModulesData(), null, 2)}\n`,
+  );
 }
 
 async function generateVersioningList() {
@@ -228,26 +245,40 @@ export type DatasourceName = typeof AllDatasourcesListLiteral[number];
   await updateFile(`lib/datasource-list.generated.ts`, content);
 }
 
-async function generateGlobalConfigOptionDefaults() {
+async function generateConfigOptionDefaults() {
   const { getOptions } = await import('../lib/config/options/index.ts');
   const options = getOptions();
 
-  /** @type {Record<string, unknown>} */
-  const defaults = {};
+  /** @type {Record<'repoConfig' | 'inheritConfig' | 'globalConfig', Record<string, unknown>>} */
+  const defaults = { repoConfig: {}, inheritConfig: {}, globalConfig: {} };
   for (const option of options
-    .filter((o) => o.globalOnly)
     .filter((o) => 'default' in o)
     // if the default is null, it means there is no default, so don't include it
     .filter((o) => o.default !== null)
     .sort((a, b) => a.name.localeCompare(b.name))) {
-    defaults[option.name] = option.default;
+    if (!option.globalOnly) {
+      defaults.repoConfig[option.name] = option.default;
+      continue;
+    }
+
+    defaults.globalConfig[option.name] = option.default;
+    if (option.inheritConfigSupport) {
+      defaults.inheritConfig[option.name] = option.default;
+    }
   }
 
   const content = `
-export const globalConfigOptionDefaults: Record<string, unknown> = ${JSON.stringify(defaults, null, 2)};
+/**
+ * The \`default\`s of the configuration options, keyed by option name, split like the JSON schemas:
+ *
+ * - \`repoConfig\`: options which are not \`globalOnly\`, including options which are only valid within a parent, such as \`replacementNameTemplate\` in \`packageRules\`
+ * - \`inheritConfig\`: \`globalOnly\` options which inherited config can also set
+ * - \`globalConfig\`: all \`globalOnly\` options
+ */
+export const configOptionDefaults = ${quickStringify(defaults, null, 2)} as const;
 `;
 
-  await updateFile('lib/global-config-option-defaults.generated.ts', content);
+  await updateFile('lib/config-option-defaults.generated.ts', content);
 }
 
 /**
@@ -338,11 +369,11 @@ async function generateHash() {
 await (async () => {
   try {
     // prevent import cycles when trying to generate config options
-    const stubFile = 'lib/global-config-option-defaults.generated.ts';
+    const stubFile = 'lib/config-option-defaults.generated.ts';
     if (!(await fs.pathExists(stubFile))) {
       await fs.writeFile(
         stubFile,
-        '\nexport const globalConfigOptionDefaults: Record<string, unknown> = {};\n',
+        '\nexport const configOptionDefaults = { repoConfig: {}, inheritConfig: {}, globalConfig: {} };\n',
       );
     }
 
@@ -352,11 +383,12 @@ await (async () => {
     await generateManagerDefaultConfigs();
     await generateVersioningList();
     await generateDatasourceList();
-    await generateGlobalConfigOptionDefaults();
+    await generateModulesData();
+    await generateConfigOptionDefaults();
     await generateTemplatableFields();
     await generateHash();
     await Promise.all(
-      (await glob('lib/**/*.generated.ts'))
+      (await glob('lib/**/*.generated.{ts,json}'))
         .map((f) => upath.join(f))
         .filter((f) => !newFiles.has(f))
         .map(async (file) => {
