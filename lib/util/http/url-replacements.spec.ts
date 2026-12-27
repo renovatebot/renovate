@@ -439,6 +439,19 @@ describe('util/http/url-replacements', () => {
       GlobalConfig.reset();
     });
 
+    it('requires a valid registry for a mirrored artifact', () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          { matchUrlPrefix: mavenCentral, replaceUrlPrefix: mirror },
+        ],
+      });
+      const url = parseUrl(artifactUrl)!;
+
+      expect(getUrlReplacement(artifactUrl, 'maven')).toBeDefined();
+      expect(expectsRegistryMirror(mavenCentral, url, 'maven')).toBeTrue();
+      expect(expectsRegistryMirror('not a url', url, 'maven')).toBeFalse();
+    });
+
     it('uses the registry prefix when the rule covers the entire host', () => {
       GlobalConfig.set({
         urlReplacements: [
