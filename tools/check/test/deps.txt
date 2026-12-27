@@ -212,7 +212,7 @@ pixi/lockfile.ts -> pep621/processors/pixi.spec.ts
   @repo/update/branch/auto-replace.spec.ts
 
 [@manager/*, @manager/custom/*, !@manager/custom, !@manager/__*, !@manager/custom/__*]
-index.ts -> @manager/index.spec.ts
+index.ts, minimum-release-age.ts -> @manager/index.spec.ts
 readme.md -> @manager/metadata.spec.ts
 
 [@manager/custom]
@@ -325,6 +325,7 @@ elm/**/*.ts, !@support -> @manager/elm/artifacts.spec.ts
 gomod/**/*.ts, !@support -> @datasource/go/index.spec.ts, @manager/gomod/{line-parser,update}.spec.ts
 {gradle,loose,maven}/**/*.ts, !@support -> @repo/process/lookup/update-type.spec.ts
 gradle/**/*.ts, !@support -> @manager/gradle/extract.spec.ts, @manager/gradle-wrapper/util.spec.ts
+hashicorp/**/*.ts, !@support -> @manager/terraform/lockfile/{index,util}.spec.ts
 hex/**/*.{ts,mjs}, !@support -> @datasource/hex/**/*.spec.ts, @manager/mix/**/*.spec.ts, @manager/gleam/extract.spec.ts
 julia/**/*.ts, !@support -> @manager/julia/{artifacts,utils}.spec.ts
 loose/**/*.ts, !@support -> {conan,vcpkg}/index.spec.ts
@@ -383,6 +384,15 @@ env.ts -> http/gitlab.spec.ts
 filter-map.ts -> @datasource/common.spec.ts
 fingerprint.ts -> @repo/process/write.spec.ts
 ignore.ts -> @manager/asdf/extract.spec.ts
+minimum-release-age.ts ->
+  @manager/*/minimum-release-age.spec.ts
+  @manager/{cargo,poetry}/artifacts.spec.ts
+  @manager/npm/extract/{npmrc,pnpm-minimum-release-age}.spec.ts
+  @manager/npm/post-update/{npm,pnpm,yarn}.spec.ts
+  @manager/terraform/lockfile/index.spec.ts
+  @repo/process/lookup/{filter-checks,index}.spec.ts
+  @repo/update/branch/status-checks.spec.ts
+  @repo/updates/flatten.spec.ts
 modules.ts -> @manager/index.spec.ts, @platform/index.spec.ts
 mutex.ts -> cache/package/with-cache.spec.ts
 sanitize.ts -> @repo/update/branch/commit.spec.ts
@@ -422,7 +432,7 @@ init.ts, impl/null.ts -> index.spec.ts
 *.ts, !containerbase.ts, !types.ts, !@support -> index.spec.ts
 common.ts, exec-error.ts -> common.integration.spec.ts
 containerbase.ts, types.ts -> @config/validation.spec.ts, /test/other/validate-modules-data.spec.ts
-containerbase.ts -> @manager/{julia,mix}/artifacts.spec.ts
+containerbase.ts -> @manager/index.spec.ts, @manager/{julia,mix}/artifacts.spec.ts
 exec-error.ts -> common.spec.ts
 index.ts -> index.integration.spec.ts, @manager/{cargo,npm}/artifacts.spec.ts, @manager/npm/post-update/{npm,pnpm}.spec.ts
 
