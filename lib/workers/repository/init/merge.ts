@@ -511,10 +511,6 @@ export async function mergeRenovateConfig(
     };
   }
   const configFileParsed = coerceObject(repoConfig?.configFileParsed);
-  // Static and global presets are merged before config migration.
-  if (isString(configFileParsed.extends)) {
-    configFileParsed.extends = [configFileParsed.extends];
-  }
   const resolvedRepoConfig = await resolveStaticRepoConfig(
     configFileParsed,
     process.env.RENOVATE_X_STATIC_REPO_CONFIG_FILE,
@@ -641,7 +637,7 @@ export async function mergeRenovateConfig(
   if (isNonEmptyArray(returnConfig.extends)) {
     resolvedRepoConfig.extends = [
       ...coerceArray(returnConfig.extends),
-      ...coerceArray(resolvedRepoConfig.extends),
+      ...getPresetList(resolvedRepoConfig.extends),
     ];
     delete returnConfig.extends;
   }
@@ -873,16 +869,19 @@ export async function tryReadStaticRepoFileConfig(
   return staticRepoConfig;
 }
 
+// Raw config can have a single preset string before config migration runs.
+function getPresetList(presets: string | string[] | undefined): string[] {
+  return isString(presets) ? [presets] : coerceArray(presets);
+}
+
 export function mergeStaticConfig(
   config: AllConfig,
   staticRepoConfig: AllConfig,
 ): AllConfig {
   // merge extends
-  if (isNonEmptyArray(staticRepoConfig.extends)) {
-    config.extends = [
-      ...staticRepoConfig.extends,
-      ...coerceArray(config.extends),
-    ];
+  const staticPresets = getPresetList(staticRepoConfig.extends);
+  if (staticPresets.length) {
+    config.extends = [...staticPresets, ...getPresetList(config.extends)];
     delete staticRepoConfig.extends;
   }
 

@@ -2087,6 +2087,23 @@ describe('workers/repository/init/merge', () => {
         },
       );
 
+      it('keeps a static string preset before repository presets', async () => {
+        vi.stubEnv(repoStaticConfigFileKey, 'static_config.json');
+        fs.readSystemFile.mockResolvedValueOnce(
+          JSON.stringify({ extends: 'group:springAmqp' }),
+        );
+        fs.readLocalFile.mockResolvedValueOnce(
+          JSON.stringify({ extends: ['group:springAndroid'] }),
+        );
+
+        const result = await mergeRenovateConfig({});
+
+        expect(result.packageRules?.map((rule) => rule.groupName)).toEqual([
+          'spring amqp',
+          'spring android',
+        ]);
+      });
+
       interface MergeRepoFileAndEnvConfigTestCase {
         name: string;
         currentConfig: AllConfig;
