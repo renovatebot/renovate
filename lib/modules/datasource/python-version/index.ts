@@ -102,6 +102,7 @@ export class PythonVersionDatasource extends Datasource {
     return this.cached(
       {
         key: config.registryUrl!,
+        public: true,
         fallback: true,
       },
       () => this.fetchReleases(config),
