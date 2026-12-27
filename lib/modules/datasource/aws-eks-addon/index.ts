@@ -70,6 +70,7 @@ export class AwsEKSAddonDataSource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey('getReleases', config.packageName),
+        public: false,
         fallback: true,
       },
       () => this.fetchReleases(config),
