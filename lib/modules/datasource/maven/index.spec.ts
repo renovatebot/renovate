@@ -9,7 +9,9 @@ import { Fixtures } from '~test/fixtures.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { EXTERNAL_HOST_ERROR } from '../../../constants/error-messages.ts';
+import * as memCache from '../../../util/cache/memory/index.ts';
 import * as packageCache from '../../../util/cache/package/index.ts';
+import { toSha256 } from '../../../util/hash.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { id as versioning } from '../../versioning/maven/index.ts';
 import type { Release, ReleaseResult } from '../index.ts';
@@ -1094,6 +1096,35 @@ describe('modules/datasource/maven/index', () => {
         );
       });
 
+      it('caches a 404 outside a partially mirrored path under the plain key', async () => {
+        GlobalConfig.set({
+          urlReplacements: [
+            {
+              matchUrlPrefix: `${MAVEN_REPO}/org/apache/`,
+              replaceUrlPrefix: 'https://mirror.example.com/maven-apache/',
+            },
+          ],
+        });
+        const setSpy = vi.spyOn(packageCache, 'set');
+        httpMock
+          .scope(MAVEN_REPO)
+          .get('/foo/bar/1.2.3/bar-1.2.3.pom')
+          .reply(404);
+
+        const res = await postprocessRelease(
+          { datasource, packageName: 'foo:bar', registryUrl: MAVEN_REPO },
+          { version: '1.2.3' },
+        );
+
+        expect(res).toBeNull();
+        expect(setSpy).toHaveBeenCalledWith(
+          'datasource-maven:postprocess-reject',
+          `postprocessRelease:${MAVEN_REPO}:foo:bar::1.2.3`,
+          'reject',
+          24 * 60,
+        );
+      });
+
       it('keeps the plain rejection cache key for the mirror used directly as registry', async () => {
         const setSpy = vi.spyOn(packageCache, 'set');
         const registryUrl = 'https://mirror.example.com/maven-public';
@@ -1141,7 +1172,7 @@ describe('modules/datasource/maven/index', () => {
 
         expect(getSpy).toHaveBeenCalledWith(
           'datasource-maven:postprocess-reject',
-          `postprocessRelease:mirror:https://mirror.example.com/maven-apache/:${MAVEN_REPO}:org.apache.foo:bar::1.2.3`,
+          `postprocessRelease:mirror:path:${toSha256(`${MAVEN_REPO}/org/apache/`)}:https://mirror.example.com/maven-apache/:${MAVEN_REPO}:org.apache.foo:bar::1.2.3`,
         );
         expect(getSpy).not.toHaveBeenCalledWith(
           'datasource-maven:postprocess-reject',
@@ -1559,9 +1590,63 @@ describe('modules/datasource/maven/index', () => {
 
       expect(getSpy).toHaveBeenCalledWith(
         'datasource-releases-maven',
-        `mirror:https://mirror.example.com/maven-apache/:${baseUrl}:org.example:package`,
+        `mirror:path:${toSha256(`${baseUrl}/org/apache/`)}:https://mirror.example.com/maven-apache/:${baseUrl}:org.example:package`,
       );
     });
+
+    it.each([true, false])(
+      'isolates cached releases when a mirror changes paths (direct first: %s)',
+      async (directFirst) => {
+        const mirror = 'https://mirror.example.com/maven';
+        const cache = new Map<string, unknown>();
+        vi.spyOn(packageCache, 'get').mockImplementation((namespace, key) =>
+          Promise.resolve(
+            namespace === 'datasource-releases-maven'
+              ? cache.get(key)
+              : undefined,
+          ),
+        );
+        vi.spyOn(packageCache, 'set').mockImplementation(
+          (namespace, key, value) => {
+            if (namespace === 'datasource-releases-maven') {
+              cache.set(key, structuredClone(value));
+            }
+            return Promise.resolve();
+          },
+        );
+        mockGenericPackage({
+          pom: '<project><url>https://direct.example.com</url></project>',
+        });
+        mockGenericPackage({
+          base: mirror,
+          pom: '<project><url>https://mirror.example.com</url></project>',
+        });
+
+        for (const direct of [directFirst, !directFirst, directFirst]) {
+          // Start a new run but retain the shared package cache.
+          memCache.reset();
+          GlobalConfig.set({
+            urlReplacements: [
+              {
+                matchUrlPrefix: `${baseUrl}/org/${direct ? 'apache' : 'example'}/`,
+                replaceUrlPrefix: `${mirror}/org/example/`,
+              },
+            ],
+          });
+
+          const res = await get();
+
+          expect(res?.isPrivate).toBeUndefined();
+          expect(res?.homepage).toBe(
+            direct
+              ? 'https://direct.example.com'
+              : 'https://mirror.example.com',
+          );
+        }
+        expect(cache.size).toBe(2);
+        expect(httpMock.allUsed()).toBeTrue();
+      },
+    );
 
     it('includes the mirror url for a registry url which is not normalized', async () => {
       GlobalConfig.set({ urlReplacements });

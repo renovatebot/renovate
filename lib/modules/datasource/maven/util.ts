@@ -20,7 +20,7 @@ import {
 } from '../../../util/http/status.ts';
 import type { HttpOptions, HttpResponse } from '../../../util/http/types.ts';
 import {
-  getRegistryUrlReplacements,
+  expectsRegistryMirror,
   getUrlReplacement,
   isUrlReplacedError,
 } from '../../../util/http/url-replacements.ts';
@@ -602,8 +602,7 @@ export async function getDependencyInfo(
 
   const pomUrl = getMavenUrl(dependency, repoUrl, path);
   const pomXmlResult = await downloadMavenXml(http, pomUrl);
-  const expectMirror =
-    getRegistryUrlReplacements(repoUrl, http.hostType).length > 0;
+  const expectMirror = expectsRegistryMirror(repoUrl, pomUrl, http.hostType);
   const dependencyInfoResult = await pomXmlResult.transform(
     async ({ data: pomContent, isCacheable, urlReplacement }) => {
       const result: DependencyInfo = {};

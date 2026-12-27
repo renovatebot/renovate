@@ -1,11 +1,13 @@
 import { logger } from '~test/util.ts';
 import { GlobalConfig } from '../../config/global.ts';
+import { toSha256 } from '../hash.ts';
 import * as hostRules from '../host-rules.ts';
 import { parseUrl } from '../url.ts';
 import * as urlReplacementsModule from '../url-replacements.ts';
 import {
   applyUrlReplacements,
-  getRegistryUrlReplacements,
+  expectsRegistryMirror,
+  getRegistryMirrorCacheKeys,
   getUrlReplacement,
 } from './url-replacements.ts';
 
@@ -191,8 +193,12 @@ describe('util/http/url-replacements', () => {
         hostType: 'maven',
       });
 
-      expect(res).toMatchObject({
+      expect(res).toEqual({
         fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
+        urlReplacement: {
+          matchUrlPrefix: mavenCentral,
+          replaceUrlPrefix: mirror,
+        },
         hostRule: expect.any(Object),
       });
       expect(logger.logger.once.debug).not.toHaveBeenCalled();
@@ -361,8 +367,12 @@ describe('util/http/url-replacements', () => {
           applyUrlReplacements(parseUrl(artifactUrl)!, {
             hostType: 'maven',
           }),
-        ).toMatchObject({
+        ).toEqual({
           fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
+          urlReplacement: {
+            matchUrlPrefix: mavenCentral,
+            replaceUrlPrefix: mirror,
+          },
           hostRule: expect.any(Object),
         });
       });
@@ -412,11 +422,65 @@ describe('util/http/url-replacements', () => {
             hostType: 'maven',
             headers: { 'user-agent': 'renovate', authorization: '' },
           }),
-        ).toMatchObject({
+        ).toEqual({
           fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
+          urlReplacement: {
+            matchUrlPrefix: mavenCentral,
+            replaceUrlPrefix: mirror,
+          },
           hostRule: expect.any(Object),
         });
       });
+    });
+  });
+
+  describe('expectsRegistryMirror', () => {
+    afterEach(() => {
+      GlobalConfig.reset();
+    });
+
+    it('uses the registry prefix when the rule covers the entire host', () => {
+      GlobalConfig.set({
+        urlReplacements: [
+          {
+            matchUrlPrefix: 'https://repo.maven.apache.org/',
+            replaceUrlPrefix: mirror,
+          },
+        ],
+      });
+      hostRules.add({ matchHost: mavenCentral, enabled: false });
+      hostRules.add({
+        matchHost: `${mavenCentral}org/example/foo/`,
+        enabled: true,
+      });
+
+      expect(getUrlReplacement(artifactUrl, 'maven')).toBeDefined();
+      expect(
+        expectsRegistryMirror(mavenCentral, parseUrl(artifactUrl)!, 'maven'),
+      ).toBeFalse();
+    });
+
+    it('ignores other mirrored paths when the matching prefix is disabled', () => {
+      const prefix = `${mavenCentral}org/example/`;
+      GlobalConfig.set({
+        urlReplacements: [
+          { matchUrlPrefix: prefix, replaceUrlPrefix: mirror },
+          {
+            matchUrlPrefix: `${mavenCentral}org/apache/`,
+            replaceUrlPrefix: 'https://mirror.example.com/apache/',
+          },
+        ],
+      });
+      hostRules.add({ matchHost: prefix, enabled: false });
+      hostRules.add({
+        matchHost: `${mavenCentral}org/example/foo/`,
+        enabled: true,
+      });
+
+      expect(getUrlReplacement(artifactUrl, 'maven')).toBeDefined();
+      expect(
+        expectsRegistryMirror(mavenCentral, parseUrl(artifactUrl)!, 'maven'),
+      ).toBeFalse();
     });
   });
 
@@ -494,7 +558,7 @@ describe('util/http/url-replacements', () => {
     });
   });
 
-  describe('getRegistryUrlReplacements', () => {
+  describe('getRegistryMirrorCacheKeys', () => {
     afterEach(() => {
       GlobalConfig.reset();
     });
@@ -513,7 +577,7 @@ describe('util/http/url-replacements', () => {
           ],
         });
 
-        expect(getRegistryUrlReplacements(registryUrl, 'maven')).toEqual([
+        expect(getRegistryMirrorCacheKeys(registryUrl, 'maven')).toEqual([
           mirror,
         ]);
       },
@@ -529,12 +593,12 @@ describe('util/http/url-replacements', () => {
         ],
       });
 
-      expect(getRegistryUrlReplacements(mavenCentral, 'maven')).toEqual([
+      expect(getRegistryMirrorCacheKeys(mavenCentral, 'maven')).toEqual([
         'https://mirror.example.com/maven2/',
       ]);
     });
 
-    it('returns the mirror urls of the registry and of the rules below it', () => {
+    it('keys a nested mirror by its matching prefix and destination', () => {
       GlobalConfig.set({
         urlReplacements: [
           {
@@ -552,9 +616,9 @@ describe('util/http/url-replacements', () => {
         ],
       });
 
-      expect(getRegistryUrlReplacements(mavenCentral, 'maven')).toEqual([
+      expect(getRegistryMirrorCacheKeys(mavenCentral, 'maven')).toEqual([
         'https://mirror.example.com/maven2/',
-        'https://mirror.example.com/maven-apache/',
+        `path:${toSha256(`${mavenCentral}org/apache/`)}:https://mirror.example.com/maven-apache/`,
       ]);
     });
 
@@ -569,7 +633,7 @@ describe('util/http/url-replacements', () => {
       });
 
       expect(
-        getRegistryUrlReplacements(
+        getRegistryMirrorCacheKeys(
           'artifactregistry://maven.pkg.dev/project/repository',
           'maven',
         ),
@@ -587,7 +651,7 @@ describe('util/http/url-replacements', () => {
       });
       hostRules.add({ matchHost: 'repo.maven.apache.org', token: 'secret' });
 
-      expect(getRegistryUrlReplacements(mavenCentral, 'maven')).toEqual([]);
+      expect(getRegistryMirrorCacheKeys(mavenCentral, 'maven')).toEqual([]);
     });
 
     it.each`
@@ -604,7 +668,7 @@ describe('util/http/url-replacements', () => {
           ],
         });
 
-        expect(getRegistryUrlReplacements(registryUrl, hostType)).toEqual([]);
+        expect(getRegistryMirrorCacheKeys(registryUrl, hostType)).toEqual([]);
       },
     );
   });
@@ -659,8 +723,12 @@ describe('util/http/url-replacements', () => {
 
       expect(
         applyUrlReplacements(parseUrl(artifactUrl)!, { hostType: 'maven' }),
-      ).toMatchObject({
+      ).toEqual({
         fetchUrl: parseUrl(`${mirror}org/example/foo/maven-metadata.xml`),
+        urlReplacement: {
+          matchUrlPrefix: mavenCentral,
+          replaceUrlPrefix: mirror,
+        },
         hostRule: expect.objectContaining(rule),
       });
     });

@@ -252,6 +252,17 @@ export abstract class HttpBase<
     );
     // the request and its cache entries use `fetchHref`, logs and response handling use `url`
     const fetchHref = fetchUrl.toString();
+    // A direct request and a rewritten request can share the same cache entry.
+    function withRewrite(res: HttpResponse<unknown>): HttpResponse<unknown> {
+      if (!urlReplacement && !res.fetchedUrl && !res.urlReplacement) {
+        return res;
+      }
+      return {
+        ...res,
+        fetchedUrl: urlReplacement ? fetchHref : undefined,
+        urlReplacement,
+      };
+    }
 
     const method = options.method.toLowerCase();
     const isReadMethod = ['head', 'get'].includes(method);
@@ -345,12 +356,8 @@ export abstract class HttpBase<
           await provider.setCacheHeaders(method, fetchHref, options);
           res = await httpTask();
         }
-        const resCopy = copyResponse(res, false);
+        const resCopy = withRewrite(copyResponse(res, false));
         resCopy.authorization = !!options?.headers?.authorization;
-        if (urlReplacement) {
-          resCopy.fetchedUrl = fetchHref;
-          resCopy.urlReplacement = urlReplacement;
-        }
         this.handleResponse(resolvedUrl, resCopy);
         return await provider.wrapServerResponse(method, fetchHref, resCopy);
       };
@@ -375,16 +382,13 @@ export abstract class HttpBase<
 
       if (cacheProvider) {
         if (!sharedResponse) {
-          return res;
+          // A 304 can replace the response with a previous cache entry.
+          return withRewrite(res);
         }
         // identical requests share one response, so each caller gets its own copy
         const resCopy = copyResponse(res, true);
         resCopy.authorization = res.authorization;
-        if (urlReplacement) {
-          resCopy.fetchedUrl = fetchHref;
-          resCopy.urlReplacement = urlReplacement;
-        }
-        return resCopy;
+        return withRewrite(resCopy);
       }
 
       const deepCopyNeeded = !!memCacheKey && !isNotModified(res);
@@ -412,7 +416,7 @@ export abstract class HttpBase<
           { err },
           `Request error: returning stale cache instead for ${url}`,
         );
-        return staleResponse;
+        return withRewrite(staleResponse);
       }
 
       this.handleError(requestUrl, httpOptions, err);

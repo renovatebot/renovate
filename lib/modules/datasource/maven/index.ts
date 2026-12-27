@@ -4,7 +4,8 @@ import * as packageCache from '../../../util/cache/package/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import type { Http } from '../../../util/http/index.ts';
 import {
-  getRegistryUrlReplacements,
+  expectsRegistryMirror,
+  getRegistryMirrorCacheKeys,
   getUrlReplacement,
 } from '../../../util/http/url-replacements.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
@@ -101,8 +102,11 @@ export class MavenDatasource extends Datasource {
   ): Promise<MetadataResults> {
     const metadataUrl = getMavenUrl(dependency, repoUrl, 'maven-metadata.xml');
     const metadataXmlResult = await downloadMavenXml(this.http, metadataUrl);
-    const expectMirror =
-      getRegistryUrlReplacements(repoUrl, this.http.hostType).length > 0;
+    const expectMirror = expectsRegistryMirror(
+      repoUrl,
+      metadataUrl,
+      this.http.hostType,
+    );
     return metadataXmlResult
       .transform(({ data: metadata, isCacheable, urlReplacement }) => {
         const res = extractVersions(metadata);
@@ -216,7 +220,7 @@ export class MavenDatasource extends Datasource {
     const mirrorCacheKey = buildCacheKey(
       'postprocessRelease',
       'mirror',
-      ...getRegistryUrlReplacements(registryUrl, this.http.hostType),
+      ...getRegistryMirrorCacheKeys(registryUrl, this.http.hostType),
       ...releaseKey,
     );
     const cacheKey = getUrlReplacement(
@@ -242,8 +246,11 @@ export class MavenDatasource extends Datasource {
       if (err.type !== 'not-found') {
         return release;
       }
-      const expectMirror =
-        getRegistryUrlReplacements(registryUrl, this.http.hostType).length > 0;
+      const expectMirror = expectsRegistryMirror(
+        registryUrl,
+        artifactUrl,
+        this.http.hostType,
+      );
       if (expectMirror !== !!err.isMirror) {
         return 'reject';
       }
