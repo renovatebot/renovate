@@ -1581,4 +1581,174 @@ describe('modules/manager/cargo/artifacts', () => {
       { artifactError: { fileName: 'Cargo.lock', stderr: 'not found' } },
     ]);
   });
+
+  describe('with toolSettings.minimumReleaseAgeExcludeSecurityUpdates', () => {
+    const allowFlag = ` --config 'resolver.incompatible-publish-age="allow"'`;
+    const excludeConfig: UpdateArtifactsConfig = {
+      toolSettings: { minimumReleaseAgeExcludeSecurityUpdates: true },
+    };
+
+    function mockLockFiles(): ReturnType<typeof mockExecAll> {
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('Cargo.lock');
+      fs.readLocalFile.mockResolvedValueOnce('Old Cargo.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New Cargo.lock');
+      return execSnapshots;
+    }
+
+    it('turns off the publish age check only for the precise update of a security update', async () => {
+      const execSnapshots = mockLockFiles();
+
+      await cargo.updateArtifacts({
+        packageFileName: 'Cargo.toml',
+        updatedDeps: [
+          {
+            depName: 'dep1',
+            packageName: 'dep1',
+            lockedVersion: '1.0.0',
+            newVersion: '1.0.1',
+            datasource: CrateDatasource.id,
+            isVulnerabilityAlert: true,
+          },
+          {
+            depName: 'dep2',
+            packageName: 'dep2',
+            lockedVersion: '2.0.0',
+            newVersion: '2.0.1',
+            datasource: CrateDatasource.id,
+          },
+        ],
+        newPackageFileContent: '{}',
+        config: excludeConfig,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd:
+            `cargo update --config net.git-fetch-with-cli=true${allowFlag}` +
+            ' --manifest-path Cargo.toml' +
+            ' --package dep1@1.0.0 --precise 1.0.1',
+        },
+        {
+          cmd:
+            'cargo update --config net.git-fetch-with-cli=true' +
+            ' --manifest-path Cargo.toml' +
+            ' --package dep2@2.0.0 --precise 2.0.1',
+        },
+        {
+          cmd:
+            'cargo update --config net.git-fetch-with-cli=true' +
+            ' --manifest-path Cargo.toml' +
+            ' --workspace',
+        },
+      ]);
+    });
+
+    it('turns off the publish age check for the workspace update of a security update with a changed range', async () => {
+      const execSnapshots = mockLockFiles();
+
+      await cargo.updateArtifacts({
+        packageFileName: 'Cargo.toml',
+        updatedDeps: [
+          {
+            depName: 'dep1',
+            packageName: 'dep1',
+            lockedVersion: '1.0.0',
+            currentValue: '1.0.0',
+            newVersion: '1.1.0',
+            newValue: '1.1.0',
+            datasource: CrateDatasource.id,
+            isVulnerabilityAlert: true,
+          },
+        ],
+        newPackageFileContent: '{}',
+        config: excludeConfig,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd:
+            `cargo update --config net.git-fetch-with-cli=true${allowFlag}` +
+            ' --manifest-path Cargo.toml' +
+            ' --workspace',
+        },
+      ]);
+    });
+
+    it('turns off the publish age check for the workspace update of a security update without a locked version', async () => {
+      const execSnapshots = mockLockFiles();
+
+      await cargo.updateArtifacts({
+        packageFileName: 'Cargo.toml',
+        updatedDeps: [
+          {
+            depName: 'dep1',
+            packageName: 'dep1',
+            newVersion: '1.0.1',
+            datasource: CrateDatasource.id,
+            isVulnerabilityAlert: true,
+          },
+        ],
+        newPackageFileContent: '{}',
+        config: excludeConfig,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd:
+            `cargo update --config net.git-fetch-with-cli=true${allowFlag}` +
+            ' --manifest-path Cargo.toml' +
+            ' --workspace',
+        },
+      ]);
+    });
+
+    it('keeps the publish age check for security updates of other datasources', async () => {
+      const execSnapshots = mockLockFiles();
+
+      await cargo.updateArtifacts({
+        packageFileName: 'Cargo.toml',
+        updatedDeps: [
+          {
+            depName: 'dep1',
+            packageName: 'dep1',
+            newVersion: '1.0.1',
+            datasource: 'git-tags',
+            isVulnerabilityAlert: true,
+          },
+        ],
+        newPackageFileContent: '{}',
+        config: excludeConfig,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: expect.not.stringContaining('incompatible-publish-age') },
+      ]);
+    });
+
+    it('keeps the publish age check if the option is disabled', async () => {
+      const execSnapshots = mockLockFiles();
+
+      await cargo.updateArtifacts({
+        packageFileName: 'Cargo.toml',
+        updatedDeps: [
+          {
+            depName: 'dep1',
+            packageName: 'dep1',
+            lockedVersion: '1.0.0',
+            newVersion: '1.0.1',
+            datasource: CrateDatasource.id,
+            isVulnerabilityAlert: true,
+          },
+        ],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: expect.not.stringContaining('incompatible-publish-age') },
+        { cmd: expect.not.stringContaining('incompatible-publish-age') },
+      ]);
+    });
+  });
 });

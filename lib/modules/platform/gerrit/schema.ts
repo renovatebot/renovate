@@ -51,6 +51,7 @@ export const GerritChange = z.object({
   created: z.string(),
   updated: z.string(),
   hashtags: z.array(z.string()),
+  owner: GerritAccountInfo,
   submittable: z.boolean().optional(),
   _number: z.number(),
   labels: z.record(z.string(), GerritLabelInfo).optional(),

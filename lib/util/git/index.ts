@@ -46,7 +46,7 @@ import { getChildEnv } from '../exec/utils.ts';
 import { coerceObject } from '../object.ts';
 import { newlineRegex, regEx } from '../regex.ts';
 import type { LongCommitSha } from '../schema-utils/git.ts';
-import { toLongCommitSha } from '../schema-utils/git.ts';
+import { longShaPattern, toLongCommitSha } from '../schema-utils/git.ts';
 import { matchRegexOrGlobList } from '../string-match.ts';
 import { logWarningIfUnicodeHiddenCharactersInPackageFile } from '../unicode.ts';
 import { getGitEnvironmentVariables } from './auth.ts';
@@ -1599,24 +1599,19 @@ export async function fetchBranch(
   }
 }
 
-export async function commitFiles(
-  commitConfig: CommitFilesConfig,
+/**
+ * Pushes a commit created by `prepareCommit()` to its branch and records it as the branch commit.
+ */
+export async function pushPreparedCommit(
+  { branchName, files }: CommitFilesConfig,
+  { commitSha }: CommitResult,
 ): Promise<LongCommitSha | null> {
   try {
-    const commitResult = await prepareCommit(commitConfig);
-    if (commitResult) {
-      const pushResult = await pushCommit({
-        sourceRef: commitConfig.branchName,
-        files: commitConfig.files,
-      });
-      // v8 ignore else -- TODO: add test #40625
-      if (pushResult) {
-        const { branchName } = commitConfig;
-        const { commitSha } = commitResult;
-        config.branchCommits[branchName] = commitSha;
-        config.branchIsModified[branchName] = false;
-        return commitSha;
-      }
+    const pushResult = await pushCommit({ sourceRef: branchName, files });
+    if (pushResult) {
+      config.branchCommits[branchName] = commitSha;
+      config.branchIsModified[branchName] = false;
+      return commitSha;
     }
     return null;
   } catch (err) /* v8 ignore next -- TODO: add test #40625 */ {
@@ -1745,10 +1740,13 @@ export async function clearRenovateRefs(): Promise<void> {
 }
 
 const diffTreeLineRegex = regEx(
-  /^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>[0-9a-f]{40})\s+(?<newSha>[0-9a-f]{40})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$/,
+  String.raw`^:(?<oldMode>\d{6})\s+(?<newMode>\d{6})\s+(?<oldSha>${longShaPattern})\s+(?<newSha>${longShaPattern})\s+(?<status>[A-Z]\d*)\t(?<paths>.+)$`,
 );
 
-const treeShaRegex = regEx(/tree\s+(?<treeSha>[0-9a-f]{40})\s*/);
+const treeShaRegex = regEx(
+  String.raw`^tree\s+(?<treeSha>${longShaPattern})$`,
+  'm',
+);
 
 /**
  * Get the tree SHA for a commit.
