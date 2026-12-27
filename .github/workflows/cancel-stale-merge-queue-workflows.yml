@@ -1,4 +1,3 @@
-# based on https://github.com/PierreRAFFA/cancel-previous-runs-action/blob/main/.github/workflows/test.yaml
 name: Cancel stale merge queue workflows
 on:
   merge_group:
@@ -13,7 +12,35 @@ jobs:
   cancel-previous-runs:
     runs-on: ubuntu-slim
     steps:
-      - name: Cancel Previous Runs
-        uses: pierreraffa/cancel-previous-runs-action@133ec2d94c3dfeb83959ffc3c73640633044bd89 # 1.11
-        with:
-          workflow_names: '*'
+      - name: Cancel previous runs of the same pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          # merge queue refs look like `gh-readonly-queue/main/pr-{num}-{sha}`
+          pr_marker="$(grep -oE '/pr-[0-9]+-' <<< "${GITHUB_REF_NAME}" | head -n 1 || true)"
+          if [ -z "$pr_marker" ]; then
+            echo "No pull request found in ref ${GITHUB_REF_NAME}, nothing to cancel"
+            exit 0
+          fi
+
+          current_created_at="$(gh run view "$RUN_ID" --json createdAt --jq .createdAt)"
+          echo "Current run: ${RUN_ID} (${current_created_at}), ${pr_marker}"
+
+          for status in queued in_progress; do
+            gh run list --event merge_group --status "$status" -L 200 \
+              --json databaseId,headBranch,createdAt,workflowName |
+              jq -r --arg marker "$pr_marker" --arg id "$RUN_ID" --arg created "$current_created_at" '
+                .[]
+                | select(.headBranch | contains($marker))
+                | select((.databaseId | tostring) != $id)
+                | select(.createdAt < $created)
+                | "\(.databaseId) \(.workflowName)"' |
+              while read -r id name; do
+                echo "Cancelling run ${id} (${name})"
+                gh run cancel "$id" || echo "Could not cancel run ${id}, it may have finished already"
+              done
+          done

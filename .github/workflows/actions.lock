@@ -27,8 +27,6 @@ workflows:
         - 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
         - 'slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa'
         - 'zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1'
-    '.github/workflows/cancel-stale-merge-queue-workflows.yml':
-        - 'pierreraffa/cancel-previous-runs-action@133ec2d94c3dfeb83959ffc3c73640633044bd89'
     '.github/workflows/check-commit-messages.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -221,11 +219,6 @@ dependencies:
         commit: 'sha1-23f22cd43608bae7a1f1fa2603d7314dee9538a5'
         owner_id: 67707773
         repo_id: 421101922
-    'pierreraffa/cancel-previous-runs-action@133ec2d94c3dfeb83959ffc3c73640633044bd89':
-        ref: '1.11'
-        commit: 'sha1-133ec2d94c3dfeb83959ffc3c73640633044bd89'
-        owner_id: 9793101
-        repo_id: 667073869
     'pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1':
         ref: 'v3.2.0'
         commit: 'sha1-731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
