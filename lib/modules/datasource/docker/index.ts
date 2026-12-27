@@ -1283,7 +1283,7 @@ export class DockerDatasource extends Datasource {
   private async _getReleases({
     packageName,
     registryUrl,
-  }: GetReleasesConfig): Promise<ReleaseResult | null> {
+  }: GetReleasesConfig): Promise<ReleaseResult | undefined> {
     const { registryHost, dockerRepository } = getRegistryRepository(
       packageName,
       registryUrl!,
@@ -1316,7 +1316,7 @@ export class DockerDatasource extends Datasource {
     if (err instanceof Error) {
       throw err;
     } else if (err) {
-      return null;
+      return undefined;
     }
 
     const ret: ReleaseResult = {
@@ -1359,12 +1359,12 @@ export class DockerDatasource extends Datasource {
     return ret;
   }
 
-  getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+  async getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
     const { registryHost, dockerRepository } = getRegistryRepository(
       config.packageName,
       config.registryUrl!,
     );
-    return withCache(
+    const result = await withCache(
       {
         namespace: 'datasource-docker-releases-v2',
         key: buildCacheKey(registryHost, dockerRepository),
@@ -1373,5 +1373,6 @@ export class DockerDatasource extends Datasource {
       },
       () => this._getReleases(config),
     );
+    return result ?? null;
   }
 }
