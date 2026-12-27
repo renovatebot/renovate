@@ -27,7 +27,7 @@ A Go proxy reports the commit time of the tagged commit as a version's `Time`, w
 This inconsistency can lead to `minimumReleaseAge` being applied incorrectly to the Go module's updates.
 
 !!! note
-  For modules hosted on GitHub, Renovate will look up if there is a GitHub Release on the repository, and if so, use the Release's publication time, if it's later than the timestamp reported by the Go proxy.
+  For modules hosted on GitHub, Renovate will look up the repository's GitHub Releases and git tags, and use whichever of the Release's publication time or the tag's own creation time is later than the timestamp reported by the Go proxy. A Release's publication time takes precedence over a tag's creation time if both exist for the same version.
   <br><br>
   This lookup needs a GitHub token to be configured, and is skipped if the lookup fails, leaving the timestamp reported by the Go proxy in place.
 
@@ -37,6 +37,18 @@ For example, this happens when:
 - some time passes, and the maintainers publish the Release
 - no new commits are pushed to the release branch (i.e. `main`) in that time
 
+Similarly, a lightweight git tag has no creation time of its own and always matches the commit it points to, but an _annotated_ git tag carries its own, separate creation time that can be later than the commit it points to, even without a GitHub Release ever being published.
+
 ## Fallback to direct lookups
 
 If no result is found from Go proxy lookups then Renovate will fall back to direct lookups.
+A direct lookup reports the datasource which served it, such as `github-tags` or `git-tags`, as `effectiveDatasource`, which templates and `matchJsonata` can read.
+
+## Package paths
+
+The `mise` manager looks up a Go package path like `github.com/ogen-go/ogen/cmd/ogen` rather than a module path.
+A Go proxy has no versions for a package path.
+So if no lookup finds versions for a `mise` tool's path, Renovate asks the Go proxies for each shorter prefix of the path that could be a module path, longest first, in the same order as `go install` chooses its candidate modules.
+The versions come from the first module that a Go proxy has versions for, and only from that module's own major version, because the package path selects it.
+For a `mise` tool's path and each shorter prefix, a Go proxy error other than 404 or 410 fails the lookup, unless a later Go proxy finds versions or the lookup of the path itself reaches the `direct` entry.
+Renovate does not check that the module contains the package.

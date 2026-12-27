@@ -695,7 +695,39 @@ describe('modules/manager/github-actions/extract', () => {
         versioning: 'github-actions',
         replaceString:
           'actions/cache/restore@b7e8d49f17405cc70c1c120101943203c98d3a4b # ratchet:actions/cache/restore@v4',
+        autoReplaceStringTemplate:
+          '{{depName}}/restore@{{#if newDigest}}{{newDigest}}{{#if newValue}} # ratchet:actions/cache/restore@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
       });
+    });
+
+    it('keeps ratchet comment prefix in autoReplaceStringTemplate', async () => {
+      const res = await extractPackageFile(
+        codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: "actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4
+                - uses: actions/checkout@689fcce700ae7ffc576f2b029b51b2ffb66d3abd # v4.1.0
+        `,
+        'workflow.yml',
+      );
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'actions/setup-java',
+          currentValue: 'v4',
+          currentDigest: '387ac29b308b003ca37ba93a6cab5eb57c8f5f93',
+          replaceString:
+            '"actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4',
+          autoReplaceStringTemplate:
+            '"{{depName}}@{{#if newDigest}}{{newDigest}}"{{#if newValue}} # ratchet:actions/setup-java@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}"{{/unless}}',
+        },
+        {
+          depName: 'actions/checkout',
+          currentValue: 'v4.1.0',
+          autoReplaceStringTemplate:
+            '{{depName}}@{{#if newDigest}}{{newDigest}}{{#if newValue}} # {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
+        },
+      ]);
     });
 
     it('extracts a reusable workflow call as a workflow', async () => {
@@ -955,6 +987,53 @@ describe('modules/manager/github-actions/extract', () => {
       expect(
         res?.deps.filter((d) => d.datasource === 'github-runners'),
       ).toHaveLength(4);
+    });
+
+    it('extracts multiple xcode action runners from yaml configuration file', async () => {
+      const runnerTestWorkflowXcode = codeBlock`
+      jobs:
+        test1:
+          runs-on: xcode-27
+        test2:
+          runs-on: xcode-27-xlarge
+        test3:
+          runs-on: xcode-latest
+      `;
+      const res = await extractPackageFile(
+        runnerTestWorkflowXcode,
+        'workflow.yml',
+      );
+
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'xcode',
+          currentValue: '27',
+          replaceString: 'xcode-27',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+        },
+        {
+          depName: 'xcode',
+          currentValue: '27-xlarge',
+          replaceString: 'xcode-27-xlarge',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+        },
+        {
+          depName: 'xcode',
+          currentValue: 'latest',
+          replaceString: 'xcode-latest',
+          depType: 'github-runner',
+          datasource: 'github-runners',
+          autoReplaceStringTemplate: '{{depName}}-{{newValue}}',
+          skipReason: 'invalid-version',
+        },
+      ]);
+      expect(
+        res?.deps.filter((d) => d.datasource === 'github-runners'),
+      ).toHaveLength(3);
     });
 
     it('extracts multiple ubuntu action runners from yaml configuration file', async () => {
@@ -1403,6 +1482,87 @@ describe('modules/manager/github-actions/extract', () => {
         runs:
           using: 'node20'
           main: 'index.js'
+        `;
+      await expect(
+        extractPackageFile(yamlContent, 'action.yml'),
+      ).resolves.toBeNull();
+    });
+
+    it('extracts the image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "docker://ghcr.io/ossf/scorecard-action:v2.5.0"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest: undefined,
+          currentValue: 'v2.5.0',
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString: 'ghcr.io/ossf/scorecard-action:v2.5.0',
+        },
+      ]);
+    });
+
+    it('extracts the digest-pinned image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "docker://ghcr.io/ossf/scorecard-action:v2.5.0@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest:
+            'sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+          currentValue: 'v2.5.0',
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString:
+            'ghcr.io/ossf/scorecard-action:v2.5.0@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+        },
+      ]);
+    });
+
+    it('extracts the digest-only image of a docker container action', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: "docker"
+          image: "DOCKER://ghcr.io/ossf/scorecard-action@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627"
+        `;
+      const res = await extractPackageFile(yamlContent, 'action.yaml');
+      expect(res?.deps).toEqual([
+        {
+          autoReplaceStringTemplate:
+            '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+          currentDigest:
+            'sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+          currentValue: undefined,
+          datasource: 'docker',
+          depName: 'ghcr.io/ossf/scorecard-action',
+          depType: 'docker',
+          packageName: 'ghcr.io/ossf/scorecard-action',
+          replaceString:
+            'ghcr.io/ossf/scorecard-action@sha256:1e1481c65fc2407d3fd6ab18a23c741eb4d1c0d9359ebafc4b3ab13aa61d8627',
+        },
+      ]);
+    });
+
+    it('ignores a docker container action which builds a Dockerfile', async () => {
+      const yamlContent = codeBlock`
+        runs:
+          using: docker
+          image: Dockerfile
         `;
       await expect(
         extractPackageFile(yamlContent, 'action.yml'),
@@ -2430,12 +2590,12 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'prefix-dev/pixi',
           depType: 'uses-with',
           packageName: 'prefix-dev/pixi',
-          versioning: 'conda',
+          versioning: 'semver',
         },
       ],
     },
     {
-      // `'latest'` is the default `pixi-version`, and is a valid version according to Conda versioning, but not one that can be used to bump the verson
+      // `'latest'` is the default `pixi-version`, which is not a version that can be bumped
       step: {
         uses: 'prefix-dev/setup-pixi@v0.8.3',
         with: {
@@ -2449,7 +2609,7 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'prefix-dev/pixi',
           depType: 'uses-with',
           packageName: 'prefix-dev/pixi',
-          versioning: 'conda',
+          versioning: 'semver',
         },
       ],
     },
@@ -2493,10 +2653,11 @@ describe('modules/manager/github-actions/extract', () => {
         {
           skipStage: 'extract',
           skipReason: 'unspecified-version',
-          datasource: 'npm',
+          datasource: 'github-releases',
           depName: 'deno',
           depType: 'uses-with',
-          packageName: 'deno',
+          packageName: 'denoland/deno',
+          versioning: 'npm',
         },
       ],
     },
@@ -2508,10 +2669,11 @@ describe('modules/manager/github-actions/extract', () => {
       expected: [
         {
           currentValue: '2.4.0',
-          datasource: 'npm',
+          datasource: 'github-releases',
           depName: 'deno',
           depType: 'uses-with',
-          packageName: 'deno',
+          packageName: 'denoland/deno',
+          versioning: 'npm',
         },
       ],
     },
@@ -3009,6 +3171,128 @@ describe('modules/manager/github-actions/extract', () => {
     },
     {
       step: {
+        uses: 'slsa-framework/actions/attest/actions@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/attester',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/attester',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      // the `repo` input overrides which repository's releases are tracked
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: { version: 'v1.2.3', repo: 'other-org/other-verifier' },
+      },
+      expected: [
+        {
+          currentValue: 'v1.2.3',
+          datasource: 'github-releases',
+          depName: 'other-org/other-verifier',
+          depType: 'uses-with',
+          packageName: 'other-org/other-verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/install/verifier@v0.1.0',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/slsa_with_provenance@v0.1.0',
+        with: { version: 'v0.7.1' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.7.1',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/source-tool',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/source-tool',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/build@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/source@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'slsa-framework/actions/verify/vsa@v0.1.0',
+        with: { version: 'v0.1.0' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.1.0',
+          datasource: 'github-releases',
+          depName: 'slsa-framework/verifier',
+          depType: 'uses-with',
+          packageName: 'slsa-framework/verifier',
+        },
+      ],
+    },
+    {
+      step: {
         uses: 'renovatebot/github-action@v43.0.0',
         with: { 'renovate-version': '43.100.0' },
       },
@@ -3106,6 +3390,28 @@ describe('modules/manager/github-actions/extract', () => {
           packageName: 'ghcr.io/renovatebot/renovate',
           skipStage: 'extract',
           skipReason: 'unspecified-version',
+        },
+      ],
+    },
+    {
+      // `renovate-image` tag- and digest-pinned, with no `renovate-version`
+      // set: https://github.com/renovatebot/renovate/discussions/46969
+      step: {
+        uses: 'renovatebot/github-action@v43.0.0',
+        with: {
+          'renovate-image':
+            'ghcr.io/renovatebot/renovate:44.104.2@sha256:0f7ba2b70c5d1a7e2d95b0f6c3d5b4a1e2f6b6a1e2f6b6a1e2f6b6a1e2f6b6a1',
+        },
+      },
+      expected: [
+        {
+          currentValue: '44.104.2',
+          currentDigest:
+            'sha256:0f7ba2b70c5d1a7e2d95b0f6c3d5b4a1e2f6b6a1e2f6b6a1e2f6b6a1e2f6b6a1',
+          datasource: 'docker',
+          depName: 'ghcr.io/renovatebot/renovate',
+          depType: 'uses-with',
+          packageName: 'ghcr.io/renovatebot/renovate',
         },
       ],
     },
@@ -3319,6 +3625,100 @@ describe('modules/manager/github-actions/extract', () => {
           depName: 'kindest/node',
           depType: 'uses-with',
           packageName: 'kindest/node',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'fluxcd/flux-mirror/actions/setup@v0.13.0',
+        with: { version: 'v0.11.1' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.11.1',
+          datasource: 'github-releases',
+          depName: 'flux-mirror',
+          depType: 'uses-with',
+          packageName: 'fluxcd/flux-mirror',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'fluxcd/flux-mirror/actions/setup@v0.13.0',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'flux-mirror',
+          depType: 'uses-with',
+          packageName: 'fluxcd/flux-mirror',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'v0.37.18' },
+      },
+      expected: [
+        {
+          currentValue: 'v0.37.18',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'v1' },
+      },
+      expected: [
+        {
+          currentValue: 'v1',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // `latest` is already a rolling channel, not a version to update.
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: { version: 'latest' },
+      },
+      expected: [
+        {
+          currentValue: 'latest',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'github/gh-aw-actions/setup-cli@v1',
+        with: {},
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'github-releases',
+          depName: 'github/gh-aw',
+          depType: 'uses-with',
+          packageName: 'github/gh-aw',
         },
       ],
     },
@@ -5205,6 +5605,220 @@ describe('modules/manager/github-actions/extract', () => {
       },
       expected: [],
     },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { version: '0.3.3' },
+      },
+      expected: [
+        {
+          currentValue: '0.3.3',
+          datasource: 'npm',
+          depName: 'vite-plus',
+          depType: 'uses-with',
+          packageName: 'vite-plus',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { 'node-version': '22.15.0' },
+      },
+      expected: [
+        {
+          currentValue: '22.15.0',
+          datasource: 'node-version',
+          depName: 'node',
+          depType: 'uses-with',
+          packageName: 'node',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: { version: '0.3.3', 'node-version': '22.15.0' },
+      },
+      expected: [
+        {
+          currentValue: '0.3.3',
+          datasource: 'npm',
+          depName: 'vite-plus',
+          depType: 'uses-with',
+          packageName: 'vite-plus',
+        },
+        {
+          currentValue: '22.15.0',
+          datasource: 'node-version',
+          depName: 'node',
+          depType: 'uses-with',
+          packageName: 'node',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'voidzero-dev/setup-vp@v1.17.0',
+        with: {},
+      },
+      expected: [],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6.14' },
+      },
+      expected: [
+        {
+          currentValue: '0.6.14',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // installs the latest `0.6.x`
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6' },
+      },
+      expected: [
+        {
+          currentValue: '0.6',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'wasmtime@46.0.0' },
+      },
+      expected: [
+        {
+          currentValue: '46.0.0',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'shellcheck@0.10.0' },
+      },
+      expected: [
+        {
+          currentValue: '0.10.0',
+          datasource: 'github-releases',
+          depName: 'shellcheck',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'koalaman/shellcheck',
+        },
+      ],
+    },
+    {
+      // no crate of this name, so not the crates.io fallback
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'yq@4.54.1' },
+      },
+      expected: [
+        {
+          currentValue: '4.54.1',
+          datasource: 'github-releases',
+          depName: 'yq',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'mikefarah/yq',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'rust@1.90.0 + rustfmt' },
+      },
+      expected: [
+        {
+          currentValue: '1.90.0',
+          datasource: 'rust-version',
+          depName: 'rust',
+          depType: 'uses-with',
+          packageName: 'rust',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack, wasmtime@46.0.1' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '46.0.1',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-nextest@latest\nbiome@2.3.10\n' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-nextest',
+          depType: 'uses-with',
+          packageName: 'cargo-nextest',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '2.3.10',
+          datasource: 'github-releases',
+          depName: 'biome',
+          depType: 'uses-with',
+          extractVersion: '^(?:@biomejs/biome@|cli/v)(?<version>.+)$',
+          packageName: 'biomejs/biome',
+        },
+      ],
+    },
+    {
+      // the `@<tool>` shorthand ref has no `tool` input to extract
+      step: {
+        uses: 'taiki-e/install-action@cargo-hack',
+        with: {},
+      },
+      expected: [],
+    },
   ])('extract from $step.uses', async ({ step, expected }) => {
     const yamlContent = yaml.dump({ jobs: { build: { steps: [step] } } });
 
@@ -5216,7 +5830,7 @@ describe('modules/manager/github-actions/extract', () => {
 
   describe('actions.lock', () => {
     beforeEach(() => {
-      // the lock file is read through the memory cache, which production initialises per repository
+      // the lock file is read through the memory cache, which production initializes per repository
       memCache.init();
     });
 

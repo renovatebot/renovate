@@ -24,7 +24,13 @@ export interface ChangeLogRelease {
 }
 
 export type ChangeLogPlatform =
-  'bitbucket' | 'bitbucket-server' | 'forgejo' | 'gitea' | 'github' | 'gitlab';
+  | 'azure'
+  | 'bitbucket'
+  | 'bitbucket-server'
+  | 'forgejo'
+  | 'gitea'
+  | 'github'
+  | 'gitlab';
 
 export interface ChangeLogProject {
   packageName?: string;
@@ -42,6 +48,8 @@ export type ChangeLogError =
 
 export interface ChangeLogResult {
   hasReleaseNotes?: boolean;
+  /** Embedded notes belong to this dependency and must not be deduplicated by repository. */
+  perDependencyNotes?: boolean;
   project?: ChangeLogProject;
   versions?: ChangeLogRelease[];
   error?: ChangeLogError;

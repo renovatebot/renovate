@@ -28,8 +28,8 @@
 *[SRI]: Subresource Integrity
 *[SSH]: Secure Shell
 *[SSL]: Secure Sockets Layer
-*[the Mend Renovate App]: This means the Mend-hosted GitHub app.
-*[The Mend Renovate App]: This means the Mend-hosted GitHub app.
+*[the Mend Renovate app]: This means the Mend-hosted GitHub app.
+*[The Mend Renovate app]: This means the Mend-hosted GitHub app.
 *[TLS]: Transport Layer Security
 *[URL]: Uniform Resource Locator
 *[UTC]: Coordinated Universal Time
