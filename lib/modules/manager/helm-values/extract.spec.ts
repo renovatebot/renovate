@@ -226,5 +226,161 @@ describe('modules/manager/helm-values/extract', () => {
         ],
       });
     });
+
+    it('extracts an inline image with the version in a sibling tag key', () => {
+      const content = codeBlock`
+        cli:
+          image: us-docker.pkg.dev/org/team/flux-cli
+          tag: v2.7.2
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          currentValue: 'v2.7.2',
+          depName: 'us-docker.pkg.dev/org/team/flux-cli',
+          datasource: 'docker',
+          versioning: 'docker',
+          replaceString: 'v2.7.2',
+        },
+      ]);
+    });
+
+    it('extracts an inline image with the version in a sibling version key', () => {
+      const content = codeBlock`
+        helmController:
+          image: ghcr.io/fluxcd/helm-controller
+          version: v1.4.2
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          currentValue: 'v1.4.2',
+          depName: 'ghcr.io/fluxcd/helm-controller',
+          datasource: 'docker',
+          versioning: 'docker',
+          replaceString: 'v1.4.2',
+        },
+      ]);
+    });
+
+    it('prefers an embedded inline version over a sibling tag key', () => {
+      const content = codeBlock`
+        cli:
+          image: ghcr.io/fluxcd/flux-cli:v2.7.2
+          tag: v9.9.9
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          currentValue: 'v2.7.2',
+          depName: 'ghcr.io/fluxcd/flux-cli',
+        },
+      ]);
+      expect(result?.deps).toHaveLength(1);
+    });
+
+    it('extracts an inline image without version or sibling tag key as version-less', () => {
+      const content = codeBlock`
+        cli:
+          image: ghcr.io/fluxcd/flux-cli
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'ghcr.io/fluxcd/flux-cli',
+        },
+      ]);
+      expect(result?.deps[0].currentValue).toBeUndefined();
+    });
+
+    it('ignores a sibling tag key when the inline image has a digest', () => {
+      const content = codeBlock`
+        cli:
+          image: docker.io/library/nginx@sha256:4762726f1471ef048dd807afdc0e19265e95ffdcc7cb4a34891f680290022809
+          tag: 1.18-alpine
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          currentDigest:
+            'sha256:4762726f1471ef048dd807afdc0e19265e95ffdcc7cb4a34891f680290022809',
+          depName: 'docker.io/library/nginx',
+        },
+      ]);
+    });
+
+    it('extracts a sibling-keyed image with registry aliases', () => {
+      const content = codeBlock`
+        cli:
+          image: quay.io/org/flux-cli
+          tag: v2.7.2
+      `;
+      const result = extractPackageFile(content, packageFile, configAliases);
+      expect(result?.deps).toMatchObject([
+        {
+          currentValue: 'v2.7.2',
+          depName: 'quay.io/org/flux-cli',
+          packageName: 'registry.internal/mirror/quay.io/org/flux-cli',
+        },
+      ]);
+    });
+
+    it('skips an inline image containing Helm template variables', () => {
+      const content = codeBlock`
+        initContainers:
+          - name: db-migrations
+            image: "{{ .Values.global.image.registry}}/{{ .Values.image.repository }}:{{
+              .Values.image.tag }}"
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          depName:
+            '{{ .Values.global.image.registry}}/{{ .Values.image.repository }}',
+          currentValue: '{{ .Values.image.tag }}',
+          datasource: 'docker',
+          skipReason: 'contains-variable',
+        },
+      ]);
+    });
+
+    it.each`
+      field           | image
+      ${'registry'}   | ${{ registry: '{{ .Values.global.registry }}', repository: 'org/app', tag: '1.0.0' }}
+      ${'repository'} | ${{ registry: 'ghcr.io', repository: '{{ .Values.repo }}', tag: '1.0.0' }}
+      ${'tag'}        | ${{ registry: 'ghcr.io', repository: 'org/app', tag: '{{ .Chart.AppVersion }}' }}
+      ${'version'}    | ${{ registry: 'ghcr.io', repository: 'org/app', version: '{{ .Chart.AppVersion }}' }}
+    `(
+      'skips an image map with a templated $field',
+      ({ image }: { image: Record<string, string> }) => {
+        const content = JSON.stringify({ image });
+        const result = extractPackageFile(content, packageFile, config);
+        expect(result?.deps).toMatchObject([
+          {
+            depName: `${image.registry}/${image.repository}`,
+            currentValue: image.tag ?? image.version,
+            datasource: 'docker',
+            skipReason: 'contains-variable',
+          },
+        ]);
+      },
+    );
+
+    it('skips an inline image with a templated sibling tag key', () => {
+      const content = codeBlock`
+        cli:
+          image: ghcr.io/fluxcd/flux-cli
+          tag: "{{ .Chart.AppVersion }}"
+      `;
+      const result = extractPackageFile(content, packageFile, config);
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'ghcr.io/fluxcd/flux-cli',
+          currentValue: '{{ .Chart.AppVersion }}',
+          datasource: 'docker',
+          skipReason: 'contains-variable',
+        },
+      ]);
+    });
   });
 });

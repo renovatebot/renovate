@@ -2,13 +2,16 @@ import type { Category } from '../../../constants/index.ts';
 import { RubyVersionDatasource } from '../../datasource/ruby-version/index.ts';
 import { RubygemsDatasource } from '../../datasource/rubygems/index.ts';
 import * as rubyVersioning from '../../versioning/ruby/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 import { updateArtifacts } from './artifacts.ts';
 import { extractPackageFile } from './extract.ts';
 import { updateLockedDependency } from './update-locked.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['Gemfile.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['Gemfile.lock'],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 
 /*
  * Each of the below functions contain some explanations within their own files.
