@@ -189,7 +189,13 @@ export async function getMergeMethod(
     // TODO: types (#22198)
     const isDefaultBranchRef =
       !branchRef || branchRef === `refs/heads/${defaultBranch!}`;
-    if (scope.matchKind === 'DefaultBranch' && isDefaultBranchRef) {
+    const isOtherRepository =
+      !!scope.repositoryId && scope.repositoryId !== repoId;
+    if (
+      scope.matchKind === 'DefaultBranch' &&
+      isDefaultBranchRef &&
+      !isOtherRepository
+    ) {
       return [repositoryMatch, matchKindRank.DefaultBranch, 0];
     }
     if (scope.repositoryId !== repoId && scope.repositoryId !== null) {

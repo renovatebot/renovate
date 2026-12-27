@@ -545,6 +545,27 @@ describe('modules/platform/azure/azure-helper', () => {
       ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
     });
 
+    it('ignores a default branch policy of another repository', async () => {
+      mockPolicies([
+        policy('allowSquash', {
+          matchKind: 'DefaultBranch',
+          repositoryId: 'other-repo',
+        }),
+        policy('allowRebase', {
+          matchKind: 'DefaultBranch',
+          repositoryId: null,
+        }),
+      ]);
+      await expect(
+        azureHelper.getMergeMethod(
+          repoId,
+          'project',
+          'refs/heads/main',
+          'main',
+        ),
+      ).resolves.toBe(GitPullRequestMergeStrategy.Rebase);
+    });
+
     it('ranks a policy with several scopes by its most specific scope', async () => {
       mockPolicies([
         policy('allowRebase', {
