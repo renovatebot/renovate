@@ -68,7 +68,7 @@ export class GerritPrCache {
   }
 
   static async getPrs(repository: string): Promise<Pr[]> {
-    const prCache = await GerritPrCache.init(repository);
+    const prCache: GerritPrCache = await GerritPrCache.init(repository);
     return prCache.getPrs();
   }
 
@@ -79,7 +79,7 @@ export class GerritPrCache {
   }
 
   static async setPr(repository: string, item: Pr): Promise<void> {
-    const prCache = await GerritPrCache.init(repository);
+    const prCache: GerritPrCache = await GerritPrCache.init(repository);
     prCache.setPr(item);
   }
 
