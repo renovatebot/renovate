@@ -490,6 +490,18 @@ function withoutAdminSuppliedValues(
   return result;
 }
 
+/**
+ * The presets a config extends, as an array.
+ *
+ * `extends` can also be a string, which only becomes an array once the config is migrated.
+ */
+function getExtends(config: AllConfig): string[] {
+  if (isNonEmptyString(config.extends)) {
+    return [config.extends];
+  }
+  return coerceArray(config.extends);
+}
+
 // Check for repository config
 export async function mergeRenovateConfig(
   config: RepositoryWorkerConfig,
@@ -562,10 +574,7 @@ export async function mergeRenovateConfig(
     const repoEntry = repoEntryConfig as RenovateConfig;
     const toResolve: RenovateConfig = {
       ...repoEntry,
-      extends: [
-        ...coerceArray(returnConfig.extends),
-        ...coerceArray(repoEntry.extends),
-      ],
+      extends: [...coerceArray(returnConfig.extends), ...getExtends(repoEntry)],
       ignorePresets: [
         ...coerceArray(returnConfig.ignorePresets),
         ...coerceArray(repoEntry.ignorePresets),
@@ -637,7 +646,7 @@ export async function mergeRenovateConfig(
   if (isNonEmptyArray(returnConfig.extends)) {
     resolvedRepoConfig.extends = [
       ...coerceArray(returnConfig.extends),
-      ...coerceArray(resolvedRepoConfig.extends),
+      ...getExtends(resolvedRepoConfig),
     ];
     delete returnConfig.extends;
   }
@@ -874,11 +883,9 @@ export function mergeStaticConfig(
   staticRepoConfig: AllConfig,
 ): AllConfig {
   // merge extends
-  if (isNonEmptyArray(staticRepoConfig.extends)) {
-    config.extends = [
-      ...staticRepoConfig.extends,
-      ...coerceArray(config.extends),
-    ];
+  const staticExtends = getExtends(staticRepoConfig);
+  if (isNonEmptyArray(staticExtends)) {
+    config.extends = [...staticExtends, ...getExtends(config)];
     delete staticRepoConfig.extends;
   }
 

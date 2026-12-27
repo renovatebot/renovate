@@ -11,7 +11,7 @@ import {
 } from '../../constants/error-messages.ts';
 import { logger } from '../../logger/index.ts';
 import { ExternalHostError } from '../../types/errors/external-host-error.ts';
-import { coerceArray } from '../../util/array.ts';
+import { coerceArray, toArray } from '../../util/array.ts';
 import * as memCache from '../../util/cache/memory/index.ts';
 import { buildCacheKey } from '../../util/cache/package/key.ts';
 import { clone } from '../../util/clone.ts';
@@ -257,8 +257,8 @@ export async function resolveConfigPresets(
   let config: AllConfig = {};
   // First, merge all the preset configs from left to right
   if (inputConfig.extends?.length) {
-    // Compile templates
-    inputConfig.extends = inputConfig.extends.map((tmpl) =>
+    // Compile templates. A config which has not been migrated yet can still have a string here
+    inputConfig.extends = toArray(inputConfig.extends).map((tmpl) =>
       template.compile(tmpl, {}),
     );
     for (const preset of inputConfig.extends) {

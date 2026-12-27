@@ -651,6 +651,34 @@ describe('workers/repository/init/merge', () => {
       expect(res.packageRules).toMatchObject([repoEntryRule]);
     });
 
+    it.each`
+      source                      | fileConfig                      | repositoryEntryConfig
+      ${'repository config file'} | ${{ extends: ':automergeAll' }} | ${undefined}
+      ${'repositories[] entry'}   | ${{}}                           | ${{ extends: ':automergeAll' }}
+    `(
+      'merges global `extends` with a string `extends` from the $source',
+      async ({ fileConfig, repositoryEntryConfig }) => {
+        migrateAndValidate.migrateAndValidate.mockImplementation((_, c) =>
+          Promise.resolve({ ...c, warnings: [], errors: [] }),
+        );
+        migrate.migrateConfig.mockImplementation((c) => ({
+          isMigrated: false,
+          migratedConfig: c,
+        }));
+        scm.getFileList.mockResolvedValue(['renovate.json']);
+        fs.readLocalFile.mockResolvedValue(JSON.stringify(fileConfig));
+
+        const res = await mergeRenovateConfig({
+          ...config,
+          extends: [':label(global)'],
+          repositoryEntryConfig,
+        });
+
+        expect(res.labels).toEqual(['global']);
+        expect(res.automerge).toBeTrue();
+      },
+    );
+
     describe('allowedEnv', () => {
       beforeEach(() => {
         migrateAndValidate.migrateAndValidate.mockImplementation((_, c) =>
@@ -2193,6 +2221,64 @@ describe('workers/repository/init/merge', () => {
               {
                 groupName: 'some-package-rule',
                 matchPackageNames: ['anything**'],
+              },
+            ],
+            renovateJsonPresent: true,
+            warnings: [],
+          },
+        },
+        {
+          name: 'it should merge a string extends from the repo config with the static repo config',
+          currentConfig: {},
+          repoFileConfig: {
+            // a string is accepted until the config is migrated
+            extends: 'group:springAndroid' as never,
+          },
+          staticConfig: {
+            extends: ['group:springAmqp'],
+          },
+          wantConfig: {
+            description: [
+              'Group Java Spring AMQP packages.',
+              'Group Java Spring Android packages.',
+            ],
+            packageRules: [
+              {
+                groupName: 'spring amqp',
+                matchPackageNames: ['org.springframework.amqp:**'],
+              },
+              {
+                groupName: 'spring android',
+                matchPackageNames: ['org.springframework.android:**'],
+              },
+            ],
+            renovateJsonPresent: true,
+            warnings: [],
+          },
+        },
+        {
+          name: 'it should merge a string extends from the static repo config with the repo config',
+          currentConfig: {},
+          repoFileConfig: {
+            extends: ['group:springAndroid'],
+          },
+          staticConfig: {
+            // a string is accepted until the config is migrated
+            extends: 'group:springAmqp' as never,
+          },
+          wantConfig: {
+            description: [
+              'Group Java Spring AMQP packages.',
+              'Group Java Spring Android packages.',
+            ],
+            packageRules: [
+              {
+                groupName: 'spring amqp',
+                matchPackageNames: ['org.springframework.amqp:**'],
+              },
+              {
+                groupName: 'spring android',
+                matchPackageNames: ['org.springframework.android:**'],
               },
             ],
             renovateJsonPresent: true,

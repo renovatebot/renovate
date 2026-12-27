@@ -448,6 +448,15 @@ describe('config/presets/index', () => {
       });
     });
 
+    it('resolves a string `extends`', async () => {
+      // @ts-expect-error -- a string is accepted until the config is migrated
+      config.extends = ':automergeAll';
+
+      const { config: res } = await presets.resolveConfigPresets(config);
+
+      expect(res.automerge).toBeTrue();
+    });
+
     it('ignores presets', async () => {
       config.extends = ['config:recommended'];
       const { config: res } = await presets.resolveConfigPresets(config, {}, [
