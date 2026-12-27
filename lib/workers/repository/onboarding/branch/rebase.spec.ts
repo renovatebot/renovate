@@ -48,14 +48,18 @@ describe('workers/repository/onboarding/branch/rebase', () => {
       expect(scm.commitAndPush).toHaveBeenCalledTimes(0);
     });
 
-    it('uses the detected commit convention for the onboarding commit', async () => {
+    it('uses the detected commit convention for the message and title', async () => {
       vi.mocked(detectSemanticCommits).mockResolvedValueOnce('enabled');
 
       await rebaseOnboardingBranch(config, hash);
 
       expect(scm.commitAndPush).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'chore(deps): add renovate.json' }),
+        expect.objectContaining({
+          message: 'chore(deps): add renovate.json',
+          prTitle: 'chore: Configure Renovate',
+        }),
       );
+      expect(detectSemanticCommits).toHaveBeenCalledTimes(1);
     });
 
     it('rebases onboarding branch', async () => {

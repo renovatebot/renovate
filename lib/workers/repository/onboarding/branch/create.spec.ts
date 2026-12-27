@@ -27,14 +27,18 @@ describe('workers/repository/onboarding/branch/create', () => {
   });
 
   describe('createOnboardingBranch', () => {
-    it('uses the detected commit convention for the onboarding commit', async () => {
+    it('uses the detected commit convention for the message and title', async () => {
       vi.mocked(detectSemanticCommits).mockResolvedValueOnce('enabled');
 
       await createOnboardingBranch(config);
 
       expect(scm.commitAndPush).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'chore(deps): add renovate.json' }),
+        expect.objectContaining({
+          message: 'chore(deps): add renovate.json',
+          prTitle: 'chore: Configure Renovate',
+        }),
       );
+      expect(detectSemanticCommits).toHaveBeenCalledTimes(1);
     });
 
     it('applies the default commit message', async () => {

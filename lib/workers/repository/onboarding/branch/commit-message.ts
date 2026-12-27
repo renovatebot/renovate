@@ -3,11 +3,12 @@ import type { RenovateConfig } from '../../../../config/types.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { detectSemanticCommits } from '../../../../util/git/semantic.ts';
 import { createConfigFileCommitMessage } from '../../model/commit-config-file.ts';
+import { getOnboardingPrTitle } from '../common.ts';
 
-export async function getOnboardingCommitMessage(
+export async function getOnboardingCommitDetails(
   config: RenovateConfig,
   configFile: string,
-): Promise<string> {
+): Promise<{ message: string; prTitle: string }> {
   const onboardingCommitMessage = getInheritedOrGlobal(
     'onboardingCommitMessage',
   );
@@ -19,5 +20,9 @@ export async function getOnboardingCommitMessage(
   if (semanticCommits === 'auto') {
     semanticCommits = await detectSemanticCommits();
   }
-  return createConfigFileCommitMessage({ ...config, semanticCommits }, subject);
+  const resolvedConfig = { ...config, semanticCommits };
+  return {
+    message: createConfigFileCommitMessage(resolvedConfig, subject),
+    prTitle: getOnboardingPrTitle(resolvedConfig),
+  };
 }

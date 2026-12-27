@@ -2,8 +2,8 @@ import type { RenovateConfig } from '../../../../config/types.ts';
 import { logger } from '../../../../logger/index.ts';
 import { getInheritedOrGlobal } from '../../../../util/common.ts';
 import { commitConfigFile } from '../../model/commit-config-file.ts';
-import { getDefaultConfigFileName, getOnboardingPrTitle } from '../common.ts';
-import { getOnboardingCommitMessage } from './commit-message.ts';
+import { getDefaultConfigFileName } from '../common.ts';
+import { getOnboardingCommitDetails } from './commit-message.ts';
 import { getOnboardingConfigContents } from './config.ts';
 
 export async function createOnboardingBranch(
@@ -20,8 +20,7 @@ export async function createOnboardingBranch(
     branchName: getInheritedOrGlobal('onboardingBranch')!,
     // TODO #22198
     getFiles: () => [{ type: 'addition', path: configFile, contents }],
-    message: await getOnboardingCommitMessage(config, configFile),
-    prTitle: getOnboardingPrTitle(config),
+    ...(await getOnboardingCommitDetails(config, configFile)),
     force: true,
     dryRunMessage: 'DRY-RUN: Would commit files to onboarding branch',
   });
