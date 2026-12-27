@@ -1,4 +1,5 @@
 import {
+  configure as _configure,
   validateContainerbaseVersion as _validateContainerbaseVersion,
   containerbaseVersionFile,
   packageVersion,
@@ -10,7 +11,8 @@ import type { AllConfig, RenovateConfig } from '../../config/types.ts';
 import { initPlatform as _initPlatform } from '../../modules/platform/index.ts';
 import { setCustomEnv } from '../../util/env.ts';
 import * as hostRules from '../../util/host-rules.ts';
-import { globalInitialize } from './initialize.ts';
+import { Vulnerabilities } from '../repository/process/vulnerabilities.ts';
+import { globalFinalize, globalInitialize } from './initialize.ts';
 
 vi.mock('@renovatebot/base-image', { spy: true });
 vi.mock('node:fs/promises', async () => {
@@ -18,6 +20,7 @@ vi.mock('node:fs/promises', async () => {
   return { ...fs.promises, default: fs.promises };
 });
 
+const configure = vi.mocked(_configure);
 const initPlatform = vi.mocked(_initPlatform);
 const validateContainerbaseVersion = vi.mocked(_validateContainerbaseVersion);
 
@@ -26,6 +29,14 @@ describe('workers/global/initialize', () => {
     vi.stubEnv('CONTAINERBASE', undefined);
     vi.stubEnv('RENOVATE_X_IGNORE_CONTAINERBASE_VERSION', undefined);
     initPlatform.mockImplementationOnce((r) => Promise.resolve(r));
+  });
+
+  it('configures the containerbase logger', async () => {
+    git.validateGitVersion.mockResolvedValueOnce(true);
+    await expect(globalInitialize({})).toResolve();
+    expect(configure).toHaveBeenCalledExactlyOnceWith({
+      logger: logger.logger,
+    });
   });
 
   describe('checkVersions()', () => {
@@ -190,6 +201,53 @@ describe('workers/global/initialize', () => {
     });
   });
 
+  describe('logUrlReplacements()', () => {
+    it('logs the active urlReplacements', async () => {
+      const config: AllConfig = {
+        urlReplacements: [
+          {
+            matchUrlPrefix: 'https://repo.example.com/maven2/',
+            replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+          },
+          {
+            matchUrlPrefix: 'https://maven.example.com/releases/',
+            replaceUrlPrefix: 'https://mirror.example.com/maven-releases/',
+          },
+          {
+            matchUrlPrefix: 'https://invalid.example.com',
+            replaceUrlPrefix: 'https://mirror.example.com/invalid/',
+          },
+        ],
+      };
+      git.validateGitVersion.mockResolvedValueOnce(true);
+
+      await expect(globalInitialize(config)).toResolve();
+
+      expect(logger.logger.info).toHaveBeenCalledWith(
+        'Using urlReplacements: https://repo.example.com/maven2/ → https://mirror.example.com/maven-public/, https://maven.example.com/releases/ → https://mirror.example.com/maven-releases/',
+      );
+      expect(logger.logger.once.warn).toHaveBeenCalledWith(
+        {
+          rule: {
+            matchUrlPrefix: 'https://invalid.example.com',
+            replaceUrlPrefix: 'https://mirror.example.com/invalid/',
+          },
+        },
+        'urlReplacements: ignoring an invalid rule',
+      );
+    });
+
+    it('does not log without urlReplacements', async () => {
+      git.validateGitVersion.mockResolvedValueOnce(true);
+
+      await expect(globalInitialize({})).toResolve();
+
+      expect(logger.logger.info).not.toHaveBeenCalledWith(
+        expect.stringContaining('urlReplacements'),
+      );
+    });
+  });
+
   describe('configureThirdPartyLibraries()', () => {
     beforeEach(() => {
       vi.stubEnv('AWS_EC2_METADATA_DISABLED', undefined);
@@ -210,6 +268,14 @@ describe('workers/global/initialize', () => {
       await expect(globalInitialize(config)).toResolve();
       expect(process.env.AWS_EC2_METADATA_DISABLED).toBeUndefined();
       expect(process.env.METADATA_SERVER_DETECTION).toBeUndefined();
+    });
+  });
+
+  describe('globalFinalize()', () => {
+    it('cleans up the vulnerabilities', async () => {
+      const cleanup = vi.spyOn(Vulnerabilities, 'cleanup');
+      await expect(globalFinalize({})).toResolve();
+      expect(cleanup).toHaveBeenCalledOnce();
     });
   });
 });
