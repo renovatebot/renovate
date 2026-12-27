@@ -1,4 +1,4 @@
-import { withCache } from '../../../util/cache/package/with-cache.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import * as Unity3dVersioning from '../../versioning/unity3d/index.ts';
 import { Datasource } from '../datasource.ts';
@@ -25,7 +25,9 @@ export class Unity3dDatasource extends Datasource {
 
   static readonly id = 'unity3d';
 
-  override readonly defaultRegistryUrls = [Unity3dDatasource.streams.lts];
+  override getDefaultRegistryUrls(_packageName: string): string[] {
+    return [Unity3dDatasource.streams.lts];
+  }
 
   override readonly defaultVersioning = Unity3dVersioning.id;
 
@@ -103,7 +105,7 @@ export class Unity3dDatasource extends Datasource {
     return result;
   }
 
-  private async _getReleases({
+  private async fetchReleases({
     packageName,
     registryUrl,
   }: GetReleasesConfig): Promise<ReleaseResult | null> {
@@ -114,16 +116,15 @@ export class Unity3dDatasource extends Datasource {
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
-    return withCache(
+    return this.cached(
       {
-        namespace: `datasource-${Unity3dDatasource.id}`,
-        key: `${config.registryUrl}:${config.packageName}`,
+        key: buildCacheKey(config.registryUrl, config.packageName),
         fallback: true,
-        cacheable: isPublicPageUrl(
+        public: isPublicPageUrl(
           this.getPageUrl(this.translateStream(config.registryUrl!), 0),
         ),
       },
-      () => this._getReleases(config),
+      () => this.fetchReleases(config),
     );
   }
 }

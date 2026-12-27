@@ -67,6 +67,8 @@ export interface CommentData {
   pinnedVersion?: string;
   ref?: string;
   ratchetExclude?: boolean;
+  /** Ratchet comment prefix up to the version, e.g. `ratchet:actions/checkout@` */
+  ratchetPrefix?: string;
   matchedString?: string;
   index?: number;
 }
@@ -99,6 +101,11 @@ export interface ParsedUsesLine {
  * declares. Most actions declare a single one, but a step may yield several.
  */
 export type ActionSchema = z.ZodType<PackageDependency[]>;
+
+/**
+ * Where a Datasource defined on the `KnownActionConfig` isn't actually used.
+ */
+export const DATASOURCE_DETERMINED_DYNAMICALLY = 'unused';
 
 export interface KnownActionConfig {
   datasource: string;

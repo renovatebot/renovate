@@ -24,12 +24,13 @@ export const supportedRangeStrategies: RangeStrategy[] = [
 ];
 
 function getVersionParts(input: string): [string, string] {
-  const versionParts = input.split('-');
-  if (versionParts.length === 1) {
+  const index = input.indexOf('-');
+  if (index === -1) {
     return [input, ''];
   }
 
-  return [versionParts[0], `-${versionParts[1]}`];
+  // keep everything after the first `-`, like `-beta-4` or `-rc.1 <=1.8.0-beta.7`
+  return [input.slice(0, index), input.slice(index)];
 }
 
 function padZeroes(input: string): string {
@@ -275,7 +276,7 @@ function getNewValue({
   if (isVersion(currentValue)) {
     newValue = newVersion;
   } else if (regEx(/^[~^](?:0\.[1-9][0-9]*)$/).test(currentValue)) {
-    const operator = currentValue.substring(0, 1);
+    const operator = currentValue.at(0)!;
     // handle ~0.4 case first
     if (toMajor === 0) {
       // TODO: types (#22198)
@@ -286,17 +287,18 @@ function getNewValue({
     }
   } else if (regEx(/^[~^](?:[0-9]*)$/).test(currentValue)) {
     // handle ~4 case
-    const operator = currentValue.substring(0, 1);
+    const operator = currentValue.at(0)!;
     // TODO: types (#22198)
     newValue = `${operator}${toMajor!}`;
   } else if (
     toMajor &&
     regEx(/^[~^](?:[0-9]*(?:\.[0-9]*)?)$/).test(currentValue)
   ) {
-    const operator = currentValue.substring(0, 1);
+    const operator = currentValue.at(0)!;
+    const isMajorIncrease = isNumber(currentMajor) && toMajor > currentMajor;
     if (rangeStrategy === 'bump') {
       newValue = `${operator}${newVersion}`;
-    } else if ((isNumber(currentMajor) && toMajor > currentMajor) || !toMinor) {
+    } else if (isMajorIncrease || !toMinor) {
       // handle ~4.1 case
       newValue = `${operator}${toMajor}.0`;
     } else {
@@ -331,8 +333,10 @@ function getNewValue({
       });
       if (rangeStrategy === 'replace') {
         newValue = replacementValue;
-      } else if (replacementValue) {
-        const parsedRange = parseRange(replacementValue);
+      } else {
+        // the recursive call above always produces a value: `getNewValue`
+        // falls back to the new version when nothing else matched
+        const parsedRange = parseRange(replacementValue!);
         const element = parsedRange.at(-1)!;
         if (element.operator?.startsWith('<')) {
           const splitCurrent = currentValue.split(element.operator);
@@ -352,7 +356,10 @@ function getNewValue({
     );
     newValue = newVersion;
   }
-  if (currentValue.split('.')[0].includes('v')) {
+  if (
+    currentValue.split('.')[0].includes('v') &&
+    !newValue.split('.')[0].includes('v')
+  ) {
     newValue = newValue.replace(regEx(/(?<digit>[0-9])/), 'v$<digit>');
   }
 
