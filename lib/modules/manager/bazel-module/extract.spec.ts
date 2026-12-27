@@ -1,6 +1,5 @@
 import { codeBlock } from 'common-tags';
 import upath from 'upath';
-import { Fixtures } from '~test/fixtures.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type {
   InternalGlobalConfigOptions,
@@ -127,7 +126,15 @@ describe('modules/manager/bazel-module/extract', () => {
 
     it('applies bazelrc registries to Bazel dependencies only', async () => {
       const packageFile = 'extract/multiple-bazelrcs/MODULE.bazel';
-      const input = Fixtures.get(packageFile);
+      const input = codeBlock`
+        bazel_dep(name = "rules_foo", version = "1.2.3")
+
+        git_override(
+            module_name = "rules_foo",
+            remote = "https://github.com/example/rules_foo.git",
+            commit = "850cb49c8649e463b80ef7984e7c744279746170",
+        )
+      `;
 
       const result = await extractPackageFile(input, packageFile);
 
