@@ -2115,6 +2115,96 @@ None detected
           await dryRun(branches, platform, 0, 1);
         });
 
+        it.each`
+          scenario                  | regexBranchName                                 | regexReplacementName  | expectedRows
+          ${'same branch and name'} | ${'renovate/tsconfig-node24-replacement'}       | ${'@tsconfig/node26'} | ${1}
+          ${'different branches'}   | ${'renovate/regex-tsconfig-node24-replacement'} | ${'@tsconfig/node26'} | ${2}
+          ${'different names'}      | ${'renovate/tsconfig-node24-replacement'}       | ${'@tsconfig/node25'} | ${2}
+          ${'missing branch name'}  | ${undefined}                                    | ${'@tsconfig/node26'} | ${2}
+        `(
+          'shows $expectedRows replacement table entries across managers with $scenario',
+          async ({ regexBranchName, regexReplacementName, expectedRows }) => {
+            const packageName = '@tsconfig/node24';
+            const branchName = 'renovate/tsconfig-node24-replacement';
+            const replacement = {
+              updateType: 'replacement' as const,
+              newName: '@tsconfig/node26',
+              newValue: '^26.0.0',
+              branchName,
+            };
+            const packageFilesWithReplacement: Record<string, PackageFile[]> = {
+              npm: [
+                {
+                  packageFile: 'package.json',
+                  deps: [
+                    {
+                      depName: packageName,
+                      packageName,
+                      datasource: 'npm',
+                      currentValue: '^24.0.6',
+                      updates: [replacement],
+                    },
+                  ],
+                },
+              ],
+              regex: [
+                {
+                  packageFile: 'tsconfig.node.json',
+                  deps: [
+                    {
+                      depName: packageName,
+                      packageName,
+                      datasource: 'npm',
+                      currentValue: '24',
+                      updates: [
+                        {
+                          ...replacement,
+                          newName: regexReplacementName,
+                          newValue: '26',
+                          branchName: regexBranchName,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            };
+            const branches: BranchConfig[] = [
+              {
+                ...mock<BranchConfig>(),
+                branchName,
+                result: 'needs-approval',
+                prTitle:
+                  'Replace dependency @tsconfig/node24 with @tsconfig/node26',
+                upgrades: [
+                  { ...mock<BranchUpgradeConfig>(), depName: packageName },
+                ],
+              },
+            ];
+            PackageFiles.add('main', packageFilesWithReplacement);
+
+            await dependencyDashboard.ensureDependencyDashboard(
+              config,
+              branches,
+              packageFilesWithReplacement,
+              { result: 'no-migration' },
+            );
+
+            expect(platform.ensureIssue).toHaveBeenCalledTimes(1);
+            const body = platform.ensureIssue.mock.calls[0][0].body;
+            const rows = body
+              .split('\n')
+              .filter(
+                (line) => line.startsWith('| ') && line.includes(packageName),
+              );
+            expect(rows).toHaveLength(expectedRows);
+            expect(rows[0]).toContain(
+              `| npm | \`${packageName}\` | ![Available]`,
+            );
+            expect(body).toContain(`<!-- approve-branch=${branchName} -->`);
+          },
+        );
+
         it('shows replacement as unavailable when target already exists as sibling', async () => {
           const branches: BranchConfig[] = [];
           const packageFilesWithExistingReplacement: Record<

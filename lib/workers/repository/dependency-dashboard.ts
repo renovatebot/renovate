@@ -435,7 +435,11 @@ export async function ensureDependencyDashboard(
     string,
     Record<
       string,
-      { hasActionableReplacement: boolean; sourceUrl?: string | null }
+      {
+        hasActionableReplacement: boolean;
+        replacementKey?: string;
+        sourceUrl?: string | null;
+      }
     >
   > = {};
   logger.debug('Checking packageFiles for deprecated or replacement packages');
@@ -465,6 +469,16 @@ export async function ensureDependencyDashboard(
             deprecatedPackages[manager] ??= {};
             deprecatedPackages[manager][name] ??= {
               hasActionableReplacement,
+              // Managers can use different version syntax for the same replacement.
+              replacementKey:
+                hasActionableReplacement && replacementUpdate.branchName
+                  ? JSON.stringify([
+                      replacementUpdate.branchName,
+                      dep.datasource,
+                      name,
+                      replacementUpdate.newName,
+                    ])
+                  : undefined,
               sourceUrl: dep.sourceUrl,
             };
           }
@@ -514,10 +528,18 @@ export async function ensureDependencyDashboard(
       '> The following dependencies are either deprecated or have replacements available.\n\n';
     issueBody += '| Datasource | Package | Replacement PR? |\n';
     issueBody += '|------------|------|--------------|\n';
+    const displayedReplacements = new Set<string>();
     for (const manager of Object.keys(deprecatedPackages).sort()) {
       const deps = deprecatedPackages[manager];
       for (const depName of Object.keys(deps).sort()) {
-        const { hasActionableReplacement, sourceUrl } = deps[depName];
+        const { hasActionableReplacement, replacementKey, sourceUrl } =
+          deps[depName];
+        if (replacementKey) {
+          if (displayedReplacements.has(replacementKey)) {
+            continue;
+          }
+          displayedReplacements.add(replacementKey);
+        }
         const packageName = formatAsMarkdownLink(depName, sourceUrl);
 
         issueBody += `| ${manager} | ${packageName} | ${
