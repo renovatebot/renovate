@@ -631,6 +631,29 @@ describe('modules/datasource/terraform-provider/index', () => {
       ]);
     });
 
+    it.each`
+      shasums_url
+      ${undefined}
+      ${null}
+      ${''}
+      ${'not-a-url'}
+    `('ignores invalid shasums_url: $shasums_url', async ({ shasums_url }) => {
+      httpMock
+        .scope(openTofuRegistryUrl)
+        .get('/v1/providers/hashicorp/local/2.5.1/download/linux/amd64')
+        .reply(200, {
+          shasums_url,
+          packages: { linux_amd64: { hashes: ['h1:foo'] } },
+        });
+
+      const res = await terraformProviderDatasource.getProviderPackages(
+        'hashicorp/local',
+        '2.5.1',
+      );
+
+      expect(res).toEqual({ hashes: ['h1:foo'], shasumsUrl: null });
+    });
+
     it('falls back to platform discovery when linux/amd64 is unavailable', async () => {
       httpMock
         .scope(openTofuRegistryUrl)
@@ -807,6 +830,27 @@ describe('modules/datasource/terraform-provider/index', () => {
         'fbdb892d9822ed0e4cb60f2fedbdbb556e4da0d88d3b942ae963ed6ff091e48f',
       ]);
     });
+
+    it.each`
+      description    | body
+      ${'empty'}     | ${''}
+      ${'HTML'}      | ${'<!DOCTYPE html>\n<html></html>'}
+      ${'truncated'} | ${'500d4e787bf046bb terraform-provider-azurerm_2.56.0_darwin_amd64.zip'}
+    `(
+      'ignores lines without a SHA-256 hash: $description',
+      async ({ body }) => {
+        httpMock
+          .scope('https://example.com')
+          .get('/SHA256SUMS')
+          .reply(200, body);
+
+        const res = await terraformProviderDatasource.getZipHashes(
+          'https://example.com/SHA256SUMS',
+        );
+
+        expect(res).toBeEmptyArray();
+      },
+    );
 
     it('does not hard fail when the ziphashes endpoint is not available', async () => {
       httpMock

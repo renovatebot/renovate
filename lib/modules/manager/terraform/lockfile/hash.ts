@@ -5,6 +5,7 @@ import { crc32 } from 'node:zlib';
 import upath from 'upath';
 import { openPromise, validateFileName } from 'yauzl';
 import { logger } from '../../../../logger/index.ts';
+import type { Nullish } from '../../../../types/index.ts';
 import {
   coerceArray,
   deduplicateArray,
@@ -163,7 +164,7 @@ export class TerraformProviderHash {
   }
 
   private static async getZhHashes(
-    shaUrls: (string | undefined)[],
+    shaUrls: Nullish<string>[],
   ): Promise<string[]> {
     // check if the publisher uses one shasum file for all builds or separate ones
     // we deduplicate to reduce the number of API calls

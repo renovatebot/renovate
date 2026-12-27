@@ -144,7 +144,7 @@ const OpenTofuProviderPackage = z.object({
 export const OpenTofuProviderPackagesResponse = z
   .object({
     packages: LooseRecord(OpenTofuProviderPackage).catch({}),
-    shasums_url: z.string().optional().catch(undefined),
+    shasums_url: z.httpUrl().nullable().catch(null),
   })
   .transform(({ packages, shasums_url }) => {
     const hashes = Object.values(packages).flatMap(({ hashes }) => hashes);

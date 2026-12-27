@@ -618,8 +618,10 @@ describe('modules/manager/terraform/lockfile/hash', () => {
         .get('/SHA256SUMS')
         .reply(
           200,
-          '422ce45691b2f384dbd4596fdc8209d95cb43d85a82aaa0173089d38976d6e96  terraform-provider-local_2.5.1_linux_amd64.zip\n' +
-            '890df766e9b839623b1f0437355032a3c006226a6c200cd911e15ee1a9014e9f  terraform-provider-local_2.5.1_manifest.json\n',
+          codeBlock`
+            422ce45691b2f384dbd4596fdc8209d95cb43d85a82aaa0173089d38976d6e96  terraform-provider-local_2.5.1_linux_amd64.zip
+            890df766e9b839623b1f0437355032a3c006226a6c200cd911e15ee1a9014e9f  terraform-provider-local_2.5.1_manifest.json
+          `,
         );
 
       const result = await TerraformProviderHash.createHashes(

@@ -440,7 +440,8 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return rawHashData
       .trimEnd()
       .split('\n')
-      .map((line) => line.split(regEx(/\s/))[0]);
+      .map((line) => line.split(regEx(/\s/))[0])
+      .filter((hash) => regEx(/^[a-f0-9]{64}$/i).test(hash));
   }
 
   getZipHashes(zipHashUrl: string): Promise<string[] | undefined> {
