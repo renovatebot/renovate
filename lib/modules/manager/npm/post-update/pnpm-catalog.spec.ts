@@ -62,10 +62,6 @@ const files: Record<string, string> = {
   `,
 };
 
-const workspaceFiles: Record<string, string> = {
-  'other/package.json': 'other/pnpm-workspace.yaml',
-};
-
 const packageFiles: AdditionalPackageFiles = {
   npm: [
     {
@@ -186,9 +182,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
       Promise.resolve(files[fileName] ?? null),
     );
-    fs.findLocalSiblingOrParent.mockImplementation((fileName) =>
-      Promise.resolve(workspaceFiles[fileName] ?? 'pnpm-workspace.yaml'),
-    );
+    fs.getParentDir.mockImplementation((fileName) => upath.parse(fileName).dir);
     fs.getSiblingFileName.mockImplementation((fileName, siblingName) =>
       upath.join(upath.dirname(fileName), siblingName),
     );
@@ -652,6 +646,123 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
         `,
         '{"dependencies":{"bar":"catalog:"}}',
       ]);
+    });
+
+    describe('with a nested pnpm-workspace.yaml', () => {
+      it.each`
+        description                           | nestedWorkspaceFile                        | nestedPaths
+        ${'without catalogs'}                 | ${'onlyBuiltDependencies: []'}             | ${['other/package.json']}
+        ${'without content'}                  | ${null}                                    | ${['other/package.json']}
+        ${'which cannot be parsed'}           | ${'catalog: ['}                            | ${['other/package.json']}
+        ${'with an entry in another catalog'} | ${'catalogs: { tools: { foo: 1.0.0 } }'}   | ${['other/package.json']}
+        ${'with the same entry'}              | ${'catalog: { foo: 1.0.0 }'}               | ${[]}
+        ${'with the same named entry'}        | ${'catalogs: { default: { foo: 1.0.0 } }'} | ${[]}
+      `(
+        'resolves the references $description',
+        async ({ nestedWorkspaceFile, nestedPaths }) => {
+          fs.readLocalFile.mockImplementation((fileName): Promise<any> =>
+            Promise.resolve(
+              fileName === 'other/pnpm-workspace.yaml'
+                ? nestedWorkspaceFile
+                : '{"dependencies":{"foo":"catalog:"}}',
+            ),
+          );
+
+          const res = await renamePnpmCatalogReferences(
+            getConfig([fooReplacement]),
+            {
+              npm: [
+                { packageFile: 'other/package.json' },
+                { packageFile: 'other/pnpm-workspace.yaml' },
+              ],
+            },
+          );
+
+          expect(res.map(({ path }) => path)).toEqual(nestedPaths);
+        },
+      );
+
+      it.each`
+        description                       | fileName                | content
+        ${'a nested yarn workspace'}      | ${'other/.yarnrc.yml'}  | ${'catalog: { foo: 1.0.0 }'}
+        ${'a nested bun workspace'}       | ${'other/package.json'} | ${'{"workspaces":{"packages":["app"],"catalog":{"foo":"1.0.0"}}}'}
+        ${'a bun workspace next to pnpm'} | ${'package.json'}       | ${'{"workspaces":{"catalog":{"foo":"1.0.0"}},"dependencies":{"foo":"catalog:"}}'}
+      `(
+        'keeps the references of $description',
+        async ({ fileName, content }) => {
+          fs.readLocalFile.mockImplementation((path): Promise<any> =>
+            Promise.resolve(
+              {
+                [fileName]: content,
+                'other/app/package.json': '{"dependencies":{"foo":"catalog:"}}',
+              }[path] ?? null,
+            ),
+          );
+
+          const res = await renamePnpmCatalogReferences(
+            getConfig(
+              [fooReplacement],
+              'catalog:\n  bar: 2.0.0\noverrides:\n  baz: $foo\n',
+            ),
+            {
+              npm: [
+                { packageFile: 'pnpm-workspace.yaml' },
+                { packageFile: 'package.json' },
+                { packageFile: 'other/app/package.json' },
+              ],
+            },
+          );
+
+          expect(res).toEqual([]);
+        },
+      );
+
+      it('keeps the references outside of the directory of the workspace', async () => {
+        const workspaceFile = 'other/pnpm-workspace.yaml';
+        const config = getConfig([
+          { ...fooReplacement, packageFile: workspaceFile },
+        ]);
+        config.updatedPackageFiles = [
+          {
+            type: 'addition',
+            path: workspaceFile,
+            contents: 'catalog:\n  bar: 2.0.0\n',
+          },
+        ];
+        fs.readLocalFile.mockResolvedValue(
+          '{"dependencies":{"foo":"catalog:"}}',
+        );
+
+        const res = await renamePnpmCatalogReferences(config, {
+          npm: [{ packageFile: 'package.json' }],
+        });
+
+        expect(res).toEqual([]);
+      });
+
+      it('uses the new name of the closest renamed entry', async () => {
+        const nestedFile = 'other/pnpm-workspace.yaml';
+        const config = getConfig([
+          fooReplacement,
+          { ...fooReplacement, packageFile: nestedFile, newName: 'nested-bar' },
+        ]);
+        config.updatedPackageFiles!.push({
+          type: 'addition',
+          path: nestedFile,
+          contents: 'catalog:\n  nested-bar: 2.0.0\n',
+        });
+        fs.readLocalFile.mockResolvedValue(
+          '{"dependencies":{"foo":"catalog:"}}',
+        );
+
+        const res = await renamePnpmCatalogReferences(config, {
+          npm: [{ packageFile: 'other/package.json' }],
+        });
+
+        expect(res.map(({ contents }) => contents)).toEqual([
+          '{"dependencies":{"nested-bar":"catalog:"}}',
+        ]);
+      });
     });
 
     it('renames the references of a named catalog', async () => {

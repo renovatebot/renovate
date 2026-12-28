@@ -2,10 +2,11 @@ import { parsePkgAndParentSelector } from '@pnpm/parse-overrides';
 import { isString } from '@sindresorhus/is';
 import { dequal } from 'dequal';
 import { weave } from 'jsonc-weaver';
+import upath from 'upath';
 import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
 import {
-  findLocalSiblingOrParent,
+  getParentDir,
   getSiblingFileName,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
@@ -32,7 +33,18 @@ const dependencySections = [
 ];
 const overrideSections = [['resolutions'], ['pnpm', 'overrides']];
 
+const catalogsFileNames = [
+  'pnpm-workspace.yaml',
+  '.yarnrc.yml',
+  // bun
+  'package.json',
+];
+
 type Section = Record<string, unknown>;
+
+interface CatalogsFile extends PnpmCatalogs {
+  workspaces?: PnpmCatalogs;
+}
 
 interface CatalogRename {
   catalogName: string;
@@ -301,19 +313,35 @@ async function readFile(
 }
 
 /**
- * Whether the catalog `catalogName` of a `pnpm-workspace.yaml` has an entry `depName`.
+ * Whether the catalog `catalogName` in `content` has an entry `depName`.
+ * The content is a `pnpm-workspace.yaml`, a `.yarnrc.yml` or the `package.json` of a bun workspace.
  */
 function hasCatalogEntry(
-  content: string,
+  fileName: string,
+  content: string | null,
   catalogName: string,
   depName: string,
 ): boolean {
-  const { catalog, catalogs } = coerceObject(
-    parseSingleYaml<PnpmCatalogs>(content),
-  );
-  const defaultCatalog = catalogName === 'default' ? catalog : undefined;
-  const entries = catalogs?.[catalogName] ?? defaultCatalog;
-  return isString(entries?.[depName]);
+  if (!content) {
+    return false;
+  }
+  try {
+    const config = coerceObject(
+      fileName.endsWith('.json')
+        ? (JSON.parse(content) as CatalogsFile)
+        : parseSingleYaml<CatalogsFile>(content),
+    );
+    return [config, coerceObject(config.workspaces)].some(
+      ({ catalog, catalogs }) => {
+        const defaultCatalog = catalogName === 'default' ? catalog : undefined;
+        const entries = catalogs?.[catalogName] ?? defaultCatalog;
+        return isString(entries?.[depName]);
+      },
+    );
+  } catch (err) {
+    logger.debug({ err, fileName }, 'Could not parse catalogs');
+    return false;
+  }
 }
 
 /**
@@ -335,9 +363,8 @@ async function getCatalogRenames(
     const newName = upgrade.newName!;
     const content = await readFile(packageFile, contents);
     if (
-      content &&
-      hasCatalogEntry(content, catalogName, newName) &&
-      !hasCatalogEntry(content, catalogName, depName)
+      hasCatalogEntry(packageFile, content, catalogName, newName) &&
+      !hasCatalogEntry(packageFile, content, catalogName, depName)
     ) {
       renames.push({
         catalogName,
@@ -348,6 +375,51 @@ async function getCatalogRenames(
     }
   }
   return renames;
+}
+
+/**
+ * Whether the `catalog:` references in `packageFile` resolve to the renamed catalog entry.
+ * This is the closest one, as a directory can have its own workspace of any package manager, or a `pnpm-workspace.yaml` for other settings only.
+ * A yarn or bun catalog next to the renamed one takes precedence, as its entry keeps the old name.
+ */
+async function usesRenamedEntry(
+  packageFile: string,
+  { catalogName, depName, workspaceFile }: CatalogRename,
+  renames: CatalogRename[],
+  contents: Map<string, string>,
+): Promise<boolean> {
+  const workspaceDir = getParentDir(workspaceFile);
+  let dir = getParentDir(packageFile);
+  const dirs = [dir];
+  while (dir !== workspaceDir) {
+    if (!dir) {
+      return false;
+    }
+    dir = getParentDir(dir);
+    dirs.push(dir);
+  }
+  for (const currentDir of dirs) {
+    for (const name of catalogsFileNames) {
+      const fileName = upath.join(currentDir, name);
+      if (fileName === workspaceFile) {
+        continue;
+      }
+      const isRenamedHere = renames.some(
+        (other) =>
+          other.workspaceFile === fileName &&
+          other.catalogName === catalogName &&
+          other.depName === depName,
+      );
+      if (isRenamedHere) {
+        return false;
+      }
+      const content = await readFile(fileName, contents);
+      if (hasCatalogEntry(fileName, content, catalogName, depName)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /**
@@ -371,9 +443,17 @@ export async function renamePnpmCatalogReferences(
     const rootPackageFile = getSiblingFileName(workspaceFile, 'package.json');
     let rootDirectDeps: Section = {};
     if (packageFileNames.includes(rootPackageFile)) {
-      const rootContent = await readFile(rootPackageFile, contents);
-      // read before the root package.json is renamed below
-      rootDirectDeps = getDirectDeps(JSON.parse(rootContent ?? '{}'));
+      const isRootRenamed = await usesRenamedEntry(
+        rootPackageFile,
+        rename,
+        renames,
+        contents,
+      );
+      if (isRootRenamed) {
+        const rootContent = await readFile(rootPackageFile, contents);
+        // read before the root package.json is renamed below
+        rootDirectDeps = getDirectDeps(JSON.parse(rootContent ?? '{}'));
+      }
     }
 
     for (const packageFile of packageFileNames) {
@@ -383,12 +463,7 @@ export async function renamePnpmCatalogReferences(
         if (!packageFile.endsWith('package.json')) {
           continue;
         }
-        // pnpm resolves `catalog:` with the closest workspace file, with or without a lock file
-        const closestWorkspaceFile = await findLocalSiblingOrParent(
-          packageFile,
-          'pnpm-workspace.yaml',
-        );
-        if (closestWorkspaceFile !== workspaceFile) {
+        if (!(await usesRenamedEntry(packageFile, rename, renames, contents))) {
           continue;
         }
       }
