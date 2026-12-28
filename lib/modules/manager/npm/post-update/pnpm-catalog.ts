@@ -6,6 +6,7 @@ import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
 import {
   findLocalSiblingOrParent,
+  getSiblingFileName,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
 import { coerceObject } from '../../../../util/object.ts';
@@ -23,14 +24,13 @@ import type {
 
 const catalogDepTypePrefix = `${PNPM_CATALOG_DEPENDENCY}.`;
 
-const packageJsonSections = [
+const dependencySections = [
   ['dependencies'],
   ['devDependencies'],
   ['optionalDependencies'],
   ['peerDependencies'],
-  ['resolutions'],
-  ['pnpm', 'overrides'],
 ];
+const overrideSections = [['resolutions'], ['pnpm', 'overrides']];
 
 type Section = Record<string, unknown>;
 
@@ -44,6 +44,8 @@ interface CatalogRename {
 interface ReferenceChange {
   key: string;
   newKey: string;
+  value: string;
+  newValue: string;
 }
 
 function referencesCatalog(value: unknown, catalogName: string): boolean {
@@ -85,19 +87,29 @@ function renameKey(
 
 /**
  * Returns the changes of the entries in `section` which reference the renamed catalog entry.
+ * An override can also reference it with `$name`, which pnpm replaces with the value of `name` in `directDeps`.
  */
 function getReferenceChanges(
   section: Section,
   rename: CatalogRename,
+  directDeps: Section = {},
 ): ReferenceChange[] {
   const changes: ReferenceChange[] = [];
   for (const [key, value] of Object.entries(section)) {
-    if (!referencesCatalog(value, rename.catalogName)) {
+    if (!isString(value)) {
       continue;
     }
-    const newKey = renameKey(key, rename);
-    if (newKey) {
-      changes.push({ key, newKey });
+    const resolvedValue = value.startsWith('$')
+      ? directDeps[value.slice(1)]
+      : value;
+    if (!referencesCatalog(resolvedValue, rename.catalogName)) {
+      continue;
+    }
+    const newKey = renameKey(key, rename) ?? key;
+    const newValue =
+      value === `$${rename.depName}` ? `$${rename.newName}` : value;
+    if (newKey !== key || newValue !== value) {
+      changes.push({ key, newKey, value, newValue });
     }
   }
   return changes;
@@ -109,6 +121,17 @@ function getSection(packageJson: Section, path: string[]): Section {
     section = coerceObject(section[key] as Section | undefined);
   }
   return section;
+}
+
+/**
+ * Returns the direct dependencies which an override can reference with `$name`, with the same precedence as pnpm.
+ */
+function getDirectDeps(packageJson: Section): Section {
+  return {
+    ...getSection(packageJson, ['devDependencies']),
+    ...getSection(packageJson, ['dependencies']),
+    ...getSection(packageJson, ['optionalDependencies']),
+  };
 }
 
 /**
@@ -159,44 +182,70 @@ function replaceJsonString(
   return weave(content, expected);
 }
 
-function renamePackageJsonKey(
+function changePackageJsonEntry(
   content: string,
   path: string[],
-  { key, newKey }: ReferenceChange,
+  { key, newKey, value, newValue }: ReferenceChange,
 ): string {
-  if (Object.hasOwn(getSection(JSON.parse(content), path), newKey)) {
-    const expected = mapSection(content, path, (k, v) =>
-      k === key ? null : [k, v],
-    );
-    return weave(content, expected);
+  let newContent = content;
+  if (newKey !== key) {
+    if (Object.hasOwn(getSection(JSON.parse(content), path), newKey)) {
+      const expected = mapSection(content, path, (k, v) =>
+        k === key ? null : [k, v],
+      );
+      return weave(content, expected);
+    }
+    const expected = mapSection(content, path, (k, v) => [
+      k === key ? newKey : k,
+      v,
+    ]);
+    newContent = replaceJsonString(newContent, key, newKey, expected);
   }
-  const expected = mapSection(content, path, (k, v) => [
-    k === key ? newKey : k,
-    v,
-  ]);
-  return replaceJsonString(content, key, newKey, expected);
+  if (newValue !== value) {
+    const expected = mapSection(newContent, path, (k, v) => [
+      k,
+      k === newKey ? newValue : v,
+    ]);
+    newContent = replaceJsonString(newContent, value, newValue, expected);
+  }
+  return newContent;
 }
 
 function renameInPackageJson(content: string, rename: CatalogRename): string {
   const packageJson: Section = JSON.parse(content);
+  const directDeps = getDirectDeps(packageJson);
   let newContent = content;
-  for (const path of packageJsonSections) {
-    const changes = getReferenceChanges(getSection(packageJson, path), rename);
+  for (const path of [...dependencySections, ...overrideSections]) {
+    const changes = getReferenceChanges(
+      getSection(packageJson, path),
+      rename,
+      overrideSections.includes(path) ? directDeps : undefined,
+    );
     for (const change of changes) {
-      newContent = renamePackageJsonKey(newContent, path, change);
+      newContent = changePackageJsonEntry(newContent, path, change);
     }
   }
   return newContent;
 }
 
-function renameInWorkspaceFile(content: string, rename: CatalogRename): string {
+function renameInWorkspaceFile(
+  content: string,
+  rename: CatalogRename,
+  directDeps: Section,
+): string {
   let newContent = content;
   const { overrides } = parseSingleYaml<{ overrides?: Section }>(content);
-  const changes = getReferenceChanges(coerceObject(overrides), rename);
-  for (const { key, newKey } of changes) {
+  const changes = getReferenceChanges(
+    coerceObject(overrides),
+    rename,
+    directDeps,
+  );
+  for (const { key, newKey, value, newValue } of changes) {
     newContent =
-      changePnpmWorkspaceOverride(newContent, key, { newName: newKey }) ??
-      newContent;
+      changePnpmWorkspaceOverride(newContent, key, {
+        newName: newKey,
+        newValue: newValue === value ? undefined : newValue,
+      }) ?? newContent;
   }
   return newContent;
 }
@@ -319,6 +368,14 @@ export async function renamePnpmCatalogReferences(
   const renamedFiles = new Set<string>();
   for (const rename of renames) {
     const { workspaceFile } = rename;
+    const rootPackageFile = getSiblingFileName(workspaceFile, 'package.json');
+    let rootDirectDeps: Section = {};
+    if (packageFileNames.includes(rootPackageFile)) {
+      const rootContent = await readFile(rootPackageFile, contents);
+      // read before the root package.json is renamed below
+      rootDirectDeps = getDirectDeps(JSON.parse(rootContent ?? '{}'));
+    }
+
     for (const packageFile of packageFileNames) {
       const isWorkspaceFile = packageFile === workspaceFile;
       if (!isWorkspaceFile) {
@@ -340,7 +397,7 @@ export async function renamePnpmCatalogReferences(
         continue;
       }
       const newContent = isWorkspaceFile
-        ? renameInWorkspaceFile(content, rename)
+        ? renameInWorkspaceFile(content, rename, rootDirectDeps)
         : renameInPackageJson(content, rename);
       if (newContent !== content) {
         logger.debug(`Renaming pnpm catalog references in ${packageFile}`);

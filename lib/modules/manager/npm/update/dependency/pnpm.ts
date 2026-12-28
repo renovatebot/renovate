@@ -97,13 +97,13 @@ export function updatePnpmWorkspaceDependency({
 }
 
 /**
- * Changes the name of an override in a `pnpm-workspace.yaml`, or removes it if `newName` exists already.
+ * Changes the name and/or the value of an override in a `pnpm-workspace.yaml`, or removes it if `newName` exists already.
  * Returns `null` if it cannot be changed.
  */
 export function changePnpmWorkspaceOverride(
   fileContent: string,
   name: string,
-  change: { newName: string },
+  change: { newName: string; newValue?: string },
 ): string | null {
   const document = parseDocument(fileContent, { keepSourceTokens: true });
   return changeWorkspaceFile(fileContent, document, ['overrides', name], {

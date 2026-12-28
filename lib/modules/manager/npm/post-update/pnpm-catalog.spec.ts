@@ -1,4 +1,5 @@
 import { codeBlock } from 'common-tags';
+import upath from 'upath';
 import { fs, partial } from '~test/util.ts';
 import type { PostUpdateConfig, Upgrade } from '../../types.ts';
 import type { NpmManagerData } from '../types.ts';
@@ -187,6 +188,9 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     );
     fs.findLocalSiblingOrParent.mockImplementation((fileName) =>
       Promise.resolve(workspaceFiles[fileName] ?? 'pnpm-workspace.yaml'),
+    );
+    fs.getSiblingFileName.mockImplementation((fileName, siblingName) =>
+      upath.join(upath.dirname(fileName), siblingName),
     );
   });
 
@@ -495,6 +499,106 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       );
 
       expect(res).toEqual([]);
+    });
+
+    describe('overrides which reference a direct dependency', () => {
+      const workspaceOverrides = codeBlock`
+        overrides:
+          foo: $foo
+          parent>foo: $foo # comment
+          foo@1: $other
+          baz: $foo
+          qux: $other
+          plain: $plain
+      `;
+
+      async function getRenamedContents(
+        rootPackageJson: string,
+        workspaceFile = workspaceOverrides,
+      ): Promise<Record<string, string>> {
+        const catalog = 'catalog:\n  bar: 2.0.0\n';
+        const config = getConfig(
+          [fooReplacement],
+          `${catalog}${workspaceFile}`,
+        );
+        fs.readLocalFile.mockResolvedValue(rootPackageJson);
+        const res = await renamePnpmCatalogReferences(config, {
+          npm: [
+            { packageFile: 'package.json' },
+            { packageFile: 'pnpm-workspace.yaml' },
+          ],
+        });
+        return Object.fromEntries(
+          res.map(({ path, contents }) => [
+            path,
+            contents.replace(catalog, ''),
+          ]),
+        );
+      }
+
+      it('follows the root dependencies in the pnpm-workspace.yaml', async () => {
+        const res = await getRenamedContents(
+          '{"dependencies":{"foo":"catalog:","other":"catalog:","plain":"1.0.0"}}',
+        );
+
+        expect(res).toEqual({
+          'package.json':
+            '{"dependencies":{"bar":"catalog:","other":"catalog:","plain":"1.0.0"}}',
+          'pnpm-workspace.yaml': codeBlock`
+            overrides:
+              bar: $bar
+              parent>bar: $bar # comment
+              bar@1: $other
+              baz: $bar
+              qux: $other
+              plain: $plain
+          `,
+        });
+      });
+
+      it.each`
+        description                       | rootPackageJson
+        ${'has a version'}                | ${'{"dependencies":{"foo":"1.0.0"}}'}
+        ${'references another catalog'}   | ${'{"dependencies":{"foo":"catalog:tools"}}'}
+        ${'is overruled by a dependency'} | ${'{"dependencies":{"foo":"1.0.0"},"peerDependencies":{"foo":"catalog:"}}'}
+        ${'does not exist'}               | ${'{"name":"root"}'}
+      `(
+        'keeps them if the root dependency $description',
+        async ({ rootPackageJson }) => {
+          const res = await getRenamedContents(rootPackageJson);
+
+          expect(res).not.toHaveProperty(['pnpm-workspace.yaml']);
+        },
+      );
+
+      it('follows the dependencies of the same package.json', async () => {
+        const res = await getRenamedContents(
+          codeBlock`
+            {
+              "devDependencies": { "foo": "1.0.0", "note": "$foo" },
+              "dependencies": { "foo": "catalog:" },
+              "resolutions": { "foo": "$foo", "baz": "$foo" },
+              "pnpm": {
+                "overrides": { "parent>foo": "$foo", "baz": "$foo", "x": {} }
+              }
+            }
+          `,
+          'overrides: {}',
+        );
+
+        expect(res).toEqual({
+          'package.json': codeBlock`
+            {
+              "devDependencies": { "foo": "1.0.0", "note": "$foo" },
+              "dependencies": { "bar": "catalog:" },
+              "resolutions": { "bar": "$bar", "baz": "$bar" },
+              "pnpm": {
+                "overrides": { "parent>bar": "$bar", "baz": "$bar", "x": {} }
+              }
+            }
+          `,
+        });
+      });
     });
 
     it('merges the references if two entries get the same new name', async () => {
