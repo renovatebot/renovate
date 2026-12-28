@@ -334,6 +334,27 @@ describe('workers/repository/update/branch/index', () => {
         });
         expect(managers.enforcesMinimumReleaseAge).not.toHaveBeenCalled();
       });
+
+      it('does not skip security updates without minimumReleaseAge', async () => {
+        schedule.isScheduledNow.mockReturnValueOnce(true);
+        config.prCreation = 'not-pending';
+        config.upgrades = partial<BranchUpgradeConfig>([
+          {
+            isVulnerabilityAlert: true,
+            releaseTimestamp: undefined,
+            minimumReleaseAge: null,
+            minimumReleaseAgeExtracted: '3 days',
+            minimumReleaseAgeBehaviour: 'timestamp-required',
+          },
+        ]);
+        scm.isBranchModified.mockResolvedValueOnce(false);
+
+        await branchWorker.processBranch(config);
+
+        expect(
+          reuse.shouldReuseExistingBranch.mock.calls[0][0].stabilityStatus,
+        ).toBeUndefined();
+      });
     });
 
     describe('lock file maintenance with minimumReleaseAge set', () => {
@@ -347,6 +368,7 @@ describe('workers/repository/update/branch/index', () => {
           updateType: 'lockFileMaintenance',
           minimumReleaseAge: '3 days',
           minimumReleaseAgeBehaviour: 'timestamp-required',
+          minimumReleaseAgePackageManagerSync: true,
         });
         config.upgrades = [upgrade];
         managers.enforcesMinimumReleaseAge.mockResolvedValueOnce(true);
@@ -371,6 +393,7 @@ describe('workers/repository/update/branch/index', () => {
             updateType: 'lockFileMaintenance',
             minimumReleaseAge: '3 days',
             minimumReleaseAgeBehaviour: 'timestamp-required',
+            minimumReleaseAgePackageManagerSync: true,
           },
         ]);
         managers.enforcesMinimumReleaseAge.mockResolvedValueOnce(false);
@@ -985,6 +1008,63 @@ describe('workers/repository/update/branch/index', () => {
         prNo: undefined,
         result: 'no-work',
       });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('warns if no work because of artifact errors', async () => {
+      const artifactErrors = [
+        partial<ArtifactError>({
+          fileName: 'package-lock.json',
+          stderr: 'npm error code ERESOLVE',
+        }),
+      ];
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors,
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(false);
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      await expect(
+        branchWorker.processBranch({
+          ...config,
+          updateType: 'lockFileMaintenance',
+        }),
+      ).resolves.toEqual({
+        branchExists: false,
+        prNo: undefined,
+        result: 'no-work',
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        { errors: artifactErrors },
+        'Branch not created because artifact update failed',
+      );
+    });
+
+    it('does not warn about artifact errors in dry-run', async () => {
+      GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [
+          partial<ArtifactError>({ fileName: 'package-lock.json' }),
+        ],
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(false);
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      await expect(branchWorker.processBranch(config)).resolves.toEqual({
+        branchExists: false,
+        prNo: undefined,
+        result: 'no-work',
+      });
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Branch not created because artifact update failed',
+      );
     });
 
     it('returns if pending checks', async () => {
@@ -1964,6 +2044,87 @@ describe('workers/repository/update/branch/index', () => {
       expect(prWorker.ensurePr).toHaveBeenCalledTimes(1);
       expect(platform.ensureCommentRemoval).toHaveBeenCalledTimes(0);
       expect(prAutomerge.checkAutoMerge).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips automerge if a new commit was pushed', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [partial<FileChange>()],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      automerge.tryBranchAutomerge.mockResolvedValueOnce('failed');
+      prWorker.ensurePr.mockResolvedValueOnce({
+        type: 'with-pr',
+        pr: partial<Pr>({ number: 5 }),
+      });
+      commit.commitFilesToBranch.mockResolvedValueOnce(commitSha);
+      const res = await branchWorker.processBranch({
+        ...config,
+        automerge: true,
+      });
+      expect(prWorker.ensurePr).toHaveBeenCalledTimes(1);
+      expect(prAutomerge.checkAutoMerge).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ result: 'done', commitSha });
+    });
+
+    it('skips automerge if the PR was newly created', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [partial<FileChange>()],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      automerge.tryBranchAutomerge.mockResolvedValueOnce('failed');
+      prWorker.ensurePr.mockResolvedValueOnce({
+        type: 'with-pr',
+        pr: partial<Pr>({ number: 5 }),
+        isNewPr: true,
+      });
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      const res = await branchWorker.processBranch({
+        ...config,
+        automerge: true,
+      });
+      expect(prWorker.ensurePr).toHaveBeenCalledTimes(1);
+      expect(prAutomerge.checkAutoMerge).not.toHaveBeenCalled();
+      expect(res).toMatchObject({ result: 'done' });
+    });
+
+    it('tries automerge for a newly created PR if ignoreTests is enabled', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [partial<FileChange>()],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      automerge.tryBranchAutomerge.mockResolvedValueOnce('failed');
+      prWorker.ensurePr.mockResolvedValueOnce({
+        type: 'with-pr',
+        pr: partial<Pr>({ number: 5 }),
+        isNewPr: true,
+      });
+      prAutomerge.checkAutoMerge.mockResolvedValueOnce({ automerged: true });
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      const res = await branchWorker.processBranch({
+        ...config,
+        automerge: true,
+        ignoreTests: true,
+      });
+      expect(prAutomerge.checkAutoMerge).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({ result: 'automerged' });
     });
 
     it('ensures PR when impossible to automerge', async () => {
@@ -4078,6 +4239,31 @@ describe('workers/repository/update/branch/index', () => {
       expect(logger.info).toHaveBeenCalledWith(
         'DRY-RUN: Would reattempt platform automerge for PR #123',
       );
+    });
+
+    it('reattempts platform automerge with the pushed commit', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+        ...updatedPackageFiles,
+      });
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      platform.getBranchPr.mockResolvedValueOnce(
+        partial<Pr>({
+          number: 123,
+          state: 'open',
+        }),
+      );
+
+      await branchWorker.processBranch(config);
+
+      expect(platform.reattemptPlatformAutomerge).toHaveBeenCalledWith({
+        number: 123,
+        platformPrOptions: { usePlatformAutomerge: true },
+        sha: commitSha,
+      });
     });
   });
 });

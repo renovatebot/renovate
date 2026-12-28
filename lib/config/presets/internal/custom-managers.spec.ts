@@ -169,12 +169,16 @@ describe('config/presets/internal/custom-managers', () => {
 
     describe('matches regexes patterns', () => {
       it.each`
-        path                 | expected
-        ${'biome.json'}      | ${true}
-        ${'biome.jsonc'}     | ${true}
-        ${'foo/biome.json'}  | ${true}
-        ${'foo/biome.jsonc'} | ${true}
-        ${'biome.yml'}       | ${false}
+        path                  | expected
+        ${'biome.json'}       | ${true}
+        ${'biome.jsonc'}      | ${true}
+        ${'.biome.json'}      | ${true}
+        ${'.biome.jsonc'}     | ${true}
+        ${'foo/biome.json'}   | ${true}
+        ${'foo/biome.jsonc'}  | ${true}
+        ${'foo/.biome.json'}  | ${true}
+        ${'foo/.biome.jsonc'} | ${true}
+        ${'biome.yml'}        | ${false}
       `('$path', ({ path, expected }) => {
         expect(
           matchRegexOrGlobList(path, customManager!.managerFilePatterns),

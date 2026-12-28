@@ -1,12 +1,19 @@
 import {
   isDate,
   isNonEmptyString,
+  isNullOrUndefined,
   isTruthy,
   isUndefined,
 } from '@sindresorhus/is';
 import { DateTime } from 'luxon';
 import MarkdownIt from 'markdown-it';
 import { instrument } from '../../../../../instrumentation/index.ts';
+import {
+  ATTR_RENOVATE_CHANGELOG_PLATFORM,
+  ATTR_RENOVATE_DEP_NAME,
+  ATTR_RENOVATE_PACKAGE_NAME,
+  type RenovateSpanOptions,
+} from '../../../../../instrumentation/types.ts';
 import { logger } from '../../../../../logger/index.ts';
 import { extractVersionFromGroups } from '../../../../../modules/datasource/common.ts';
 import { platform } from '../../../../../modules/platform/index.ts';
@@ -44,26 +51,44 @@ const hostQualifiedNameRegex = regEx(
   /^(?:localhost(?::\d+)?|[^/]+[.:][^/]*)\/(?<unqualifiedName>.+)$/,
 );
 
+function spanOptions(
+  project: ChangeLogProject | undefined,
+): RenovateSpanOptions {
+  return {
+    attributes: {
+      [ATTR_RENOVATE_DEP_NAME]: project?.depName,
+      [ATTR_RENOVATE_PACKAGE_NAME]: project?.packageName,
+      [ATTR_RENOVATE_CHANGELOG_PLATFORM]: project?.type,
+    },
+  };
+}
+
 export async function getReleaseList(
   project: ChangeLogProject,
   release: ChangeLogRelease,
   source: ChangeLogSource,
 ): Promise<ChangeLogNotes[]> {
-  logger.trace('getReleaseList()');
-  const { apiBaseUrl, repository, type } = project;
-  try {
-    return await source.getReleaseList(project, release);
-  } catch (err) /* istanbul ignore next */ {
-    if (isNotFound(err)) {
-      logger.debug({ repository, type, apiBaseUrl }, 'getReleaseList 404');
-    } else {
-      logger.debug(
-        { repository, type, apiBaseUrl, err },
-        'getReleaseList error',
-      );
-    }
-  }
-  return [];
+  return instrument(
+    'getReleaseList',
+    async () => {
+      logger.trace('getReleaseList()');
+      const { apiBaseUrl, repository, type } = project;
+      try {
+        return await source.getReleaseList(project, release);
+      } catch (err) {
+        if (isNotFound(err)) {
+          logger.debug({ repository, type, apiBaseUrl }, 'getReleaseList 404');
+        } else {
+          logger.debug(
+            { repository, type, apiBaseUrl, err },
+            'getReleaseList error',
+          );
+        }
+      }
+      return [];
+    },
+    spanOptions(project),
+  );
 }
 
 export function getCachedReleaseList(
@@ -71,22 +96,29 @@ export function getCachedReleaseList(
   release: ChangeLogRelease,
   source: ChangeLogSource,
 ): Promise<ChangeLogNotes[]> {
-  const { repository, apiBaseUrl } = project;
-  const cacheKey = buildCacheKey('getReleaseList', apiBaseUrl, repository);
-  const cachedResult = memCache.get<Promise<ChangeLogNotes[]>>(cacheKey);
-  // istanbul ignore if
-  if (cachedResult !== undefined) {
-    return cachedResult;
-  }
-  const promisedRes = getReleaseList(project, release, source);
-  memCache.set(cacheKey, promisedRes);
-  return promisedRes;
+  return instrument(
+    'getCachedReleaseList',
+    async () => {
+      const { repository, apiBaseUrl } = project;
+      const cacheKey = buildCacheKey('getReleaseList', apiBaseUrl, repository);
+      const cachedResult = memCache.get<Promise<ChangeLogNotes[]>>(cacheKey);
+      // istanbul ignore if
+      if (cachedResult !== undefined) {
+        return cachedResult;
+      }
+      const promisedRes = getReleaseList(project, release, source);
+      memCache.set(cacheKey, promisedRes);
+      return promisedRes;
+    },
+    spanOptions(project),
+  );
 }
 
 export function massageBody(
   input: string | undefined | null,
   baseUrl: string,
 ): string {
+  const baseUrlForRegex = RegExp.escape(baseUrl);
   let body = coerceString(input);
   // Convert line returns
   body = body.replace(regEx(/\r\n/g), '\n');
@@ -94,7 +126,7 @@ export function massageBody(
   body = body.replace(regEx(/^<a name="[^"]*"><\/a>\n/), '');
   body = body.replace(
     regEx(
-      `^##? \\[[^\\]]*\\]\\(${baseUrl}[^/]*/[^/]*/compare/.*?\\n`,
+      `^##? \\[[^\\]]*\\]\\(${baseUrlForRegex}[^/]*/[^/]*/compare/.*?\\n`,
       undefined,
       false,
     ),
@@ -102,7 +134,7 @@ export function massageBody(
   );
   // Clean-up unnecessary commits link
   body = `\n${body}\n`.replace(
-    regEx(`\\n${baseUrl}[^/]+/[^/]+/compare/[^\\n]+(\\n|$)`),
+    regEx(`\\n${baseUrlForRegex}[^/]+/[^/]+/compare/[^\\n]+(\\n|$)`),
     '\n',
   );
   // Reduce headings size
@@ -128,7 +160,7 @@ export function massageName(
   let name = input ?? '';
 
   if (version) {
-    name = name.replace(RegExp(`^(Release )?v?${version}`, 'i'), '').trim();
+    name = name.replace(regEx(`^(Release )?v?${version}`, 'i'), '').trim();
   }
 
   name = name.trim();
@@ -145,47 +177,53 @@ export async function getReleaseNotes(
   config: BranchUpgradeConfig,
   source: ChangeLogSource,
 ): Promise<ChangeLogNotes | null> {
-  return await instrument('getReleaseNotes', async () => {
-    const { packageName, depName, repository } = project;
-    const { version, gitRef } = release;
-    // TODO: types (#22198)
-    logger.trace(
-      `getReleaseNotes(${repository}, ${version}, ${packageName!}, ${depName!})`,
-    );
-    const releases = await getCachedReleaseList(project, release, source);
-    logger.trace({ releases }, 'Release list from getReleaseList');
-    let releaseNotes: ChangeLogNotes | null = null;
-
-    let matchedRelease = getExactReleaseMatch(
-      packageName,
-      depName,
-      version,
-      releases,
-    );
-    if (isUndefined(matchedRelease)) {
-      // no exact match of a release then check other cases
-      matchedRelease = releases.find(
-        (r) =>
-          r.tag === version ||
-          r.tag === `v${version}` ||
-          r.tag === gitRef ||
-          r.tag === `v${gitRef}`,
+  return await instrument(
+    'getReleaseNotes',
+    async () => {
+      const { packageName, depName, repository } = project;
+      const { version, gitRef } = release;
+      // TODO: types (#22198)
+      logger.trace(
+        `getReleaseNotes(${repository}, ${version}, ${packageName!}, ${depName!})`,
       );
-    }
-    if (isUndefined(matchedRelease) && config.extractVersion) {
-      const extractVersionRegEx = regEx(config.extractVersion);
-      matchedRelease = releases.find((r) => {
-        const extractedVersionGroups = extractVersionRegEx.exec(r.tag!)?.groups;
-        const extractedVersion = extractVersionFromGroups(
-          extractedVersionGroups,
+      const releases = await getCachedReleaseList(project, release, source);
+      logger.trace({ releases }, 'Release list from getReleaseList');
+      let releaseNotes: ChangeLogNotes | null = null;
+
+      let matchedRelease = getExactReleaseMatch(
+        packageName,
+        depName,
+        version,
+        releases,
+      );
+      if (isUndefined(matchedRelease)) {
+        // no exact match of a release then check other cases
+        matchedRelease = releases.find(
+          (r) =>
+            r.tag === version ||
+            r.tag === `v${version}` ||
+            r.tag === gitRef ||
+            r.tag === `v${gitRef}`,
         );
-        return version === extractedVersion;
-      });
-    }
-    releaseNotes = await releaseNotesResult(matchedRelease, project);
-    logger.trace({ releaseNotes });
-    return releaseNotes;
-  });
+      }
+      if (isUndefined(matchedRelease) && config.extractVersion) {
+        const extractVersionRegEx = regEx(config.extractVersion);
+        matchedRelease = releases.find((r) => {
+          const extractedVersionGroups = extractVersionRegEx.exec(
+            r.tag!,
+          )?.groups;
+          const extractedVersion = extractVersionFromGroups(
+            extractedVersionGroups,
+          );
+          return version === extractedVersion;
+        });
+      }
+      releaseNotes = await releaseNotesResult(matchedRelease, project);
+      logger.trace({ releaseNotes });
+      return releaseNotes;
+    },
+    spanOptions(project),
+  );
 }
 
 function getExactReleaseMatch(
@@ -251,7 +289,7 @@ async function releaseNotesResult(
     return null;
   }
   const { baseUrl, repository } = project;
-  const releaseNotes: ChangeLogNotes = releaseMatch;
+  const releaseNotes: ChangeLogNotes = { ...releaseMatch };
   if (detectPlatform(baseUrl) === 'gitlab') {
     releaseNotes.url = `${baseUrl}${repository}/tags/${releaseMatch.tag!}`;
   } else {
@@ -271,7 +309,7 @@ async function releaseNotesResult(
           repository: `${baseUrl}${repository}`,
         });
       }
-    } catch (err) /* istanbul ignore next */ {
+    } catch (err) {
       logger.warn({ err, baseUrl, repository }, 'Error linkifying');
     }
   } else {
@@ -316,7 +354,7 @@ export async function getReleaseNotesMdFileInner(
       apiBaseUrl,
       sourceDirectory,
     );
-  } catch (err) /* istanbul ignore next */ {
+  } catch (err) {
     if (isNotFound(err)) {
       logger.debug(
         { repository, type, apiBaseUrl },
@@ -336,21 +374,28 @@ export function getReleaseNotesMdFile(
   project: ChangeLogProject,
   source: ChangeLogSource,
 ): Promise<ChangeLogFile | null> {
-  const { sourceDirectory, repository, apiBaseUrl } = project;
-  const cacheKey = buildCacheKey(
-    'getReleaseNotesMdFile@v2',
-    repository,
-    sourceDirectory,
-    apiBaseUrl,
+  return instrument(
+    `getReleaseNotesMdFile`,
+    () => {
+      const { sourceDirectory, repository, apiBaseUrl } = project;
+      const cacheKey = buildCacheKey(
+        'getReleaseNotesMdFile@v2',
+        repository,
+        sourceDirectory,
+        apiBaseUrl,
+      );
+      const cachedResult =
+        memCache.get<Promise<ChangeLogFile | null>>(cacheKey);
+      // istanbul ignore if
+      if (cachedResult !== undefined) {
+        return cachedResult;
+      }
+      const promisedRes = getReleaseNotesMdFileInner(project, source);
+      memCache.set(cacheKey, promisedRes);
+      return promisedRes;
+    },
+    spanOptions(project),
   );
-  const cachedResult = memCache.get<Promise<ChangeLogFile | null>>(cacheKey);
-  // istanbul ignore if
-  if (cachedResult !== undefined) {
-    return cachedResult;
-  }
-  const promisedRes = getReleaseNotesMdFileInner(project, source);
-  memCache.set(cacheKey, promisedRes);
-  return promisedRes;
 }
 
 export async function getReleaseNotesMd(
@@ -358,95 +403,112 @@ export async function getReleaseNotesMd(
   release: ChangeLogRelease,
   source: ChangeLogSource,
 ): Promise<ChangeLogNotes | null> {
-  const { baseUrl, repository, packageName } = project;
-  const version = release.version;
-  logger.trace(`getReleaseNotesMd(${repository}, ${version})`);
+  return await instrument(
+    `getReleaseNotesMd`,
+    async () => {
+      const { baseUrl, repository, packageName } = project;
+      const version = release.version;
+      logger.trace(`getReleaseNotesMd(${repository}, ${version})`);
 
-  if (shouldSkipChangelogMd(repository)) {
-    return null;
-  }
-
-  const changelog = await getReleaseNotesMdFile(project, source);
-  if (!changelog) {
-    return null;
-  }
-  const { changelogFile } = changelog;
-  const changelogMd = changelog.changelogMd.replace(
-    regEx(/\n\s*<a name="[^"]*">.*?<\/a>\n/g),
-    '\n',
-  );
-  for (const level of [1, 2, 3, 4, 5, 6, 7]) {
-    const changelogParsed = sectionize(changelogMd, level);
-    if (changelogParsed.length >= 2) {
-      for (const section of changelogParsed) {
-        try {
-          // replace brackets and parenthesis with space
-          const deParenthesizedSection = section.replace(
-            regEx(/[[\]()]/g),
-            ' ',
-          );
-          const [heading] = deParenthesizedSection.split(newlineRegex);
-          const [parenthesizedHeading] = section.split(newlineRegex);
-          const title = heading
-            .replace(regEx(/^\s*#*\s*/), '')
-            .split(' ')
-            .filter(isTruthy);
-          const body = section.replace(regEx(/.*?\n(?:-{3,}\n)?/), '').trim();
-          const notesSourceUrl = source.getNotesSourceUrl(
-            baseUrl,
-            repository,
-            changelogFile,
-          );
-          const url = source.getReleaseNotesMdAnchorUrl(
-            notesSourceUrl,
-            parenthesizedHeading,
-          );
-          // Look for version in title
-          for (const word of title) {
-            if (word.includes(version) && !isHttpUrl(word)) {
-              logger.trace({ body }, `Found release notes for v${version}`);
-              return {
-                body: await linkifyBody(project, body),
-                url,
-                notesSourceUrl,
-              };
-            }
-          }
-          // Look for version in body - useful for monorepos. First check for heading with "(yyyy-mm-dd)"
-          const releasesRegex = regEx(/(?:[0-9]{4}-[0-9]{2}-[0-9]{2})/);
-          if (packageName && heading.search(releasesRegex) !== -1) {
-            // Now check if any line contains both the package name and the version
-            // Skip Markdown link reference definitions (e.g. `[1.2.3]: https://…/compare/...`)
-            // which Keep-a-Changelog files list at the bottom and would otherwise match every version.
-            const linkRefDefRegex = regEx(/^\s*\[[^\]]+\]:\s*\S+/);
-            const hasMatchingReleaseLine = body
-              .split('\n')
-              .filter((line) => !isHttpUrl(line) && !linkRefDefRegex.test(line))
-              .map((line) => line.replace(regEx(/https?:\/\/\S+/g), ''))
-              .some(
-                (line) => line.includes(packageName) && line.includes(version),
-              );
-            if (hasMatchingReleaseLine) {
-              logger.trace({ body }, `Found release notes for v${version}`);
-              return {
-                body: await linkifyBody(project, body),
-                url,
-                notesSourceUrl,
-              };
-            }
-          }
-        } catch (err) /* istanbul ignore next */ {
-          logger.warn(
-            { file: changelogFile, err },
-            `Error parsing changelog file`,
-          );
-        }
+      if (shouldSkipChangelogMd(repository)) {
+        return null;
       }
-    }
-    logger.trace({ repository }, `No level ${level} changelogs headings found`);
-  }
-  logger.trace({ repository, version }, `No entry found in ${changelogFile}`);
-  return null;
+
+      const changelog = await getReleaseNotesMdFile(project, source);
+      if (!changelog) {
+        return null;
+      }
+      const { changelogFile } = changelog;
+      const changelogMd = changelog.changelogMd.replace(
+        regEx(/\n\s*<a name="[^"]*">.*?<\/a>\n/g),
+        '\n',
+      );
+      for (const level of [1, 2, 3, 4, 5, 6, 7]) {
+        const changelogParsed = sectionize(changelogMd, level);
+        if (changelogParsed.length >= 2) {
+          for (const section of changelogParsed) {
+            try {
+              // replace brackets and parenthesis with space
+              const deParenthesizedSection = section.replace(
+                regEx(/[[\]()]/g),
+                ' ',
+              );
+              const [heading] = deParenthesizedSection.split(newlineRegex);
+              const [parenthesizedHeading] = section.split(newlineRegex);
+              const title = heading
+                .replace(regEx(/^\s*#*\s*/), '')
+                .split(' ')
+                .filter(isTruthy);
+              const body = section
+                .replace(regEx(/.*?\n(?:-{3,}\n)?/), '')
+                .trim();
+              const notesSourceUrl = source.getNotesSourceUrl(
+                baseUrl,
+                repository,
+                changelogFile,
+              );
+              const url = source.getReleaseNotesMdAnchorUrl(
+                notesSourceUrl,
+                parenthesizedHeading,
+              );
+              // Look for version in title
+              for (const word of title) {
+                if (word.includes(version) && !isHttpUrl(word)) {
+                  logger.trace({ body }, `Found release notes for v${version}`);
+                  return {
+                    body: await linkifyBody(project, body),
+                    url,
+                    notesSourceUrl,
+                  };
+                }
+              }
+              // Look for version in body - useful for monorepos. First check for heading with "(yyyy-mm-dd)"
+              const releasesRegex = regEx(/(?:[0-9]{4}-[0-9]{2}-[0-9]{2})/);
+              if (packageName && heading.search(releasesRegex) !== -1) {
+                // Now check if any line contains both the package name and the version
+                // Skip Markdown link reference definitions (e.g. `[1.2.3]: https://…/compare/...`)
+                // which Keep-a-Changelog files list at the bottom and would otherwise match every version.
+                const linkRefDefRegex = regEx(/^\s*\[[^\]]+\]:\s*\S+/);
+                const hasMatchingReleaseLine = body
+                  .split('\n')
+                  .filter(
+                    (line) => !isHttpUrl(line) && !linkRefDefRegex.test(line),
+                  )
+                  .map((line) => line.replace(regEx(/https?:\/\/\S+/g), ''))
+                  .some(
+                    (line) =>
+                      line.includes(packageName) && line.includes(version),
+                  );
+                if (hasMatchingReleaseLine) {
+                  logger.trace({ body }, `Found release notes for v${version}`);
+                  return {
+                    body: await linkifyBody(project, body),
+                    url,
+                    notesSourceUrl,
+                  };
+                }
+              }
+            } catch (err) {
+              logger.warn(
+                { file: changelogFile, err },
+                `Error parsing changelog file`,
+              );
+            }
+          }
+        }
+        logger.trace(
+          { repository },
+          `No level ${level} changelogs headings found`,
+        );
+      }
+      logger.trace(
+        { repository, version },
+        `No entry found in ${changelogFile}`,
+      );
+      return null;
+    },
+    spanOptions(project),
+  );
 }
 
 /**
@@ -479,94 +541,96 @@ export async function addReleaseNotes(
   config: BranchUpgradeConfig,
   source: ChangeLogSource,
 ): Promise<ChangeLogResult | null> {
-  return await instrument(`addReleaseNotes`, async () => {
-    if (!input?.versions || !input.project?.type) {
-      logger.debug('Missing project or versions');
-      return input ?? null;
-    }
-    const output: ChangeLogResult = {
-      ...input,
-      versions: [],
-      hasReleaseNotes: false,
-    };
+  return await instrument(
+    `addReleaseNotes`,
+    async () => {
+      if (!input?.versions || !input.project?.type) {
+        logger.debug('Missing project or versions');
+        return input ?? null;
+      }
+      const output: ChangeLogResult = {
+        ...input,
+        versions: [],
+        hasReleaseNotes: false,
+      };
 
-    const { repository, sourceDirectory, type: projectType } = input.project;
-    const cacheNamespace: PackageCacheNamespace = `changelog-${projectType}-notes@v2`;
+      const { repository, type: projectType } = input.project;
+      const cacheNamespace: PackageCacheNamespace = `changelog-${projectType}-notes@v2`;
+      const cacheKeyPrefix = source.getNotesCacheKey(input.project);
 
-    const shouldTruncateToPlatformLimit = config.fetchChangeLogs === 'pr';
-    const maxBodyLength = shouldTruncateToPlatformLimit
-      ? platform.maxBodyLength()
-      : 0;
-    let fetchedNotesLength = 0;
+      const shouldTruncateToPlatformLimit = config.fetchChangeLogs === 'pr';
+      const maxBodyLength = shouldTruncateToPlatformLimit
+        ? platform.maxBodyLength()
+        : 0;
+      let fetchedNotesLength = 0;
 
-    for (const v of input.versions) {
-      let releaseNotes: ChangeLogNotes | null | undefined;
+      for (const v of input.versions) {
+        let releaseNotes: ChangeLogNotes | null | undefined;
 
-      if (
-        !shouldTruncateToPlatformLimit ||
-        fetchedNotesLength < maxBodyLength
-      ) {
-        const cacheKey = buildCacheKey(
-          repository,
-          sourceDirectory,
-          v.version,
-          v.gitRef,
-        );
-        releaseNotes = await packageCache.get(cacheNamespace, cacheKey);
-        if (!releaseNotes) {
-          releaseNotes = await getReleaseNotesMd(input.project, v, source);
-          releaseNotes ??= await getReleaseNotes(
-            input.project,
-            v,
-            config,
-            source,
-          );
+        if (
+          !shouldTruncateToPlatformLimit ||
+          fetchedNotesLength < maxBodyLength
+        ) {
+          const cacheKey = buildCacheKey(cacheKeyPrefix, v.version, v.gitRef);
+          releaseNotes = await packageCache.get(cacheNamespace, cacheKey);
+          if (!releaseNotes) {
+            releaseNotes = await getReleaseNotesMd(input.project, v, source);
+            if (isNullOrUndefined(releaseNotes)) {
+              releaseNotes = await getReleaseNotes(
+                input.project,
+                v,
+                config,
+                source,
+              );
+            }
 
-          // If there is no release notes, at least try to show the compare URL
-          if (!releaseNotes && v.compare.url) {
-            releaseNotes = { url: v.compare.url, notesSourceUrl: '' };
-          }
+            // If there is no release notes, at least try to show the compare URL
+            if (!releaseNotes && v.compare.url) {
+              releaseNotes = { url: v.compare.url, notesSourceUrl: '' };
+            }
 
-          // only write on a miss: writing a hit back would refresh its TTL, so a cached compare-only fallback would never be retried
-          const cacheMinutes = releaseNotesCacheMinutes(v.date);
-          await packageCache.set(
-            cacheNamespace,
-            cacheKey,
-            releaseNotes,
-            cacheMinutes,
-          );
-        }
-
-        // when we have received enough changelog content to exceed the platform's limit, we should stop trying to look up more changelog entries, as we fetch newest releases first, so the most recent changelog entries will be visible in the PR
-        if (shouldTruncateToPlatformLimit) {
-          fetchedNotesLength += releaseNotes?.body?.length ?? 0;
-          if (fetchedNotesLength >= maxBodyLength) {
-            logger.debug(
-              {
-                repository,
-                project: input.project,
-                skippingVersionFrom: v.version,
-                maxBodyLength,
-              },
-              `Already fetched enough changelogs to hit the platform PR body limit, skipping version ${v.version} and below`,
+            // only write on a miss: writing a hit back would refresh its TTL, so a cached compare-only fallback would never be retried
+            const cacheMinutes = releaseNotesCacheMinutes(v.date);
+            await packageCache.set(
+              cacheNamespace,
+              cacheKey,
+              releaseNotes,
+              cacheMinutes,
             );
           }
+
+          // when we have received enough changelog content to exceed the platform's limit, we should stop trying to look up more changelog entries, as we fetch newest releases first, so the most recent changelog entries will be visible in the PR
+          if (shouldTruncateToPlatformLimit) {
+            fetchedNotesLength += releaseNotes?.body?.length ?? 0;
+            if (fetchedNotesLength >= maxBodyLength) {
+              logger.debug(
+                {
+                  repository,
+                  project: input.project,
+                  skippingVersionFrom: v.version,
+                  maxBodyLength,
+                },
+                `Already fetched enough changelogs to hit the platform PR body limit, skipping version ${v.version} and below`,
+              );
+            }
+          }
+        } else if (v.compare.url) {
+          releaseNotes = { url: v.compare.url, notesSourceUrl: '' };
         }
-      } else if (v.compare.url) {
-        releaseNotes = { url: v.compare.url, notesSourceUrl: '' };
-      }
 
-      output.versions!.push({
-        ...v,
-        releaseNotes: releaseNotes!,
-      });
+        output.versions!.push({
+          ...v,
+          releaseNotes: releaseNotes!,
+        });
 
-      if (releaseNotes) {
-        output.hasReleaseNotes = true;
+        if (releaseNotes) {
+          output.hasReleaseNotes = true;
+        }
       }
-    }
-    return output;
-  });
+      return output;
+    },
+    spanOptions(input?.project),
+  );
 }
 
 /**
@@ -587,7 +651,7 @@ async function linkifyBody(
       return await linkify(body, {
         repository: `${baseUrl}${repository}`,
       });
-    } catch (err) /* istanbul ignore next */ {
+    } catch (err) {
       logger.warn({ body, err }, 'linkify error');
     }
   }

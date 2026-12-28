@@ -695,7 +695,39 @@ describe('modules/manager/github-actions/extract', () => {
         versioning: 'github-actions',
         replaceString:
           'actions/cache/restore@b7e8d49f17405cc70c1c120101943203c98d3a4b # ratchet:actions/cache/restore@v4',
+        autoReplaceStringTemplate:
+          '{{depName}}/restore@{{#if newDigest}}{{newDigest}}{{#if newValue}} # ratchet:actions/cache/restore@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
       });
+    });
+
+    it('keeps ratchet comment prefix in autoReplaceStringTemplate', async () => {
+      const res = await extractPackageFile(
+        codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: "actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4
+                - uses: actions/checkout@689fcce700ae7ffc576f2b029b51b2ffb66d3abd # v4.1.0
+        `,
+        'workflow.yml',
+      );
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'actions/setup-java',
+          currentValue: 'v4',
+          currentDigest: '387ac29b308b003ca37ba93a6cab5eb57c8f5f93',
+          replaceString:
+            '"actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4',
+          autoReplaceStringTemplate:
+            '"{{depName}}@{{#if newDigest}}{{newDigest}}"{{#if newValue}} # ratchet:actions/setup-java@{{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}"{{/unless}}',
+        },
+        {
+          depName: 'actions/checkout',
+          currentValue: 'v4.1.0',
+          autoReplaceStringTemplate:
+            '{{depName}}@{{#if newDigest}}{{newDigest}}{{#if newValue}} # {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}',
+        },
+      ]);
     });
 
     it('extracts a reusable workflow call as a workflow', async () => {
@@ -5632,6 +5664,161 @@ describe('modules/manager/github-actions/extract', () => {
       },
       expected: [],
     },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6.14' },
+      },
+      expected: [
+        {
+          currentValue: '0.6.14',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      // installs the latest `0.6.x`
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack@0.6' },
+      },
+      expected: [
+        {
+          currentValue: '0.6',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'wasmtime@46.0.0' },
+      },
+      expected: [
+        {
+          currentValue: '46.0.0',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'shellcheck@0.10.0' },
+      },
+      expected: [
+        {
+          currentValue: '0.10.0',
+          datasource: 'github-releases',
+          depName: 'shellcheck',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'koalaman/shellcheck',
+        },
+      ],
+    },
+    {
+      // no crate of this name, so not the crates.io fallback
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'yq@4.54.1' },
+      },
+      expected: [
+        {
+          currentValue: '4.54.1',
+          datasource: 'github-releases',
+          depName: 'yq',
+          depType: 'uses-with',
+          extractVersion: '^v(?<version>.+)$',
+          packageName: 'mikefarah/yq',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'rust@1.90.0 + rustfmt' },
+      },
+      expected: [
+        {
+          currentValue: '1.90.0',
+          datasource: 'rust-version',
+          depName: 'rust',
+          depType: 'uses-with',
+          packageName: 'rust',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-hack, wasmtime@46.0.1' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-hack',
+          depType: 'uses-with',
+          packageName: 'cargo-hack',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '46.0.1',
+          datasource: 'crate',
+          depName: 'wasmtime',
+          depType: 'uses-with',
+          packageName: 'wasmtime-cli',
+          versioning: 'semver-partial',
+        },
+      ],
+    },
+    {
+      step: {
+        uses: 'taiki-e/install-action@v2.87.27',
+        with: { tool: 'cargo-nextest@latest\nbiome@2.3.10\n' },
+      },
+      expected: [
+        {
+          skipStage: 'extract',
+          skipReason: 'unspecified-version',
+          datasource: 'crate',
+          depName: 'cargo-nextest',
+          depType: 'uses-with',
+          packageName: 'cargo-nextest',
+          versioning: 'semver-partial',
+        },
+        {
+          currentValue: '2.3.10',
+          datasource: 'github-releases',
+          depName: 'biome',
+          depType: 'uses-with',
+          extractVersion: '^(?:@biomejs/biome@|cli/v)(?<version>.+)$',
+          packageName: 'biomejs/biome',
+        },
+      ],
+    },
+    {
+      // the `@<tool>` shorthand ref has no `tool` input to extract
+      step: {
+        uses: 'taiki-e/install-action@cargo-hack',
+        with: {},
+      },
+      expected: [],
+    },
   ])('extract from $step.uses', async ({ step, expected }) => {
     const yamlContent = yaml.dump({ jobs: { build: { steps: [step] } } });
 
@@ -5643,7 +5830,7 @@ describe('modules/manager/github-actions/extract', () => {
 
   describe('actions.lock', () => {
     beforeEach(() => {
-      // the lock file is read through the memory cache, which production initialises per repository
+      // the lock file is read through the memory cache, which production initializes per repository
       memCache.init();
     });
 
