@@ -1,16 +1,10 @@
 import { isString } from '@sindresorhus/is';
 import type { Document } from 'yaml';
-import {
-  CST,
-  isAlias,
-  isCollection,
-  isPair,
-  isScalar,
-  parseDocument,
-} from 'yaml';
+import { CST, isCollection, isPair, isScalar, parseDocument } from 'yaml';
 import { logger } from '../../../../../logger/index.ts';
 import type { UpdateDependencyConfig } from '../../../types.ts';
 import { pnpmWorkspaceOverrides } from '../../dep-types.ts';
+import { getReferencedCatalog } from '../../extract/common/catalogs.ts';
 import { PnpmWorkspaceFile } from '../../schema.ts';
 import { getNewGitValue, getNewNpmAliasValue } from './common.ts';
 
@@ -74,14 +68,11 @@ export function updatePnpmWorkspaceDependency({
     oldVersion = parsedContents.overrides?.[depName!];
   }
 
-  let { newName } = upgrade;
-  if (isCatalogUpdate && newName && upgrade.replacementApproach === 'alias') {
-    newValue = `npm:${newName}@${upgrade.newValue}`;
-    newName = undefined;
-  }
-
-  const isCatalogRename = !!isCatalogUpdate && !!newName && newName !== depName;
-  if (oldVersion === newValue && !isCatalogRename) {
+  // A catalog entry and its references have to get the new name even if the value stays the same
+  const isPlainOverride =
+    depType === pnpmWorkspaceOverrides && !getReferencedCatalog(newValue);
+  const newName = isPlainOverride ? undefined : upgrade.newName;
+  if (oldVersion === newValue && (newName ?? depName) === depName) {
     logger.trace('Version is already updated');
     return fileContent;
   }
@@ -95,46 +86,6 @@ export function updatePnpmWorkspaceDependency({
       })
     : ['overrides', depName!];
 
-  return changeWorkspaceFile(fileContent, document, path, {
-    newValue,
-    newName,
-    // a second entry with the same name would make the file invalid
-    dropIfExists: isCatalogRename,
-  });
-}
-
-/**
- * Changes the name and/or the value of an override in a `pnpm-workspace.yaml`, or removes it if `newName` exists already.
- * Returns `null` if it cannot be changed.
- */
-export function changePnpmWorkspaceOverride(
-  fileContent: string,
-  name: string,
-  change: { newName: string; newValue?: string },
-): string | null {
-  const document = parseDocument(fileContent, { keepSourceTokens: true });
-  return changeWorkspaceFile(fileContent, document, ['overrides', name], {
-    ...change,
-    dropIfExists: change.newName !== name,
-    followAliases: true,
-  });
-}
-
-interface EntryChange {
-  newName?: string;
-  newValue?: string;
-  /** Removes the entry if another one is named `newName` */
-  dropIfExists?: boolean;
-  /** Changes the entry of an aliased map where it is defined, and replaces an aliased value */
-  followAliases?: boolean;
-}
-
-function changeWorkspaceFile(
-  fileContent: string,
-  document: Document,
-  path: string[],
-  change: EntryChange,
-): string | null {
   /* v8 ignore if -- this should not happen in practice, but we must satisfy the types */
   if (!document.contents?.srcToken) {
     return null;
@@ -148,7 +99,10 @@ function changeWorkspaceFile(
     mapToken.offset + CST.stringify(mapToken).length,
   );
 
-  const modifiedDocument = changeDependencyIn(document, path, change);
+  const modifiedDocument = changeDependencyIn(document, path, {
+    newValue: oldVersion === newValue ? undefined : newValue,
+    newName: upgrade.newName,
+  });
 
   if (!modifiedDocument) {
     // Case where we are explicitly unable to substitute the key/value, for
@@ -166,15 +120,12 @@ function changeWorkspaceFile(
 function changeDependencyIn(
   document: Document,
   path: string[],
-  { newName, newValue, dropIfExists, followAliases }: EntryChange,
+  { newName, newValue }: { newName?: string; newValue?: string },
 ): Document | null {
   const parentPath = path.slice(0, -1);
   const relevantItemKey = path.at(-1);
 
-  let parentNode = document.getIn(parentPath);
-  if (followAliases && isAlias(parentNode)) {
-    parentNode = parentNode.resolve(document);
-  }
+  const parentNode = document.getIn(parentPath);
 
   if (!parentNode || !isCollection(parentNode)) {
     return null;
@@ -189,18 +140,6 @@ function changeDependencyIn(
     return null;
   }
 
-  if (dropIfExists && newName && parentNode.has(newName)) {
-    if (isScalar(relevantNode.value) && relevantNode.value.anchor) {
-      // an alias can reference the value
-      return null;
-    }
-    /* v8 ignore if -- a parsed map always has the source tokens of its items */
-    if (!removeItem(parentNode.srcToken, relevantNode.srcToken)) {
-      return null;
-    }
-    return document;
-  }
-
   if (newName) {
     /* v8 ignore if -- the try..catch block above already throws if a key is an alias */
     if (!CST.isScalar(relevantNode.srcToken?.key)) {
@@ -209,51 +148,19 @@ function changeDependencyIn(
     CST.setScalarValue(relevantNode.srcToken.key, newName);
   }
 
-  // v8 ignore else -- TODO: add test #40625
   if (newValue) {
     // We only support scalar values when substituting. This explicitly avoids
     // substituting aliases, since those can be resolved from a shared location,
     // and replacing either the referrent anchor or the alias would be wrong in
     // the general case. We leave this up to the user, e.g. via a Regex custom
     // manager.
-    // With `followAliases`, only this use of the alias is replaced.
-    const valueToken = relevantNode.srcToken?.value;
-    const canReplaceAlias = followAliases && isAlias(relevantNode.value);
-    const canReplace = CST.isScalar(valueToken) || canReplaceAlias;
-    if (!valueToken || !canReplace) {
+    if (!CST.isScalar(relevantNode.srcToken?.value)) {
       return null;
     }
-    CST.setScalarValue(valueToken, newValue);
+    CST.setScalarValue(relevantNode.srcToken.value, newValue);
   }
 
   return document;
-}
-
-/**
- * Removes `item` from the source tokens of a map.
- */
-function removeItem(
-  map: CST.Token | undefined,
-  item: CST.CollectionItem | undefined,
-): boolean {
-  /* v8 ignore if -- a parsed map always has the source tokens of its items */
-  if (!map || !('items' in map) || !item) {
-    return false;
-  }
-  const items: CST.CollectionItem[] = map.items;
-  const index = items.indexOf(item);
-  items.splice(index, 1);
-  if (index === 0) {
-    // the first item has no comma or indentation
-    const { start } = items[0];
-    while (start[0]?.type === 'space' || start[0]?.type === 'comma') {
-      start.shift();
-    }
-    if (item.start[0]?.type === 'space') {
-      start.unshift(item.start[0]);
-    }
-  }
-  return true;
 }
 
 function getDepPath({

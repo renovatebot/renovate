@@ -425,17 +425,9 @@ export async function processBranch(
       config.artifactNotices = coerceArray(config.artifactNotices).concat(
         coerceArray(additionalFiles.artifactNotices),
       );
-      // the additional files are based on the earlier artifacts, so keep only their latest change
-      const additionalPaths = new Set(
-        additionalFiles.updatedArtifacts.map((file) => file.path),
+      config.updatedArtifacts = coerceArray(config.updatedArtifacts).concat(
+        additionalFiles.updatedArtifacts,
       );
-      config.updatedArtifacts = coerceArray(config.updatedArtifacts)
-        .filter((file) => !additionalPaths.has(file.path))
-        .concat(additionalFiles.updatedArtifacts);
-      // otherwise `bumpVersions` would change the package file, which the artifact replaces in the commit
-      config.updatedPackageFiles = coerceArray(
-        config.updatedPackageFiles,
-      ).filter((file) => !additionalPaths.has(file.path));
       // `gh actions-lock` rewrites the whole lockfile from the workflows on disk, so like the lock files above it runs once here, after every updated package file has been written, rather than per package file.
       const actionsLockfile = await updateActionsLockfile(
         config,

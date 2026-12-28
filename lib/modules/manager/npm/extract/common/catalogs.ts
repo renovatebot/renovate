@@ -13,6 +13,20 @@ export const YARN_CATALOG_DEPENDENCY = 'yarn.catalog';
 function getCatalogDepType(name: string, npmManager: 'pnpm' | 'yarn'): string {
   return `${npmManager === 'pnpm' ? PNPM_CATALOG_DEPENDENCY : YARN_CATALOG_DEPENDENCY}.${name}`;
 }
+
+/**
+ * Returns the name of the catalog which a `catalog:` value references.
+ */
+export function getReferencedCatalog(
+  value: string | null | undefined,
+): string | undefined {
+  const protocol = 'catalog:';
+  if (!value?.startsWith(protocol)) {
+    return undefined;
+  }
+  return value.slice(protocol.length).trim() || 'default';
+}
+
 export function extractCatalogDeps(
   catalogs: Catalog[],
   npmManager: 'pnpm' | 'yarn' = 'pnpm',

@@ -8,6 +8,7 @@ import {
   isDevEnginesDepType,
   pnpmWorkspaceOverrides,
 } from '../../dep-types.ts';
+import { getReferencedCatalog } from '../../extract/common/catalogs.ts';
 import type {
   DependenciesMeta,
   NpmPackage,
@@ -48,7 +49,14 @@ function replaceAsString(
   if (depType === 'packageManager') {
     parsedContents[depType] = newValue;
   } else if (depType === 'pnpm.overrides') {
-    parsedContents.pnpm!.overrides![depName] = newValue;
+    const overrides = parsedContents.pnpm!.overrides!;
+    if (depName === oldValue && getReferencedCatalog(overrides[depName])) {
+      // The old value is the name of an override which references a catalog
+      overrides[newValue] = overrides[depName];
+      delete overrides[depName];
+    } else {
+      overrides[depName] = newValue;
+    }
   } else if (depName === oldValue) {
     // The old value is the name of the dependency itself
     delete Object.assign(parsedContents[depType]!, {

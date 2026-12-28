@@ -664,7 +664,6 @@ export interface PostUpdateConfig<T = unknown>
   // TODO: remove null
   constraints?: Partial<Record<ConstraintName, string>> | null;
   updatedPackageFiles?: FileChange[];
-  updatedArtifacts?: FileChange[];
   postUpdateOptions?: string[];
   skipArtifactsUpdate?: boolean;
   skipInstalls?: boolean | null;
