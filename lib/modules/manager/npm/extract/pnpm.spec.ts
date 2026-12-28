@@ -14,6 +14,7 @@ import {
   getConstraintFromLockFile,
   getPnpmLock,
   resolveRegistryUrl,
+  setPnpmWorkspaceFile,
 } from './pnpm.ts';
 
 vi.mock('../../../../util/fs/index.ts');
@@ -280,6 +281,44 @@ describe('modules/manager/npm/extract/pnpm', () => {
             packageFile.packageFile === 'not-matching/b/package.json',
         )?.managerData.pnpmLockFile,
       ).toBeUndefined();
+    });
+  });
+
+  describe('.setPnpmWorkspaceFile()', () => {
+    beforeEach(async () => {
+      const realFs = await vi.importActual<typeof fs>(
+        '../../../../util/fs/index.ts',
+      );
+      fs.getParentDir.mockImplementation(realFs.getParentDir);
+      fs.readLocalFile.mockImplementation(realFs.readLocalFile);
+    });
+
+    it('sets the workspace file for the root and the packages of a workspace with catalogs', async () => {
+      const packageFiles: PackageFile<NpmManagerData>[] = [
+        {
+          packageFile: 'pnpm-workspace.yaml',
+          deps: [{ depName: 'foo', depType: 'pnpm.catalog.default' }],
+        },
+        { packageFile: 'package.json', deps: [] },
+        {
+          packageFile: 'nested-packages/group/a/package.json',
+          deps: [],
+          managerData: { packageJsonName: '@demo/nested-group-a' },
+        },
+        { packageFile: 'not-matching/b/package.json', deps: [] },
+      ];
+
+      await setPnpmWorkspaceFile(packageFiles);
+
+      expect(packageFiles.map(({ managerData }) => managerData)).toEqual([
+        undefined,
+        { pnpmWorkspaceFile: 'pnpm-workspace.yaml' },
+        {
+          packageJsonName: '@demo/nested-group-a',
+          pnpmWorkspaceFile: 'pnpm-workspace.yaml',
+        },
+        undefined,
+      ]);
     });
   });
 
