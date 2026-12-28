@@ -306,6 +306,28 @@ To make use of this authentication mechanism, specify the username as `AWS`:
 }
 ```
 
+##### Using the AWS SDK credential chain (self-hosted only)
+
+If you do _not_ provide a username and password for an ECR registry, Renovate uses the [AWS SDK's default credential provider chain](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html) to request an ECR authorization token.
+You do not need a `hostRules` entry for the registry.
+Read [Calling AWS Services from Renovate](calling-aws-services.md) to learn more about configuring the AWS SDK.
+
+For example, Renovate can use credentials from:
+
+- The `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` environment variables. The [`aws-actions/configure-aws-credentials`](https://github.com/aws-actions/configure-aws-credentials) action sets these when you use [GitHub Actions OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+- A web identity token (`AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`), which is how [IAM roles for service accounts (IRSA)](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html) works on Amazon EKS
+- The container credentials endpoint, which is how [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) and Amazon ECS task roles work
+- An Amazon EC2 instance role
+
+If you run Renovate in a container, make sure that the container can access the credentials, for example by passing the environment variables to it.
+
+The AWS identity needs these permissions:
+
+- `ecr:GetAuthorizationToken`, on all resources (`*`)
+- `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer` and `ecr:ListImages`, on the repositories that Renovate looks up
+
+This does not work with the Mend-hosted apps, because they do not have access to your AWS credentials.
+
 #### Google Container Registry / Google Artifact Registry
 
 ##### Using Workload Identity
