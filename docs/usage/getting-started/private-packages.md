@@ -641,7 +641,7 @@ The path of the URL depends on the package type:
 
 ### Mend-hosted apps
 
-The Mend-hosted apps can not request a CodeArtifact token for you.
+The Mend-hosted apps cannot request a CodeArtifact token for you.
 You must store the token as a secret, reference it in your `hostRules`, and replace the secret before the token expires.
 Read [Using secrets with Mend cloud apps](../mend-hosted/credentials.md) to learn more.
 
