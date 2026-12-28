@@ -76,7 +76,7 @@ export async function withCatalogReferences(
     workspaceFiles[packageFile!] = await getWorkspaceFiles(packageFile!);
   }
 
-  const upgrades = [...config.upgrades];
+  const references: BranchUpgradeConfig[] = [];
   const packageFiles = coerceArray(
     config.packageFiles?.npm,
   ) as PackageFile<NpmManagerData>[];
@@ -96,7 +96,7 @@ export async function withCatalogReferences(
         referenceDepTypes.includes(depType!) &&
         !replacementAlreadyExists(deps, dep, newName)
       ) {
-        upgrades.push({
+        references.push({
           manager: 'npm',
           branchName: config.branchName,
           packageFile,
@@ -110,9 +110,6 @@ export async function withCatalogReferences(
     }
   }
 
-  // The update of a dependency also changes its entry in `resolutions`, so the updates which look up that entry by its old name have to come first.
-  return [
-    ...upgrades.filter(({ depType }) => depType === 'resolutions'),
-    ...upgrades.filter(({ depType }) => depType !== 'resolutions'),
-  ];
+  // The upgrade of a dependency also renames its entry in `resolutions`, so the references have to be looked up by their old name before that.
+  return [...references, ...config.upgrades];
 }

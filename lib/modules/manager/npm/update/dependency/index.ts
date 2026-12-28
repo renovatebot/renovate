@@ -332,7 +332,8 @@ export function updateDependency({
       return fileContent;
     }
 
-    if (parsedContents?.resolutions) {
+    // An entry which references a catalog has its own upgrade
+    if (parsedContents?.resolutions && !getReferencedCatalog(newValue)) {
       let depKey: string | undefined;
       if (parsedContents.resolutions[depName]) {
         depKey = depName;
