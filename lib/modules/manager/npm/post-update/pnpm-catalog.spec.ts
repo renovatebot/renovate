@@ -344,6 +344,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
             overrides:
               foo: 'catalog:' # comment
               foo@>=1: catalog:default
+              'foo@2 ': 'catalog:'
               foo@<2.0.0-foo.1: 'catalog:'
               parent>foo: 'catalog:'
               foo>child: 'catalog:'
@@ -368,6 +369,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
             overrides:
               bar: 'catalog:' # comment
               bar@>=1: catalog:default
+              'bar@2': 'catalog:'
               bar@<2.0.0-foo.1: 'catalog:'
               parent>bar: 'catalog:'
               foo>child: 'catalog:'
@@ -448,8 +450,10 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     });
 
     it.each`
-      description                  | content                                                             | expected
-      ${'renames an escaped name'} | ${String.raw`{"dependencies":{"a":"1.0.0","f\u006fo":"catalog:"}}`} | ${'{"dependencies":{"a":"1.0.0","bar":"catalog:"}}'}
+      description                                          | content                                                             | expected
+      ${'renames an escaped name'}                         | ${String.raw`{"dependencies":{"a":"1.0.0","f\u006fo":"catalog:"}}`} | ${'{"dependencies":{"a":"1.0.0","bar":"catalog:"}}'}
+      ${'renames a reference with whitespace'}             | ${'{"dependencies":{"foo":"catalog: "}}'}                           | ${'{"dependencies":{"bar":"catalog: "}}'}
+      ${'renames a named default catalog with whitespace'} | ${'{"dependencies":{"foo":"catalog: default"}}'}                    | ${'{"dependencies":{"bar":"catalog: default"}}'}
     `('$description', async ({ content, expected }) => {
       fs.readLocalFile.mockResolvedValue(content);
 

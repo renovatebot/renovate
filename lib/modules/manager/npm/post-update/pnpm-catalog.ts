@@ -47,10 +47,11 @@ interface ReferenceChange {
 }
 
 function referencesCatalog(value: unknown, catalogName: string): boolean {
-  if (value === `catalog:${catalogName}`) {
-    return true;
-  }
-  return catalogName === 'default' && value === 'catalog:';
+  return (
+    isString(value) &&
+    value.startsWith('catalog:') &&
+    (value.slice('catalog:'.length).trim() || 'default') === catalogName
+  );
 }
 
 /**
@@ -61,9 +62,10 @@ function renameKey(
   key: string,
   { depName, newName }: CatalogRename,
 ): string | null {
+  const selector = key.trim();
   let targetPkg: ReturnType<typeof parsePkgAndParentSelector>['targetPkg'];
   try {
-    ({ targetPkg } = parsePkgAndParentSelector(key));
+    ({ targetPkg } = parsePkgAndParentSelector(selector));
   } catch {
     // not a valid pnpm selector
     return null;
@@ -74,7 +76,10 @@ function renameKey(
   // the target is at the end of the key, after its parent
   const range =
     targetPkg.bareSpecifier === undefined ? '' : `@${targetPkg.bareSpecifier}`;
-  const parent = key.slice(0, key.length - depName.length - range.length);
+  const parent = selector.slice(
+    0,
+    selector.length - depName.length - range.length,
+  );
   return `${parent}${newName}${range}`;
 }
 
