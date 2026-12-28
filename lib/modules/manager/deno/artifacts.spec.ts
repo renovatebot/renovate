@@ -336,6 +336,74 @@ describe('modules/manager/deno/artifacts', () => {
       return JSON.stringify({ version: '5', specifiers });
     }
 
+    it.each([
+      '2.9.2',
+      '^2.9.0',
+      '>=2.0.0 <3.0.0',
+      '2.9.2 || 2.9.3',
+      '2.9.3-rc.1',
+      '*',
+      'not-a-range',
+    ])('uses plain install for Deno constraint %s', async (deno) => {
+      const before = Buffer.from(lock({ 'npm:picocolors@1': '1.0.0' }));
+      fs.readLocalFile
+        .mockResolvedValueOnce(before as never)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(before as never);
+      const commands = mockExecAll();
+
+      const result = await updateArtifacts({
+        ...update,
+        config: { constraints: { deno } },
+      });
+
+      expect(commands).toMatchObject([{ cmd: 'deno install --frozen=false' }]);
+      expect(fs.writeLocalFile).not.toHaveBeenCalledWith(
+        'deno.lock',
+        expect.anything(),
+      );
+      expect(result).toBeNull();
+    });
+
+    it.each(['2.9.3', '^2.9.3', '>=2.9.3 <3.0.0', 'latest'])(
+      'updates the lock for supported Deno constraint %s',
+      async (deno) => {
+        const before = Buffer.from(lock({ 'npm:picocolors@1': '1.0.0' }));
+        const resolved = lock({ 'npm:picocolors@1': '1.1.0' });
+        const generated = lock({
+          'npm:picocolors@1': '1.1.0',
+          'npm:picocolors@1.1.0': '1.1.0',
+        });
+        fs.readLocalFile
+          .mockResolvedValueOnce(before as never)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(generated)
+          .mockResolvedValueOnce(Buffer.from(resolved) as never);
+        const commands = mockExecAll();
+
+        const result = await updateArtifacts({
+          ...update,
+          config: { constraints: { deno } },
+        });
+
+        expect(commands).toMatchObject([
+          {
+            cmd: 'deno install --frozen=false --no-save --lockfile-only npm:picocolors@1.1.0',
+          },
+        ]);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith('deno.lock', resolved);
+        expect(result).toEqual([
+          {
+            file: {
+              path: 'deno.lock',
+              type: 'addition',
+              contents: Buffer.from(resolved),
+            },
+          },
+        ]);
+      },
+    );
+
     it('updates the original range and removes only newly added exact roots', async () => {
       const existing = { 'npm:@scope/pkg@2.1.1': '2.1.1' };
       const before = lock({

@@ -123,13 +123,14 @@ export async function updateArtifacts(
           importMapReferrerDep?.managerData?.importMapReferrer ??
           packageFileName;
 
+        const constraint = await resolveToolConstraint(config, 'deno');
         const execOptions: ExecOptions = {
           cwdFile,
           docker: {},
           toolConstraints: [
             {
               toolName: 'deno',
-              constraint: await resolveToolConstraint(config, 'deno'),
+              constraint,
             },
           ],
         };
@@ -181,7 +182,14 @@ export async function updateArtifacts(
                 dep.depName &&
                 dep.newVersion,
             );
-            if (!lockUpdates.length) {
+            // Deno before 2.9.3 does not support --no-save.
+            if (
+              !lockUpdates.length ||
+              (constraint &&
+                constraint !== 'latest' &&
+                (!semver.validRange(constraint) ||
+                  !semver.subset(constraint, '>=2.9.3')))
+            ) {
               return exec(command, execOptions);
             }
 
