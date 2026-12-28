@@ -57,6 +57,10 @@ const files: Record<string, string> = {
   'other/package.json': otherWorkspacePackageJson,
 };
 
+const workspaceFiles: Record<string, string> = {
+  'other/package.json': 'other/pnpm-workspace.yaml',
+};
+
 const packageFiles: AdditionalPackageFiles = {
   npm: [
     {
@@ -126,7 +130,6 @@ const packageFiles: AdditionalPackageFiles = {
         },
       ],
     },
-    { packageFile: 'no-lock/package.json' },
     { packageFile: 'no-deps/package.json', managerData: { pnpmLockFile } },
   ],
 };
@@ -162,6 +165,9 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
   beforeEach(() => {
     fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
       Promise.resolve(files[fileName] ?? null),
+    );
+    fs.findLocalSiblingOrParent.mockImplementation((fileName) =>
+      Promise.resolve(workspaceFiles[fileName] ?? 'pnpm-workspace.yaml'),
     );
   });
 
@@ -234,6 +240,218 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       expect(fs.readLocalFile).not.toHaveBeenCalledWith('package.json', 'utf8');
     });
 
+    it('prefers the artifact content of a package.json updated in the same branch', async () => {
+      const config = getConfig([catalogReplacement('pnpm.catalog.default')]);
+      const updatedContent = codeBlock`
+        {
+          "packageManager": "pnpm@10.20.0",
+          "devDependencies": {
+            "@tsconfig/node24": "catalog:"
+          }
+        }
+      `;
+      config.updatedPackageFiles!.push({
+        type: 'addition',
+        path: 'package.json',
+        contents: updatedContent,
+      });
+      config.updatedArtifacts = [
+        {
+          type: 'addition',
+          path: 'package.json',
+          contents: updatedContent.replace('10.20.0', '10.20.0+sha512.abc'),
+        },
+        { type: 'deletion', path: 'packages/app/package.json' },
+      ];
+
+      const res = await renamePnpmCatalogReferences(config, packageFiles);
+
+      expect(res[0]).toEqual({
+        type: 'addition',
+        path: 'package.json',
+        contents: codeBlock`
+          {
+            "packageManager": "pnpm@10.20.0+sha512.abc",
+            "devDependencies": {
+              "@tsconfig/node26": "catalog:"
+            }
+          }
+        `,
+      });
+    });
+
+    it.each`
+      description                                                        | getLockFile
+      ${'without a lock file'}                                           | ${() => undefined}
+      ${'with a lock file per package (sharedWorkspaceLockfile: false)'} | ${(packageFile: string) => packageFile.replace('package.json', 'pnpm-lock.yaml')}
+    `(
+      'renames the references of a workspace $description',
+      async ({ getLockFile }) => {
+        const res = await renamePnpmCatalogReferences(
+          getConfig([
+            catalogReplacement('pnpm.catalog.default', {
+              managerData: { pnpmLockFile: undefined },
+            }),
+          ]),
+          {
+            npm: packageFiles.npm!.map((file) => ({
+              ...file,
+              managerData: {
+                pnpmLockFile: file.packageFile!.endsWith('package.json')
+                  ? getLockFile(file.packageFile)
+                  : undefined,
+              },
+            })),
+          },
+        );
+
+        expect(res.map(({ path }) => path)).toEqual([
+          'package.json',
+          'packages/app/package.json',
+        ]);
+      },
+    );
+
+    it('renames the overrides in the pnpm-workspace.yaml', async () => {
+      const config = getConfig([
+        catalogReplacement('pnpm.catalog.default', {
+          depName: 'foo',
+          newName: 'bar',
+        }),
+      ]);
+      config.updatedPackageFiles = [
+        {
+          type: 'addition',
+          path: 'pnpm-workspace.yaml',
+          contents: codeBlock`
+            catalog:
+              bar: 2.0.0
+
+            overrides:
+              foo: 'catalog:' # comment
+              foo@>=1: catalog:default
+              parent>foo: 'catalog:'
+              foo>child: 'catalog:'
+              food: 'catalog:'
+          `,
+        },
+      ];
+
+      const res = await renamePnpmCatalogReferences(config, {
+        npm: [
+          {
+            packageFile: 'pnpm-workspace.yaml',
+            deps: [
+              ['foo', 'catalog:'],
+              ['foo@>=1', 'catalog:default'],
+              ['parent>foo', 'catalog:'],
+              ['foo>child', 'catalog:'],
+              ['food', 'catalog:'],
+            ].map(([depName, currentValue]) => ({
+              depName,
+              depType: 'pnpm-workspace.overrides',
+              currentValue,
+            })),
+          },
+        ],
+      });
+
+      expect(res).toEqual([
+        {
+          type: 'addition',
+          path: 'pnpm-workspace.yaml',
+          contents: codeBlock`
+            catalog:
+              bar: 2.0.0
+
+            overrides:
+              bar: 'catalog:' # comment
+              bar@>=1: catalog:default
+              parent>bar: 'catalog:'
+              foo>child: 'catalog:'
+              food: 'catalog:'
+          `,
+        },
+      ]);
+    });
+
+    it('renames the overrides in a package.json', async () => {
+      fs.readLocalFile.mockResolvedValue(codeBlock`
+        {
+          "resolutions": {
+            "foo": "catalog:",
+            "foo@1": "catalog:"
+          },
+          "pnpm": {
+            "overrides": {
+              "foo": "catalog:",
+              "parent>foo": "catalog:"
+            }
+          }
+        }
+      `);
+
+      const res = await renamePnpmCatalogReferences(
+        getConfig([
+          catalogReplacement('pnpm.catalog.default', {
+            depName: 'foo',
+            newName: 'bar',
+          }),
+        ]),
+        {
+          npm: [
+            {
+              packageFile: 'package.json',
+              deps: [
+                {
+                  depName: 'foo',
+                  depType: 'resolutions',
+                  currentValue: 'catalog:',
+                },
+                {
+                  depName: 'foo',
+                  depType: 'resolutions',
+                  currentValue: 'catalog:',
+                  managerData: { key: 'foo@1' },
+                },
+                {
+                  depName: 'foo',
+                  depType: 'pnpm.overrides',
+                  currentValue: 'catalog:',
+                },
+                {
+                  depName: 'parent>foo',
+                  depType: 'pnpm.overrides',
+                  currentValue: 'catalog:',
+                },
+              ],
+            },
+          ],
+        },
+      );
+
+      expect(res).toEqual([
+        {
+          type: 'addition',
+          path: 'package.json',
+          contents: codeBlock`
+            {
+              "resolutions": {
+                "bar": "catalog:",
+                "bar@1": "catalog:"
+              },
+              "pnpm": {
+                "overrides": {
+                  "bar": "catalog:",
+                  "parent>bar": "catalog:"
+                }
+              }
+            }
+          `,
+        },
+      ]);
+    });
+
     it('renames the references of a named catalog', async () => {
       const res = await renamePnpmCatalogReferences(
         getConfig([catalogReplacement('pnpm.catalog.tools')]),
@@ -287,15 +505,14 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     });
 
     it.each`
-      description                                    | upgrade
-      ${'a version update of a catalog entry'}       | ${catalogReplacement('pnpm.catalog.default', { newName: undefined, updateType: 'major' })}
-      ${'a replacement keeping the name'}            | ${catalogReplacement('pnpm.catalog.default', { newName: '@tsconfig/node24' })}
-      ${'a replacement of a package.json dep'}       | ${catalogReplacement('devDependencies', { packageFile: 'package.json' })}
-      ${'a catalog entry which was not updated'}     | ${catalogReplacement('pnpm.catalog.default', { packageFile: 'other/pnpm-workspace.yaml' })}
-      ${'a catalog entry without package file'}      | ${catalogReplacement('pnpm.catalog.default', { packageFile: undefined })}
-      ${'a catalog entry without depName'}           | ${catalogReplacement('pnpm.catalog.default', { depName: undefined })}
-      ${'a workspace without pnpm lock file'}        | ${catalogReplacement('pnpm.catalog.default', { managerData: {} })}
-      ${'an upgrade without depType or managerData'} | ${{ depName: 'foo', newName: 'bar' }}
+      description                                | upgrade
+      ${'a version update of a catalog entry'}   | ${catalogReplacement('pnpm.catalog.default', { newName: undefined, updateType: 'major' })}
+      ${'a replacement keeping the name'}        | ${catalogReplacement('pnpm.catalog.default', { newName: '@tsconfig/node24' })}
+      ${'a replacement of a package.json dep'}   | ${catalogReplacement('devDependencies', { packageFile: 'package.json' })}
+      ${'a catalog entry which was not updated'} | ${catalogReplacement('pnpm.catalog.default', { packageFile: 'other/pnpm-workspace.yaml' })}
+      ${'a catalog entry without package file'}  | ${catalogReplacement('pnpm.catalog.default', { packageFile: undefined })}
+      ${'a catalog entry without depName'}       | ${catalogReplacement('pnpm.catalog.default', { depName: undefined })}
+      ${'an upgrade without depType'}            | ${{ depName: 'foo', newName: 'bar' }}
     `('does nothing for $description', async ({ upgrade }) => {
       const res = await renamePnpmCatalogReferences(
         getConfig([upgrade]),

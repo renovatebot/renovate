@@ -3853,6 +3853,39 @@ describe('workers/repository/update/branch/index', () => {
       );
     });
 
+    it('keeps only the latest change of a file updated by both artifact steps', async () => {
+      const otherFile: FileChange = {
+        type: 'addition',
+        path: 'other',
+        contents: 'other',
+      };
+      const renamedFile: FileChange = {
+        type: 'addition',
+        path: 'package.json',
+        contents: 'hash and renamed reference',
+      };
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+          artifactErrors: [],
+          updatedArtifacts: [
+            { type: 'addition', path: 'package.json', contents: 'hash only' },
+            otherFile,
+          ],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [renamedFile],
+      });
+
+      await branchWorker.processBranch(config);
+
+      expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedArtifacts: [otherFile, renamedFile] }),
+      );
+    });
+
     it('merges GitHub Actions lockfile artifacts into the commit', async () => {
       const lockFile = partial<FileChange>({
         type: 'addition',

@@ -1043,6 +1043,7 @@ describe('modules/manager/npm/post-update/index', () => {
     });
 
     it('renames pnpm catalog references before generating the pnpm lock file', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValue('pnpm-workspace.yaml');
       const pnpmLockFile = 'pnpm-lock.yaml';
       fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
         Promise.resolve(
@@ -1120,7 +1121,79 @@ describe('modules/manager/npm/post-update/index', () => {
       });
     });
 
+    it('writes renamed pnpm catalog references on top of the artifact content', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValue('pnpm-workspace.yaml');
+      spyPnpm.mockResolvedValueOnce({ error: false, lockFile: 'new-lock:' });
+
+      const res = await getAdditionalFiles(
+        {
+          ...baseConfig,
+          upgrades: [
+            {
+              depName: 'foo',
+              depType: 'pnpm.catalog.default',
+              newName: 'bar',
+              newValue: '2.0.0',
+              updateType: 'replacement',
+              packageFile: 'pnpm-workspace.yaml',
+            },
+          ],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'pnpm-workspace.yaml',
+              contents: 'catalog:\n  bar: 2.0.0\n',
+            },
+            {
+              type: 'addition',
+              path: 'package.json',
+              contents:
+                '{"packageManager":"pnpm@10.20.0","dependencies":{"foo":"catalog:"}}',
+            },
+          ],
+          updatedArtifacts: [
+            {
+              type: 'addition',
+              path: 'package.json',
+              contents:
+                '{"packageManager":"pnpm@10.20.0+sha512.abc","dependencies":{"foo":"catalog:"}}',
+            },
+          ],
+        },
+        {
+          npm: [
+            { packageFile: 'pnpm-workspace.yaml', managerData: {} },
+            {
+              packageFile: 'package.json',
+              managerData: { pnpmLockFile: 'pnpm-lock.yaml' },
+              deps: [
+                {
+                  depName: 'foo',
+                  depType: 'dependencies',
+                  currentValue: 'catalog:',
+                },
+              ],
+            },
+          ],
+        },
+      );
+
+      const contents =
+        '{"packageManager":"pnpm@10.20.0+sha512.abc","dependencies":{"bar":"catalog:"}}';
+      expect(res.updatedArtifacts[0]).toEqual({
+        type: 'addition',
+        path: 'package.json',
+        contents,
+      });
+      expect(
+        fs.writeLocalFile.mock.calls.findLast(
+          ([path]) => path === 'package.json',
+        ),
+      ).toEqual(['package.json', contents]);
+    });
+
     it('renames pnpm catalog references without generating lock files', async () => {
+      fs.findLocalSiblingOrParent.mockResolvedValue('pnpm-workspace.yaml');
       const pnpmLockFile = 'pnpm-lock.yaml';
       fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
         Promise.resolve(
