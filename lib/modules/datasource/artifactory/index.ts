@@ -108,6 +108,7 @@ export class ArtifactoryDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: false,
         fallback: true,
       },
       () => this.fetchReleases(config),

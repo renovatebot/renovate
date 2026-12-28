@@ -291,10 +291,6 @@
     {
       "files": [
         "lib/modules/datasource/apk/index.ts",
-        "lib/modules/datasource/artifactory/index.ts",
-        "lib/modules/datasource/aws-eks-addon/index.ts",
-        "lib/modules/datasource/aws-machine-image/index.ts",
-        "lib/modules/datasource/aws-rds/index.ts",
         "lib/modules/datasource/azure-pipelines-tasks/index.ts",
         "lib/modules/datasource/azure-tags/index.ts",
         "lib/modules/datasource/bitbucket-server-tags/index.ts",
@@ -316,7 +312,6 @@
         "lib/modules/datasource/gradle-version/index.ts",
         "lib/modules/datasource/helm/index.ts",
         "lib/modules/datasource/hermit/index.ts",
-        "lib/modules/datasource/nextcloud/index.ts",
         "lib/modules/datasource/nuget/v3.ts",
         "lib/modules/datasource/orb/index.ts",
         "lib/modules/datasource/packagist/index.ts",
