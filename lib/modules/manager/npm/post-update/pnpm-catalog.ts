@@ -1,5 +1,7 @@
 import { parsePkgAndParentSelector } from '@pnpm/parse-overrides';
+import { isString } from '@sindresorhus/is';
 import { dequal } from 'dequal';
+import { weave } from 'jsonc-weaver';
 import { logger } from '../../../../logger/index.ts';
 import { coerceArray } from '../../../../util/array.ts';
 import {
@@ -10,10 +12,10 @@ import { coerceObject } from '../../../../util/object.ts';
 import { replaceAt } from '../../../../util/string.ts';
 import { parseSingleYaml } from '../../../../util/yaml.ts';
 import type { PostUpdateConfig, Upgrade } from '../../types.ts';
-import { pnpmWorkspaceOverrides } from '../dep-types.ts';
 import { PNPM_CATALOG_DEPENDENCY } from '../extract/common/catalogs.ts';
+import type { PnpmCatalogs } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
-import { updatePnpmWorkspaceDependency } from '../update/dependency/pnpm.ts';
+import { changePnpmWorkspaceOverride } from '../update/dependency/pnpm.ts';
 import type {
   AdditionalPackageFiles,
   PnpmCatalogReferenceFile,
@@ -37,6 +39,11 @@ interface CatalogRename {
   depName: string;
   newName: string;
   workspaceFile: string;
+}
+
+interface ReferenceChange {
+  key: string;
+  newKey: string;
 }
 
 function referencesCatalog(value: unknown, catalogName: string): boolean {
@@ -72,30 +79,23 @@ function renameKey(
 }
 
 /**
- * Returns the old and new keys of the entries in `section` which reference the renamed catalog entry, except if the new key exists already.
+ * Returns the changes of the entries in `section` which reference the renamed catalog entry, except if the new key exists already.
  */
-function getRenamedKeys(
+function getReferenceChanges(
   section: Section,
   rename: CatalogRename,
-): [string, string][] {
-  const keys: [string, string][] = [];
+): ReferenceChange[] {
+  const changes: ReferenceChange[] = [];
   for (const [key, value] of Object.entries(section)) {
     if (!referencesCatalog(value, rename.catalogName)) {
       continue;
     }
     const newKey = renameKey(key, rename);
-    if (!newKey) {
-      continue;
+    if (newKey && !(newKey in section)) {
+      changes.push({ key, newKey });
     }
-    if (newKey in section) {
-      logger.debug(
-        `Not renaming pnpm catalog reference ${key}, as ${newKey} exists already`,
-      );
-      continue;
-    }
-    keys.push([key, newKey]);
   }
-  return keys;
+  return changes;
 }
 
 function getSection(packageJson: Section, path: string[]): Section {
@@ -107,43 +107,70 @@ function getSection(packageJson: Section, path: string[]): Section {
 }
 
 /**
- * Renames `key` in the section at `path` of a `package.json`, keeping its formatting.
+ * Applies `mapEntry` to the entries of the section at `path` of a `package.json`.
  */
-function renamePackageJsonKey(
+function mapSection(
   content: string,
   path: string[],
-  key: string,
-  newKey: string,
-): string {
-  const expected: Section = JSON.parse(content);
-  const section = getSection(expected, path);
-  section[newKey] = section[key];
-  delete section[key];
+  mapEntry: (key: string, value: unknown) => [string, unknown],
+): Section {
+  const packageJson: Section = JSON.parse(content);
+  const section = getSection(packageJson, path);
+  for (const [key, value] of Object.entries(section)) {
+    // adds all entries again to keep their order
+    delete section[key];
+    const [newKey, newValue] = mapEntry(key, value);
+    section[newKey] = newValue;
+  }
+  return packageJson;
+}
 
-  const oldString = JSON.stringify(key);
+/**
+ * Replaces the string `oldValue` with `newValue` where this results in `expected`, keeping the formatting.
+ */
+function replaceJsonString(
+  content: string,
+  oldValue: string,
+  newValue: string,
+  expected: Section,
+): string {
+  const oldString = JSON.stringify(oldValue);
   let index = content.indexOf(oldString);
   while (index !== -1) {
     const newContent = replaceAt(
       content,
       index,
       oldString,
-      JSON.stringify(newKey),
+      JSON.stringify(newValue),
     );
     if (dequal(expected, JSON.parse(newContent))) {
       return newContent;
     }
     index = content.indexOf(oldString, index + 1);
   }
-  logger.debug(`Could not rename pnpm catalog reference ${key}`);
-  return content;
+  // the string is escaped in another way
+  return weave(content, expected);
+}
+
+function renamePackageJsonKey(
+  content: string,
+  path: string[],
+  { key, newKey }: ReferenceChange,
+): string {
+  const expected = mapSection(content, path, (k, v) => [
+    k === key ? newKey : k,
+    v,
+  ]);
+  return replaceJsonString(content, key, newKey, expected);
 }
 
 function renameInPackageJson(content: string, rename: CatalogRename): string {
+  const packageJson: Section = JSON.parse(content);
   let newContent = content;
   for (const path of packageJsonSections) {
-    const section = getSection(JSON.parse(content), path);
-    for (const [key, newKey] of getRenamedKeys(section, rename)) {
-      newContent = renamePackageJsonKey(newContent, path, key, newKey);
+    const changes = getReferenceChanges(getSection(packageJson, path), rename);
+    for (const change of changes) {
+      newContent = renamePackageJsonKey(newContent, path, change);
     }
   }
   return newContent;
@@ -152,18 +179,11 @@ function renameInPackageJson(content: string, rename: CatalogRename): string {
 function renameInWorkspaceFile(content: string, rename: CatalogRename): string {
   let newContent = content;
   const { overrides } = parseSingleYaml<{ overrides?: Section }>(content);
-  for (const [key, newKey] of getRenamedKeys(coerceObject(overrides), rename)) {
+  const changes = getReferenceChanges(coerceObject(overrides), rename);
+  for (const { key, newKey } of changes) {
     newContent =
-      updatePnpmWorkspaceDependency({
-        fileContent: newContent,
-        packageFile: rename.workspaceFile,
-        // without a new value, only the key is changed
-        upgrade: {
-          depType: pnpmWorkspaceOverrides,
-          depName: key,
-          newName: newKey,
-        },
-      }) ?? newContent;
+      changePnpmWorkspaceOverride(newContent, key, { newName: newKey }) ??
+      newContent;
   }
   return newContent;
 }
@@ -179,33 +199,6 @@ export function isPnpmCatalogRename({
     !!newName &&
     newName !== depName
   );
-}
-
-function getCatalogRenames(
-  config: PostUpdateConfig<NpmManagerData>,
-): CatalogRename[] {
-  const updatedFiles = new Set(
-    config.updatedPackageFiles?.map((file) => file.path),
-  );
-  const renames: CatalogRename[] = [];
-  for (const upgrade of config.upgrades) {
-    const { packageFile } = upgrade;
-    if (
-      !isPnpmCatalogRename(upgrade) ||
-      // only follow catalog entries which were renamed in this update
-      !packageFile ||
-      !updatedFiles.has(packageFile)
-    ) {
-      continue;
-    }
-    renames.push({
-      catalogName: upgrade.depType!.slice(catalogDepTypePrefix.length),
-      depName: upgrade.depName!,
-      newName: upgrade.newName!,
-      workspaceFile: packageFile,
-    });
-  }
-  return renames;
 }
 
 /**
@@ -227,15 +220,72 @@ function getUpdatedContents(
   return contents;
 }
 
-async function readPackageFile(
+/**
+ * Returns the content of `fileName` with the changes of this branch, and keeps it in `contents`.
+ */
+async function readFile(
   fileName: string,
-  updatedContents: Map<string, string>,
+  contents: Map<string, string>,
 ): Promise<string | null> {
-  const updatedContent = updatedContents.get(fileName);
-  if (updatedContent !== undefined) {
+  const updatedContent = contents.get(fileName);
+  if (updatedContent) {
     return updatedContent;
   }
-  return await readLocalFile(fileName, 'utf8');
+  const content = await readLocalFile(fileName, 'utf8');
+  if (content) {
+    contents.set(fileName, content);
+  }
+  return content;
+}
+
+/**
+ * Whether the catalog `catalogName` of a `pnpm-workspace.yaml` has an entry `depName`.
+ */
+function hasCatalogEntry(
+  content: string,
+  catalogName: string,
+  depName: string,
+): boolean {
+  const { catalog, catalogs } = coerceObject(
+    parseSingleYaml<PnpmCatalogs>(content),
+  );
+  const defaultCatalog = catalogName === 'default' ? catalog : undefined;
+  const entries = catalogs?.[catalogName] ?? defaultCatalog;
+  return isString(entries?.[depName]);
+}
+
+/**
+ * Returns the catalog entries which have their new name in the final `pnpm-workspace.yaml` of this branch.
+ * An upgrade does not always rename its entry, e.g. if it adds an alias or if an artifact replaces the file.
+ */
+async function getCatalogRenames(
+  config: PostUpdateConfig<NpmManagerData>,
+  contents: Map<string, string>,
+): Promise<CatalogRename[]> {
+  const renames: CatalogRename[] = [];
+  for (const upgrade of config.upgrades) {
+    const { packageFile } = upgrade;
+    if (!isPnpmCatalogRename(upgrade) || !packageFile) {
+      continue;
+    }
+    const catalogName = upgrade.depType!.slice(catalogDepTypePrefix.length);
+    const depName = upgrade.depName!;
+    const newName = upgrade.newName!;
+    const content = await readFile(packageFile, contents);
+    if (
+      content &&
+      hasCatalogEntry(content, catalogName, newName) &&
+      !hasCatalogEntry(content, catalogName, depName)
+    ) {
+      renames.push({
+        catalogName,
+        depName,
+        newName,
+        workspaceFile: packageFile,
+      });
+    }
+  }
+  return renames;
 }
 
 /**
@@ -247,50 +297,50 @@ export async function renamePnpmCatalogReferences(
   config: PostUpdateConfig<NpmManagerData>,
   packageFiles: AdditionalPackageFiles,
 ): Promise<PnpmCatalogReferenceFile[]> {
-  const renames = getCatalogRenames(config);
-  if (!renames.length) {
-    return [];
-  }
-  const updatedContents = getUpdatedContents(config);
-  const updatedFiles: PnpmCatalogReferenceFile[] = [];
-  for (const file of coerceArray(packageFiles.npm)) {
-    const packageFile = file.packageFile!;
-    const isWorkspaceFile = packageFile.endsWith('pnpm-workspace.yaml');
-    // the npm manager extracts `.yarnrc.yml` files too
-    if (!isWorkspaceFile && !packageFile.endsWith('json')) {
-      continue;
-    }
-    // pnpm resolves `catalog:` with the closest workspace file, with or without a lock file
-    const workspaceFile = await findLocalSiblingOrParent(
-      packageFile,
-      'pnpm-workspace.yaml',
-    );
-    const workspaceRenames = renames.filter(
-      (rename) => rename.workspaceFile === workspaceFile,
-    );
-    if (!workspaceRenames.length) {
-      continue;
-    }
-    // keeps other changes of the same file in this branch
-    const originalContent = await readPackageFile(packageFile, updatedContents);
-    if (!originalContent) {
-      continue;
-    }
-    let content = originalContent;
-    for (const rename of workspaceRenames) {
-      content = isWorkspaceFile
+  const packageFileNames = coerceArray(packageFiles.npm).map(
+    (file) => file.packageFile!,
+  );
+  // the content of an artifact or updated package file keeps its other changes in this branch
+  const contents = getUpdatedContents(config);
+  const renames = await getCatalogRenames(config, contents);
+  const renamedFiles = new Set<string>();
+  for (const rename of renames) {
+    const { workspaceFile } = rename;
+    for (const packageFile of packageFileNames) {
+      const isWorkspaceFile = packageFile === workspaceFile;
+      if (!isWorkspaceFile) {
+        // the npm manager extracts `.yarnrc.yml` and other `pnpm-workspace.yaml` files too
+        if (!packageFile.endsWith('package.json')) {
+          continue;
+        }
+        // pnpm resolves `catalog:` with the closest workspace file, with or without a lock file
+        const closestWorkspaceFile = await findLocalSiblingOrParent(
+          packageFile,
+          'pnpm-workspace.yaml',
+        );
+        if (closestWorkspaceFile !== workspaceFile) {
+          continue;
+        }
+      }
+      const content = await readFile(packageFile, contents);
+      if (!content) {
+        continue;
+      }
+      const newContent = isWorkspaceFile
         ? renameInWorkspaceFile(content, rename)
         : renameInPackageJson(content, rename);
+      if (newContent !== content) {
+        logger.debug(`Renaming pnpm catalog references in ${packageFile}`);
+        contents.set(packageFile, newContent);
+        renamedFiles.add(packageFile);
+      }
     }
-    if (content === originalContent) {
-      continue;
-    }
-    logger.debug(`Renaming pnpm catalog references in ${packageFile}`);
-    updatedFiles.push({
-      type: 'addition',
-      path: packageFile,
-      contents: content,
-    });
   }
-  return updatedFiles;
+  return packageFileNames
+    .filter((packageFile) => renamedFiles.has(packageFile))
+    .map((path) => ({
+      type: 'addition',
+      path,
+      contents: contents.get(path)!,
+    }));
 }

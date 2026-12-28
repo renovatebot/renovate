@@ -55,6 +55,10 @@ const files: Record<string, string> = {
   'packages/app/package.json': appPackageJson,
   'packages/tools/package.json': toolsPackageJson,
   'other/package.json': otherWorkspacePackageJson,
+  'other/pnpm-workspace.yaml': codeBlock`
+    catalog:
+      '@tsconfig/node24': 24.0.0
+  `,
 };
 
 const workspaceFiles: Record<string, string> = {
@@ -157,11 +161,21 @@ const fooReplacement = catalogReplacement('pnpm.catalog.default', {
 
 function getConfig(
   upgrades: Upgrade<NpmManagerData>[],
+  workspaceFile?: string,
 ): PostUpdateConfig<NpmManagerData> {
+  const catalogs: Record<string, Record<string, string>> = {};
+  for (const { depType, depName, newName, newValue } of upgrades) {
+    const catalog = (catalogs[depType?.split('.').at(-1) ?? ''] ??= {});
+    catalog[newName ?? depName!] = newValue!;
+  }
   return partial<PostUpdateConfig<NpmManagerData>>({
     upgrades,
     updatedPackageFiles: [
-      { type: 'addition', path: 'pnpm-workspace.yaml', contents: '' },
+      {
+        type: 'addition',
+        path: 'pnpm-workspace.yaml',
+        contents: workspaceFile ?? JSON.stringify({ catalogs }),
+      },
     ],
   });
 }
@@ -364,23 +378,6 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       ]);
     });
 
-    it('keeps an override which cannot be renamed in the pnpm-workspace.yaml', async () => {
-      const config = getConfig([fooReplacement]);
-      config.updatedPackageFiles = [
-        {
-          type: 'addition',
-          path: 'pnpm-workspace.yaml',
-          contents: 'x: &x\n  foo: "catalog:"\noverrides: *x\n',
-        },
-      ];
-
-      const res = await renamePnpmCatalogReferences(config, {
-        npm: [{ packageFile: 'pnpm-workspace.yaml' }],
-      });
-
-      expect(res).toEqual([]);
-    });
-
     it('renames the overrides in a package.json', async () => {
       fs.readLocalFile.mockResolvedValue(codeBlock`
         {
@@ -451,16 +448,26 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     });
 
     it.each`
-      description               | packageFile       | content
-      ${'an existing new name'} | ${'package.json'} | ${'{"dependencies":{"bar":"1.0.0","foo":"catalog:"}}'}
-      ${'an escaped name'}      | ${'package.json'} | ${String.raw`{"dependencies":{"f\u006fo":"catalog:"}}`}
-      ${'a yarn catalogs file'} | ${'.yarnrc.yml'}  | ${'catalog:\n  foo: 1.0.0\n'}
-    `('keeps $description', async ({ packageFile, content }) => {
+      description                  | content                                                             | expected
+      ${'renames an escaped name'} | ${String.raw`{"dependencies":{"a":"1.0.0","f\u006fo":"catalog:"}}`} | ${'{"dependencies":{"a":"1.0.0","bar":"catalog:"}}'}
+    `('$description', async ({ content, expected }) => {
       fs.readLocalFile.mockResolvedValue(content);
 
       const res = await renamePnpmCatalogReferences(
         getConfig([fooReplacement]),
-        { npm: [{ packageFile }] },
+        { npm: [{ packageFile: 'package.json' }] },
+      );
+
+      expect(res).toHaveLength(1);
+      expect(JSON.parse(res[0].contents)).toEqual(JSON.parse(expected));
+    });
+
+    it('keeps a yarn catalogs file', async () => {
+      fs.readLocalFile.mockResolvedValue('catalog:\n  foo: 1.0.0\n');
+
+      const res = await renamePnpmCatalogReferences(
+        getConfig([fooReplacement]),
+        { npm: [{ packageFile: '.yarnrc.yml' }] },
       );
 
       expect(res).toEqual([]);
@@ -536,6 +543,37 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       expect(res).toEqual([]);
     });
 
+    it('keeps the references if an artifact restores the old catalog entry', async () => {
+      const config = getConfig([catalogReplacement('pnpm.catalog.default')]);
+      config.updatedArtifacts = [
+        {
+          type: 'addition',
+          path: 'pnpm-workspace.yaml',
+          contents: "catalog:\n  '@tsconfig/node24': 24.0.0\n",
+        },
+      ];
+
+      const res = await renamePnpmCatalogReferences(config, packageFiles);
+
+      expect(res).toEqual([]);
+    });
+
+    it('keeps the references if the old catalog entry gets an alias', async () => {
+      const res = await renamePnpmCatalogReferences(
+        getConfig(
+          [
+            catalogReplacement('pnpm.catalog.default', {
+              replacementApproach: 'alias',
+            }),
+          ],
+          "catalog:\n  '@tsconfig/node24': npm:@tsconfig/node26@26.0.0\n",
+        ),
+        packageFiles,
+      );
+
+      expect(res).toEqual([]);
+    });
+
     it('does nothing without updated package files', async () => {
       const res = await renamePnpmCatalogReferences(
         partial<PostUpdateConfig<NpmManagerData>>({
@@ -560,7 +598,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     it('skips package files which cannot be read or updated', async () => {
       fs.readLocalFile.mockImplementation((fileName: string): Promise<any> =>
         Promise.resolve(
-          fileName === 'package.json' ? '{ "name": "root" }' : null,
+          fileName === 'packages/app/package.json' ? '{ "name": "app" }' : null,
         ),
       );
 

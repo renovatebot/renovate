@@ -88,6 +88,41 @@ export function updatePnpmWorkspaceDependency({
       })
     : ['overrides', depName!];
 
+  return changeWorkspaceFile(fileContent, document, path, {
+    newValue,
+    newName,
+  });
+}
+
+/**
+ * Changes the name of an override in a `pnpm-workspace.yaml`.
+ * Returns `null` if it cannot be changed.
+ */
+export function changePnpmWorkspaceOverride(
+  fileContent: string,
+  name: string,
+  change: { newName: string },
+): string | null {
+  const document = parseDocument(fileContent, { keepSourceTokens: true });
+  return changeWorkspaceFile(
+    fileContent,
+    document,
+    ['overrides', name],
+    change,
+  );
+}
+
+interface EntryChange {
+  newName?: string;
+  newValue?: string;
+}
+
+function changeWorkspaceFile(
+  fileContent: string,
+  document: Document,
+  path: string[],
+  change: EntryChange,
+): string | null {
   /* v8 ignore if -- this should not happen in practice, but we must satisfy the types */
   if (!document.contents?.srcToken) {
     return null;
@@ -101,10 +136,7 @@ export function updatePnpmWorkspaceDependency({
     mapToken.offset + CST.stringify(mapToken).length,
   );
 
-  const modifiedDocument = changeDependencyIn(document, path, {
-    newValue,
-    newName,
-  });
+  const modifiedDocument = changeDependencyIn(document, path, change);
 
   if (!modifiedDocument) {
     // Case where we are explicitly unable to substitute the key/value, for
@@ -122,7 +154,7 @@ export function updatePnpmWorkspaceDependency({
 function changeDependencyIn(
   document: Document,
   path: string[],
-  { newName, newValue }: { newName?: string; newValue?: string },
+  { newName, newValue }: EntryChange,
 ): Document | null {
   const parentPath = path.slice(0, -1);
   const relevantItemKey = path.at(-1);
