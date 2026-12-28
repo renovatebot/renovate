@@ -48,14 +48,7 @@ function replaceAsString(
   if (depType === 'packageManager') {
     parsedContents[depType] = newValue;
   } else if (depType === 'pnpm.overrides') {
-    const overrides = parsedContents.pnpm!.overrides!;
-    if (depName === oldValue) {
-      // The old value is the name of the dependency itself
-      overrides[newValue] = overrides[depName];
-      delete overrides[depName];
-    } else {
-      overrides[depName] = newValue;
-    }
+    parsedContents.pnpm!.overrides![depName] = newValue;
   } else if (depName === oldValue) {
     // The old value is the name of the dependency itself
     delete Object.assign(parsedContents[depType]!, {

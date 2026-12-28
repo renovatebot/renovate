@@ -645,27 +645,6 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     expect(testContent).toBeNull();
   });
 
-  it('renames a workspace override while keeping its value', () => {
-    const testContent = npmUpdater.updateDependency({
-      fileContent: codeBlock`
-        overrides:
-          foo: 'catalog:'
-      `,
-      packageFile: 'pnpm-workspace.yaml',
-      upgrade: {
-        depType: 'pnpm-workspace.overrides',
-        depName: 'foo',
-        newName: 'bar',
-        newValue: 'catalog:',
-      },
-    });
-
-    expect(testContent).toEqual(codeBlock`
-      overrides:
-        bar: 'catalog:'
-    `);
-  });
-
   it('handles workspace overrides', () => {
     const upgrade = {
       depType: 'pnpm-workspace.overrides',

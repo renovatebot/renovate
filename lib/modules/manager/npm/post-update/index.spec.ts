@@ -1192,6 +1192,51 @@ describe('modules/manager/npm/post-update/index', () => {
       ).toEqual(['package.json', contents]);
     });
 
+    it('generates the lock file of a package with renamed pnpm catalog references', async () => {
+      const upgrade = {
+        depName: 'foo',
+        depType: 'pnpm.catalog.default',
+        newName: 'bar',
+        newValue: '2.0.0',
+        updateType: 'replacement' as const,
+        packageFile: 'pnpm-workspace.yaml',
+      };
+      fs.findLocalSiblingOrParent.mockResolvedValue('pnpm-workspace.yaml');
+      fs.readLocalFile.mockResolvedValue('{"dependencies":{"foo":"catalog:"}}');
+      spyPnpm.mockResolvedValueOnce({ error: false, lockFile: 'new-lock:' });
+
+      const res = await getAdditionalFiles(
+        {
+          ...baseConfig,
+          upgrades: [upgrade],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'pnpm-workspace.yaml',
+              contents: 'catalog:\n  bar: 2.0.0\n',
+            },
+          ],
+        },
+        {
+          npm: [
+            { packageFile: 'pnpm-workspace.yaml', managerData: {} },
+            {
+              packageFile: 'packages/a/package.json',
+              managerData: { pnpmLockFile: 'packages/a/pnpm-lock.yaml' },
+            },
+          ],
+        },
+      );
+
+      // without the upgrade, no install command would run
+      expect(spyPnpm.mock.calls[0][0]).toBe('packages/a');
+      expect(spyPnpm.mock.calls[0][3]).toEqual([upgrade]);
+      expect(res.updatedArtifacts.map(({ path }) => path)).toEqual([
+        'packages/a/package.json',
+        'packages/a/pnpm-lock.yaml',
+      ]);
+    });
+
     it('renames pnpm catalog references without generating lock files', async () => {
       fs.findLocalSiblingOrParent.mockResolvedValue('pnpm-workspace.yaml');
       const pnpmLockFile = 'pnpm-lock.yaml';

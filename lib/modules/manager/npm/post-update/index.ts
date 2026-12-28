@@ -46,7 +46,10 @@ import {
 } from '../utils.ts';
 import * as npm from './npm.ts';
 import * as pnpm from './pnpm.ts';
-import { renamePnpmCatalogReferences } from './pnpm-catalog.ts';
+import {
+  isPnpmCatalogRename,
+  renamePnpmCatalogReferences,
+} from './pnpm-catalog.ts';
 import { processHostRules } from './rules.ts';
 import type {
   AdditionalPackageFiles,
@@ -477,6 +480,17 @@ async function getAdditionalFilesInner(
     }
   }
   const dirs = determineLockFileDirs(config, packageFiles);
+  // with `sharedWorkspaceLockfile: false`, the renamed files have their own lock files
+  const renamedPaths = new Set(pnpmCatalogReferences.map((file) => file.path));
+  const renamedLockFiles = getDirs(
+    packageFiles.npm
+      .filter((file) => renamedPaths.has(file.packageFile!))
+      .map((file) => file.managerData?.pnpmLockFile),
+  );
+  dirs.pnpmLockFileDirs = getDirs([
+    ...dirs.pnpmLockFileDirs,
+    ...renamedLockFiles,
+  ]);
   logger.trace({ dirs }, 'lock file dirs');
   await writeExistingFiles(config, packageFiles, originalNpmrcFiles);
   await writeUpdatedPackageFiles(config);
@@ -701,8 +715,13 @@ async function getAdditionalFilesInner(
       additionalNpmrcContent,
       async (npmrcContent) => {
         logger.debug(`Generating pnpm-lock.yaml for ${lockFileDir}`);
+        const catalogRenames = renamedLockFiles.includes(pnpmLockFile)
+          ? config.upgrades.filter(isPnpmCatalogRename)
+          : [];
         const upgrades = config.upgrades.filter(
-          (upgrade) => upgrade.managerData?.pnpmLockFile === pnpmLockFile,
+          (upgrade) =>
+            upgrade.managerData?.pnpmLockFile === pnpmLockFile ||
+            catalogRenames.includes(upgrade),
         );
         const res = await pnpm.generateLockFile(
           lockFileDir,

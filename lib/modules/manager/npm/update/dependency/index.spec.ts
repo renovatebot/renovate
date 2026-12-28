@@ -554,38 +554,6 @@ describe('modules/manager/npm/update/dependency/index', () => {
       });
       expect(testContent).toEqual(expected);
     });
-
-    it('renames a pnpm.overrides dependency', () => {
-      const testContent = npmUpdater.updateDependency({
-        fileContent: codeBlock`
-          {
-            "pnpm": {
-              "overrides": {
-                "foo": "1.0.0"
-              }
-            }
-          }
-        `,
-        packageFile: 'package.json',
-        upgrade: {
-          depType: 'pnpm.overrides',
-          depName: 'foo',
-          newName: 'bar',
-          newValue: '2.0.0',
-        },
-      });
-
-      expect(testContent).toEqual(codeBlock`
-        {
-          "pnpm": {
-            "overrides": {
-              "bar": "2.0.0"
-            }
-          }
-        }
-      `);
-    });
-
     it('handles yarn.catalogs dependencies', () => {
       const upgrade = {
         depType: 'yarn.catalogs.default',

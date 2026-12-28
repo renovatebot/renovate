@@ -67,8 +67,7 @@ export function updatePnpmWorkspaceDependency({
     oldVersion = parsedContents.overrides?.[depName!];
   }
 
-  const isNameUnchanged = !upgrade.newName || upgrade.newName === depName;
-  if (oldVersion === newValue && isNameUnchanged) {
+  if (oldVersion === newValue) {
     logger.trace('Version is already updated');
     return fileContent;
   }

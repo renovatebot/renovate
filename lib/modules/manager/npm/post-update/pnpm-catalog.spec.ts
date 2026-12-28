@@ -150,6 +150,11 @@ function catalogReplacement(
   };
 }
 
+const fooReplacement = catalogReplacement('pnpm.catalog.default', {
+  depName: 'foo',
+  newName: 'bar',
+});
+
 function getConfig(
   upgrades: Upgrade<NpmManagerData>[],
 ): PostUpdateConfig<NpmManagerData> {
@@ -313,12 +318,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     );
 
     it('renames the overrides in the pnpm-workspace.yaml', async () => {
-      const config = getConfig([
-        catalogReplacement('pnpm.catalog.default', {
-          depName: 'foo',
-          newName: 'bar',
-        }),
-      ]);
+      const config = getConfig([fooReplacement]);
       config.updatedPackageFiles = [
         {
           type: 'addition',
@@ -332,28 +332,14 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
               foo@>=1: catalog:default
               parent>foo: 'catalog:'
               foo>child: 'catalog:'
+              foo@1>child: 'catalog:'
               food: 'catalog:'
           `,
         },
       ];
 
       const res = await renamePnpmCatalogReferences(config, {
-        npm: [
-          {
-            packageFile: 'pnpm-workspace.yaml',
-            deps: [
-              ['foo', 'catalog:'],
-              ['foo@>=1', 'catalog:default'],
-              ['parent>foo', 'catalog:'],
-              ['foo>child', 'catalog:'],
-              ['food', 'catalog:'],
-            ].map(([depName, currentValue]) => ({
-              depName,
-              depType: 'pnpm-workspace.overrides',
-              currentValue,
-            })),
-          },
-        ],
+        npm: [{ packageFile: 'pnpm-workspace.yaml' }],
       });
 
       expect(res).toEqual([
@@ -369,10 +355,28 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
               bar@>=1: catalog:default
               parent>bar: 'catalog:'
               foo>child: 'catalog:'
+              foo@1>child: 'catalog:'
               food: 'catalog:'
           `,
         },
       ]);
+    });
+
+    it('keeps an override which cannot be renamed in the pnpm-workspace.yaml', async () => {
+      const config = getConfig([fooReplacement]);
+      config.updatedPackageFiles = [
+        {
+          type: 'addition',
+          path: 'pnpm-workspace.yaml',
+          contents: 'x: &x\n  foo: "catalog:"\noverrides: *x\n',
+        },
+      ];
+
+      const res = await renamePnpmCatalogReferences(config, {
+        npm: [{ packageFile: 'pnpm-workspace.yaml' }],
+      });
+
+      expect(res).toEqual([]);
     });
 
     it('renames the overrides in a package.json', async () => {
@@ -380,54 +384,23 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
         {
           "resolutions": {
             "foo": "catalog:",
-            "foo@1": "catalog:"
+            "foo@1": "catalog:",
+            "parent>foo": "catalog:",
+            "**/foo": "catalog:"
           },
           "pnpm": {
             "overrides": {
               "foo": "catalog:",
-              "parent>foo": "catalog:"
+              "parent>foo": "catalog:",
+              "foo@1>child": "catalog:"
             }
           }
         }
       `);
 
       const res = await renamePnpmCatalogReferences(
-        getConfig([
-          catalogReplacement('pnpm.catalog.default', {
-            depName: 'foo',
-            newName: 'bar',
-          }),
-        ]),
-        {
-          npm: [
-            {
-              packageFile: 'package.json',
-              deps: [
-                {
-                  depName: 'foo',
-                  depType: 'resolutions',
-                  currentValue: 'catalog:',
-                },
-                {
-                  depName: 'foo',
-                  depType: 'resolutions',
-                  currentValue: 'catalog:',
-                  managerData: { key: 'foo@1' },
-                },
-                {
-                  depName: 'foo',
-                  depType: 'pnpm.overrides',
-                  currentValue: 'catalog:',
-                },
-                {
-                  depName: 'parent>foo',
-                  depType: 'pnpm.overrides',
-                  currentValue: 'catalog:',
-                },
-              ],
-            },
-          ],
-        },
+        getConfig([fooReplacement]),
+        { npm: [{ packageFile: 'package.json' }] },
       );
 
       expect(res).toEqual([
@@ -438,18 +411,57 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
             {
               "resolutions": {
                 "bar": "catalog:",
-                "bar@1": "catalog:"
+                "bar@1": "catalog:",
+                "parent>bar": "catalog:",
+                "**/foo": "catalog:"
               },
               "pnpm": {
                 "overrides": {
                   "bar": "catalog:",
-                  "parent>bar": "catalog:"
+                  "parent>bar": "catalog:",
+                  "foo@1>child": "catalog:"
                 }
               }
             }
           `,
         },
       ]);
+    });
+
+    it('keeps entries of the same package which do not reference the catalog', async () => {
+      fs.readLocalFile.mockResolvedValue(
+        '{"resolutions":{"foo":"1.0.0"},"dependencies":{"foo":"catalog:"}}',
+      );
+
+      const res = await renamePnpmCatalogReferences(
+        getConfig([fooReplacement]),
+        { npm: [{ packageFile: 'package.json' }] },
+      );
+
+      expect(res).toEqual([
+        {
+          type: 'addition',
+          path: 'package.json',
+          contents:
+            '{"resolutions":{"foo":"1.0.0"},"dependencies":{"bar":"catalog:"}}',
+        },
+      ]);
+    });
+
+    it.each`
+      description               | packageFile       | content
+      ${'an existing new name'} | ${'package.json'} | ${'{"dependencies":{"bar":"1.0.0","foo":"catalog:"}}'}
+      ${'an escaped name'}      | ${'package.json'} | ${String.raw`{"dependencies":{"f\u006fo":"catalog:"}}`}
+      ${'a yarn catalogs file'} | ${'.yarnrc.yml'}  | ${'catalog:\n  foo: 1.0.0\n'}
+    `('keeps $description', async ({ packageFile, content }) => {
+      fs.readLocalFile.mockResolvedValue(content);
+
+      const res = await renamePnpmCatalogReferences(
+        getConfig([fooReplacement]),
+        { npm: [{ packageFile }] },
+      );
+
+      expect(res).toEqual([]);
     });
 
     it('renames the references of a named catalog', async () => {
