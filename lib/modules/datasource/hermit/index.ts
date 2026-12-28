@@ -11,7 +11,10 @@ import { parseUrl } from '../../../util/url.ts';
 import { id } from '../../versioning/hermit/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import type { HermitSearchResult } from './types.ts';
+
+const defaultRegistryUrl = 'https://github.com/cashapp/hermit-packages';
 
 /**
  * Hermit Datasource searches a given package from the specified `hermit-packages`
@@ -28,7 +31,7 @@ export class HermitDatasource extends Datasource<GithubHttp> {
   override readonly defaultVersioning = id;
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://github.com/cashapp/hermit-packages'];
+    return [defaultRegistryUrl];
   }
 
   override readonly sourceUrlSupport = 'release';
@@ -105,6 +108,7 @@ export class HermitDatasource extends Datasource<GithubHttp> {
           config.registryUrl,
           config.packageName,
         ),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this._getReleases(config),
@@ -178,6 +182,7 @@ export class HermitDatasource extends Datasource<GithubHttp> {
       {
         namespace: `datasource-${HermitDatasource.id}`,
         key: buildCacheKey('getHermitSearchManifest', u.toString()),
+        public: isOfficialRegistry(u.toString(), defaultRegistryUrl),
       },
       () => this._getHermitSearchManifest(u),
     );
