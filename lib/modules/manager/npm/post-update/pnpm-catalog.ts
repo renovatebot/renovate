@@ -84,7 +84,7 @@ function renameKey(
 }
 
 /**
- * Returns the changes of the entries in `section` which reference the renamed catalog entry, except if the new key exists already.
+ * Returns the changes of the entries in `section` which reference the renamed catalog entry.
  */
 function getReferenceChanges(
   section: Section,
@@ -96,7 +96,7 @@ function getReferenceChanges(
       continue;
     }
     const newKey = renameKey(key, rename);
-    if (newKey && !(newKey in section)) {
+    if (newKey) {
       changes.push({ key, newKey });
     }
   }
@@ -112,20 +112,22 @@ function getSection(packageJson: Section, path: string[]): Section {
 }
 
 /**
- * Applies `mapEntry` to the entries of the section at `path` of a `package.json`.
+ * Applies `mapEntry` to the entries of the section at `path` of a `package.json`, where `null` removes an entry.
  */
 function mapSection(
   content: string,
   path: string[],
-  mapEntry: (key: string, value: unknown) => [string, unknown],
+  mapEntry: (key: string, value: unknown) => [string, unknown] | null,
 ): Section {
   const packageJson: Section = JSON.parse(content);
   const section = getSection(packageJson, path);
   for (const [key, value] of Object.entries(section)) {
     // adds all entries again to keep their order
     delete section[key];
-    const [newKey, newValue] = mapEntry(key, value);
-    section[newKey] = newValue;
+    const entry = mapEntry(key, value);
+    if (entry) {
+      section[entry[0]] = entry[1];
+    }
   }
   return packageJson;
 }
@@ -162,6 +164,12 @@ function renamePackageJsonKey(
   path: string[],
   { key, newKey }: ReferenceChange,
 ): string {
+  if (Object.hasOwn(getSection(JSON.parse(content), path), newKey)) {
+    const expected = mapSection(content, path, (k, v) =>
+      k === key ? null : [k, v],
+    );
+    return weave(content, expected);
+  }
   const expected = mapSection(content, path, (k, v) => [
     k === key ? newKey : k,
     v,

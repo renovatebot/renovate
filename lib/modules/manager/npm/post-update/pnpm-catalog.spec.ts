@@ -380,6 +380,25 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       ]);
     });
 
+    it.each`
+      description                           | overrides                                                  | expected
+      ${'keeps an anchor of a removed key'} | ${'overrides:\n  foo: &x "catalog:"\n  bar: "catalog:"\n'} | ${null}
+    `(
+      '$description in the pnpm-workspace.yaml',
+      async ({ overrides, expected }) => {
+        const catalog = 'catalog:\n  bar: 2.0.0\n';
+
+        const res = await renamePnpmCatalogReferences(
+          getConfig([fooReplacement], `${catalog}${overrides}`),
+          { npm: [{ packageFile: 'pnpm-workspace.yaml' }] },
+        );
+
+        expect(res.map(({ contents }) => contents)).toEqual(
+          expected ? [`${catalog}${expected}`] : [],
+        );
+      },
+    );
+
     it('renames the overrides in a package.json', async () => {
       fs.readLocalFile.mockResolvedValue(codeBlock`
         {
@@ -450,10 +469,11 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
     });
 
     it.each`
-      description                                          | content                                                             | expected
-      ${'renames an escaped name'}                         | ${String.raw`{"dependencies":{"a":"1.0.0","f\u006fo":"catalog:"}}`} | ${'{"dependencies":{"a":"1.0.0","bar":"catalog:"}}'}
-      ${'renames a reference with whitespace'}             | ${'{"dependencies":{"foo":"catalog: "}}'}                           | ${'{"dependencies":{"bar":"catalog: "}}'}
-      ${'renames a named default catalog with whitespace'} | ${'{"dependencies":{"foo":"catalog: default"}}'}                    | ${'{"dependencies":{"bar":"catalog: default"}}'}
+      description                                                    | content                                                             | expected
+      ${'removes a reference if the new name exists in the section'} | ${'{"dependencies":{"bar":"1.0.0","foo":"catalog:"}}'}              | ${'{"dependencies":{"bar":"1.0.0"}}'}
+      ${'renames an escaped name'}                                   | ${String.raw`{"dependencies":{"a":"1.0.0","f\u006fo":"catalog:"}}`} | ${'{"dependencies":{"a":"1.0.0","bar":"catalog:"}}'}
+      ${'renames a reference with whitespace'}                       | ${'{"dependencies":{"foo":"catalog: "}}'}                           | ${'{"dependencies":{"bar":"catalog: "}}'}
+      ${'renames a named default catalog with whitespace'}           | ${'{"dependencies":{"foo":"catalog: default"}}'}                    | ${'{"dependencies":{"bar":"catalog: default"}}'}
     `('$description', async ({ content, expected }) => {
       fs.readLocalFile.mockResolvedValue(content);
 
@@ -475,6 +495,46 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
       );
 
       expect(res).toEqual([]);
+    });
+
+    it('merges the references if two entries get the same new name', async () => {
+      const config = getConfig([
+        fooReplacement,
+        { ...fooReplacement, depName: 'baz' },
+      ]);
+      config.updatedPackageFiles = [
+        {
+          type: 'addition',
+          path: 'pnpm-workspace.yaml',
+          contents: codeBlock`
+            catalog:
+              bar: 2.0.0
+            overrides:
+              baz: 'catalog:'
+              foo: 'catalog:'
+          `,
+        },
+      ];
+      fs.readLocalFile.mockResolvedValue(
+        '{"dependencies":{"baz":"catalog:","foo":"catalog:"}}',
+      );
+
+      const res = await renamePnpmCatalogReferences(config, {
+        npm: [
+          { packageFile: 'pnpm-workspace.yaml' },
+          { packageFile: 'package.json' },
+        ],
+      });
+
+      expect(res.map(({ contents }) => contents)).toEqual([
+        codeBlock`
+          catalog:
+            bar: 2.0.0
+          overrides:
+            bar: 'catalog:'
+        `,
+        '{"dependencies":{"bar":"catalog:"}}',
+      ]);
     });
 
     it('renames the references of a named catalog', async () => {

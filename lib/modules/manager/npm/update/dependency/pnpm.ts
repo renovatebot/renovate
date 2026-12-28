@@ -91,11 +91,13 @@ export function updatePnpmWorkspaceDependency({
   return changeWorkspaceFile(fileContent, document, path, {
     newValue,
     newName,
+    // a second entry with the same name would make the file invalid
+    dropIfExists: isCatalogRename,
   });
 }
 
 /**
- * Changes the name of an override in a `pnpm-workspace.yaml`.
+ * Changes the name of an override in a `pnpm-workspace.yaml`, or removes it if `newName` exists already.
  * Returns `null` if it cannot be changed.
  */
 export function changePnpmWorkspaceOverride(
@@ -104,17 +106,17 @@ export function changePnpmWorkspaceOverride(
   change: { newName: string },
 ): string | null {
   const document = parseDocument(fileContent, { keepSourceTokens: true });
-  return changeWorkspaceFile(
-    fileContent,
-    document,
-    ['overrides', name],
-    change,
-  );
+  return changeWorkspaceFile(fileContent, document, ['overrides', name], {
+    ...change,
+    dropIfExists: change.newName !== name,
+  });
 }
 
 interface EntryChange {
   newName?: string;
   newValue?: string;
+  /** Removes the entry if another one is named `newName` */
+  dropIfExists?: boolean;
 }
 
 function changeWorkspaceFile(
@@ -154,7 +156,7 @@ function changeWorkspaceFile(
 function changeDependencyIn(
   document: Document,
   path: string[],
-  { newName, newValue }: EntryChange,
+  { newName, newValue, dropIfExists }: EntryChange,
 ): Document | null {
   const parentPath = path.slice(0, -1);
   const relevantItemKey = path.at(-1);
@@ -172,6 +174,18 @@ function changeDependencyIn(
 
   if (!relevantNode || !isPair(relevantNode)) {
     return null;
+  }
+
+  if (dropIfExists && newName && parentNode.has(newName)) {
+    if (isScalar(relevantNode.value) && relevantNode.value.anchor) {
+      // an alias can reference the value
+      return null;
+    }
+    /* v8 ignore if -- a parsed map always has the source tokens of its items */
+    if (!removeItem(parentNode.srcToken, relevantNode.srcToken)) {
+      return null;
+    }
+    return document;
   }
 
   if (newName) {
@@ -196,6 +210,33 @@ function changeDependencyIn(
   }
 
   return document;
+}
+
+/**
+ * Removes `item` from the source tokens of a map.
+ */
+function removeItem(
+  map: CST.Token | undefined,
+  item: CST.CollectionItem | undefined,
+): boolean {
+  /* v8 ignore if -- a parsed map always has the source tokens of its items */
+  if (!map || !('items' in map) || !item) {
+    return false;
+  }
+  const items: CST.CollectionItem[] = map.items;
+  const index = items.indexOf(item);
+  items.splice(index, 1);
+  if (index === 0) {
+    // the first item has no comma or indentation
+    const { start } = items[0];
+    while (start[0]?.type === 'space' || start[0]?.type === 'comma') {
+      start.shift();
+    }
+    if (item.start[0]?.type === 'space') {
+      start.unshift(item.start[0]);
+    }
+  }
+  return true;
 }
 
 function getDepPath({

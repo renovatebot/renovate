@@ -674,6 +674,31 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     `);
   });
 
+  it.each`
+    description                 | catalog                                    | expected
+    ${'the first entry'}        | ${'  foo: 1.0.0\n  # bar\n  bar: 2.0.0\n'} | ${'  # bar\n  bar: 2.0.0\n'}
+    ${'the last entry'}         | ${'  bar: 2.0.0\n  foo: 1.0.0\n'}          | ${'  bar: 2.0.0\n'}
+    ${'an entry in flow style'} | ${'  { foo: 1.0.0, bar: 2.0.0 }\n'}        | ${'  { bar: 2.0.0 }\n'}
+  `(
+    'removes $description from a catalog if the new name exists already',
+    ({ catalog, expected }) => {
+      const testContent = npmUpdater.updateDependency({
+        fileContent: `packages: []\ncatalog:\n${catalog}catalogs: {}\n`,
+        packageFile: 'pnpm-workspace.yaml',
+        upgrade: {
+          depType: 'pnpm.catalog.default',
+          depName: 'foo',
+          newName: 'bar',
+          newValue: '2.0.0',
+        },
+      });
+
+      expect(testContent).toBe(
+        `packages: []\ncatalog:\n${expected}catalogs: {}\n`,
+      );
+    },
+  );
+
   it('adds an alias to a catalog entry', () => {
     const testContent = npmUpdater.updateDependency({
       fileContent: 'catalog:\n  foo: 1.0.0\n',
@@ -688,6 +713,21 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     });
 
     expect(testContent).toBe('catalog:\n  foo: npm:bar@2.0.0\n');
+  });
+
+  it('does not remove an anchor from a catalog', () => {
+    const testContent = npmUpdater.updateDependency({
+      fileContent: 'catalog:\n  foo: &foo 1.0.0\n  bar: 2.0.0\n  a: *foo\n',
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade: {
+        depType: 'pnpm.catalog.default',
+        depName: 'foo',
+        newName: 'bar',
+        newValue: '2.0.0',
+      },
+    });
+
+    expect(testContent).toBeNull();
   });
 
   it('handles workspace overrides', () => {
