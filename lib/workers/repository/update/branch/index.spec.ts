@@ -3886,6 +3886,57 @@ describe('workers/repository/update/branch/index', () => {
       );
     });
 
+    it('bumps the version of a package file which is also an additional file', async () => {
+      const packageJson =
+        '{"version":"1.0.0","dependencies":{"foo":"catalog:"}}';
+      const otherFile: FileChange = {
+        type: 'addition',
+        path: 'pnpm-workspace.yaml',
+        contents: 'catalog:\n  bar: 2.0.0\n',
+      };
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [
+            { type: 'addition', path: 'package.json', contents: packageJson },
+            otherFile,
+          ],
+          artifactErrors: [],
+          updatedArtifacts: [],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [
+          {
+            type: 'addition',
+            path: 'package.json',
+            contents: packageJson.replace('foo', 'bar'),
+          },
+        ],
+      });
+      scm.getFileList.mockResolvedValueOnce(['package.json']);
+
+      await branchWorker.processBranch({
+        ...config,
+        bumpVersions: [
+          {
+            bumpType: 'minor',
+            filePatterns: ['package.json'],
+            matchStrings: ['"version":"(?<version>[^"]+)"'],
+          },
+        ],
+      });
+
+      const { updatedPackageFiles, updatedArtifacts } =
+        commit.commitFilesToBranch.mock.calls[0][0];
+      expect(updatedPackageFiles).toEqual([otherFile]);
+      expect(updatedArtifacts!.at(-1)).toEqual({
+        type: 'addition',
+        path: 'package.json',
+        contents: '{"version":"1.1.0","dependencies":{"bar":"catalog:"}}',
+      });
+    });
+
     it('merges GitHub Actions lockfile artifacts into the commit', async () => {
       const lockFile = partial<FileChange>({
         type: 'addition',
