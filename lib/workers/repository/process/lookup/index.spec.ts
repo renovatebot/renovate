@@ -3667,7 +3667,7 @@ describe('workers/repository/process/lookup/index', () => {
         expect(updates).toMatchObject([
           { updateType: 'minor', newValue: '1.1.0' },
         ]);
-        expect(updates[0].newDigest).toBeUndefined();
+        expect(updates[0]).not.toHaveProperty('newDigest');
         expect(matches).not.toHaveBeenCalledWith(expect.anything(), '1.0.0');
       });
     });
