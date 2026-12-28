@@ -7,15 +7,28 @@ import { GithubTagsDatasource } from '../../datasource/github-tags/index.ts';
 import { HelmDatasource } from '../../datasource/helm/index.ts';
 import { TerraformModuleDatasource } from '../../datasource/terraform-module/index.ts';
 import { TerraformProviderDatasource } from '../../datasource/terraform-provider/index.ts';
-import type { LockFileMaintenanceSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
 
 export { extractPackageFile } from './extract.ts';
-export { updateArtifacts } from './lockfile/index.ts';
+export {
+  enforcesMinimumReleaseAge,
+  updateArtifacts,
+} from './lockfile/index.ts';
 export { updateLockedDependency } from './lockfile/update-locked.ts';
 
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['.terraform.lock.hcl'],
   delegatedToPackageManager: false,
+};
+
+export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
+  terraform: {
+    enforcedInLockFile: true,
+    note: 'Renovate selects the provider versions itself during lock file maintenance and applies `minimumReleaseAge`.',
+  },
 };
 
 export const url = 'https://developer.hashicorp.com/terraform/docs';

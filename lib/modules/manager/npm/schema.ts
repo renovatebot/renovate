@@ -239,6 +239,11 @@ export const NpmrcCooldown = Ini.pipe(
   z.object({
     before: z.string().optional().catch(undefined),
     'min-release-age': z.string().optional().catch(undefined),
+    // a list, set once or with `min-release-age-exclude[]=`
+    'min-release-age-exclude': z
+      .union([z.string().transform((name) => [name]), z.array(z.string())])
+      .optional()
+      .catch(undefined),
     // read by pnpm before v11, in minutes
     'minimum-release-age': z.string().optional().catch(undefined),
   }),

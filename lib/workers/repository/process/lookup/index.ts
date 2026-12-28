@@ -558,10 +558,15 @@ export async function lookupUpdates(
       );
 
       if (!shouldPinDigests(config) && !config.currentDigest) {
-        const reason = config.pinDigests
-          ? 'the manager cannot pin a digest'
-          : 'no currentDigest or pinDigests';
-        logger.debug(`Skipping ${config.packageName} because ${reason}`);
+        if (config.pinDigests) {
+          logger.debug(
+            `Skipping ${config.packageName} because the manager cannot pin a digest`,
+          );
+        } else {
+          logger.debug(
+            `Skipping ${config.packageName} because no currentDigest or pinDigests`,
+          );
+        }
         res.skipReason = 'invalid-value';
       } else {
         delete res.skipReason;
