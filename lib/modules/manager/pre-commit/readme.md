@@ -29,30 +29,11 @@ Alternatively, add `:enablePreCommit` to your `extends` array.
 
 ### Frozen Revisions
 
-Renovate cannot change a `rev` from the pinned tag format (e.g. `rev: vX.Y.Z`) to the pinned SHA format (e.g. `rev: 0123456789abcdef0123456789abcdef01234567  # frozen: vX.Y.Z`) written by `pre-commit autoupdate --freeze`.
+Renovate cannot change a `rev` from the pinned tag format (e.g. `rev: vX.Y.Z`) to the pinned SHA format (e.g. `rev: 0123456789abcdef0123456789abcdef01234567 # frozen: vX.Y.Z`) written by `pre-commit autoupdate --freeze`.
 If you freeze the revs yourself, Renovate keeps the frozen format when it updates a frozen `rev`.
+Renovate skips a SHA without a `# frozen: <version>` comment because it cannot determine which tag to track.
+Renovate recognizes full SHA-1 and SHA-256 hashes and abbreviations of 6 or 7 lowercase hexadecimal characters.
 If you try to freeze with `pinDigests: true`, Renovate proposes the pin, but the update will fail with `update-failure` since there is no template to write a digest into a plain rev.
-
-### Digest pinning and updating
-
-Instead of a version tag, the `rev` field can pin a hook repository to an exact commit SHA.
-If you pin hooks this way, include the version in a `# frozen:` comment so Renovate can track updates:
-
-<!-- prettier-ignore -->
-```yaml
-repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b  # frozen: v5.0.0
-    hooks:
-      - id: check-yaml
-```
-
-Renovate updates the SHA and frozen version together when a new release is available.
-This matches the format that `pre-commit autoupdate --freeze` writes.
-Renovate can update digests that use SHA1 and SHA256 algorithms, as well as short commit SHAs.
-
-Repositories pinned to a bare SHA without a `# frozen:` comment are skipped, because Renovate cannot determine which tag the SHA belongs to.
-To enable updates, add the version as a `# frozen:` comment, as shown above.
 
 ### Additional Dependencies
 
