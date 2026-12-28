@@ -1552,7 +1552,6 @@ describe('workers/repository/process/vulnerabilities', () => {
             deps: [
               {
                 depName: 'go',
-                packageName: 'go',
                 depType: 'toolchain',
                 currentValue: 'go1.23.6',
                 datasource: 'golang-version',
