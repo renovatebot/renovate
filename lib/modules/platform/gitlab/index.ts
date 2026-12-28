@@ -489,7 +489,6 @@ const gitlabToRenovateStatusMapping: Record<BranchState, BranchStatus> = {
   scheduled: 'yellow',
 };
 
-// Returns the combined status for a branch.
 function isMergedResultsRef(ref: string | undefined, iid: number): boolean {
   return (
     ref === `refs/merge-requests/${iid}/merge` ||
@@ -497,6 +496,7 @@ function isMergedResultsRef(ref: string | undefined, iid: number): boolean {
   );
 }
 
+// Returns the combined status for a branch.
 export async function getBranchStatus(
   branchName: string,
   internalChecksAsSuccess: boolean,
@@ -731,10 +731,6 @@ async function tryPrAutomerge(
       let isPipelineOutdated = false;
       let mrSha: string | undefined;
       let pipelineSha: string | undefined;
-      const mergedResultsRefs = [
-        `refs/merge-requests/${pr}/merge`,
-        `refs/merge-requests/${pr}/train`,
-      ];
 
       // Check for correct merge request status before setting `merge_when_pipeline_succeeds` to  `true`.
       for (let attempt = 1; attempt <= retryTimes; attempt += 1) {
@@ -781,7 +777,7 @@ async function tryPrAutomerge(
           isNonEmptyString(body.sha) &&
           isNonEmptyString(pipeline?.sha) &&
           pipeline.sha !== body.sha &&
-          !mergedResultsRefs.includes(pipeline.ref);
+          !isMergedResultsRef(pipeline.ref, pr);
 
         // Only continue if the merge request can be merged and has a pipeline for its latest commit.
         const merge_status_check =
