@@ -115,7 +115,7 @@ Renovate follows parent imports that use `GetPathOfFileAbove` with `Directory.Bu
 
 Known limitations:
 
-- Renovate can't evaluate conditions, so it ignores conditional `NuGetLockFilePath` definitions and conditional imports.
+- Renovate cannot evaluate conditions, so it ignores conditional `NuGetLockFilePath` definitions and conditional imports.
   Imports which only check if the file exists, like `Exists(...)` or `'' != $([MSBuild]::GetPathOfFileAbove(...))`, are followed
 - Renovate does not follow parent imports that use `GetDirectoryNameOfFileAbove`, or a plain relative path like `..\Directory.Build.props`
 - Renovate ignores the `ImportDirectoryBuildProps` and `DirectoryBuildPropsPath` properties, and always uses the closest `Directory.Build.props`
