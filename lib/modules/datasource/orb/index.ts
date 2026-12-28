@@ -4,7 +4,10 @@ import { withCache } from '../../../util/cache/package/with-cache.ts';
 import { getQueryString, joinUrlParts } from '../../../util/url.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { OrbPackagesResponse } from './schema.ts';
+
+const defaultRegistryUrl = 'https://circleci.com/';
 
 export class OrbDatasource extends Datasource {
   static readonly id = 'orb';
@@ -18,7 +21,7 @@ export class OrbDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://circleci.com/'];
+    return [defaultRegistryUrl];
   }
   override readonly registryStrategy = 'hunt';
 
@@ -66,9 +69,16 @@ export class OrbDatasource extends Datasource {
       {
         namespace: `datasource-${OrbDatasource.id}`,
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
-      () => this._getReleases(config),
+      async (ctx) => {
+        const res = await this._getReleases(config);
+        if (res?.isPrivate) {
+          ctx.public = false;
+        }
+        return res;
+      },
     );
   }
 }

@@ -91,9 +91,17 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getReleases', url, repo),
+        public: TerraformProviderDatasource.isPublicProviderRegistry(url!),
         fallback: true,
       },
       () => this.fetchReleases(config),
+    );
+  }
+
+  private static isPublicProviderRegistry(registryUrl: string): boolean {
+    return (
+      TerraformDatasource.isPublicRegistry(registryUrl) ||
+      registryUrl === TerraformProviderDatasource.hashicorpReleaseUrl
     );
   }
 
@@ -332,6 +340,8 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getBuilds', registryURL, repository, version),
+        public:
+          TerraformProviderDatasource.isPublicProviderRegistry(registryURL),
       },
       () => this.fetchBuilds(registryURL, repository, version),
     );
@@ -413,6 +423,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getProviderPackages', repository, version),
+        public: true,
       },
       () => this.fetchProviderPackages(repository, version),
     );
@@ -447,6 +458,9 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getZipHashes', zipHashUrl),
+        public: zipHashUrl.startsWith(
+          `${TerraformProviderDatasource.hashicorpReleaseUrl}/`,
+        ),
       },
       () => this.fetchZipHashes(zipHashUrl),
     );
@@ -475,6 +489,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
           backendLookUpName,
           version,
         ),
+        public: true,
       },
       () => this.fetchReleaseBackendIndex(backendLookUpName, version),
     );

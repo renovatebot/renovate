@@ -85,9 +85,14 @@ export class TerraformModuleDatasource extends TerraformDatasource {
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+    const { registry } = getRegistryRepository(
+      config.packageName,
+      config.registryUrl,
+    );
     return this.cached(
       {
         key: TerraformModuleDatasource.getCacheKey(config),
+        public: TerraformDatasource.isPublicRegistry(registry),
         fallback: true,
       },
       () => this.fetchReleases(config),

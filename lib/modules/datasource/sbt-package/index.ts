@@ -403,29 +403,6 @@ export class SbtPackageDatasource extends MavenDatasource {
     return null;
   }
 
-  private async _postprocessRelease(
-    config: PostprocessReleaseConfig,
-    release: Release,
-  ): Promise<PostprocessReleaseResult> {
-    /* v8 ignore next -- should never happen */
-    if (!config.registryUrl) {
-      return release;
-    }
-
-    const res = await this.getPomInfo(
-      config.registryUrl,
-      config.packageName,
-      release.version,
-    );
-
-    // v8 ignore else -- needs a pom fixture carrying no timestamp
-    if (res?.releaseTimestamp) {
-      release.releaseTimestamp = res.releaseTimestamp;
-    }
-
-    return release;
-  }
-
   override postprocessRelease(
     config: PostprocessReleaseConfig,
     release: Release,
@@ -441,7 +418,26 @@ export class SbtPackageDatasource extends MavenDatasource {
         ),
         ttlMinutes: 30 * 24 * 60,
       },
-      () => this._postprocessRelease(config, release),
+      async (ctx) => {
+        /* v8 ignore next -- should never happen */
+        if (!config.registryUrl) {
+          return release;
+        }
+
+        const res = await this.getPomInfo(
+          config.registryUrl,
+          config.packageName,
+          release.version,
+        );
+        ctx.public = !res?.isPrivate;
+
+        // v8 ignore else -- needs a pom fixture carrying no timestamp
+        if (res?.releaseTimestamp) {
+          release.releaseTimestamp = res.releaseTimestamp;
+        }
+
+        return release;
+      },
     );
   }
 }

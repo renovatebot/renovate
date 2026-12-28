@@ -244,6 +244,7 @@ export class DockerDatasource extends Datasource {
       {
         namespace: 'datasource-docker-imageconfig',
         key: buildCacheKey(registryHost, dockerRepository, configDigest),
+        public: registryHost === DOCKER_HUB,
         ttlMinutes: 1440 * 28,
       },
       () => this._getImageConfig(registryHost, dockerRepository, configDigest),
@@ -295,6 +296,7 @@ export class DockerDatasource extends Datasource {
       {
         namespace: 'datasource-docker-imageconfig',
         key: buildCacheKey(registryHost, dockerRepository, configDigest),
+        public: registryHost === DOCKER_HUB,
         ttlMinutes: 1440 * 28,
       },
       () => this._getHelmConfig(registryHost, dockerRepository, configDigest),
@@ -493,6 +495,7 @@ export class DockerDatasource extends Datasource {
       {
         namespace: 'datasource-docker-architecture',
         key: buildCacheKey(registryHost, dockerRepository, currentDigest),
+        public: registryHost === DOCKER_HUB,
         ttlMinutes: 1440 * 28,
       },
       async (ctx) => {
@@ -710,6 +713,7 @@ export class DockerDatasource extends Datasource {
       {
         namespace: 'datasource-docker-labels',
         key: buildCacheKey(registryHost, dockerRepository, tag),
+        public: registryHost === DOCKER_HUB,
         ttlMinutes: 24 * 60,
       },
       () => this._getLabels(registryHost, dockerRepository, tag),
@@ -1149,6 +1153,7 @@ export class DockerDatasource extends Datasource {
           newTag,
           config.currentDigest,
         ),
+        public: registryHost === DOCKER_HUB,
         fallback: true,
       },
       async (ctx) => {
@@ -1264,6 +1269,7 @@ export class DockerDatasource extends Datasource {
       {
         namespace: 'datasource-docker-hub-tags',
         key: dockerRepository,
+        public: true,
       },
       () => this._getDockerHubTags(dockerRepository),
     );
