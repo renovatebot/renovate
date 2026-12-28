@@ -54,17 +54,21 @@ function renameKey(
   key: string,
   { depName, newName }: CatalogRename,
 ): string | null {
+  let targetPkg: ReturnType<typeof parsePkgAndParentSelector>['targetPkg'];
   try {
-    if (parsePkgAndParentSelector(key).targetPkg.name !== depName) {
-      return null;
-    }
+    ({ targetPkg } = parsePkgAndParentSelector(key));
   } catch {
     // not a valid pnpm selector
     return null;
   }
-  // the target comes after its parent
-  const index = key.lastIndexOf(depName);
-  return `${key.slice(0, index)}${newName}${key.slice(index + depName.length)}`;
+  if (targetPkg.name !== depName) {
+    return null;
+  }
+  // the target is at the end of the key, after its parent
+  const range =
+    targetPkg.bareSpecifier === undefined ? '' : `@${targetPkg.bareSpecifier}`;
+  const parent = key.slice(0, key.length - depName.length - range.length);
+  return `${parent}${newName}${range}`;
 }
 
 /**

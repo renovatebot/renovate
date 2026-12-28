@@ -645,6 +645,35 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     expect(testContent).toBeNull();
   });
 
+  it('renames a catalog entry when the version is not changing', () => {
+    const testContent = npmUpdater.updateDependency({
+      fileContent: codeBlock`
+        catalog:
+          foo: 1.0.0
+
+        catalogs:
+          tools:
+            foo: 2.0.0
+      `,
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade: {
+        depType: 'pnpm.catalog.tools',
+        depName: 'foo',
+        newName: 'bar',
+        newValue: '2.0.0',
+      },
+    });
+
+    expect(testContent).toEqual(codeBlock`
+      catalog:
+        foo: 1.0.0
+
+      catalogs:
+        tools:
+          bar: 2.0.0
+    `);
+  });
+
   it('handles workspace overrides', () => {
     const upgrade = {
       depType: 'pnpm-workspace.overrides',

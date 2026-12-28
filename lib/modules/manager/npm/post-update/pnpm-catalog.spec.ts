@@ -330,6 +330,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
             overrides:
               foo: 'catalog:' # comment
               foo@>=1: catalog:default
+              foo@<2.0.0-foo.1: 'catalog:'
               parent>foo: 'catalog:'
               foo>child: 'catalog:'
               foo@1>child: 'catalog:'
@@ -353,6 +354,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
             overrides:
               bar: 'catalog:' # comment
               bar@>=1: catalog:default
+              bar@<2.0.0-foo.1: 'catalog:'
               parent>bar: 'catalog:'
               foo>child: 'catalog:'
               foo@1>child: 'catalog:'
