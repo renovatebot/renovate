@@ -41,14 +41,21 @@ import type {
 
 const { fromVector } = aeCvss;
 
+function isGolangDockerImage(dep: PackageDependency): boolean {
+  return [dep.packageName, dep.depName].some(
+    (name) => name === 'golang' || name?.endsWith('/golang'),
+  );
+}
+
 function isGoToolchainDependency(dep: PackageDependency): boolean {
+  const packageName = dep.packageName ?? dep.depName;
   if (dep.datasource === 'golang-version') {
-    return dep.packageName === 'go' && dep.depType !== 'golang';
+    return packageName === 'go' && dep.depType === 'toolchain';
   }
   if (dep.datasource === 'go') {
-    return dep.packageName === 'go' && dep.depType === 'toolchain';
+    return packageName === 'go' && dep.depType === 'toolchain';
   }
-  return dep.datasource === 'docker' && dep.packageName === 'golang';
+  return dep.datasource === 'docker' && isGolangDockerImage(dep);
 }
 
 export class Vulnerabilities {
@@ -201,11 +208,19 @@ export class Vulnerabilities {
     packageFileConfig: RenovateConfig & PackageFile,
     dep: PackageDependency,
   ): Promise<DependencyVulnerabilities | null> {
-    const packageName = dep.packageName!;
+    const packageName = dep.packageName ?? dep.depName!;
+    const datasourceEcosystem =
+      Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
+    const isExistingGoToolchain =
+      datasourceEcosystem === 'Go' &&
+      packageName === 'go' &&
+      dep.depType === 'toolchain' &&
+      packageFileConfig.manager !== 'devcontainer';
     const isGoToolchain =
       packageFileConfig.osvVulnerabilityAlertsGoToolchain &&
       isGoToolchainDependency(dep);
-    const ecosystem = isGoToolchain
+    const isGoToolchainLookup = isExistingGoToolchain || isGoToolchain;
+    const ecosystem = isGoToolchainLookup
       ? 'Go'
       : Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
     if (!ecosystem) {
@@ -215,8 +230,8 @@ export class Vulnerabilities {
 
     let osvPackageNames = [packageName];
     let depType: string | undefined;
-    if (isGoToolchain) {
-      osvPackageNames = ['stdlib', 'toolchain'];
+    if (isGoToolchainLookup) {
+      osvPackageNames = isGoToolchain ? ['stdlib', 'toolchain'] : ['stdlib'];
       depType = dep.depType;
     } else if (ecosystem === 'PyPI') {
       // https://peps.python.org/pep-0503/#normalized-names
@@ -262,13 +277,15 @@ export class Vulnerabilities {
 
       const rawDepVersion =
         dep.lockedVersion ?? dep.currentVersion ?? dep.currentValue!;
-      const depVersion =
-        isGoToolchain && regEx(/^go\d/).test(rawDepVersion)
-          ? rawDepVersion.slice(2)
-          : rawDepVersion;
-
       const versioning = dep.versioning ?? getDefaultVersioning(dep.datasource);
       const versioningApi = getVersioning(versioning);
+      let depVersion = rawDepVersion;
+      if (dep.datasource === 'docker' && isGolangDockerImage(dep)) {
+        depVersion =
+          versioningApi.valueToVersion?.(rawDepVersion) ?? rawDepVersion;
+      } else if (isGoToolchainLookup && regEx(/^go\d/).test(rawDepVersion)) {
+        depVersion = rawDepVersion.slice(2);
+      }
 
       if (!versioningApi.isVersion(depVersion)) {
         logger.debug(
@@ -322,18 +339,25 @@ export class Vulnerabilities {
             versioningApi,
           );
 
-          vulnerabilities.push({
-            packageName,
-            osvPackageName,
-            vulnerability: osvVulnerability,
-            affected,
-            depType,
-            depVersion,
-            versioning: dep.versioning,
-            fixedVersion,
-            datasource: dep.datasource!,
-            packageFileConfig,
-          });
+          const isDuplicate = vulnerabilities.some(
+            (vulnerability) =>
+              vulnerability.vulnerability.id === osvVulnerability.id &&
+              vulnerability.fixedVersion === fixedVersion,
+          );
+          if (!isDuplicate) {
+            vulnerabilities.push({
+              packageName,
+              osvPackageName,
+              vulnerability: osvVulnerability,
+              affected,
+              depType,
+              depVersion: rawDepVersion,
+              versioning: dep.versioning,
+              fixedVersion,
+              datasource: dep.datasource!,
+              packageFileConfig,
+            });
+          }
         }
       }
 

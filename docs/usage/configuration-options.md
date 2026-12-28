@@ -3231,7 +3231,7 @@ Set `osvVulnerabilityAlerts` to `true` to get pull requests with vulnerability f
 
 ## `osvVulnerabilityAlertsGoToolchain`
 
-Set `osvVulnerabilityAlertsGoToolchain` to `true` to also check Go toolchain versions, including `go.mod` toolchain directives and `golang` Docker images. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
+Set `osvVulnerabilityAlertsGoToolchain` to `true` to also check Go toolchain versions, including `go.mod` toolchain directives, Go devcontainer features, and `golang` Docker images. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
 
 You will only get OSV-based vulnerability alerts for _direct_ dependencies.
 The only exception today is the `pep621` manager, for `uv` projects.

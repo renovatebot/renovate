@@ -131,7 +131,7 @@ export function filterVersions(
       );
       filteredReleases = filteredReleases.filter((r) =>
         semver.satisfies(
-          semver.valid(r.version)
+          semver.valid(r.version) && config.versioning !== 'docker'
             ? r.version
             : /* v8 ignore start: only for a version the configured versioning accepts but semver cannot parse, e.g. a four-part docker tag, see #40625 */ semver.coerce(
                 r.version,

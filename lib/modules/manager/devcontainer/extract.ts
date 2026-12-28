@@ -61,6 +61,7 @@ export function extractPackageFile(
               dep = {
                 depName: 'go',
                 datasource: GolangVersionDatasource.id,
+                depType: 'toolchain',
                 currentValue: value.version,
               };
               break;
