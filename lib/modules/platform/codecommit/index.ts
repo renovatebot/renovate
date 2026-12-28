@@ -28,20 +28,14 @@ import type {
   MergePRConfig,
   PlatformParams,
   PlatformResult,
-  Pr,
   RepoParams,
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { getNewBranchName, repoFingerprint } from '../util.ts';
+import { findPrInList, getNewBranchName, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import * as client from './codecommit-client.ts';
-
-export interface CodeCommitPr extends Pr {
-  body: string;
-  destinationCommit: string;
-  sourceCommit: string;
-}
+import type { CodeCommitPr } from './types.ts';
 
 interface Config {
   repository?: string;
@@ -206,39 +200,22 @@ export async function getPrList(): Promise<CodeCommitPr[]> {
 export async function findPr({
   branchName,
   prTitle,
-  state = 'all',
+  state,
 }: FindPRConfig): Promise<CodeCommitPr | null> {
-  let prsFiltered: CodeCommitPr[] = [];
   try {
     const prs = await getPrList();
-    const refsHeadBranchName = getNewBranchName(branchName);
-    prsFiltered = prs.filter(
-      (item) => item.sourceBranch === refsHeadBranchName,
+    return (
+      findPrInList(prs, {
+        // CodeCommit PRs keep the fully qualified ref as their source branch
+        branchName: getNewBranchName(branchName)!,
+        prTitle,
+        state,
+      }) ?? null
     );
-
-    if (prTitle) {
-      prsFiltered = prsFiltered.filter(
-        (item) => item.title.toUpperCase() === prTitle.toUpperCase(),
-      );
-    }
-
-    switch (state) {
-      case 'all':
-        break;
-      case '!open':
-        prsFiltered = prsFiltered.filter((item) => item.state !== 'open');
-        break;
-      default:
-        prsFiltered = prsFiltered.filter((item) => item.state === 'open');
-        break;
-    }
   } catch (err) {
     logger.error({ err }, 'findPr error');
-  }
-  if (prsFiltered.length === 0) {
     return null;
   }
-  return prsFiltered[0];
 }
 
 export async function getBranchPr(
@@ -416,7 +393,7 @@ export async function updatePr({
   logger.debug(`updatePr(${prNo}, ${title}, body)`);
 
   let cachedPr: CodeCommitPr | undefined = undefined;
-  const cachedPrs = config.prList ?? [];
+  const cachedPrs = coerceArray(config.prList);
   for (const p of cachedPrs) {
     // v8 ignore else -- TODO: add test #40625
     if (p.number === prNo) {
@@ -641,10 +618,10 @@ export async function ensureComment({
       continue;
     }
     const firstCommentContent = commentObj.comments[0].content;
-    if (
-      (topic && firstCommentContent?.startsWith(header)) === true ||
-      (!topic && firstCommentContent === body)
-    ) {
+    const isMatchingComment = topic
+      ? firstCommentContent?.startsWith(header) === true
+      : firstCommentContent === body;
+    if (isMatchingComment) {
       commentId = commentObj.comments[0].commentId;
       commentNeedsUpdating = firstCommentContent !== body;
       break;
@@ -720,14 +697,13 @@ export async function ensureCommentRemoval(
     }
 
     for (const comment of commentObj.comments) {
+      const isMatchingComment =
+        removeConfig.type === 'by-topic'
+          ? comment.content?.startsWith(`### ${removeConfig.topic}\n\n`) ===
+            true
+          : removeConfig.content === comment.content?.trim();
       // v8 ignore else -- TODO: add test #40625
-      if (
-        (removeConfig.type === 'by-topic' &&
-          comment.content?.startsWith(`### ${removeConfig.topic}\n\n`)) ===
-          true ||
-        (removeConfig.type === 'by-content' &&
-          removeConfig.content === comment.content?.trim())
-      ) {
+      if (isMatchingComment) {
         commentIdToRemove = comment.commentId;
         break;
       }

@@ -1,14 +1,14 @@
 // TODO #22198
 
 import crypto from 'node:crypto';
-import { isArray, isNonEmptyArray } from '@sindresorhus/is';
+import { isNonEmptyArray, isString } from '@sindresorhus/is';
+import { dequal } from 'dequal';
 import upath from 'upath';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { mergeChildConfig } from '../../../../config/index.ts';
 import { addMeta, logger } from '../../../../logger/index.ts';
 import type { ArtifactError } from '../../../../modules/manager/types.ts';
 import { coerceArray } from '../../../../util/array.ts';
-import { exec } from '../../../../util/exec/index.ts';
 import {
   type ExecOptions,
   isConstraintName,
@@ -23,7 +23,7 @@ import {
   statLocalFile,
   writeLocalFile,
 } from '../../../../util/fs/index.ts';
-import { getGitEnvironmentVariables } from '../../../../util/git/auth.ts';
+import { withGitEnvironment } from '../../../../util/git/exec.ts';
 import {
   getRepoStatus,
   isFileModeEnabled,
@@ -33,6 +33,7 @@ import { minimatch } from '../../../../util/minimatch.ts';
 import { regEx } from '../../../../util/regex.ts';
 import { sanitize } from '../../../../util/sanitize.ts';
 import { compile } from '../../../../util/template/index.ts';
+import { uniq } from '../../../../util/uniq.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
 
 export interface PostUpgradeCommandsExecutionResult {
@@ -41,6 +42,7 @@ export interface PostUpgradeCommandsExecutionResult {
 }
 
 const ownerExecutePermission = 0o100;
+const gitExec = withGitEnvironment();
 
 async function detectExecutable(
   relativePath: string,
@@ -67,12 +69,14 @@ export async function postUpgradeCommandsExecutor(
   filteredUpgradeCommands: BranchUpgradeConfig[],
   config: BranchConfig,
 ): Promise<PostUpgradeCommandsExecutionResult> {
-  let updatedArtifacts = [...(config.updatedArtifacts ?? [])];
-  const artifactErrors = [...(config.artifactErrors ?? [])];
+  let updatedArtifacts = [...coerceArray(config.updatedArtifacts)];
+  const artifactErrors = [...coerceArray(config.artifactErrors)];
   const allowedCommands = GlobalConfig.get('allowedCommands');
 
   for (const upgrade of filteredUpgradeCommands) {
-    addMeta({ dep: upgrade.depName });
+    if (upgrade.depName) {
+      addMeta({ dep: upgrade.depName });
+    }
     logger.trace(
       {
         tasks: upgrade.postUpgradeTasks,
@@ -91,7 +95,7 @@ export async function postUpgradeCommandsExecutor(
         const canWriteFile = await localPathIsFile(file.path);
         if (file.type === 'addition' && !file.isSymlink && canWriteFile) {
           let contents: Buffer | null;
-          if (typeof file.contents === 'string') {
+          if (isString(file.contents)) {
             contents = Buffer.from(file.contents);
           } else {
             contents = file.contents;
@@ -154,6 +158,10 @@ export async function postUpgradeCommandsExecutor(
             'Post-upgrade command has been compiled',
           );
         }
+        if (compiledCmd === '') {
+          logger.trace({ rawCmd: cmd }, 'Skipping empty post-upgrade task');
+          continue;
+        }
         if (
           allowedCommands.some((pattern) => regEx(pattern).test(compiledCmd))
         ) {
@@ -161,12 +169,12 @@ export async function postUpgradeCommandsExecutor(
             logger.trace({ cmd: compiledCmd }, 'Executing post-upgrade task');
 
             const execOpts: ExecOptions = {
+              // oxlint-disable-next-line renovate/no-exec-shell-option -- some self-hosted adminstrators allow their users to use shell features (pipes, globbing, sub-shells), so this is allowed for that purpose when it's opted in via allowShellExecutorForPostUpgradeCommands
               shell: GlobalConfig.get(
                 'allowShellExecutorForPostUpgradeCommands',
               ),
 
               cwd: workingDir,
-              extraEnv: getGitEnvironmentVariables(),
             };
             if (dataFilePath) {
               execOpts.env = {
@@ -199,7 +207,7 @@ export async function postUpgradeCommandsExecutor(
                 });
               }
             }
-            const execResult = await exec(compiledCmd, execOpts);
+            const execResult = await gitExec(compiledCmd, execOpts);
 
             logger.debug(
               { cmd: compiledCmd, ...execResult },
@@ -372,9 +380,8 @@ export default async function executePostUpgradeCommands(
   config: BranchConfig,
 ): Promise<PostUpgradeCommandsExecutionResult | null> {
   const hasChangedFiles =
-    (isArray(config.updatedPackageFiles) &&
-      config.updatedPackageFiles.length > 0) ||
-    (isArray(config.updatedArtifacts) && config.updatedArtifacts.length > 0);
+    isNonEmptyArray(config.updatedPackageFiles) ||
+    isNonEmptyArray(config.updatedArtifacts);
 
   if (!hasChangedFiles) {
     /* Only run post-upgrade tasks if there are changes to package files... */
@@ -382,17 +389,26 @@ export default async function executePostUpgradeCommands(
     return null;
   }
 
-  const branchUpgradeCommands: BranchUpgradeConfig[] = [
-    {
+  // the branch config only takes its settings from the first upgrade, so also check the other upgrades for `executionMode=branch`, only running identical tasks once
+  const branchPostUpgradeTasks = [config, ...config.upgrades]
+    .map(({ postUpgradeTasks }) => postUpgradeTasks)
+    .filter((tasks) => tasks?.executionMode === 'branch')
+    .filter(
+      (tasks, index, allTasks) =>
+        allTasks.findIndex((other) => dequal(other, tasks)) === index,
+    );
+
+  const branchUpgradeCommands: BranchUpgradeConfig[] =
+    branchPostUpgradeTasks.map((postUpgradeTasks) => ({
       manager: config.manager,
-      depName: config.upgrades.map(({ depName }) => depName).join(' '),
+      depName:
+        uniq(config.upgrades.map(({ depName }) => depName))
+          .filter(isString)
+          .join(' ') || undefined,
       branchName: config.branchName,
-      postUpgradeTasks:
-        config.postUpgradeTasks!.executionMode === 'branch'
-          ? config.postUpgradeTasks
-          : undefined,
-    },
-  ];
+      constraints: config.constraints,
+      postUpgradeTasks,
+    }));
 
   const updateUpgradeCommands: BranchUpgradeConfig[] = config.upgrades.filter(
     ({ postUpgradeTasks }) =>

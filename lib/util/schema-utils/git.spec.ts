@@ -1,6 +1,5 @@
 import {
   LongCommitSha,
-  ShortCommitSha,
   isLongCommitSha,
   isShortCommitSha,
   toLongCommitSha,
@@ -41,35 +40,14 @@ describe('util/schema-utils/git', () => {
     });
   });
 
-  describe('ShortCommitSha', () => {
-    it.each([
-      ['6-char sha', '012abc'],
-      ['7-char sha', '012abcd'],
-    ])('parses a valid %s', (_label, sha) => {
-      expect(ShortCommitSha.parse(sha)).toBe(sha);
-    });
-
-    it.each([
-      ['5-char sha', '012ab'],
-      ['8-char sha', '012abcde'],
-      ['uppercase short sha', '012ABC'],
-      ['non-hex 6-char string', 'g'.repeat(6)],
-    ])('rejects a %s', (_label, value) => {
-      expect(() => ShortCommitSha.parse(value)).toThrow(
-        'Invalid string: must match pattern /^[a-f0-9]{6,7}$/u',
-      );
-    });
-  });
-
   describe('isShortCommitSha', () => {
     it.each([
-      ['6-char sha', '012abc', true],
-      ['7-char sha', '012abcd', true],
-      ['5-char sha', '012ab', false],
-      ['8-char sha', '012abcde', false],
-      ['uppercase short sha', '012ABC', false],
-      ['non-hex 6-char string', 'g'.repeat(6), false],
-      ['non-string', 42, false],
+      ['6-char sha', 'abc123', true],
+      ['7-char sha', 'abc1234', true],
+      ['5-char sha', 'abc12', false],
+      ['8-char sha', 'abc12345', false],
+      ['40-char sha', sha40, false],
+      ['non-hex 7-char string', 'g'.repeat(7), false],
     ])('%s → %s', (_label, value, expected) => {
       expect(isShortCommitSha(value)).toBe(expected);
     });

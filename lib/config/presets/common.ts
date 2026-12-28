@@ -35,6 +35,7 @@ export const removedPresets: Record<string, string | null> = {
   'replacements:messageFormat-{{package}}-to-@messageformat/{{package}}':
     'replacements:messageFormat-to-scoped',
   'replacements:ojdbc10-to-ojdbc11': 'replacements:ojdbc-to-ojdbc11',
+  'replacements:ucanaccess-to-io-github-spannm': null,
   'regexManagers:azurePipelinesVersions':
     'customManagers:azurePipelinesVersions',
   'regexManagers:biomeVersions': 'customManagers:biomeVersions',

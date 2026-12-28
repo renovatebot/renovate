@@ -5,16 +5,16 @@ import type {
 } from '../lib/config/migrations/types.ts';
 import type { RenovateConfig } from '../lib/config/types.ts';
 
-declare global {
-  // oxlint-disable-next-line typescript/no-namespace
-  namespace jest {
-    interface Matchers<R> {
-      toMigrate(
-        originalConfig: MigratableConfig | Record<string, unknown>,
-        expectedConfig: MigratableConfig | Record<string, unknown>,
-        isMigrated?: boolean,
-      ): Promise<R>;
-    }
+declare module 'vitest' {
+  interface Matchers<
+    R extends void | Promise<void> = void | Promise<void>,
+    T = unknown,
+  > {
+    toMigrate(
+      originalConfig: MigratableConfig | Record<string, unknown>,
+      expectedConfig: MigratableConfig | Record<string, unknown>,
+      isMigrated?: boolean,
+    ): Promise<R>;
   }
 }
 

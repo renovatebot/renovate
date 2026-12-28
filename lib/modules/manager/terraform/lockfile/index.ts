@@ -1,13 +1,18 @@
 import { isTruthy } from '@sindresorhus/is';
 import { logger } from '../../../../logger/index.ts';
+import { coerceArray } from '../../../../util/array.ts';
+import { checkMinimumReleaseAge } from '../../../../util/minimum-release-age.ts';
+import { coerceObject } from '../../../../util/object.ts';
 import * as p from '../../../../util/promises.ts';
-import { escapeRegExp, regEx } from '../../../../util/regex.ts';
+import { regEx } from '../../../../util/regex.ts';
 import { getDefaultVersioning } from '../../../datasource/common.ts';
 import type { GetPkgReleasesConfig } from '../../../datasource/index.ts';
 import { getPkgReleases } from '../../../datasource/index.ts';
+import type { Release } from '../../../datasource/types.ts';
 import { get as getVersioning } from '../../../versioning/index.ts';
 import type {
   UpdateArtifact,
+  UpdateArtifactsConfig,
   UpdateArtifactsResult,
   Upgrade,
 } from '../../types.ts';
@@ -24,8 +29,73 @@ import {
   writeLockUpdates,
 } from './util.ts';
 
+function getLatestAllowedVersion(
+  lock: ProviderLock,
+  releases: Release[],
+  config: UpdateArtifactsConfig,
+): string | null {
+  const versioning = getVersioning(getDefaultVersioning('terraform-provider'));
+  const minimumReleaseAgeBehaviour =
+    config.minimumReleaseAgeBehaviour ?? 'timestamp-required';
+  const ageConfig = { ...config, minimumReleaseAgeBehaviour };
+  const versionsWithoutTimestamp: string[] = [];
+
+  const candidates = releases.filter(
+    (release) => !versioning.isGreaterThan(lock.version, release.version),
+  );
+
+  const allowedVersions = candidates
+    .filter((release) => {
+      const { isPending, minimumReleaseAgeMs, hasTimestamp } =
+        checkMinimumReleaseAge(ageConfig, release.releaseTimestamp);
+
+      if (minimumReleaseAgeMs && !hasTimestamp) {
+        versionsWithoutTimestamp.push(release.version);
+      }
+
+      if (isPending) {
+        logger.trace(
+          {
+            depName: lock.packageName,
+            version: release.version,
+            hasTimestamp,
+            check: 'minimumReleaseAge',
+          },
+          'Release is pending minimumReleaseAge',
+        );
+        return false;
+      }
+
+      return true;
+    })
+    .map((release) => release.version);
+
+  if (versionsWithoutTimestamp.length) {
+    const logMeta = {
+      manager: 'terraform',
+      depName: lock.packageName,
+      versions: versionsWithoutTimestamp,
+      check: 'minimumReleaseAge',
+    };
+    if (minimumReleaseAgeBehaviour === 'timestamp-optional') {
+      logger.once.debug(
+        logMeta,
+        `${versionsWithoutTimestamp.length} release(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding`,
+      );
+    } else {
+      logger.once.debug(
+        logMeta,
+        `Marking ${versionsWithoutTimestamp.length} release(s) as pending, as they do not have a releaseTimestamp and we're running with minimumReleaseAgeBehaviour=timestamp-required`,
+      );
+    }
+  }
+
+  return versioning.getSatisfyingVersion(allowedVersions, lock.constraints);
+}
+
 async function updateAllLocks(
   locks: ProviderLock[],
+  config: UpdateArtifactsConfig,
 ): Promise<ProviderLockUpdate[]> {
   const updates = await p.map(
     locks,
@@ -35,18 +105,11 @@ async function updateAllLocks(
         packageName: lock.packageName,
         registryUrls: [lock.registryUrl],
       };
-      const { releases } = (await getPkgReleases(updateConfig)) ?? {};
+      const { releases } = coerceObject(await getPkgReleases(updateConfig));
       if (!releases) {
         return null;
       }
-      const versioning = getVersioning(
-        getDefaultVersioning('terraform-provider'),
-      );
-      const versionsList = releases.map((release) => release.version);
-      const newVersion = versioning.getSatisfyingVersion(
-        versionsList,
-        lock.constraints,
-      );
+      const newVersion = getLatestAllowedVersion(lock, releases, config);
 
       // if the new version is the same as the last, signal that no update is needed
       if (!newVersion || newVersion === lock.version) {
@@ -55,12 +118,13 @@ async function updateAllLocks(
       const update: ProviderLockUpdate = {
         newVersion,
         newConstraint: lock.constraints,
-        newHashes:
-          (await TerraformProviderHash.createHashes(
+        newHashes: coerceArray(
+          await TerraformProviderHash.createHashes(
             lock.registryUrl,
             lock.packageName,
             newVersion,
-          )) ?? [],
+          ),
+        ),
         ...lock,
       };
       return update;
@@ -72,7 +136,7 @@ async function updateAllLocks(
 }
 
 export function getNewConstraint(
-  dep: Upgrade<Record<string, unknown>>,
+  dep: Upgrade,
   oldConstraint: string | undefined,
 ): string | undefined {
   const {
@@ -104,7 +168,7 @@ export function getNewConstraint(
     //remove surplus .0 version
     return sortConstraints(
       oldConstraint.replace(
-        regEx(`(,\\s|^)${escapeRegExp(currentValue)}(\\.0)*`),
+        regEx(`(,\\s|^)${RegExp.escape(currentValue)}(\\.0)*`),
         `$1${newValue}`,
       ),
     );
@@ -131,6 +195,11 @@ export function getNewConstraint(
     `Could not detect constraint to update for "${packageName}" so setting to newValue "${newValue}"`,
   );
   return newValue;
+}
+
+/** Whether Renovate enforces `minimumReleaseAge` during lock file maintenance. */
+export function enforcesMinimumReleaseAge(): boolean {
+  return true;
 }
 
 export async function updateArtifacts({
@@ -162,7 +231,7 @@ export async function updateArtifacts({
     const updates: ProviderLockUpdate[] = [];
     if (config.isLockFileMaintenance) {
       // update all locks in the file during maintenance --> only update version in constraints
-      const maintenanceUpdates = await updateAllLocks(locks);
+      const maintenanceUpdates = await updateAllLocks(locks, config);
       updates.push(...maintenanceUpdates);
     } else {
       const providerDeps = updatedDeps.filter((dep) =>
@@ -177,7 +246,7 @@ export async function updateArtifacts({
         const updateLock = locks.find(
           (value) => value.packageName === packageName,
         );
-        /* v8 ignore next 4 -- needs test */
+        /* v8 ignore next -- needs test */
         if (!updateLock) {
           logger.debug(`Skipping. No lock found for "${packageName}"`);
           continue;
@@ -189,6 +258,7 @@ export async function updateArtifacts({
             updateLock.constraints,
           );
 
+          // v8 ignore else -- needs a lockfile update that also produces a change
           if (!satisfyingVersion) {
             logger.debug(
               `Skipping. Lockfile update with "${newVersion}" does not statisfy constraints "${updateLock.constraints}" for "${packageName}"`,
@@ -205,12 +275,13 @@ export async function updateArtifacts({
           // TODO #22198
           newVersion: newVersion!,
           newConstraint: newConstraint!,
-          newHashes:
-            (await TerraformProviderHash.createHashes(
+          newHashes: coerceArray(
+            await TerraformProviderHash.createHashes(
               registryUrl,
               updateLock.packageName,
               newVersion!,
-            )) ?? /* v8 ignore next: needs test */ [],
+            ),
+          ),
           ...updateLock,
         };
         updates.push(update);
