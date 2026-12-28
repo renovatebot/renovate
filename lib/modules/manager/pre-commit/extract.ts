@@ -3,6 +3,7 @@ import {
   isNonEmptyObject,
   isPlainObject,
 } from '@sindresorhus/is';
+import { type Document, isScalar } from 'yaml';
 import type { PlatformFamilyId } from '../../../constants/index.ts';
 import { PLATFORM_FAMILIES } from '../../../constants/index.ts';
 import { logger } from '../../../logger/index.ts';
@@ -10,12 +11,12 @@ import type { SkipReason } from '../../../types/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { detectPlatform } from '../../../util/common.ts';
 import { find } from '../../../util/host-rules.ts';
-import { newlineRegex, regEx } from '../../../util/regex.ts';
+import { regEx } from '../../../util/regex.ts';
 import {
   isLongCommitSha,
   isShortCommitSha,
 } from '../../../util/schema-utils/git.ts';
-import { parseSingleYaml } from '../../../util/yaml.ts';
+import { parseSingleYamlDocument } from '../../../util/yaml.ts';
 import { parseLine } from '../gomod/line-parser.ts';
 import { extractDependency as npmExtractDependency } from '../npm/extract/common/dependency.ts';
 import { pep508ToPackageDependency } from '../pep621/utils.ts';
@@ -108,68 +109,9 @@ function determineDatasource(
 
 const gitUrlRegex = regEx(/\.git$/i);
 
-// Matches: rev: <sha> with optional quotes and optional frozen version comment
-const shaRevLineRegex = regEx(
-  /^\s*rev:\s*(?<replaceString>(?:"(?<doubleQuotedDigest>(?:[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{6,7}))"|'(?<singleQuotedDigest>(?:[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{6,7}))'|(?<bareDigest>(?:[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{6,7})))(?:(?<commentWhiteSpaces>\s+)#\s*frozen:\s*(?<currentValue>\S+))?)(?:\s+#.*|\s*)$/,
+const frozenCommentRegex = regEx(
+  /^(?<prefix>[ \t]+#[ \t]*frozen:[ \t]*)(?<version>\S+)/,
 );
-
-interface RegexDep {
-  currentDigest?: string;
-  currentDigestShort?: string;
-  currentValue?: string;
-  replaceString: string;
-  autoReplaceStringTemplate?: string;
-}
-
-function extractWithRegex(content: string): Map<string, RegexDep[]> {
-  logger.trace('pre-commit.extractWithRegex()');
-  const regexDeps = new Map<string, RegexDep[]>();
-
-  for (const line of content.split(newlineRegex)) {
-    if (line.trim().startsWith('#')) {
-      continue;
-    }
-
-    const match = shaRevLineRegex.exec(line);
-    if (match?.groups) {
-      const {
-        bareDigest,
-        currentValue,
-        doubleQuotedDigest,
-        replaceString,
-        singleQuotedDigest,
-        commentWhiteSpaces,
-      } = match.groups;
-      const currentDigest =
-        doubleQuotedDigest ?? singleQuotedDigest ?? bareDigest;
-      let quote = '';
-      if (doubleQuotedDigest) {
-        quote = '"';
-      } else if (singleQuotedDigest) {
-        quote = "'";
-      }
-      const key = currentDigest;
-
-      const regexDep: RegexDep = {
-        currentValue,
-        replaceString,
-      };
-      if (isLongCommitSha(currentDigest)) {
-        regexDep.currentDigest = currentDigest;
-      } else {
-        regexDep.currentDigestShort = currentDigest;
-      }
-      if (currentValue) {
-        regexDep.autoReplaceStringTemplate = `${quote}{{newDigest}}${quote}${commentWhiteSpaces}# frozen: {{newValue}}`;
-      }
-
-      // Store by digest and occurrence to correlate with YAML-extracted deps later
-      regexDeps.set(key, [...(regexDeps.get(key) ?? []), regexDep]);
-    }
-  }
-
-  return regexDeps;
-}
 
 function extractDependency(tag: string, repository: string): PackageDependency {
   logger.debug(`Found version ${tag}`);
@@ -217,11 +159,13 @@ function extractDependency(tag: string, repository: string): PackageDependency {
  * Find all supported dependencies in the pre-commit yaml object.
  *
  * @param precommitFile the parsed yaml config file
- * @param regexDeps Map of regex-extracted deps keyed by digest for enrichment
+ * @param document the YAML nodes for locating frozen comments
+ * @param content the original file text
  */
 function findDependencies(
   precommitFile: PreCommitConfig,
-  regexDeps: Map<string, RegexDep[]>,
+  document: Document,
+  content: string,
 ): PackageDependency[] {
   if (!precommitFile.repos) {
     logger.debug(`No repos section found, skipping file`);
@@ -229,7 +173,7 @@ function findDependencies(
   }
   const packageDependencies: PackageDependency[] = [];
 
-  for (const item of precommitFile.repos) {
+  for (const [index, item] of precommitFile.repos.entries()) {
     // meta hooks is defined from pre-commit and doesn't support `additional_dependencies`
     if (item.repo !== 'meta') {
       for (const hook of coerceArray(item.hooks)) {
@@ -283,32 +227,32 @@ function findDependencies(
     if (matchesPrecommitDependencyHeuristic(item)) {
       logger.trace(item, 'Matched pre-commit dependency spec');
       const repository = String(item.repo);
-      const tag = String(item.rev);
+      // Read the original scalar so YAML cannot turn a numeric SHA into a number.
+      const rev = document.getIn(['repos', index, 'rev'], true);
+      const range = isScalar(rev) ? rev.range : undefined;
+      const raw = range && content.slice(range[0], range[1]);
+      const tag = isScalar(rev) && rev.source ? rev.source : String(item.rev);
       const dep = extractDependency(tag, repository);
 
-      // Check if this rev has regex-extracted formatting info
-      const regexDep = regexDeps.get(tag)?.shift();
-      if (regexDep?.currentValue) {
-        // Enrich with formatting info from regex extraction
-        if (regexDep.currentDigest) {
-          dep.currentDigest = regexDep.currentDigest;
+      if (isLongCommitSha(tag) || isShortCommitSha(tag)) {
+        if (isLongCommitSha(tag)) {
+          dep.currentDigest = tag;
+        } else {
+          dep.currentDigestShort = tag;
         }
-        if (regexDep.currentDigestShort) {
-          dep.currentDigestShort = regexDep.currentDigestShort;
+        // Only the comment attached to this rev can supply its version.
+        const match =
+          range && frozenCommentRegex.exec(content.slice(range[1], range[2]));
+        if (raw?.includes(tag) && match?.groups) {
+          const { prefix, version } = match.groups;
+          dep.currentValue = version;
+          dep.replaceString = `${raw}${match[0]}`;
+          dep.autoReplaceStringTemplate = `${raw.replace(tag, '{{newDigest}}')}${prefix}{{newValue}}`;
+        } else {
+          delete dep.currentValue;
+          dep.enabled = false;
+          dep.skipReason ??= 'unversioned-reference';
         }
-        dep.currentValue = regexDep.currentValue;
-        dep.replaceString = regexDep.replaceString;
-        dep.autoReplaceStringTemplate = regexDep.autoReplaceStringTemplate;
-      } else if (isLongCommitSha(tag)) {
-        dep.currentDigest = tag;
-        delete dep.currentValue;
-        dep.enabled = false;
-        dep.skipReason = 'unversioned-reference';
-      } else if (isShortCommitSha(tag)) {
-        dep.currentDigestShort = tag;
-        delete dep.currentValue;
-        dep.enabled = false;
-        dep.skipReason = 'unversioned-reference';
       }
 
       packageDependencies.push(dep);
@@ -324,10 +268,12 @@ export function extractPackageFile(
   packageFile: string,
 ): PackageFileContent | null {
   type ParsedContent = Record<string, unknown> | PreCommitConfig;
+  let document: Document;
   let parsedContent: ParsedContent;
   try {
     // TODO: use schema (#9610)
-    parsedContent = parseSingleYaml(content);
+    document = parseSingleYamlDocument(content);
+    parsedContent = document.toJS({ maxAliasCount: 10000 });
   } catch (err) {
     logger.debug(
       { filename: packageFile, err },
@@ -350,8 +296,7 @@ export function extractPackageFile(
     return null;
   }
   try {
-    const regexDeps = extractWithRegex(content);
-    const deps = findDependencies(parsedContent, regexDeps);
+    const deps = findDependencies(parsedContent, document, content);
     if (deps.length) {
       logger.trace({ deps }, 'Found dependencies in pre-commit config');
       return { deps };

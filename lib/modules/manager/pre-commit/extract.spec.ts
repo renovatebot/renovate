@@ -391,6 +391,45 @@ describe('modules/manager/pre-commit/extract', () => {
       });
     });
 
+    it('does not borrow a frozen comment from an aliased rev', () => {
+      const result = extractPackageFile(
+        codeBlock`
+        repos:
+          - repo: https://github.com/a/b
+            rev: &pin abcdef1 # frozen: v1.2.3
+          - repo: https://github.com/c/d
+            rev: *pin
+      `,
+        filename,
+      );
+      expect(result?.deps[0].currentValue).toBe('v1.2.3');
+      expect(result?.deps[1]).toMatchObject({
+        currentDigestShort: 'abcdef1',
+        skipReason: 'unversioned-reference',
+      });
+    });
+
+    it('matches frozen comments by repo even for repeated numeric SHAs', () => {
+      const result = extractPackageFile(
+        codeBlock`
+        repos:
+          - {repo: https://github.com/a/b, rev: 012345}
+          - repo: https://github.com/c/d
+            rev: 012345 # frozen: v1.2.3 # note
+      `,
+        filename,
+      );
+      expect(result?.deps[0]).toMatchObject({
+        currentDigestShort: '012345',
+        skipReason: 'unversioned-reference',
+      });
+      expect(result?.deps[1]).toMatchObject({
+        currentDigestShort: '012345',
+        currentValue: 'v1.2.3',
+        replaceString: '012345 # frozen: v1.2.3',
+      });
+    });
+
     it('disables bare SHA repo revs without frozen comments', () => {
       const result = extractPackageFile(
         codeBlock`
@@ -413,11 +452,10 @@ describe('modules/manager/pre-commit/extract', () => {
         filename,
       );
 
-      expect(result).toEqual({
+      expect(result).toStrictEqual({
         deps: [
           {
             currentDigest: '6fd1ced85fc139abd7f5ab4f3d78dab37592cd5e',
-            currentValue: undefined,
             datasource: 'github-tags',
             depName: 'pre-commit/mirrors-prettier',
             depType: 'repository',
@@ -427,7 +465,6 @@ describe('modules/manager/pre-commit/extract', () => {
           },
           {
             currentDigestShort: '6fd1ced',
-            currentValue: undefined,
             datasource: 'github-tags',
             depName: 'astral-sh/ruff-pre-commit',
             depType: 'repository',
@@ -438,7 +475,6 @@ describe('modules/manager/pre-commit/extract', () => {
           {
             currentDigest:
               '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-            currentValue: undefined,
             datasource: 'github-tags',
             depName: 'crate-ci/typos',
             depType: 'repository',
@@ -508,11 +544,10 @@ describe('modules/manager/pre-commit/extract', () => {
         filename,
       );
 
-      expect(result).toEqual({
+      expect(result).toStrictEqual({
         deps: [
           {
             currentDigest: sha,
-            currentValue: undefined,
             datasource: 'github-tags',
             depName: 'pre-commit/mirrors-prettier',
             depType: 'repository',
