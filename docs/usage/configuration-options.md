@@ -3229,17 +3229,13 @@ If configured to `true`, it means that any `.npmrc` file in the repo will have `
 Renovate integrates with [OSV](https://osv.dev/), an Open Source vulnerability database, to check if extracted dependencies have known vulnerabilities.
 Set `osvVulnerabilityAlerts` to `true` to get pull requests with vulnerability fixes (once they are available).
 
-## `osvVulnerabilityAlertsGoToolchain`
-
-Set `osvVulnerabilityAlertsGoToolchain` to `true` to also check Go toolchain versions, including `go.mod` toolchain directives, Go devcontainer features, and `golang` Docker images. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
-
 You will only get OSV-based vulnerability alerts for _direct_ dependencies.
 The only exception today is the `pep621` manager, for `uv` projects.
 Renovate only queries the OSV database for dependencies that use one of these datasources:
 
 - [`crate`](./modules/datasource/crate/index.md)
 - [`go`](./modules/datasource/go/index.md)
-- [`golang-version`](./modules/datasource/golang-version/index.md), and `docker` for `golang` images when `osvVulnerabilityAlertsGoToolchain` is enabled
+- [`golang-version`](./modules/datasource/golang-version/index.md)
 - [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)
 - [`hex`](./modules/datasource/hex/index.md)
@@ -3278,6 +3274,12 @@ If you currently have a dependency that is using a malicious version, Renovate w
 If Renovate finds a dependency update available, and that dependency update is found to be malicious, Renovate will skip **any updates to the dependency**, marking it with `skipReason: malicious-update-proposed`, and report this via a warning log.
 
 <!-- markdownlint-enable MD001 -->
+
+## `osvVulnerabilityAlertsGoToolchain`
+
+Set `osvVulnerabilityAlertsGoToolchain` to `true` to check additional Go `toolchain` advisories from OSV for `golang-version` dependencies with `depType: toolchain`. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
+
+`osvVulnerabilityAlerts` already checks Go standard library (`stdlib`) advisories for Go toolchain dependencies.
 
 ## `overrideDescription`
 

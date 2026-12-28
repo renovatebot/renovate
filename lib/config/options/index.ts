@@ -2853,7 +2853,7 @@ const options: Readonly<RenovateOptions>[] = [
     name: 'osvVulnerabilityAlertsGoToolchain',
     scopes: ['repo'],
     description:
-      'Use vulnerability alerts from `osv.dev` for the Go toolchain.',
+      'Use additional `osv.dev` vulnerability alerts for Go toolchain advisories. `osvVulnerabilityAlerts` already checks Go standard library advisories for Go toolchain dependencies.',
     type: 'boolean',
     default: false,
     experimental: true,

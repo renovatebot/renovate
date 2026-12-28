@@ -41,21 +41,13 @@ import type {
 
 const { fromVector } = aeCvss;
 
-function isGolangDockerImage(dep: PackageDependency): boolean {
-  return [dep.packageName, dep.depName].some(
-    (name) => name === 'golang' || name?.endsWith('/golang'),
-  );
-}
-
 function isGoToolchainDependency(dep: PackageDependency): boolean {
   const packageName = dep.packageName ?? dep.depName;
-  if (dep.datasource === 'golang-version') {
-    return packageName === 'go' && dep.depType === 'toolchain';
-  }
-  if (dep.datasource === 'go') {
-    return packageName === 'go' && dep.depType === 'toolchain';
-  }
-  return dep.datasource === 'docker' && isGolangDockerImage(dep);
+  return (
+    dep.datasource === 'golang-version' &&
+    packageName === 'go' &&
+    dep.depType === 'toolchain'
+  );
 }
 
 export class Vulnerabilities {
@@ -214,8 +206,7 @@ export class Vulnerabilities {
     const isExistingGoToolchain =
       datasourceEcosystem === 'Go' &&
       packageName === 'go' &&
-      dep.depType === 'toolchain' &&
-      packageFileConfig.manager !== 'devcontainer';
+      dep.depType === 'toolchain';
     const isGoToolchain =
       packageFileConfig.osvVulnerabilityAlertsGoToolchain &&
       isGoToolchainDependency(dep);
@@ -279,13 +270,10 @@ export class Vulnerabilities {
         dep.lockedVersion ?? dep.currentVersion ?? dep.currentValue!;
       const versioning = dep.versioning ?? getDefaultVersioning(dep.datasource);
       const versioningApi = getVersioning(versioning);
-      let depVersion = rawDepVersion;
-      if (dep.datasource === 'docker' && isGolangDockerImage(dep)) {
-        depVersion =
-          versioningApi.valueToVersion?.(rawDepVersion) ?? rawDepVersion;
-      } else if (isGoToolchainLookup && regEx(/^go\d/).test(rawDepVersion)) {
-        depVersion = rawDepVersion.slice(2);
-      }
+      const depVersion =
+        isGoToolchainLookup && regEx(/^go\d/).test(rawDepVersion)
+          ? rawDepVersion.slice(2)
+          : rawDepVersion;
 
       if (!versioningApi.isVersion(depVersion)) {
         logger.debug(

@@ -9,35 +9,6 @@ const versioning = allVersioning.get('semver');
 
 describe('workers/repository/process/lookup/filter', () => {
   describe('.filterVersions()', () => {
-    it('applies allowedVersions to Docker tags by their numeric version', () => {
-      const dockerVersioning = allVersioning.get('docker');
-      const releases = [
-        { version: '1.23.7-bookworm' },
-        { version: '1.23.8-bookworm' },
-        { version: '1.23.9-bookworm' },
-      ] satisfies Release[];
-      const config = partial<FilterConfig>({
-        ignoreUnstable: false,
-        ignoreDeprecated: false,
-        respectLatest: false,
-        versioning: 'docker',
-        allowedVersions: '>= 1.23.8',
-      });
-
-      const filteredVersions = filterVersions(
-        config,
-        '1.23.6-bookworm',
-        '1.23.9-bookworm',
-        releases,
-        dockerVersioning,
-      );
-
-      expect(filteredVersions.map(({ version }) => version)).toEqual([
-        '1.23.8-bookworm',
-        '1.23.9-bookworm',
-      ]);
-    });
-
     it('should filter versions allowed by semver syntax when allowedVersions is not valid version, range or pypi syntax', () => {
       const releases = [
         {

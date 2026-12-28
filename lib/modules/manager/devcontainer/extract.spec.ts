@@ -407,7 +407,6 @@ describe('modules/manager/devcontainer/extract', () => {
             currentValue: '1.24',
             datasource: GolangVersionDatasource.id,
             depName: 'go',
-            depType: 'toolchain',
           },
           {
             currentValue: '1',
