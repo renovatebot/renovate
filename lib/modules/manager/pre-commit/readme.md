@@ -33,6 +33,7 @@ Renovate cannot change a `rev` from the pinned tag format (e.g. `rev: vX.Y.Z`) t
 If you freeze the revs yourself, Renovate keeps the frozen format when it updates a frozen `rev`.
 Renovate skips a SHA without a `# frozen: <version>` comment because it cannot determine which tag to track.
 Renovate recognizes full SHA-1 and SHA-256 hashes and abbreviations of 6 or 7 lowercase hexadecimal characters.
+When updating an abbreviated SHA with a `# frozen:` comment, Renovate writes the full SHA of the new version.
 If you try to freeze with `pinDigests: true`, Renovate proposes the pin, but the update will fail with `update-failure` since there is no template to write a digest into a plain rev.
 
 ### Additional Dependencies

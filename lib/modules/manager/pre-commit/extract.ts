@@ -235,20 +235,22 @@ function findDependencies(
       const dep = extractDependency(tag, repository);
 
       if (isLongCommitSha(tag) || isShortCommitSha(tag)) {
-        if (isLongCommitSha(tag)) {
-          dep.currentDigest = tag;
-        } else {
-          dep.currentDigestShort = tag;
-        }
         // Only the comment attached to this rev can supply its version.
         const match =
           range && frozenCommentRegex.exec(content.slice(range[1], range[2]));
         if (raw?.includes(tag) && match?.groups) {
           const { prefix, version } = match.groups;
+          // Lookup treats currentDigest as a prefix and resolves the full SHA on update.
+          dep.currentDigest = tag;
           dep.currentValue = version;
           dep.replaceString = `${raw}${match[0]}`;
           dep.autoReplaceStringTemplate = `${raw.replace(tag, '{{newDigest}}')}${prefix}{{newValue}}`;
         } else {
+          if (isLongCommitSha(tag)) {
+            dep.currentDigest = tag;
+          } else {
+            dep.currentDigestShort = tag;
+          }
           delete dep.currentValue;
           dep.enabled = false;
           dep.skipReason ??= 'unversioned-reference';

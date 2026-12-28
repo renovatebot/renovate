@@ -317,7 +317,7 @@ describe('modules/manager/pre-commit/extract', () => {
           {
             autoReplaceStringTemplate: '{{newDigest}}  # frozen: {{newValue}}',
             currentValue: 'v0.14.8',
-            currentDigestShort: '745be0',
+            currentDigest: '745be0',
             datasource: 'github-tags',
             depName: 'astral-sh/ruff-pre-commit',
             depType: 'repository',
@@ -424,7 +424,7 @@ describe('modules/manager/pre-commit/extract', () => {
         skipReason: 'unversioned-reference',
       });
       expect(result?.deps[1]).toMatchObject({
-        currentDigestShort: '012345',
+        currentDigest: '012345',
         currentValue: 'v1.2.3',
         replaceString: '012345 # frozen: v1.2.3',
       });
@@ -514,7 +514,7 @@ describe('modules/manager/pre-commit/extract', () => {
           },
           {
             autoReplaceStringTemplate: '{{newDigest}}  # frozen: {{newValue}}',
-            currentDigestShort: '20b36ca',
+            currentDigest: '20b36ca',
             currentValue: 'v1.14.12',
             datasource: 'github-tags',
             depName: 'crate-ci/typos',
