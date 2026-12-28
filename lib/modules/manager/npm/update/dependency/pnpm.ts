@@ -67,8 +67,13 @@ export function updatePnpmWorkspaceDependency({
     oldVersion = parsedContents.overrides?.[depName!];
   }
 
-  const isCatalogRename =
-    isCatalogUpdate && !!upgrade.newName && upgrade.newName !== depName;
+  let { newName } = upgrade;
+  if (isCatalogUpdate && newName && upgrade.replacementApproach === 'alias') {
+    newValue = `npm:${newName}@${upgrade.newValue}`;
+    newName = undefined;
+  }
+
+  const isCatalogRename = !!isCatalogUpdate && !!newName && newName !== depName;
   if (oldVersion === newValue && !isCatalogRename) {
     logger.trace('Version is already updated');
     return fileContent;
@@ -98,7 +103,7 @@ export function updatePnpmWorkspaceDependency({
 
   const modifiedDocument = changeDependencyIn(document, path, {
     newValue,
-    newName: upgrade.newName,
+    newName,
   });
 
   if (!modifiedDocument) {

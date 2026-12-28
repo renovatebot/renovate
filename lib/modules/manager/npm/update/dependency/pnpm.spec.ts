@@ -674,6 +674,22 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     `);
   });
 
+  it('adds an alias to a catalog entry', () => {
+    const testContent = npmUpdater.updateDependency({
+      fileContent: 'catalog:\n  foo: 1.0.0\n',
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade: {
+        depType: 'pnpm.catalog.default',
+        depName: 'foo',
+        newName: 'bar',
+        newValue: '2.0.0',
+        replacementApproach: 'alias',
+      },
+    });
+
+    expect(testContent).toBe('catalog:\n  foo: npm:bar@2.0.0\n');
+  });
+
   it('handles workspace overrides', () => {
     const upgrade = {
       depType: 'pnpm-workspace.overrides',
