@@ -1,7 +1,6 @@
 import { type Duplex, type Readable, finished, pipeline } from 'node:stream';
 import { promisify } from 'node:util';
 import zlib, { constants } from 'node:zlib';
-import * as xz from '@napi-rs/lzma/xz';
 
 const brotliCompress = promisify(zlib.brotliCompress);
 const brotliDecompress = promisify(zlib.brotliDecompress);
@@ -62,7 +61,10 @@ function peekHeader(readable: Readable, length: number): Promise<Buffer> {
   });
 }
 
-const algorithms: { header: Uint8Array; createStream: () => Duplex }[] = [
+const algorithms: {
+  header: Uint8Array;
+  createStream: () => Duplex | Promise<Duplex>;
+}[] = [
   {
     header: Uint8Array.from([0x1f, 0x8b]),
     createStream: zlib.createGunzip,
@@ -73,7 +75,11 @@ const algorithms: { header: Uint8Array; createStream: () => Duplex }[] = [
   },
   {
     header: Uint8Array.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]),
-    createStream: xz.createDecompressStream,
+    // Native module, so only load it when an xz stream is actually found.
+    // Other users of this file (e.g. package and repository caches) must not
+    // depend on the binary being available.
+    createStream: async () =>
+      (await import('@napi-rs/lzma/xz')).createDecompressStream(),
   },
 ];
 
@@ -93,7 +99,8 @@ export async function createDecompressStream(
   if (!algorithm) {
     return input;
   }
-  return pipeline(input, algorithm.createStream(), () => {
+  const decompressor = await algorithm.createStream();
+  return pipeline(input, decompressor, () => {
     // Nothing to do here, but the callback argument is required
   });
 }

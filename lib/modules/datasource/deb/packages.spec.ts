@@ -1,4 +1,5 @@
 import { copyFile } from 'node:fs/promises';
+import { codeBlock } from 'common-tags';
 import type { DirectoryResult } from 'tmp-promise';
 import { dir } from 'tmp-promise';
 import upath from 'upath';
@@ -21,6 +22,7 @@ import {
   downloadPackageFile,
   getPackageFromReleaseFile,
 } from './packages.ts';
+import { getBaseSuiteUrl } from './url.ts';
 import * as fileUtils from './utils.ts';
 
 const debBaseUrl = 'http://deb.debian.org';
@@ -91,12 +93,15 @@ describe('modules/datasource/deb/packages', () => {
     });
 
     it('do not match invalid release file lines', () => {
-      const fixtureInReleaseInvalid = Fixtures.get('InReleaseInvalid');
+      // multiple paths in one line must not match
+      const invalidInRelease = codeBlock`
+        SHA256:
+         d0f253340d20cf69d4781b80088b6c2b00b0002e69ca0a50c9197c634bd1fcef    66277 non-free/binary-s390x/Packages.gz non-free/binary-test/Packages.gz
+         0adc3569f322f7c993a39f471783aba9f91792789e57774ed2a28b3ecbbe0e0c    54196 non-free/binary-s390x/Packages.xz non-free/binary-test/Packages.xz
+         d357305aec89074729f9c85a7f0c44061c75ed8db3db5e0e73f24a6da27e0879      121 non-free/binary-s390x/Release non-free/binary-test/Packages
+      `;
       expect(() => {
-        getPackageFromReleaseFile(
-          fixtureInReleaseInvalid,
-          'non-free/binary-s390x/',
-        );
+        getPackageFromReleaseFile(invalidInRelease, 'non-free/binary-s390x/');
       }).toThrow('No valid package file found in release files');
     });
   });
@@ -297,6 +302,27 @@ describe('modules/datasource/deb/packages', () => {
 
       const fileHash = await computeFileChecksum(downloadedPackageFile);
       expect(fileHash).toEqual(fixturePackageHash);
+    });
+
+    it('removes the partly downloaded file if the download fails', async () => {
+      const packageUrl = getPackageUrl('', ...packageArgs, 'xz');
+
+      httpMock
+        .scope(debBaseUrl)
+        .get(packageUrl)
+        .replyWithError('connection reset');
+
+      await expect(
+        downloadPackageFile(
+          joinUrlParts(debBaseUrl, packageUrl),
+          downloadedPackageFile,
+          '',
+          new Http('deb'),
+        ),
+      ).rejects.toThrow('connection reset');
+      await expect(
+        fs.cachePathExists(downloadedPackageFile),
+      ).resolves.toBeFalse();
     });
 
     it('throw error if checksum does not match', async () => {
@@ -530,6 +556,60 @@ describe('modules/datasource/deb/packages', () => {
           new Http('deb'),
         ),
       ).rejects.toThrow('Extraction failed');
+    });
+
+    it('removes a partly extracted file so the next lookup extracts again', async () => {
+      const componentUrl = getComponentUrl(debBaseUrl, ...packageArgs);
+      const fixturePackagesArchiveHash2 = await computeFileChecksum(
+        fixturePackagesArchivePath2,
+      );
+
+      // first lookup: extraction writes a partial file, then fails
+      vi.spyOn(fileUtils, 'extract').mockImplementationOnce(
+        async (_compressedFile, _compression, outputFile) => {
+          await fs.outputCacheFile(outputFile, 'Package: partial');
+          throw new Error('Extraction failed');
+        },
+      );
+      mockFetchInReleaseContent(
+        fixturePackagesArchiveHash2,
+        ...packageArgs,
+        false,
+        'gz',
+      );
+      httpMock
+        .scope(debBaseUrl)
+        .get(getPackageUrl('', ...packageArgs, 'gz'))
+        .replyWithFile(200, fixturePackagesArchivePath2);
+
+      await expect(
+        downloadAndExtractPackage(componentUrl, new Http('deb')),
+      ).rejects.toThrow('Extraction failed');
+      await expect(
+        fs.cachePathExists(downloadedPackageFile),
+      ).resolves.toBeFalse();
+
+      // second lookup: release file is not modified and the compressed file
+      // still matches its hash, so only extraction runs again
+      httpMock
+        .scope(debBaseUrl)
+        .head(
+          joinUrlParts(
+            getBaseSuiteUrl(getComponentUrl('', ...packageArgs)),
+            'InRelease',
+          ),
+        )
+        .reply(304);
+
+      await expect(
+        downloadAndExtractPackage(componentUrl, new Http('deb')),
+      ).resolves.toEqual({
+        extractedFile: downloadedPackageFile,
+        lastTimestamp: expect.any(Date),
+      });
+      const extracted = await fs.readCacheFile(downloadedPackageFile, 'utf8');
+      expect(extracted).not.toBe('Package: partial');
+      expect(extracted).toContain('Package: ');
     });
 
     it('should throw error if extracted file is missing', async () => {

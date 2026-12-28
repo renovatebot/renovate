@@ -127,6 +127,9 @@ export async function downloadAndExtractPackage(
           },
           'Failed to extract package file from compressed file',
         );
+        // remove the partly extracted file, otherwise it would be used on the
+        // next lookup because the compressed file still matches its hash
+        await fs.rmCache(extractedFile);
         throw error;
       }
     }
@@ -146,7 +149,7 @@ export async function downloadAndExtractPackage(
  * Retrieves the packages file (e.g. Packages.gz) from the release file.
  * It returns the packages file in the following order (Packages.xz, Packages.gz) if available.
  *
- * @param releaseFileContent
+ * @param releaseFileContent - The content of the InRelease or Release file.
  * @param basePackageUrl - The base URL of the package.
  * @throws Will throw an error if no packages file is found for the basePackageUrl in the release file.
  * @returns The hash and the packages file URL (without baseUrl).
@@ -193,11 +196,10 @@ export function getPackageFromReleaseFile(
  * Downloads a package file if its checksum does not match the expected hash
  * or the already downloaded file is outdated.
  *
- * @param packageUrl - The base URL of the package.
+ * @param packageUrl - The URL of the package file to download.
  * @param packageFile - The path where the Package file will be saved.
  * @param packageHash - The expected SHA256 hash of the package file.
  * @param http - The HTTP client to use for downloading.
- * @param lastDownloadedDate - The date of the last download.
  * @returns True if the file was downloaded or changed, otherwise false.
  */
 export async function downloadPackageFile(
@@ -250,7 +252,13 @@ export async function downloadPackageFile(
   );
   const readStream = http.stream(packageUrl);
   const writeStream = fs.createCacheWriteStream(packageFile);
-  await fs.pipeline(readStream, writeStream);
+  try {
+    await fs.pipeline(readStream, writeStream);
+  } catch (err) {
+    // remove the partly downloaded file, otherwise it could be used on the next lookup
+    await fs.rmCache(packageFile);
+    throw err;
+  }
 
   // if we got a hash value, we have to compare the checksums
   // the checksum should be retrieved from InRelease or Release file but

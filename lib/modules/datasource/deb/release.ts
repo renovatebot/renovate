@@ -3,7 +3,7 @@ import * as fs from '../../../util/fs/index.ts';
 import type { Http, HttpResponse } from '../../../util/http/index.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import type { ReleaseResult } from '../index.ts';
-import { type PackageDescription } from './types.ts';
+import type { PackageDescription } from './types.ts';
 import { checkIfModified } from './url.ts';
 import { ReleaseFiles, getFileCreationTime } from './utils.ts';
 
