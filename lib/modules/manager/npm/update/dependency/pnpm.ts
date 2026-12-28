@@ -1,6 +1,13 @@
 import { isString } from '@sindresorhus/is';
 import type { Document } from 'yaml';
-import { CST, isCollection, isPair, isScalar, parseDocument } from 'yaml';
+import {
+  CST,
+  isAlias,
+  isCollection,
+  isPair,
+  isScalar,
+  parseDocument,
+} from 'yaml';
 import { logger } from '../../../../../logger/index.ts';
 import type { UpdateDependencyConfig } from '../../../types.ts';
 import { pnpmWorkspaceOverrides } from '../../dep-types.ts';
@@ -109,6 +116,7 @@ export function changePnpmWorkspaceOverride(
   return changeWorkspaceFile(fileContent, document, ['overrides', name], {
     ...change,
     dropIfExists: change.newName !== name,
+    followAliases: true,
   });
 }
 
@@ -117,6 +125,8 @@ interface EntryChange {
   newValue?: string;
   /** Removes the entry if another one is named `newName` */
   dropIfExists?: boolean;
+  /** Changes the entry of an aliased map where it is defined, and replaces an aliased value */
+  followAliases?: boolean;
 }
 
 function changeWorkspaceFile(
@@ -156,12 +166,15 @@ function changeWorkspaceFile(
 function changeDependencyIn(
   document: Document,
   path: string[],
-  { newName, newValue, dropIfExists }: EntryChange,
+  { newName, newValue, dropIfExists, followAliases }: EntryChange,
 ): Document | null {
   const parentPath = path.slice(0, -1);
   const relevantItemKey = path.at(-1);
 
-  const parentNode = document.getIn(parentPath);
+  let parentNode = document.getIn(parentPath);
+  if (followAliases && isAlias(parentNode)) {
+    parentNode = parentNode.resolve(document);
+  }
 
   if (!parentNode || !isCollection(parentNode)) {
     return null;
@@ -203,10 +216,14 @@ function changeDependencyIn(
     // and replacing either the referrent anchor or the alias would be wrong in
     // the general case. We leave this up to the user, e.g. via a Regex custom
     // manager.
-    if (!CST.isScalar(relevantNode.srcToken?.value)) {
+    // With `followAliases`, only this use of the alias is replaced.
+    const valueToken = relevantNode.srcToken?.value;
+    const canReplaceAlias = followAliases && isAlias(relevantNode.value);
+    const canReplace = CST.isScalar(valueToken) || canReplaceAlias;
+    if (!valueToken || !canReplace) {
       return null;
     }
-    CST.setScalarValue(relevantNode.srcToken.value, newValue);
+    CST.setScalarValue(valueToken, newValue);
   }
 
   return document;

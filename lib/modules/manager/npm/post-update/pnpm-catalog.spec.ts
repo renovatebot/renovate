@@ -386,6 +386,7 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
 
     it.each`
       description                           | overrides                                                  | expected
+      ${'renames aliased overrides'}        | ${'x: &x\n  foo: "catalog:"\noverrides: *x\n'}             | ${'x: &x\n  bar: "catalog:"\noverrides: *x\n'}
       ${'keeps an anchor of a removed key'} | ${'overrides:\n  foo: &x "catalog:"\n  bar: "catalog:"\n'} | ${null}
     `(
       '$description in the pnpm-workspace.yaml',
@@ -570,6 +571,18 @@ describe('modules/manager/npm/post-update/pnpm-catalog', () => {
           expect(res).not.toHaveProperty(['pnpm-workspace.yaml']);
         },
       );
+
+      it('replaces an alias', async () => {
+        const res = await getRenamedContents(
+          '{"dependencies":{"foo":"catalog:"}}',
+          'x: &x $foo\noverrides:\n  baz: *x\n',
+        );
+
+        expect(res).toEqual({
+          'package.json': '{"dependencies":{"bar":"catalog:"}}',
+          'pnpm-workspace.yaml': 'x: &x $foo\noverrides:\n  baz: $bar\n',
+        });
+      });
 
       it('follows the dependencies of the same package.json', async () => {
         const res = await getRenamedContents(
