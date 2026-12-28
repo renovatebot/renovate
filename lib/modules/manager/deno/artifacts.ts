@@ -58,6 +58,17 @@ function cleanLockFile(
   return weave(content, lock);
 }
 
+function supportsNoSave(constraint: string | undefined): boolean {
+  if (!constraint || constraint === 'latest') {
+    return true;
+  }
+  // Deno before 2.9.3 does not support --no-save.
+  return (
+    semver.validRange(constraint) !== null &&
+    semver.subset(constraint, '>=2.9.3')
+  );
+}
+
 export async function updateArtifacts(
   updateArtifact: UpdateArtifact<DenoManagerData>,
 ): Promise<UpdateArtifactsResult[] | null> {
@@ -182,14 +193,7 @@ export async function updateArtifacts(
                 dep.depName &&
                 dep.newVersion,
             );
-            // Deno before 2.9.3 does not support --no-save.
-            if (
-              !lockUpdates.length ||
-              (constraint &&
-                constraint !== 'latest' &&
-                (!semver.validRange(constraint) ||
-                  !semver.subset(constraint, '>=2.9.3')))
-            ) {
+            if (!lockUpdates.length || !supportsNoSave(constraint)) {
               return exec(command, execOptions);
             }
 
