@@ -2,7 +2,11 @@ import type { Category } from '../../../constants/index.ts';
 import { DenoDatasource } from '../../datasource/deno/index.ts';
 import { JsrDatasource } from '../../datasource/jsr/index.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
-import type { LockFileMaintenanceSupport } from '../types.ts';
+import type {
+  LockFileMaintenanceSupport,
+  MinimumReleaseAgeSupport,
+} from '../types.ts';
+import { minimumDependencyAgeRange } from './minimum-release-age.ts';
 
 export { getRangeStrategy } from '../npm/index.ts'; // for node-compat
 export { updateArtifacts } from './artifacts.ts';
@@ -19,6 +23,12 @@ export const supersedesManagers = ['npm'];
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
   fileNames: ['deno.lock'],
   delegatedToPackageManager: true,
+};
+export const minimumReleaseAgeSupport: MinimumReleaseAgeSupport = {
+  deno: {
+    passesMinimumReleaseAge: minimumDependencyAgeRange,
+    note: 'Passes `--minimum-dependency-age` in whole minutes, keeping the 24-hour default since Deno 2.9.0. Defers to Deno for stricter or non-numeric ages in `deno.json` or `deno.jsonc` and supported age settings in `.npmrc` or the environment.',
+  },
 };
 export const supportedDatasources = [
   NpmDatasource.id,
