@@ -101,8 +101,8 @@ describe('modules/manager/nix/update', () => {
           fileContent,
           upgrade: {
             depName: 'nixpkgs',
-            currentValue: '24.05',
-            newValue: '25.05',
+            currentValue: 'nixos-24.05',
+            newValue: 'nixos-25.05',
           },
         });
         expect(result).toContain('nixos-25.05');
@@ -143,8 +143,8 @@ describe('modules/manager/nix/update', () => {
           fileContent,
           upgrade: {
             depName: 'nixpkgs',
-            currentValue: '24.05',
-            newValue: '25.05',
+            currentValue: 'nixos-24.05',
+            newValue: 'nixos-25.05',
           },
         });
         expect(result).toContain('ref=refs/heads/nixos-25.05');
@@ -194,6 +194,35 @@ describe('modules/manager/nix/update', () => {
           'rev=af51545ec9a44eadf3fe3547610a5cdd882bc34e',
         );
       });
+    });
+
+    it.each`
+      urlPrefix
+      ${'github:owner/repo/'}
+      ${'github:owner/repo/refs/heads/'}
+      ${'git+https://github.com/owner/repo.git?ref=refs/tags/'}
+    `('updates a whole ref once for $urlPrefix', ({ urlPrefix }) => {
+      const fileContent = codeBlock`
+        {
+          inputs.source.url = "${urlPrefix}v1.1";
+        }
+      `;
+      const upgrade = {
+        depName: 'source',
+        currentValue: 'v1.1',
+        newValue: 'v1.10',
+      };
+
+      const updatedContent = updateDependency({ fileContent, upgrade });
+
+      expect(updatedContent).toBe(codeBlock`
+        {
+          inputs.source.url = "${urlPrefix}v1.10";
+        }
+      `);
+      expect(updateDependency({ fileContent: updatedContent!, upgrade })).toBe(
+        updatedContent,
+      );
     });
 
     describe('GitLab sources', () => {
@@ -286,8 +315,8 @@ describe('modules/manager/nix/update', () => {
           fileContent,
           upgrade: {
             depName: 'mypackage',
-            currentValue: '1.0',
-            newValue: '2.0',
+            currentValue: 'release-1.0',
+            newValue: 'release-2.0',
           },
         });
         expect(result).toContain('ref=refs/heads/release-2.0');
@@ -306,8 +335,8 @@ describe('modules/manager/nix/update', () => {
           fileContent,
           upgrade: {
             depName: 'mypackage',
-            currentValue: '1.0',
-            newValue: '2.0',
+            currentValue: 'release-1.0',
+            newValue: 'release-2.0',
           },
         });
         expect(result).toContain('ref=release-2.0');
@@ -421,8 +450,8 @@ describe('modules/manager/nix/update', () => {
           fileContent,
           upgrade: {
             depName: 'mypackage',
-            currentValue: '1.0',
-            newValue: '2.0',
+            currentValue: 'release-1.0',
+            newValue: 'release-2.0',
           },
         });
 
@@ -510,8 +539,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'nixpkgs',
-          currentValue: '24.05',
-          newValue: '25.05',
+          currentValue: 'nixos-24.05',
+          newValue: 'nixos-25.05',
         },
       });
       expect(updatedNixpkgs).toContain(
@@ -543,8 +572,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'mypackage',
-          currentValue: '1.0',
-          newValue: '2.0',
+          currentValue: 'release-1.0',
+          newValue: 'release-2.0',
         },
       });
 
@@ -564,8 +593,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'mypackage',
-          currentValue: '1.0',
-          newValue: '2.0',
+          currentValue: 'release-1.0',
+          newValue: 'release-2.0',
         },
       });
 
@@ -630,8 +659,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'nixpkgs',
-          currentValue: '24.05',
-          newValue: '25.05',
+          currentValue: 'nixos-24.05',
+          newValue: 'nixos-25.05',
         },
       });
 
@@ -658,8 +687,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'nixpkgs',
-          currentValue: '24.05',
-          newValue: '25.05',
+          currentValue: 'nixos-24.05',
+          newValue: 'nixos-25.05',
         },
       });
 
@@ -692,8 +721,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'nixpkgs',
-          currentValue: '24.05',
-          newValue: '25.05',
+          currentValue: 'nixos-24.05',
+          newValue: 'nixos-25.05',
         },
       });
 
@@ -719,8 +748,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'nixpkgs',
-          currentValue: '24.05',
-          newValue: '25.05',
+          currentValue: 'nixos-24.05',
+          newValue: 'nixos-25.05',
         },
       });
 
@@ -742,8 +771,8 @@ describe('modules/manager/nix/update', () => {
         fileContent,
         upgrade: {
           depName: 'mypackage',
-          currentValue: '1.0',
-          newValue: '2.0',
+          currentValue: 'release-1.0',
+          newValue: 'release-2.0',
         },
       });
 

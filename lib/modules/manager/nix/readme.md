@@ -21,7 +21,7 @@ inputs.nixpkgs = {
 Complex Nix expressions and attribute sets where another member appears before `url` are not updated.
 FlakeHub inputs are not supported because FlakeHub version constraints require registry-specific version lookup.
 
-When Renovate changes an input's ref or pinned revision in `flake.nix`, it updates `flake.lock` for that input.
+When Renovate changes the ref or pinned revision of an input in `flake.nix`, it updates `flake.lock` for that input.
 For inputs tracking a branch whose ref stays the same, use `lockFileMaintenance` to refresh the locked revision.
 
 For specifying `packageRules` it is important to know how `depName` and `packageName` are defined for nix updates:

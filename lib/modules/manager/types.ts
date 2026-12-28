@@ -291,6 +291,12 @@ export interface PackageDependency<
    * As this is due to the package ecossytem/manager in use, this shouldn't be overridable by `packageRules`
    */
   digestManagedExternally?: boolean;
+  /**
+   * The manager can't write a digest into this dependency, so Renovate must not pin one.
+   *
+   * As this is due to the manager in use, this shouldn't be overridable by `packageRules`
+   */
+  digestPinningUnsupported?: boolean;
   fixedVersion?: string;
   currentVersion?: string;
   currentVersionTimestamp?: string;

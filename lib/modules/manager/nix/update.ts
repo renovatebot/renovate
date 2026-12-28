@@ -2,28 +2,24 @@ import { logger } from '../../../logger/index.ts';
 import { regEx } from '../../../util/regex.ts';
 import { parseUrl } from '../../../util/url.ts';
 import type { UpdateDependencyConfig } from '../types.ts';
-import { archiveTarballUrl } from './url.ts';
+import { archiveTarballUrl, gitRefPrefix } from './url.ts';
 
 type NixUpdateDependencyConfig = Pick<
   UpdateDependencyConfig,
   'fileContent' | 'upgrade'
 >;
 
-function replaceVersion(
-  value: string,
+function replaceRef(
+  ref: string,
   currentValue?: string,
   newValue?: string,
 ): string {
-  if (
-    !currentValue ||
-    !newValue ||
-    currentValue === newValue ||
-    !value.includes(currentValue)
-  ) {
-    return value;
+  const prefix = gitRefPrefix.exec(ref)?.[0] ?? '';
+  if (!currentValue || !newValue || ref.slice(prefix.length) !== currentValue) {
+    return ref;
   }
 
-  return value.replace(currentValue, newValue);
+  return `${prefix}${newValue}`;
 }
 
 function updateFlakePath(
@@ -40,7 +36,7 @@ function updateFlakePath(
     return url;
   }
 
-  let ref = replaceVersion(match.groups.ref, currentValue, newValue);
+  let ref = replaceRef(match.groups.ref, currentValue, newValue);
   if (
     currentDigest &&
     newDigest &&
@@ -65,7 +61,7 @@ function updateNixChannel(
     return url;
   }
 
-  const channel = replaceVersion(match.groups.channel, currentValue, newValue);
+  const channel = replaceRef(match.groups.channel, currentValue, newValue);
   return `${match.groups.prefix}${channel}${match.groups.suffix}`;
 }
 
@@ -132,7 +128,7 @@ function updateUrl(
   newUrl = updateNixChannel(newUrl, currentValue, newValue);
 
   newUrl = updateQueryParameter(newUrl, 'ref', (ref) =>
-    replaceVersion(ref, currentValue, newValue),
+    replaceRef(ref, currentValue, newValue),
   );
   newUrl = updateQueryParameter(newUrl, 'rev', (rev) =>
     currentDigest &&

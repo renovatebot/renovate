@@ -6108,7 +6108,7 @@ describe('workers/repository/process/lookup/index', () => {
       ${'main'}
       ${undefined}
     `(
-      'does not propose a digest update for an unpinned flake ref ($currentValue)',
+      'does not propose a digest pin for an unpinned flake ref ($currentValue)',
       async ({ currentValue }) => {
         config.manager = 'nix';
         config.packageFile = 'flake.nix';
@@ -6117,6 +6117,8 @@ describe('workers/repository/process/lookup/index', () => {
         config.datasource = GitRefsDatasource.id;
         config.versioning = 'semver-coerced';
         config.currentValue = currentValue;
+        config.pinDigests = true;
+        config.digestPinningUnsupported = true;
         vi.spyOn(GitRefsDatasource.prototype, 'getReleases')
           .mockReset()
           .mockResolvedValue({ releases: [{ version: 'main' }] });
@@ -6128,6 +6130,35 @@ describe('workers/repository/process/lookup/index', () => {
         expect(res.updates).toEqual([]);
       },
     );
+
+    it('updates an unpinned flake version ref without adding a digest', async () => {
+      config.manager = 'nix';
+      config.packageFile = 'flake.nix';
+      config.depName = 'disko';
+      config.packageName = 'https://github.com/nix-community/disko';
+      config.datasource = GitRefsDatasource.id;
+      config.versioning = 'semver-coerced';
+      config.currentValue = 'v1.13.0';
+      config.pinDigests = true;
+      config.digestPinningUnsupported = true;
+      vi.spyOn(GitRefsDatasource.prototype, 'getReleases')
+        .mockReset()
+        .mockResolvedValue({
+          releases: [
+            { version: 'v1.13.0', newDigest: fakeSha('old') },
+            { version: 'v1.14.0', newDigest: fakeSha('new') },
+          ],
+        });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toMatchObject([
+        { newValue: 'v1.14.0', updateType: 'minor' },
+      ]);
+      expect(updates[0]).not.toHaveProperty('newDigest');
+    });
 
     it('updates flake version refs with rangeStrategy=pin', async () => {
       config.manager = 'nix';

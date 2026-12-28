@@ -9,7 +9,7 @@ import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { id as nixpkgsVersioning } from '../../versioning/nixpkgs/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import { NixFlakeLock } from './schema.ts';
-import { archiveTarballUrl } from './url.ts';
+import { archiveTarballUrl, gitRefPrefix } from './url.ts';
 
 const lockableChannelOriginalUrl = regEx(
   '^https://(?:channels\\.nixos\\.org|nixos\\.org/channels)/(?<channel>[^/]+)/nixexprs\\.tar\\.(?:xz|zst)$',
@@ -104,13 +104,13 @@ export async function extractPackageFile(
     const dep: PackageDependency = {
       depName: rootInputs.get(node),
       datasource: GitRefsDatasource.id,
-      currentValue: flakeOriginal.ref?.replace(
-        regEx(/^refs\/(?:heads|tags)\//),
-        '',
-      ),
+      currentValue: flakeOriginal.ref?.replace(gitRefPrefix, ''),
       currentDigest: flakeOriginal.rev,
       replaceString: flakeOriginal.rev,
     };
+    if (flakeOriginal.rev === undefined) {
+      dep.digestPinningUnsupported = true;
+    }
 
     switch (flakeLocked.type) {
       case 'git': {

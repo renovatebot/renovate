@@ -74,6 +74,7 @@ describe('modules/manager/nix/extract', () => {
         {
           currentValue: 'nixos-unstable',
           datasource: GitRefsDatasource.id,
+          digestPinningUnsupported: true,
           depName: 'nixpkgs',
           packageName: 'https://github.com/NixOS/nixpkgs',
           sourceUrl: 'https://github.com/NixOS/nixpkgs',
@@ -392,6 +393,7 @@ describe('modules/manager/nix/extract', () => {
         {
           currentValue: 'v1.2.3',
           datasource: GitRefsDatasource.id,
+          digestPinningUnsupported: true,
           depName: 'nixpkgs-lib',
           packageName: 'https://codeberg.org/owner/example',
         },
@@ -485,6 +487,7 @@ describe('modules/manager/nix/extract', () => {
       deps: [
         {
           datasource: GitRefsDatasource.id,
+          digestPinningUnsupported: true,
           depName: 'flake-compat',
           packageName: 'https://github.com/edolstra/flake-compat',
           sourceUrl: 'https://github.com/edolstra/flake-compat',
@@ -600,6 +603,7 @@ describe('modules/manager/nix/extract', () => {
           {
             currentValue: 'v1.7.2',
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'cachix',
             packageName: 'https://github.com/cachix/cachix.git',
             sourceUrl: 'https://github.com/cachix/cachix',
@@ -743,6 +747,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'cachix',
             packageName: 'https://github.com/cachix/cachix.git',
             sourceUrl: 'https://github.com/cachix/cachix',
@@ -914,6 +919,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'flake-parts',
             packageName: 'https://github.com/hercules-ci/flake-parts',
             sourceUrl: 'https://github.com/hercules-ci/flake-parts',
@@ -962,6 +968,7 @@ describe('modules/manager/nix/extract', () => {
           {
             currentValue: 'nixos-unstable',
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'nixpkgs',
             packageName: 'https://github.com/NixOS/nixpkgs',
             sourceUrl: 'https://github.com/NixOS/nixpkgs',
@@ -1009,6 +1016,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'nixpkgs',
             packageName: 'https://github.com/NixOS/nixpkgs',
             sourceUrl: 'https://github.com/NixOS/nixpkgs',
@@ -1060,6 +1068,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'nixpkgs-extra-pkgs',
             packageName:
               'https://github.corp.example.com/my-org/nixpkgs-extra-pkgs',
@@ -1110,6 +1119,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'home-manager',
             packageName: 'https://gitlab.com/rycee/home-manager',
             sourceUrl: 'https://gitlab.com/rycee/home-manager',
@@ -1160,6 +1170,7 @@ describe('modules/manager/nix/extract', () => {
         deps: [
           {
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'firefox-addons',
             packageName: 'https://git.sr.ht/~rycee/nur-expressions',
             sourceUrl: 'https://git.sr.ht/~rycee/nur-expressions',
@@ -1236,6 +1247,7 @@ describe('modules/manager/nix/extract', () => {
           {
             currentValue: 'main',
             datasource: GitRefsDatasource.id,
+            digestPinningUnsupported: true,
             depName: 'lix',
             packageName: 'https://git.lix.systems/lix-project/lix',
           },
@@ -1288,6 +1300,7 @@ describe('modules/manager/nix/extract', () => {
             {
               currentValue: 'nixpkgs-unstable',
               datasource: GitRefsDatasource.id,
+              digestPinningUnsupported: true,
               depName: 'nixpkgs',
               packageName: 'https://github.com/NixOS/nixpkgs',
               versioning: nixpkgsVersioning,
