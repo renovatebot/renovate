@@ -80,15 +80,8 @@ function parseApkPackageSpecWithPattern(
   };
 }
 
-export function parseApkPackageSpec(
-  spec: string,
-  localRepositoryTags?: ReadonlySet<string>,
-): ApkPackageSpec | null {
-  return parseApkPackageSpecWithPattern(
-    spec,
-    apkPackageSpecRegex,
-    localRepositoryTags,
-  );
+export function parseApkPackageSpec(spec: string): ApkPackageSpec | null {
+  return parseApkPackageSpecWithPattern(spec, apkPackageSpecRegex);
 }
 
 export function parseApkPackageSpecWithSuffixTag(

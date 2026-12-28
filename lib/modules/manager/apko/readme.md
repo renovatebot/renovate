@@ -7,7 +7,7 @@ Package specs use the [`apk` datasource](../../datasource/apk/index.md) and [`ap
 
 `contents.repositories` and `contents.build_repositories` become registry URLs, one per architecture.
 Renovate ignores `contents.runtime_repositories`.
-An `archs` list of `all`, or a missing `archs` list, uses apko's default architectures.
+An `archs` list of `all`, or a missing `archs` list, uses the default architectures of apko.
 
 Renovate does not follow `include`.
 Packages in an included file are extracted only when that file is read on its own.

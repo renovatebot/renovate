@@ -1,38 +1,27 @@
 import { z } from 'zod/v4';
-import { Json, Yaml } from '../../../util/schema-utils/index.ts';
-
-function unspecifiedIfNull(value: unknown): unknown {
-  return value === null ? undefined : value;
-}
+import { Json, Nullish, Yaml } from '../../../util/schema-utils/index.ts';
 
 function numericArchToString(value: unknown): unknown {
   return typeof value === 'number' ? String(value) : value;
 }
 
-const optionalStrings = z.preprocess(
-  unspecifiedIfNull,
-  z.array(z.string()).optional(),
-);
+const optionalStrings = Nullish(z.array(z.string()));
 
-const optionalArchs = z.preprocess(
-  unspecifiedIfNull,
-  z.array(z.preprocess(numericArchToString, z.string())).optional(),
+const optionalArchs = Nullish(
+  z.array(z.preprocess(numericArchToString, z.string())),
 );
 
 export const ApkoConfig = Yaml.pipe(
   z
     .object({
-      contents: z.preprocess(
-        unspecifiedIfNull,
-        z
-          .object({
-            repositories: optionalStrings,
-            build_repositories: optionalStrings,
-            packages: optionalStrings,
-          })
-          .optional(),
+      contents: Nullish(
+        z.object({
+          repositories: optionalStrings,
+          build_repositories: optionalStrings,
+          packages: optionalStrings,
+        }),
       ),
-      include: z.string().optional(),
+      include: Nullish(z.string()),
       archs: optionalArchs,
     })
     .refine(

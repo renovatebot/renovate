@@ -158,22 +158,17 @@ function toDependency(
   return dep;
 }
 
-async function readLockPackages(
-  lockFileName: string,
+function parseLockPackages(
+  content: string,
   packageFile: string,
-): Promise<ApkoLockPackage[] | null> {
-  const content = await readLocalFile(lockFileName, 'utf8');
-  if (!content) {
-    return null;
-  }
-
+): ApkoLockPackage[] {
   const lock = ApkoLock.safeParse(content);
   if (!lock.success) {
     logger.debug(
       { err: lock.error, packageFile },
       'Failed to parse apko lock file',
     );
-    return null;
+    return [];
   }
   return lock.data.contents.packages;
 }
@@ -205,9 +200,13 @@ export async function extractPackageFile(
     return parsed ? [parsed] : [];
   });
   const lockFileName = getLockFileName(packageFile);
-  const lockPackages = await readLockPackages(lockFileName, packageFile);
+  const lockFileContent = await readLocalFile(lockFileName, 'utf8');
+  const lockPackages =
+    lockFileContent === null
+      ? []
+      : parseLockPackages(lockFileContent, packageFile);
   if (!specs.length) {
-    if (!lockPackages) {
+    if (lockFileContent === null) {
       logger.debug(`No apk packages found in ${packageFile}`);
       return null;
     }
@@ -218,9 +217,9 @@ export async function extractPackageFile(
     (arch) => apkArchByApkoArch.get(arch) ?? arch,
   );
   const deps = specs.map((spec) =>
-    toDependency(spec, repositories, apkArchs, coerceArray(lockPackages)),
+    toDependency(spec, repositories, apkArchs, lockPackages),
   );
-  if (!lockPackages) {
+  if (lockFileContent === null) {
     return { deps };
   }
   return { deps, lockFiles: [lockFileName] };

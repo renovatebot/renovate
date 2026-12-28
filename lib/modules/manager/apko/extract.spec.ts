@@ -991,12 +991,18 @@ describe('modules/manager/apko/extract', () => {
     });
   });
 
-  it('returns deps when the lock file is not valid JSON', async () => {
-    fs.readLocalFile.mockResolvedValue('{');
+  it.each([
+    { name: 'not valid JSON', lockContent: '{' },
+    { name: 'empty', lockContent: '' },
+    { name: 'missing the packages list', lockContent: '{"contents":{}}' },
+  ])(
+    'lists the lock file when it is $name',
+    async ({ lockContent }: { lockContent: string }) => {
+      fs.readLocalFile.mockResolvedValue(lockContent);
 
-    await expect(
-      extractPackageFile(
-        codeBlock`
+      await expect(
+        extractPackageFile(
+          codeBlock`
           contents:
             repositories:
               - '${wolfi}'
@@ -1005,12 +1011,14 @@ describe('modules/manager/apko/extract', () => {
           archs:
             - 'amd64'
         `,
-        'apko.yaml',
-      ),
-    ).resolves.toEqual({
-      deps: [pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', [wolfiX86])],
-    });
-  });
+          'apko.yaml',
+        ),
+      ).resolves.toEqual({
+        deps: [pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', [wolfiX86])],
+        lockFiles: ['apko.lock.json'],
+      });
+    },
+  );
 
   it('reads image.lock.json next to image.yml', async () => {
     fs.readLocalFile.mockImplementation(
@@ -1070,6 +1078,37 @@ describe('modules/manager/apko/extract', () => {
       ],
       lockFiles: ['apko.lock.json'],
     });
+  });
+
+  it('extracts packages when include is empty', async () => {
+    await expect(
+      extractPackageFile(
+        codeBlock`
+          include:
+          contents:
+            repositories:
+              - '${wolfi}'
+            packages:
+              - 'bash=5.2.37-r2'
+          archs:
+            - 'amd64'
+        `,
+        'apko.yaml',
+      ),
+    ).resolves.toEqual({
+      deps: [pin('bash=5.2.37-r2', 'bash', '5.2.37-r2', [wolfiX86])],
+    });
+  });
+
+  it('returns null when include is empty and contents is missing', async () => {
+    await expect(
+      extractPackageFile(
+        codeBlock`
+          include:
+        `,
+        'apko.yaml',
+      ),
+    ).resolves.toBeNull();
   });
 
   it('does not follow include', async () => {
@@ -1240,19 +1279,29 @@ describe('modules/manager/apko/extract', () => {
       },
     );
 
-    it('does not list a lock file that is not valid JSON', async () => {
-      const content = codeBlock`
+    it.each([
+      { name: 'not valid JSON', lockContent: '{' },
+      { name: 'empty', lockContent: '' },
+      { name: 'missing the packages list', lockContent: '{"contents":{}}' },
+    ])(
+      'lists the lock file when packages is empty and the lock file is $name',
+      async ({ lockContent }: { lockContent: string }) => {
+        const content = codeBlock`
         contents:
           repositories:
             - https://packages.wolfi.dev/os
           packages: []
       `;
-      fs.readLocalFile.mockResolvedValue('{');
+        fs.readLocalFile.mockResolvedValue(lockContent);
 
-      await expect(
-        extractPackageFile(content, 'apko.yaml'),
-      ).resolves.toBeNull();
-    });
+        await expect(extractPackageFile(content, 'apko.yaml')).resolves.toEqual(
+          {
+            deps: [],
+            lockFiles: ['apko.lock.json'],
+          },
+        );
+      },
+    );
 
     it.each([
       {
