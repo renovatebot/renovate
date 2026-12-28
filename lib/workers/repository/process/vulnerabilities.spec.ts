@@ -1373,30 +1373,35 @@ describe('workers/repository/process/vulnerabilities', () => {
       };
 
       getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
-        name === 'stdlib'
-          ? [
-              {
-                id: 'GO-2025-3563',
-                modified: '',
-                aliases: ['CVE-2025-22871'],
-                affected: [
-                  {
-                    package: {
-                      name: 'stdlib',
-                      ecosystem: 'Go',
-                      purl: 'pkg:golang/stdlib',
-                    },
-                    ranges: [
-                      {
-                        type: 'SEMVER',
-                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+        Promise.resolve(
+          name === 'stdlib'
+            ? [
+                {
+                  id: 'GO-2025-3563',
+                  modified: '',
+                  aliases: ['CVE-2025-22871'],
+                  affected: [
+                    {
+                      package: {
+                        name: 'stdlib',
+                        ecosystem: 'Go',
+                        purl: 'pkg:golang/stdlib',
                       },
-                    ],
-                  },
-                ],
-              },
-            ]
-          : [],
+                      ranges: [
+                        {
+                          type: 'SEMVER',
+                          events: [
+                            { introduced: '1.23.0' },
+                            { fixed: '1.23.8' },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        ),
       );
 
       await vulnerabilities.appendVulnerabilityPackageRules(
@@ -1469,25 +1474,30 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
       getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
-        name === 'toolchain'
-          ? [
-              {
-                id: 'GO-2025-3563',
-                modified: '',
-                affected: [
-                  {
-                    package: { name: 'toolchain', ecosystem: 'Go' },
-                    ranges: [
-                      {
-                        type: 'SEMVER',
-                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ]
-          : [],
+        Promise.resolve(
+          name === 'toolchain'
+            ? [
+                {
+                  id: 'GO-2025-3563',
+                  modified: '',
+                  affected: [
+                    {
+                      package: { name: 'toolchain', ecosystem: 'Go' },
+                      ranges: [
+                        {
+                          type: 'SEMVER',
+                          events: [
+                            { introduced: '1.23.0' },
+                            { fixed: '1.23.8' },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        ),
       );
 
       await vulnerabilities.appendVulnerabilityPackageRules(
@@ -1528,25 +1538,30 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
       getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
-        name === 'stdlib'
-          ? [
-              {
-                id: 'GO-2025-3563',
-                modified: '',
-                affected: [
-                  {
-                    package: { name: 'stdlib', ecosystem: 'Go' },
-                    ranges: [
-                      {
-                        type: 'SEMVER',
-                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ]
-          : [],
+        Promise.resolve(
+          name === 'stdlib'
+            ? [
+                {
+                  id: 'GO-2025-3563',
+                  modified: '',
+                  affected: [
+                    {
+                      package: { name: 'stdlib', ecosystem: 'Go' },
+                      ranges: [
+                        {
+                          type: 'SEMVER',
+                          events: [
+                            { introduced: '1.23.0' },
+                            { fixed: '1.23.8' },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        ),
       );
 
       await vulnerabilities.appendVulnerabilityPackageRules(
@@ -1577,25 +1592,30 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
       getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
-        name === 'stdlib'
-          ? [
-              {
-                id: 'GO-2025-3563',
-                modified: '',
-                affected: [
-                  {
-                    package: { name: 'stdlib', ecosystem: 'Go' },
-                    ranges: [
-                      {
-                        type: 'SEMVER',
-                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ]
-          : [],
+        Promise.resolve(
+          name === 'stdlib'
+            ? [
+                {
+                  id: 'GO-2025-3563',
+                  modified: '',
+                  affected: [
+                    {
+                      package: { name: 'stdlib', ecosystem: 'Go' },
+                      ranges: [
+                        {
+                          type: 'SEMVER',
+                          events: [
+                            { introduced: '1.23.0' },
+                            { fixed: '1.23.8' },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : [],
+        ),
       );
 
       await vulnerabilities.appendVulnerabilityPackageRules(

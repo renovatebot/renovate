@@ -3229,7 +3229,7 @@ If configured to `true`, it means that any `.npmrc` file in the repo will have `
 Renovate integrates with [OSV](https://osv.dev/), an Open Source vulnerability database, to check if extracted dependencies have known vulnerabilities.
 Set `osvVulnerabilityAlerts` to `true` to get pull requests with vulnerability fixes (once they are available).
 
-### `osvVulnerabilityAlertsGoToolchain`
+## `osvVulnerabilityAlertsGoToolchain`
 
 Set `osvVulnerabilityAlertsGoToolchain` to `true` to also check Go toolchain versions, including `go.mod` toolchain directives and `golang` Docker images. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
 
