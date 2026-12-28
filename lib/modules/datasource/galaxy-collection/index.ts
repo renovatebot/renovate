@@ -17,6 +17,16 @@ const repositoryRegex = regEx(
   /^\S+\/api\/galaxy\/content\/(?<repository>[^/]+)/,
 );
 
+const defaultRegistryUrl = 'https://galaxy.ansible.com/api/';
+
+/**
+ * Whether `url` is below the API of the public Ansible Galaxy, which serves
+ * several repositories.
+ */
+function isPublicGalaxyUrl(url: string): boolean {
+  return ensureTrailingSlash(url).startsWith(defaultRegistryUrl);
+}
+
 export class GalaxyCollectionDatasource extends Datasource {
   static readonly id = 'galaxy-collection';
 
@@ -31,7 +41,7 @@ export class GalaxyCollectionDatasource extends Datasource {
   override readonly registryStrategy = 'hunt';
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://galaxy.ansible.com/api/'];
+    return [defaultRegistryUrl];
   }
 
   override readonly defaultVersioning = pep440Versioning.id;
@@ -103,6 +113,7 @@ export class GalaxyCollectionDatasource extends Datasource {
           config.registryUrl,
           config.packageName,
         ),
+        public: isPublicGalaxyUrl(config.registryUrl!),
         fallback: true,
       },
       () => this.fetchReleases(config),
@@ -160,6 +171,7 @@ export class GalaxyCollectionDatasource extends Datasource {
           versionsUrl,
           basicRelease.version,
         ),
+        public: isPublicGalaxyUrl(versionsUrl),
         ttlMinutes: 10080, // 1 week
       },
       () => this.fetchVersionDetails(versionsUrl, basicRelease),

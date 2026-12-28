@@ -3,6 +3,7 @@ import { joinUrlParts } from '../../../util/url.ts';
 import { id as versioning } from '../../versioning/node/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { datasource, defaultRegistryUrl } from './common.ts';
 import { NodeReleases } from './schema.ts';
 
@@ -58,6 +59,7 @@ export class NodeVersionDatasource extends Datasource {
     return this.cached(
       {
         key: config.registryUrl!,
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this.fetchReleases(config),

@@ -5,7 +5,11 @@ import type { HostRule } from '../../types/index.ts';
 import { getEnv } from '../../util/env.ts';
 import type { HttpResponse } from '../../util/http/types.ts';
 import { addSecretForSanitizing } from '../../util/sanitize.ts';
-import { parseUrl, resolveSameOriginUrl } from '../../util/url.ts';
+import {
+  parseUrl,
+  resolveSameOriginUrl,
+  trimTrailingSlash,
+} from '../../util/url.ts';
 
 const JFROG_ARTIFACTORY_RES_HEADER = 'x-jfrog-version';
 
@@ -111,4 +115,23 @@ export async function getGoogleAuthToken(): Promise<string | null> {
     return token;
   }
   return null;
+}
+
+/**
+ * Whether `registryUrl` is one of `officialUrls`, ignoring a trailing slash.
+ *
+ * A URL with credentials, a query or a fragment only matches an official URL
+ * which has the same ones.
+ */
+export function isOfficialRegistry(
+  registryUrl: string | undefined,
+  ...officialUrls: string[]
+): boolean {
+  const url = getComparableUrl(registryUrl);
+  return !!url && officialUrls.map(getComparableUrl).includes(url);
+}
+
+function getComparableUrl(url: string | undefined): string | undefined {
+  const href = parseUrl(url)?.href;
+  return href && trimTrailingSlash(href);
 }

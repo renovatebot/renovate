@@ -12,7 +12,7 @@ import type {
   Release,
   ReleaseResult,
 } from '../types.ts';
-import { isArtifactoryServer } from '../util.ts';
+import { isArtifactoryServer, isOfficialRegistry } from '../util.ts';
 import { datasource, defaultRegistryUrl, getConanPackage } from './common.ts';
 import {
   ConanCenterReleases,
@@ -98,6 +98,7 @@ export class ConanDatasource extends Datasource {
           config.packageName,
           newValue,
         ),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this.fetchDigest(config, newValue),
@@ -213,6 +214,7 @@ export class ConanDatasource extends Datasource {
           config.registryUrl,
           config.packageName,
         ),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this.fetchReleases(config),

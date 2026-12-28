@@ -5,6 +5,7 @@ import { joinUrlParts } from '../../../util/url.ts';
 import * as glasskubeVersioning from '../../versioning/glasskube/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import {
   GlasskubePackageManifest,
   GlasskubePackageVersions,
@@ -83,6 +84,10 @@ export class GlasskubePackagesDatasource extends Datasource {
       {
         namespace: `datasource-${GlasskubePackagesDatasource.id}`,
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(
+          config.registryUrl,
+          GlasskubePackagesDatasource.defaultRegistryUrl,
+        ),
         fallback: true,
       },
       () => this._getReleases(config),

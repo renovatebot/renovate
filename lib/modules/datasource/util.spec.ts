@@ -2,6 +2,7 @@ import { logger } from '~test/util.ts';
 import {
   isCrossOriginPaginationAllowed,
   isGoogleArtifactRegistry,
+  isOfficialRegistry,
   resolvePaginationUrl,
 } from './util.ts';
 
@@ -105,4 +106,31 @@ describe('modules/datasource/util', () => {
       ).toBeNull();
     });
   });
+
+  it.each`
+    registryUrl                              | expected
+    ${'https://example.com/api'}             | ${true}
+    ${'https://example.com/api/'}            | ${true}
+    ${'https://EXAMPLE.com:443/api'}         | ${true}
+    ${'https://other.example.com'}           | ${true}
+    ${undefined}                             | ${false}
+    ${'not-a-url'}                           | ${false}
+    ${'http://example.com/api'}              | ${false}
+    ${'https://example.com/api/private'}     | ${false}
+    ${'https://example.com.evil.test/api'}   | ${false}
+    ${'https://user:pass@example.com/api'}   | ${false}
+    ${'https://example.com/api?token=value'} | ${false}
+    ${'https://example.com/api#fragment'}    | ${false}
+  `(
+    'isOfficialRegistry($registryUrl) === $expected',
+    ({ registryUrl, expected }) => {
+      expect(
+        isOfficialRegistry(
+          registryUrl,
+          'https://example.com/api/',
+          'https://other.example.com',
+        ),
+      ).toBe(expected);
+    },
+  );
 });

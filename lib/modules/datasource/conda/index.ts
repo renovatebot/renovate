@@ -8,6 +8,7 @@ import { Timestamp } from '../../../util/timestamp.ts';
 import { ensureTrailingSlash, joinUrlParts } from '../../../util/url.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { datasource, defaultRegistryUrl, isPrefixDevUrl } from './common.ts';
 import * as prefixDev from './prefix-dev.ts';
 import { CondaPackage } from './schema.ts';
@@ -94,6 +95,7 @@ export class CondaDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this.fetchReleases(config),
