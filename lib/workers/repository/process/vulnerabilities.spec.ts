@@ -1353,6 +1353,8 @@ describe('workers/repository/process/vulnerabilities', () => {
     });
 
     it('creates vulnerability alert for go toolchain directive using stdlib', async () => {
+      config.osvVulnerabilityAlertsGoToolchain = true;
+      getVulnerabilitiesMock.mockReset();
       const packageFiles: Record<string, PackageFile[]> = {
         gomod: [
           {
@@ -1370,28 +1372,32 @@ describe('workers/repository/process/vulnerabilities', () => {
         ],
       };
 
-      getVulnerabilitiesMock.mockResolvedValueOnce([
-        {
-          id: 'GO-2025-3563',
-          modified: '',
-          aliases: ['CVE-2025-22871'],
-          affected: [
-            {
-              package: {
-                name: 'stdlib',
-                ecosystem: 'Go',
-                purl: 'pkg:golang/stdlib',
+      getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
+        name === 'stdlib'
+          ? [
+              {
+                id: 'GO-2025-3563',
+                modified: '',
+                aliases: ['CVE-2025-22871'],
+                affected: [
+                  {
+                    package: {
+                      name: 'stdlib',
+                      ecosystem: 'Go',
+                      purl: 'pkg:golang/stdlib',
+                    },
+                    ranges: [
+                      {
+                        type: 'SEMVER',
+                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+                      },
+                    ],
+                  },
+                ],
               },
-              ranges: [
-                {
-                  type: 'SEMVER',
-                  events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
-                },
-              ],
-            },
-          ],
-        },
-      ]);
+            ]
+          : [],
+      );
 
       await vulnerabilities.appendVulnerabilityPackageRules(
         config,
@@ -1409,6 +1415,198 @@ describe('workers/repository/process/vulnerabilities', () => {
           matchPackageNames: ['go'],
           matchCurrentVersion: '/^\\x31\\.23\\.6$/',
           matchDepTypes: ['toolchain'],
+          allowedVersions: '>= 1.23.8',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('does not check Go toolchain vulnerabilities by default', async () => {
+      getVulnerabilitiesMock.mockReset();
+      const packageFiles: Record<string, PackageFile[]> = {
+        gomod: [
+          {
+            deps: [
+              {
+                depName: 'go',
+                packageName: 'go',
+                depType: 'toolchain',
+                currentValue: '1.23.6',
+                datasource: 'golang-version',
+              },
+            ],
+            packageFile: 'go.mod',
+          },
+        ],
+      };
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).not.toHaveBeenCalled();
+      expect(config.packageRules).toHaveLength(0);
+    });
+
+    it('normalizes the Go toolchain version prefix for OSV lookups', async () => {
+      config.osvVulnerabilityAlertsGoToolchain = true;
+      getVulnerabilitiesMock.mockReset();
+      const packageFiles: Record<string, PackageFile[]> = {
+        gomod: [
+          {
+            deps: [
+              {
+                depName: 'go',
+                packageName: 'go',
+                depType: 'toolchain',
+                currentValue: 'go1.23.6',
+                datasource: 'golang-version',
+              },
+            ],
+            packageFile: 'go.mod',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
+        name === 'toolchain'
+          ? [
+              {
+                id: 'GO-2025-3563',
+                modified: '',
+                affected: [
+                  {
+                    package: { name: 'toolchain', ecosystem: 'Go' },
+                    ranges: [
+                      {
+                        type: 'SEMVER',
+                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ]
+          : [],
+      );
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith('Go', 'stdlib');
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith('Go', 'toolchain');
+      expect(config.packageRules).toMatchObject([
+        {
+          matchPackageNames: ['go'],
+          matchCurrentVersion: '/^\\x31\\.23\\.6$/',
+          allowedVersions: '>= 1.23.8',
+          matchDepTypes: ['toolchain'],
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('does not create an alert for a patched Go toolchain version', async () => {
+      config.osvVulnerabilityAlertsGoToolchain = true;
+      getVulnerabilitiesMock.mockReset();
+      const packageFiles: Record<string, PackageFile[]> = {
+        gomod: [
+          {
+            deps: [
+              {
+                depName: 'go',
+                packageName: 'go',
+                depType: 'toolchain',
+                currentValue: '1.23.8',
+                datasource: 'golang-version',
+              },
+            ],
+            packageFile: 'go.mod',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
+        name === 'stdlib'
+          ? [
+              {
+                id: 'GO-2025-3563',
+                modified: '',
+                affected: [
+                  {
+                    package: { name: 'stdlib', ecosystem: 'Go' },
+                    ranges: [
+                      {
+                        type: 'SEMVER',
+                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ]
+          : [],
+      );
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(0);
+    });
+
+    it('checks golang Docker images when Go toolchain alerts are enabled', async () => {
+      config.osvVulnerabilityAlertsGoToolchain = true;
+      getVulnerabilitiesMock.mockReset();
+      const packageFiles: Record<string, PackageFile[]> = {
+        dockerfile: [
+          {
+            deps: [
+              {
+                depName: 'golang',
+                packageName: 'golang',
+                depType: 'stage',
+                currentValue: '1.23.6',
+                datasource: 'docker',
+              },
+            ],
+            packageFile: 'Dockerfile',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockImplementation((_ecosystem, name) =>
+        name === 'stdlib'
+          ? [
+              {
+                id: 'GO-2025-3563',
+                modified: '',
+                affected: [
+                  {
+                    package: { name: 'stdlib', ecosystem: 'Go' },
+                    ranges: [
+                      {
+                        type: 'SEMVER',
+                        events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ]
+          : [],
+      );
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['docker'],
+          matchPackageNames: ['golang'],
           allowedVersions: '>= 1.23.8',
           isVulnerabilityAlert: true,
         },
@@ -1566,6 +1764,7 @@ describe('workers/repository/process/vulnerabilities', () => {
     });
 
     it('does not apply go stdlib toolchain remediation to the module go directive', async () => {
+      config.osvVulnerabilityAlertsGoToolchain = true;
       const packageFiles: Record<string, PackageFile[]> = {
         gomod: [
           {
