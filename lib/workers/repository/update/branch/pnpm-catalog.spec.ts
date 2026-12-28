@@ -209,13 +209,14 @@ describe('workers/repository/update/branch/pnpm-catalog', () => {
     `);
   });
 
-  it('keeps the overrides which do not reference the catalog', async () => {
+  it('keeps the entries which do not reference the catalog', async () => {
     const res = await update(
       {
         'pnpm-workspace.yaml': 'catalog:\n  foo: 1.0.0\n',
         'package.json': codeBlock`
           {
             "dependencies": { "foo": "catalog:" },
+            "dependenciesMeta": { "foo@1.0.0": { "built": false } },
             "resolutions": { "foo": "npm:@fork/foo@1.0.0" },
             "pnpm": { "overrides": { "foo": "catalog:old", "foo@1": "1.0.1" } }
           }
@@ -227,6 +228,7 @@ describe('workers/repository/update/branch/pnpm-catalog', () => {
     expect(getContents(res)['package.json']).toBe(codeBlock`
       {
         "dependencies": { "bar": "catalog:" },
+        "dependenciesMeta": { "foo@1.0.0": { "built": false } },
         "resolutions": { "foo": "npm:@fork/foo@1.0.0" },
         "pnpm": { "overrides": { "foo": "catalog:old", "foo@1": "1.0.1" } }
       }

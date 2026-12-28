@@ -332,7 +332,7 @@ export function updateDependency({
       return fileContent;
     }
 
-    // An entry which references a catalog has its own upgrade
+    // The upgrade of a `catalog:` reference only renames that reference
     if (parsedContents?.resolutions && !getReferencedCatalog(newValue)) {
       let depKey: string | undefined;
       if (parsedContents.resolutions[depName]) {
@@ -379,7 +379,7 @@ export function updateDependency({
         }
       }
     }
-    if (parsedContents?.dependenciesMeta) {
+    if (parsedContents?.dependenciesMeta && !getReferencedCatalog(newValue)) {
       for (const [depKey] of Object.entries(parsedContents.dependenciesMeta)) {
         if (depKey.startsWith(`${depName}@`)) {
           newFileContent = replaceAsString(
