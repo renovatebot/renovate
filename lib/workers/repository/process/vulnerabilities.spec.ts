@@ -1353,7 +1353,7 @@ describe('workers/repository/process/vulnerabilities', () => {
     });
 
     it('creates vulnerability alert for go toolchain directive using stdlib', async () => {
-      config.osvVulnerabilityAlertsGoToolchain = true;
+      config.osvVulnerabilityAlerts = true;
       getVulnerabilitiesMock.mockReset();
       const packageFiles: Record<string, PackageFile[]> = {
         gomod: [
