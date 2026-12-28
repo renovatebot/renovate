@@ -4,23 +4,31 @@ import type { DirectoryResult } from 'tmp-promise';
 import { dir } from 'tmp-promise';
 import upath from 'upath';
 import { git, partial } from '~test/util.ts';
-import { GlobalConfig } from '../../../../config/global.ts';
-import { extractAllPackageFiles } from '../../../../modules/manager/npm/index.ts';
-import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
-import type { PackageFilesResult } from './get-updated.ts';
-import { getUpdatedPackageFiles } from './get-updated.ts';
+import { getConfig } from '../../config/defaults.ts';
+import { GlobalConfig } from '../../config/global.ts';
+import { extractAllPackageFiles } from '../../modules/manager/npm/index.ts';
+import type { LookupUpdate } from '../../modules/manager/types.ts';
+import type { BranchConfig } from '../types.ts';
+import type { PackageFilesResult } from './update/branch/get-updated.ts';
+import { getUpdatedPackageFiles } from './update/branch/get-updated.ts';
+import { flattenUpdates } from './updates/flatten.ts';
 
-const fooToBar: BranchUpgradeConfig = {
-  manager: 'npm',
-  branchName: 'renovate/foo-replacement',
+interface TestUpdate extends LookupUpdate {
+  packageFile: string;
+  depType: string;
+  depName: string;
+}
+
+const fooToBar: TestUpdate = {
   packageFile: 'pnpm-workspace.yaml',
   depType: 'pnpm.catalog.default',
   depName: 'foo',
+  updateType: 'replacement',
   newName: 'bar',
   newValue: '2.0.0',
 };
 
-describe('workers/repository/update/branch/pnpm-catalog', () => {
+describe('workers/repository/pnpm-catalog', () => {
   let tmpDir: DirectoryResult;
 
   beforeEach(async () => {
@@ -33,16 +41,30 @@ describe('workers/repository/update/branch/pnpm-catalog', () => {
     await tmpDir.cleanup();
   });
 
-  /** Runs the updates on a repository with the given files. */
+  /** Runs the updates in one branch on a repository with the given files. */
   async function update(
     files: Record<string, string>,
-    upgrades: BranchUpgradeConfig[],
+    updates: TestUpdate[],
   ): Promise<PackageFilesResult> {
     for (const [path, contents] of Object.entries(files)) {
       await fs.outputFile(upath.join(tmpDir.path, path), contents);
     }
     git.getFile.mockImplementation((path) => Promise.resolve(files[path]));
     const npm = await extractAllPackageFiles({}, Object.keys(files));
+    for (const { packageFile, deps } of npm) {
+      for (const dep of deps) {
+        dep.updates = updates.filter(
+          (item) =>
+            item.packageFile === packageFile &&
+            item.depType === dep.depType &&
+            item.depName === dep.depName,
+        );
+      }
+    }
+    const upgrades = await flattenUpdates(
+      { ...getConfig(), semanticCommits: 'disabled' },
+      { npm },
+    );
     return getUpdatedPackageFiles(
       partial<BranchConfig>({
         manager: 'npm',
@@ -248,8 +270,8 @@ describe('workers/repository/update/branch/pnpm-catalog', () => {
           packageFile: 'package.json',
           depType: 'packageManager',
           depName: 'pnpm',
+          updateType: 'minor',
           newName: undefined,
-          currentValue: '10.0.0+sha512.aa',
           newValue: '10.1.0',
           newVersion: '10.1.0',
           newDigest: 'sha512-uw==',
@@ -268,28 +290,63 @@ describe('workers/repository/update/branch/pnpm-catalog', () => {
     ]);
   });
 
-  it('keeps the references if the package has a dependency with the new name', async () => {
+  it('skips the replacement if a package which references the entry has a dependency with the new name', async () => {
     const res = await update(
       {
-        'pnpm-workspace.yaml': 'catalog:\n  foo: 1.0.0\n',
-        'package.json':
-          '{ "dependencies": { "foo": "catalog:", "bar": "1.0.0" } }',
+        'pnpm-workspace.yaml':
+          'packages:\n  - packages/*\ncatalog:\n  foo: 1.0.0\n',
+        'package.json': '{ "dependencies": { "foo": "catalog:" } }',
+        'packages/a/package.json':
+          '{ "dependencies": { "foo": "catalog:" }, "devDependencies": { "bar": "1.0.0" } }',
+      },
+      [fooToBar],
+    );
+
+    expect(getContents(res)).toEqual({});
+  });
+
+  it('replaces the entry if only an unrelated package has a dependency with the new name', async () => {
+    const res = await update(
+      {
+        'pnpm-workspace.yaml':
+          'packages:\n  - packages/*\ncatalog:\n  foo: 1.0.0\n',
+        'package.json': '{ "dependencies": { "foo": "catalog:" } }',
+        'packages/a/package.json': '{ "dependencies": { "bar": "1.0.0" } }',
       },
       [fooToBar],
     );
 
     expect(getContents(res)).toEqual({
-      'pnpm-workspace.yaml': 'catalog:\n  bar: 2.0.0\n',
+      'pnpm-workspace.yaml':
+        'packages:\n  - packages/*\ncatalog:\n  bar: 2.0.0\n',
+      'package.json': '{ "dependencies": { "bar": "catalog:" } }',
     });
   });
 
-  it('keeps the references if only the version changes', async () => {
+  it('replaces the entry if a package of the workspace is invalid', async () => {
+    const res = await update(
+      {
+        'pnpm-workspace.yaml':
+          'packages:\n  - packages/*\ncatalog:\n  foo: 1.0.0\n',
+        'packages/a/package.json': '{',
+      },
+      [fooToBar],
+    );
+
+    expect(getContents(res)).toEqual({
+      'pnpm-workspace.yaml':
+        'packages:\n  - packages/*\ncatalog:\n  bar: 2.0.0\n',
+    });
+  });
+
+  it('keeps the references if a replacement only changes the version', async () => {
     const res = await update(
       {
         'pnpm-workspace.yaml': 'catalog:\n  foo: 1.0.0\n',
-        'package.json': '{ "dependencies": { "foo": "catalog:" } }',
+        'package.json':
+          '{ "peerDependencies": { "foo": "catalog:" }, "devDependencies": { "foo": "catalog:" } }',
       },
-      [{ ...fooToBar, newName: undefined }],
+      [{ ...fooToBar, newName: 'foo' }],
     );
 
     expect(getContents(res)).toEqual({

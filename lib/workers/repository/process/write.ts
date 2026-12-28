@@ -48,6 +48,9 @@ export function generateCommitFingerprintConfig(
     if (toolConstraints.length) {
       filteredUpgrade.constraints = Object.fromEntries(toolConstraints);
     }
+    if (upgrade.catalogReferences) {
+      filteredUpgrade.catalogReferences = upgrade.catalogReferences;
+    }
     if (upgrade.postUpgradeTasks) {
       filteredUpgrade.postUpgradeTasks = {
         commands: upgrade.postUpgradeTasks.commands,

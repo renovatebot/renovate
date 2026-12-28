@@ -18,7 +18,6 @@ import { coerceString } from '../../../../util/string.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
 import { normalizeDepNames } from '../../extract/manager-files.ts';
 import { doAutoReplace } from './auto-replace.ts';
-import { withCatalogReferences } from './pnpm-catalog.ts';
 
 export interface PackageFilesResult {
   artifactErrors: ArtifactError[];
@@ -200,7 +199,16 @@ export async function getUpdatedPackageFiles(
   const packageFileUpdatedDeps: Record<string, BranchUpgradeConfig[]> = {};
   const lockFileMaintenanceFiles: string[] = [];
   let firstUpdate = true;
-  for (const upgrade of await withCatalogReferences(config)) {
+  const referenceUpgrades = config.upgrades.flatMap(
+    ({ manager, branchName, catalogReferences }) =>
+      coerceArray(catalogReferences).map((reference): BranchUpgradeConfig => ({
+        ...reference,
+        manager,
+        branchName,
+      })),
+  );
+  // The upgrade of a dependency also renames its entry in `resolutions`, so the references have to be looked up by their old name before that.
+  for (const upgrade of [...referenceUpgrades, ...config.upgrades]) {
     const manager = upgrade.manager;
     const packageFile = upgrade.packageFile!;
     const depName = upgrade.depName!;

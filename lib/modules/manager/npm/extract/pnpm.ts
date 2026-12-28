@@ -15,6 +15,7 @@ import { logger } from '../../../../logger/index.ts';
 import type { MaybePromise } from '../../../../types/index.ts';
 import {
   findLocalSiblingOrParent,
+  getParentDir,
   getSiblingFileName,
   localPathExists,
   readLocalFile,
@@ -33,7 +34,10 @@ import { pnpmWorkspaceOverrides } from '../dep-types.ts';
 import type { PnpmDependency, PnpmLockFile } from '../post-update/types.ts';
 import type { PnpmCatalogs, PnpmWorkspaceFile } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
-import { extractCatalogDeps } from './common/catalogs.ts';
+import {
+  PNPM_CATALOG_DEPENDENCY,
+  extractCatalogDeps,
+} from './common/catalogs.ts';
 import { extractDependency } from './common/dependency.ts';
 import type { Catalog, LockFile } from './types.ts';
 
@@ -160,6 +164,48 @@ export async function detectPnpmWorkspaces(
         { packageFile, workspaceYamlPath },
         `Didn't find the package in the pnpm workspace`,
       );
+    }
+  }
+}
+
+/**
+ * Sets `pnpmWorkspaceFile` for the package files of the workspaces with catalogs, which are the root and the packages matching `packages`.
+ */
+export async function setPnpmWorkspaceFile(
+  packageFiles: PackageFile<NpmManagerData>[],
+): Promise<void> {
+  const localDir = GlobalConfig.get('localDir');
+  for (const { packageFile: workspaceFile, deps } of packageFiles) {
+    if (
+      !deps.some((dep) =>
+        dep.depType?.startsWith(`${PNPM_CATALOG_DEPENDENCY}.`),
+      )
+    ) {
+      continue;
+    }
+    try {
+      const filters = await extractPnpmFilters(workspaceFile);
+      const packages = await findPackages(
+        upath.join(localDir, getParentDir(workspaceFile)),
+        {
+          patterns: filters ?? ['.'],
+          includeRoot: true,
+          ignore: ['**/node_modules/**', '**/bower_components/**'],
+        },
+      );
+      const packagePaths = packages.map(({ dir }) =>
+        upath.join(upath.relative(localDir, dir), 'package.json'),
+      );
+      for (const p of packageFiles) {
+        if (packagePaths.includes(p.packageFile)) {
+          p.managerData = {
+            ...p.managerData,
+            pnpmWorkspaceFile: workspaceFile,
+          };
+        }
+      }
+    } catch (err) {
+      logger.debug({ workspaceFile, err }, 'Failed to find pnpm packages');
     }
   }
 }

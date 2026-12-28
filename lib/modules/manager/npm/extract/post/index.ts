@@ -1,6 +1,7 @@
 import type { ExtractConfig, PackageFile } from '../../../types.ts';
 import type { NpmManagerData } from '../../types.ts';
 import { setNpmrcMinimumReleaseAge } from '../npmrc.ts';
+import { setPnpmWorkspaceFile } from '../pnpm.ts';
 import { setPnpmMinimumReleaseAge } from '../pnpm-minimum-release-age.ts';
 import { setYarnMinimumReleaseAge } from '../yarn-minimum-release-age.ts';
 import { getLockedVersions } from './locked-versions.ts';
@@ -11,6 +12,7 @@ export async function postExtract(
   config: ExtractConfig,
 ): Promise<void> {
   await detectMonorepos(packageFiles);
+  await setPnpmWorkspaceFile(packageFiles);
   await getLockedVersions(packageFiles);
   setNpmrcMinimumReleaseAge(packageFiles);
   await setPnpmMinimumReleaseAge(packageFiles, config);
