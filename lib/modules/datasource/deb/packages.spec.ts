@@ -92,6 +92,30 @@ describe('modules/datasource/deb/packages', () => {
       }).toThrow('No valid package file found in release files');
     });
 
+    it('matches the last entry of a release file without trailing newline', () => {
+      const releaseContent =
+        'SHA256:\n' +
+        ' 0adc3569f322f7c993a39f471783aba9f91792789e57774ed2a28b3ecbbe0e0c    54196 main/binary-amd64/Packages.xz';
+
+      expect(
+        getPackageFromReleaseFile(releaseContent, 'main/binary-amd64/'),
+      ).toEqual({
+        hash: '0adc3569f322f7c993a39f471783aba9f91792789e57774ed2a28b3ecbbe0e0c',
+        compression: 'xz',
+        packagesFile: 'main/binary-amd64/Packages.xz',
+      });
+    });
+
+    it('does not match a longer path on the last line', () => {
+      const releaseContent =
+        'SHA256:\n' +
+        ' 0adc3569f322f7c993a39f471783aba9f91792789e57774ed2a28b3ecbbe0e0c    54196 main/binary-amd64/Packages.xz.old';
+
+      expect(() =>
+        getPackageFromReleaseFile(releaseContent, 'main/binary-amd64/'),
+      ).toThrow('No valid package file found in release files');
+    });
+
     it('do not match invalid release file lines', () => {
       // multiple paths in one line must not match
       const invalidInRelease = codeBlock`

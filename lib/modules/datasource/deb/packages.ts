@@ -175,8 +175,9 @@ export function getPackageFromReleaseFile(
       packagesFile = joinUrlParts(basePackageUrl, 'Packages');
     }
     // 64 --> SHA256
+    // the path must end the line, which may also be the last line of the file
     const regex = regEx(
-      `\\s+(?<hash>[a-f0-9]{64})\\s+\\d+\\s+${RegExp.escape(packagesFile)}\\r?\\n`,
+      `\\s+(?<hash>[a-f0-9]{64})\\s+\\d+\\s+${RegExp.escape(packagesFile)}(?:\\r?\\n|$)`,
     );
 
     const match = regex.exec(releaseFileContent);
