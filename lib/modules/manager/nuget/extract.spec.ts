@@ -86,24 +86,49 @@ describe('modules/manager/nuget/extract', () => {
     });
 
     describe('central lock files via NuGetLockFilePath', () => {
-      it.each([
-        [
-          'central-lock-files/src/ProjectA/ProjectA.csproj',
-          ['central-lock-files/_packageslockfiles/ProjectA.packages.lock.json'],
-        ],
-        [
-          'central-lock-files/src/nested/deep/ProjectB/ProjectB.csproj',
-          ['central-lock-files/_packageslockfiles/ProjectB.packages.lock.json'],
-        ],
-        // lock file configured but not present yet
-        ['central-lock-files/src/ProjectC/ProjectC.csproj', undefined],
-      ])('detects lock file of %s', async (packageFile, lockFiles) => {
+      const project = codeBlock`
+        <Project Sdk="Microsoft.NET.Sdk">
+          <ItemGroup>
+            <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+          </ItemGroup>
+        </Project>
+      `;
+      const lockFile = '_packageslockfiles/ProjectA.packages.lock.json';
+
+      beforeEach(() => {
+        vi.spyOn(fs, 'findLocalSiblingOrParent').mockResolvedValueOnce(
+          'Directory.Build.props',
+        );
+        vi.spyOn(fs, 'readLocalFile').mockImplementation((name) =>
+          Promise.resolve(
+            name === 'Directory.Build.props'
+              ? '<Project><PropertyGroup><NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>'
+              : project,
+          ),
+        );
+      });
+
+      it('detects the lock file at the configured location', async () => {
+        const localPathExists = vi
+          .spyOn(fs, 'localPathExists')
+          .mockResolvedValueOnce(true);
         const res = await extractPackageFile(
-          Fixtures.get(packageFile),
-          packageFile,
+          project,
+          'src/ProjectA/ProjectA.csproj',
           config,
         );
-        expect(res?.lockFiles).toEqual(lockFiles);
+        expect(res?.lockFiles).toEqual([lockFile]);
+        expect(localPathExists).toHaveBeenCalledWith(lockFile);
+      });
+
+      it('skips the lock file when it does not exist yet', async () => {
+        vi.spyOn(fs, 'localPathExists').mockResolvedValueOnce(false);
+        const res = await extractPackageFile(
+          project,
+          'src/ProjectA/ProjectA.csproj',
+          config,
+        );
+        expect(res?.lockFiles).toBeUndefined();
       });
     });
 

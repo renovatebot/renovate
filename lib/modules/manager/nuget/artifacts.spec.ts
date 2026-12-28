@@ -141,7 +141,9 @@ describe('modules/manager/nuget/artifacts', () => {
   it('updates a lock file stored at the NuGetLockFilePath location', async () => {
     const execSnapshots = mockExecAll();
     const lockFile = '_packageslockfiles/project.packages.lock.json';
-    fs.findUpLocal.mockResolvedValueOnce('Directory.Build.props');
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce('Directory.Build.props');
+    fs.getParentDir.mockReturnValueOnce('');
+    fs.getSiblingFileName.mockReturnValueOnce(lockFile);
     readFileAsXmlDocument
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(
