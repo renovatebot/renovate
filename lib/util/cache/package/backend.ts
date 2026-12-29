@@ -3,7 +3,6 @@ import { instrument } from '../../../instrumentation/index.ts';
 import { getEnv } from '../../env.ts';
 import type { PackageCacheBase } from './impl/base.ts';
 import { PackageCacheFile } from './impl/file.ts';
-import { PackageCacheRedis } from './impl/redis.ts';
 import { PackageCacheSqlite } from './impl/sqlite.ts';
 import type { PackageCacheNamespace } from './types.ts';
 
@@ -18,6 +17,7 @@ export async function init(config: AllConfig): Promise<void> {
   await destroy();
   await instrument('init PackageCache', async () => {
     if (config.redisUrl) {
+      const { PackageCacheRedis } = await import('./impl/redis.ts');
       cacheProxy = await PackageCacheRedis.create(
         config.redisUrl,
         config.redisPrefix,

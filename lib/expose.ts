@@ -33,3 +33,10 @@ export function bunyan(): typeof import('bunyan') {
   // use `require` to allow opentelemetry instrumentation
   return require('bunyan');
 }
+
+/**
+ * return's rattler
+ */
+export function rattler(): typeof import('@baszalmstra/rattler') {
+  return require('@baszalmstra/rattler');
+}

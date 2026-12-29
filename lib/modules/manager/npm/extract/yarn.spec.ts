@@ -25,6 +25,22 @@ describe('modules/manager/npm/extract/yarn', () => {
         '.pnp.loader.mjs',
       ]);
     });
+
+    it('includes pnpDataPath when pnpEnableInlining is false', () => {
+      for (const value of ['false', '"false"', '0', '"0"']) {
+        expect(getZeroInstallPaths(`pnpEnableInlining: ${value}`)).toContain(
+          './.pnp.data.json',
+        );
+      }
+      expect(
+        getZeroInstallPaths(
+          'pnpEnableInlining: false\npnpDataPath: .custom/pnp.data.json',
+        ),
+      ).toContain('.custom/pnp.data.json');
+      expect(getZeroInstallPaths('pnpEnableInlining: true')).not.toContain(
+        './.pnp.data.json',
+      );
+    });
   });
 
   describe('.getYarnLock()', () => {

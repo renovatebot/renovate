@@ -8,18 +8,7 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-import { OTLPTraceExporter as OTLPTraceExporterGrpc } from '@opentelemetry/exporter-trace-otlp-grpc';
-import { OTLPTraceExporter as OTLPTraceExporterHttp } from '@opentelemetry/exporter-trace-otlp-http';
-import { OTLPTraceExporter as OTLPTraceExporterProto } from '@opentelemetry/exporter-trace-otlp-proto';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
-import { registerInstrumentations } from '@opentelemetry/instrumentation';
-import { BunyanInstrumentation } from '@opentelemetry/instrumentation-bunyan';
-import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
-import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis';
-import {
-  detectResources,
-  resourceFromAttributes,
-} from '@opentelemetry/resources';
 import {
   BatchSpanProcessor,
   ConsoleSpanExporter,
@@ -28,17 +17,11 @@ import {
   type SpanExporter,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace';
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from '@opentelemetry/semantic-conventions';
 import { isPromise } from '@sindresorhus/is';
 import { pkg } from '../expose.ts';
 import { GetDatasourceReleasesSpanProcessor } from '../modules/datasource/span-processor.ts';
 import { GitOperationSpanProcessor } from '../util/git/span-processor.ts';
 import { isNotFound, isUnauthorized } from '../util/http/status.ts';
-import { getResourceDetectors } from './detectors.ts';
-import { FileSpanExporter } from './file-exporter.ts';
 import type { RenovateSpanOptions } from './types.ts';
 import {
   getFileExporterPath,
@@ -52,15 +35,21 @@ import {
 
 let instrumentations: Instrumentation[] = [];
 
-function createOtlpExporter(): SpanExporter {
+async function createOtlpExporter(): Promise<SpanExporter> {
   const protocol = getOtlpProtocol();
   if (protocol === 'grpc') {
-    return new OTLPTraceExporterGrpc();
+    const { OTLPTraceExporter } =
+      await import('@opentelemetry/exporter-trace-otlp-grpc');
+    return new OTLPTraceExporter();
   }
   if (protocol === 'http/protobuf') {
-    return new OTLPTraceExporterProto();
+    const { OTLPTraceExporter } =
+      await import('@opentelemetry/exporter-trace-otlp-proto');
+    return new OTLPTraceExporter();
   }
-  return new OTLPTraceExporterHttp();
+  const { OTLPTraceExporter } =
+    await import('@opentelemetry/exporter-trace-otlp-http');
+  return new OTLPTraceExporter();
 }
 
 function registerProvider(provider: SdkTracerProvider): void {
@@ -78,7 +67,7 @@ function registerProvider(provider: SdkTracerProvider): void {
   api.trace.setGlobalTracerProvider(provider);
 }
 
-export function init(): void {
+export async function init(): Promise<void> {
   const spanProcessors: SpanProcessor[] = [
     new GitOperationSpanProcessor(),
     new GetDatasourceReleasesSpanProcessor(),
@@ -109,17 +98,36 @@ export function init(): void {
   // OTEL specification environment variable
   if (isTraceSendingEnabled()) {
     spanProcessors.push(
-      new BatchSpanProcessor({ exporter: createOtlpExporter() }),
+      new BatchSpanProcessor({ exporter: await createOtlpExporter() }),
     );
   }
 
   if (isFileExporterEnabled()) {
+    const { FileSpanExporter } = await import('./file-exporter.ts');
     spanProcessors.push(
       new BatchSpanProcessor({
         exporter: new FileSpanExporter(getFileExporterPath()),
       }),
     );
   }
+
+  const [
+    { detectResources, resourceFromAttributes },
+    { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION },
+    { getResourceDetectors },
+    { registerInstrumentations },
+    { HttpInstrumentation },
+    { BunyanInstrumentation },
+    { RedisInstrumentation },
+  ] = await Promise.all([
+    import('@opentelemetry/resources'),
+    import('@opentelemetry/semantic-conventions'),
+    import('./detectors.ts'),
+    import('@opentelemetry/instrumentation'),
+    import('@opentelemetry/instrumentation-http'),
+    import('@opentelemetry/instrumentation-bunyan'),
+    import('@opentelemetry/instrumentation-redis'),
+  ]);
 
   const env = process.env; // don't use getEnv() here to avoid circular dependency with env variables used in the resource detectors
   const baseResource = resourceFromAttributes({

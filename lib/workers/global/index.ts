@@ -1,9 +1,4 @@
 import {
-  ATTR_VCS_OWNER_NAME,
-  ATTR_VCS_PROVIDER_NAME,
-  ATTR_VCS_REPOSITORY_NAME,
-} from '@opentelemetry/semantic-conventions/incubating';
-import {
   isNonEmptyObject,
   isNonEmptyString,
   isNonEmptyStringAndNotWhitespace,
@@ -31,6 +26,11 @@ import {
   exportStats,
   finalizeReport,
 } from '../../instrumentation/reporting.ts';
+import {
+  ATTR_VCS_OWNER_NAME,
+  ATTR_VCS_PROVIDER_NAME,
+  ATTR_VCS_REPOSITORY_NAME,
+} from '../../instrumentation/types.ts';
 import { getProblems, logLevel, logger, setMeta } from '../../logger/index.ts';
 import { setGlobalLogLevelRemaps } from '../../logger/remap.ts';
 import { getEnv } from '../../util/env.ts';

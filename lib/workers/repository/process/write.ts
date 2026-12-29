@@ -1,11 +1,11 @@
+import { isString } from '@sindresorhus/is';
+import type { RenovateConfig } from '../../../config/types.ts';
+import { instrument } from '../../../instrumentation/index.ts';
 import {
   ATTR_VCS_REF_BASE_TYPE,
   ATTR_VCS_REF_HEAD_NAME,
   ATTR_VCS_REF_TYPE,
-} from '@opentelemetry/semantic-conventions/incubating';
-import { isString } from '@sindresorhus/is';
-import type { RenovateConfig } from '../../../config/types.ts';
-import { instrument } from '../../../instrumentation/index.ts';
+} from '../../../instrumentation/types.ts';
 import { addMeta, logger, removeMeta } from '../../../logger/index.ts';
 import { hashMap } from '../../../modules/manager/index.ts';
 import { scm } from '../../../modules/platform/scm.ts';

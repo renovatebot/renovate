@@ -1,4 +1,3 @@
-import { parse } from '@cdktf/hcl2json';
 import type { TerraformDefinitionFile } from './types.ts';
 
 export async function parseHCL(
@@ -6,6 +5,7 @@ export async function parseHCL(
   fileName: string,
 ): Promise<TerraformDefinitionFile | null> {
   try {
+    const { parse } = await import('@cdktf/hcl2json');
     return await parse(fileName, content);
   } catch {
     return null;
