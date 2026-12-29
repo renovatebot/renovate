@@ -4,6 +4,7 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import { datasource, registryUrl } from './common.ts';
 import { EndoflifeDateVersions } from './schema.ts';
 
@@ -50,6 +51,7 @@ export class EndoflifeDateDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey(config.registryUrl, config.packageName),
+        public: isOfficialRegistry(config.registryUrl, registryUrl),
         fallback: true,
       },
       () => this.fetchReleases(config),

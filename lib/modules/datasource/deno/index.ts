@@ -11,10 +11,13 @@ import * as semanticVersioning from '../../versioning/semver/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { Release } from '../index.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import { isOfficialRegistry } from '../util.ts';
 import {
   DenoAPIModuleResponse,
   DenoAPIModuleVersionResponse,
 } from './schema.ts';
+
+const defaultRegistryUrl = 'https://apiland.deno.dev';
 
 export class DenoDatasource extends Datasource {
   static readonly id = 'deno';
@@ -26,7 +29,7 @@ export class DenoDatasource extends Datasource {
   override readonly defaultVersioning = semanticVersioning.id;
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://apiland.deno.dev'];
+    return [defaultRegistryUrl];
   }
 
   override readonly releaseTimestampSupport = true;
@@ -79,6 +82,7 @@ export class DenoDatasource extends Datasource {
           config.registryUrl,
           config.packageName,
         ),
+        public: isOfficialRegistry(config.registryUrl, defaultRegistryUrl),
         fallback: true,
       },
       () => this._getReleases(config),
@@ -151,6 +155,7 @@ export class DenoDatasource extends Datasource {
       {
         namespace: `datasource-${DenoDatasource.id}`,
         key: buildCacheKey('getReleaseResult', moduleAPIURL),
+        public: moduleAPIURL.startsWith(`${defaultRegistryUrl}/`),
       },
       () => this._getReleaseResult(moduleAPIURL),
     );
