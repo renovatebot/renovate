@@ -272,7 +272,7 @@
   },
   "optionalDependencies": {
     "openpgp": "6.3.3",
-    "re2": "1.27.2"
+    "re2": "1.27.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
