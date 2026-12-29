@@ -7,6 +7,7 @@ import {
   localPathExists,
   readLocalFile,
 } from '../../../../util/fs/index.ts';
+import { ensureTrailingSlash } from '../../../../util/url.ts';
 import type { PackageFileContent } from '../../types.ts';
 import type { YarnCatalogs } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
@@ -24,7 +25,7 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
     for (const [key, val] of Object.entries(parsed)) {
       if (key === '__metadata') {
         // yarn 2
-        lockfileVersion = parseInt(val.cacheKey);
+        lockfileVersion = parseInt(val.cacheKey, 10);
         logger.once.debug(
           `yarn.lock ${filePath} has __metadata.cacheKey=${lockfileVersion}`,
         );
@@ -36,7 +37,7 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
             const { selector } = structUtils.parseRange(range);
 
             logger.trace({ entry, version: val.version });
-            lockedVersions[packageName + '@' + selector] = parsed[key].version;
+            lockedVersions[`${packageName}@${selector}`] = parsed[key].version;
           } catch (err) {
             logger.debug(
               { entry, err },
@@ -68,14 +69,15 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
 }
 
 export function getZeroInstallPaths(yarnrcYml: string): string[] {
+  // TODO: fix type #22198
   let conf: any;
   try {
-    conf = parseSyml(yarnrcYml); /* v8 ignore next -- needs test */
-  } catch (err) {
+    conf = parseSyml(yarnrcYml);
+  } catch (err) /* v8 ignore next -- TODO: add test #40625 */ {
     logger.warn({ err }, 'Error parsing .yarnrc.yml');
   }
   const paths = [
-    conf?.cacheFolder ?? './.yarn/cache',
+    ensureTrailingSlash(conf?.cacheFolder ?? './.yarn/cache'),
     '.pnp.cjs',
     '.pnp.js',
     '.pnp.loader.mjs',
@@ -91,6 +93,7 @@ export function getZeroInstallPaths(yarnrcYml: string): string[] {
 
 export async function isZeroInstall(yarnrcYmlPath: string): Promise<boolean> {
   const yarnrcYml = await readLocalFile(yarnrcYmlPath, 'utf8');
+  // v8 ignore else -- TODO: add test #40625
   if (isString(yarnrcYml)) {
     const paths = getZeroInstallPaths(yarnrcYml);
     for (const p of paths) {
@@ -118,7 +121,8 @@ export function getYarnVersionFromLock(lockfile: LockFile): string {
   if (lockfileVersion && lockfileVersion >= 8) {
     // https://github.com/yarnpkg/berry/commit/9bcd27ae34aee77a567dd104947407532fa179b3
     return '^3.0.0';
-  } else if (lockfileVersion && lockfileVersion >= 6) {
+  }
+  if (lockfileVersion && lockfileVersion >= 6) {
     // https://github.com/yarnpkg/berry/commit/f753790380cbda5b55d028ea84b199445129f9ba
     return '^2.2.0';
   }

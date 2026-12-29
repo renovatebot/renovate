@@ -16,8 +16,6 @@ import * as schedulePreset from './schedule.preset.ts';
 import * as securityPreset from './security.preset.ts';
 import * as workaroundsPreset from './workarounds.preset.ts';
 
-/* eslint sort-keys: ["error", "asc", {caseSensitive: false, natural: true}] */
-
 export const groups: Record<string, Record<string, Preset>> = {
   abandonments: configAbandonments.presets,
   config: configPreset.presets,
@@ -69,7 +67,7 @@ export function isInternal(preset: string): boolean {
     return true;
   }
 
-  // a parameterised preset is one that  that is parameterised will receive the argument `(...)`.
+  // a parameterized preset is one that  that is parameterized will receive the argument `(...)`.
   // As we can't look up on the preset's values itself (as it could be in any property), we can look at the preset name itself, and see if it includes the start of an opening parenthesis
   const withoutParameterParts = preset.split('(');
   if (

@@ -1,5 +1,12 @@
 import is from '@sindresorhus/is';
 import { regEx } from '../../../util/regex.ts';
+import type {
+  ActionReference,
+  CommentData,
+  DockerReference,
+  ParsedUsesLine,
+  RepositoryReference,
+} from './types.ts';
 
 function splitFirstFrom(
   str: string,
@@ -25,101 +32,17 @@ interface QuotedValue {
 export function parseQuote(input: string): QuotedValue {
   const trimmed = input.trim();
   const first = trimmed[0];
-  const last = trimmed[trimmed.length - 1];
+  const last = trimmed.at(-1);
 
-  if (
-    trimmed.length >= 2 &&
-    first === last &&
-    (first === '"' || first === "'")
-  ) {
+  const isQuote = first === '"' || first === "'";
+  if (trimmed.length >= 2 && first === last && isQuote) {
     return { value: trimmed.slice(1, -1), quote: first };
   }
 
   return { value: trimmed, quote: '' };
 }
 
-/**
- * Docker container:
- * - `docker://image:tag`
- * - `docker://image@digest`
- * - `docker://image:tag@digest`
- */
-export interface DockerReference {
-  kind: 'docker';
-  image: string;
-  tag?: string;
-  digest?: string;
-  originalRef: string;
-}
-
-/**
- * Local file or directory:
- * - `./path/to/action`
- * - `./.github/workflows/main.yml`
- */
-export interface LocalReference {
-  kind: 'local';
-  path: string;
-}
-
-/**
- * Repository:
- * - `owner/repo[/path]@ref`
- * - `https://host/owner/repo[/path]@ref`
- */
-export interface RepositoryReference {
-  kind: 'repository';
-
-  hostname: string;
-  isExplicitHostname: boolean;
-
-  owner: string;
-  repo: string;
-  path?: string;
-
-  ref: string;
-}
-
-export type ActionReference =
-  | DockerReference
-  | LocalReference
-  | RepositoryReference;
-
-export interface ParsedUsesLine {
-  /** The whitespace before "uses:" */
-  indentation: string;
-
-  /** The `uses:` (and optional `-`) part */
-  usesPrefix: string;
-
-  /** The raw value part, potentially quoted (e.g. `actions/checkout@v2`) */
-  replaceString: string;
-
-  /** Whitespace between value and `#` */
-  commentPrecedingWhitespace: string;
-
-  /** The full comment including `#` */
-  commentString: string;
-
-  actionRef: ActionReference | null;
-  commentData: CommentData;
-
-  /** The quote char used (' or " or empty) */
-  quote: string;
-}
-
-const shaRe = regEx(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
-const shaShortRe = regEx(/^[a-f0-9]{6,7}$/);
-
-export function isSha(str: string): boolean {
-  return shaRe.test(str);
-}
-
-export function isShortSha(str: string): boolean {
-  return shaShortRe.test(str);
-}
-
-const DOCKER_PREFIX = 'docker://';
+export const DOCKER_PREFIX = 'docker://';
 
 function parseDockerReference(input: string): DockerReference | null {
   const originalRef = input.slice(DOCKER_PREFIX.length);
@@ -185,28 +108,24 @@ export function parseActionReference(uses: string): ActionReference | null {
     return parseDockerReference(uses);
   }
 
-  if (uses.startsWith('./') || uses.startsWith('../')) {
+  if (
+    uses.startsWith('./') ||
+    uses.startsWith('../') ||
+    uses.startsWith('$/')
+  ) {
     return { kind: 'local', path: uses };
   }
 
   return parseRepositoryReference(uses);
 }
 
-export interface CommentData {
-  pinnedVersion?: string;
-  ratchetExclude?: boolean;
-  matchedString?: string;
-  index?: number;
-}
-
-// Matches version strings with optional prefixes, e.g.:
-// - "@v1.2.3", "v1.2.3", "1.2.3"
-// - "renovate: pin @v1.2.3", "tag=v1.2.3"
-// - "ratchet:owner/repo@v1.2.3"
-// - "stable/v1.2.3", "stable-v1.2.3"
-const pinnedVersionRe = regEx(
-  /^\s*(?:(?:renovate\s*:\s*)?(?:pin\s+|tag\s*=\s*)?|(?:ratchet:[\w-]+\/[.\w-]+))?@?(?<version>([\w-]*[-/])?v?\d+(?:\.\d+(?:\.\d+)?)?)/,
+const pinTokenRe = regEx(
+  /^\s*(?:(?:renovate\s*:\s*)?(?:pin\s+|tag\s*=\s*)?|(?<ratchet>ratchet:[\w-]+\/[.\w-]+(?:\/[.\w-]+)*))?@?(?<version>(?:[\w-]*[-/])?v?\d+(?:\.\d+(?:\.\d+)?)?(?:-[a-zA-Z0-9.]+)?)/,
 );
+
+export const versionLikeRe = regEx(/^v?\d+/);
+
+const bareTokenRe = regEx(/^\s*(?<token>\S+)\s*$/);
 
 export function parseComment(commentBody: string): CommentData {
   const trimmed = commentBody.trim();
@@ -215,12 +134,27 @@ export function parseComment(commentBody: string): CommentData {
   }
 
   // We use commentBody (with leading spaces) to get the correct index relative to the comment start
-  const match = pinnedVersionRe.exec(commentBody);
+  const match = pinTokenRe.exec(commentBody);
   if (match?.groups?.version) {
-    return {
-      pinnedVersion: match.groups.version,
+    const { version, ratchet } = match.groups;
+    const result: CommentData = {
+      pinnedVersion: version,
       matchedString: match[0],
       index: match.index,
+    };
+    if (ratchet) {
+      // e.g. `ratchet:actions/checkout@` - kept verbatim when the version is updated
+      result.ratchetPrefix = match[0].trimStart().slice(0, -version.length);
+    }
+    return result;
+  }
+
+  const bareMatch = bareTokenRe.exec(commentBody);
+  if (bareMatch?.groups?.token) {
+    return {
+      ref: bareMatch.groups.token,
+      matchedString: bareMatch[0],
+      index: bareMatch.index,
     };
   }
 
@@ -290,7 +224,7 @@ export function parseUsesLine(line: string): ParsedUsesLine | null {
   );
 
   const { value, quote } = parseQuote(rawValuePart);
-  // commentPart always starts with '#' since we found ' #' and sliced after the space
+  // commentPart always starts with '#' (see commentIndex search above)
   const cleanCommentBody = commentPart.slice(1);
 
   return {

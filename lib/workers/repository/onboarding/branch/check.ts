@@ -25,9 +25,12 @@ async function findFile(fileName: string): Promise<boolean> {
 
 async function configFileExists(): Promise<boolean> {
   for (const fileName of getConfigFileNames()) {
-    if (fileName !== 'package.json' && (await findFile(fileName))) {
-      logger.debug(`Config file exists, fileName: ${fileName}`);
-      return true;
+    if (fileName !== 'package.json') {
+      const found = await findFile(fileName);
+      if (found) {
+        logger.debug(`Config file exists, fileName: ${fileName}`);
+        return true;
+      }
     }
   }
   return false;
@@ -47,20 +50,21 @@ async function packageJsonConfigExists(): Promise<boolean> {
 }
 
 async function closedPrExists(config: RenovateConfig): Promise<Pr | null> {
-  return (
-    (await platform.findPr({
-      branchName: getInheritedOrGlobal('onboardingBranch')!,
-      prTitle: config.onboardingPrTitle,
-      state: '!open',
-      targetBranch: config.baseBranch,
-    })) ??
-    (await platform.findPr({
-      branchName: getInheritedOrGlobal('onboardingBranch')!,
-      prTitle: getSemanticCommitPrTitle(config),
-      state: '!open',
-      targetBranch: config.baseBranch,
-    }))
-  );
+  const closedPr = await platform.findPr({
+    branchName: getInheritedOrGlobal('onboardingBranch')!,
+    prTitle: getInheritedOrGlobal('onboardingPrTitle'),
+    state: '!open',
+    targetBranch: config.baseBranch,
+  });
+  if (closedPr) {
+    return closedPr;
+  }
+  return await platform.findPr({
+    branchName: getInheritedOrGlobal('onboardingBranch')!,
+    prTitle: getSemanticCommitPrTitle(config),
+    state: '!open',
+    targetBranch: config.baseBranch,
+  });
 }
 
 export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
@@ -79,11 +83,14 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
   // - An onboarding cache is present, and
   // - The current default branch SHA matches the default SHA found in the cache
   // Also if there is a closed pr skip using cache as it is outdated
-  if (config.requireConfig === 'optional' && config.onboarding === false) {
+  if (
+    getInheritedOrGlobal('requireConfig') === 'optional' &&
+    getInheritedOrGlobal('onboarding') === false
+  ) {
     // Return early and avoid checking for config files
     return true;
   }
-  if (config.requireConfig === 'ignored') {
+  if (getInheritedOrGlobal('requireConfig') === 'ignored') {
     logger.debug('Config file will be ignored');
     return true;
   }
@@ -94,7 +101,7 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
   // if onboarding cache is present and base branch has not been updated; branch is not onboarded
   // if closed pr exists then presence of onboarding cache doesn't matter as we need to skip onboarding
   if (
-    config.onboarding &&
+    getInheritedOrGlobal('onboarding') &&
     !closedOnboardingPr &&
     isNonEmptyObject(onboardingBranchCache) &&
     onboardingBranchCache.defaultBranchSha ===
@@ -104,7 +111,7 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
     return false;
   }
 
-  // when bot is ran is fork mode ... do not fetch file using api call instead use the git.fileList so we get sync first and get the latest config
+  // when Renovate is running in fork mode ... do not fetch file using api call instead use the git.fileList so we get sync first and get the latest config
   // prevents https://github.com/renovatebot/renovate/discussions/37328
   if (cache.configFileName && !config.forkToken) {
     logger.debug('Checking cached config file name');
@@ -112,18 +119,15 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
       const configFileContent = await platform.getJsonFile(
         cache.configFileName,
       );
-      if (configFileContent) {
-        if (
-          cache.configFileName !== 'package.json' ||
-          configFileContent.renovate
-        ) {
-          logger.debug('Existing config file confirmed');
-          logger.debug(
-            { fileName: cache.configFileName, config: configFileContent },
-            'Repository config',
-          );
-          return true;
-        }
+      const hasRenovateConfig =
+        cache.configFileName !== 'package.json' || configFileContent?.renovate;
+      if (configFileContent && hasRenovateConfig) {
+        logger.debug('Existing config file confirmed');
+        logger.debug(
+          { fileName: cache.configFileName, config: configFileContent },
+          'Repository config',
+        );
+        return true;
       }
     } catch {
       // probably file doesn't exist
@@ -144,7 +148,10 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
 
   // If onboarding has been disabled and config files are required then the
   // repository has not been onboarded yet
-  if (config.requireConfig === 'required' && config.onboarding === false) {
+  if (
+    getInheritedOrGlobal('requireConfig') === 'required' &&
+    getInheritedOrGlobal('onboarding') === false
+  ) {
     throw new Error(REPOSITORY_NO_CONFIG);
   }
 
@@ -153,7 +160,7 @@ export async function isOnboarded(config: RenovateConfig): Promise<boolean> {
     return false;
   }
   logger.debug('Found closed onboarding PR');
-  if (config.requireConfig === 'optional') {
+  if (getInheritedOrGlobal('requireConfig') === 'optional') {
     logger.debug('Config not mandatory so repo is considered onboarded');
     return true;
   }

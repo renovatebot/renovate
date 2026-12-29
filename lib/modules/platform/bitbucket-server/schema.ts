@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod/v4';
 import { EmailAddress } from '../../../util/schema-utils/index.ts';
 
 export const User = z.object({
@@ -21,6 +21,7 @@ export type Comment = z.infer<typeof Comment>;
 
 export const PullRequestMerge = z.object({
   autoMerge: z.boolean().optional(),
+  strategyId: z.string().optional(),
 });
 
 export type PullRequestMerge = z.infer<typeof PullRequestMerge>;

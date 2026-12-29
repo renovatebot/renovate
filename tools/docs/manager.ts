@@ -6,6 +6,7 @@ import {
   isCustomManager,
 } from '../../lib/modules/manager/custom/index.ts';
 import { getManagers } from '../../lib/modules/manager/index.ts';
+import type { ManagerApi } from '../../lib/modules/manager/types.ts';
 import { readFile, updateFile } from '../utils/index.ts';
 import type { OpenItems } from './github-query-items.ts';
 import { generateFeatureAndBugMarkdown } from './github-query-items.ts';
@@ -47,12 +48,15 @@ export const CategoryNames: Record<Category, string> = {
   docker: 'Docker',
   dotnet: '.NET',
   elixir: 'Elixir',
+  elm: 'Elm',
+  erlang: 'Erlang',
   golang: 'Go',
   haskell: 'Haskell',
   helm: 'Helm',
   iac: 'Infrastructure as Code',
   java: 'Java',
   js: 'JavaScript',
+  julia: 'Julia',
   kubernetes: 'Kubernetes',
   node: 'Node.js',
   perl: 'Perl',
@@ -63,6 +67,32 @@ export const CategoryNames: Record<Category, string> = {
   swift: 'Swift',
   terraform: 'Terraform',
 };
+
+function generateDepTypesTable(allManagers: [string, ManagerApi][]): string {
+  let text = '\n| Manager | `depType` values |\n';
+  text += '| :-- | :-- |\n';
+  for (const [manager, definition] of allManagers) {
+    if (isCustomManager(manager)) {
+      text += `| [\`${manager}\`](${manager}/index.md) | <em>depends on your configuration</em> |\n`;
+      continue;
+    }
+    const items = (definition.knownDepTypes ?? []).map(
+      ({ depType }) => `<code>${depType}</code>`,
+    );
+    if (definition.supportsDynamicDepTypesNote) {
+      items.push(
+        items.length
+          ? "<em>also generates dynamic values, see the manager's page</em>"
+          : "<em>only dynamic values, see the manager's page</em>",
+      );
+    }
+    const cell = items.length
+      ? `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
+      : 'None';
+    text += `| [\`${manager}\`](${manager}/index.md#dependency-types) | ${cell} |\n`;
+  }
+  return text;
+}
 
 export async function generateManagers(
   dist: string,
@@ -112,7 +142,7 @@ export async function generateManagers(
       md += `Renovate supports updating ${nameWithUrl} dependencies.\n\n`;
       if (defaultConfig.enabled === false) {
         md += '## Enabling\n\n';
-        md += `${displayName} functionality is currently in beta testing, so you must opt-in to test it. To enable it, add a configuration like this to either your bot config or your \`renovate.json\`:\n\n`;
+        md += `${displayName} functionality is currently in beta testing, so you must opt-in to test it. To enable it, add a configuration like this to either your self-hosted config or your \`renovate.json\`:\n\n`;
         md += '```\n';
         md += `{\n  "${manager}": {\n    "enabled": true\n  }\n}`;
         md += '\n```\n\n';
@@ -138,7 +168,8 @@ export async function generateManagers(
       }
       md += `For details on how to extend a manager's \`managerFilePatterns\` value, please follow [this link](../index.md#file-matching).\n\n`;
       md += '## Supported datasources\n\n';
-      const escapedDatasources = (supportedDatasources || [])
+      const escapedDatasources = Array.from(new Set(supportedDatasources || []))
+        .sort()
         .map(
           (datasource) =>
             `[\`${datasource}\`](../../datasource/${datasource}/index.md)`,
@@ -146,9 +177,45 @@ export async function generateManagers(
         .join(', ');
       md += `This manager supports extracting the following datasources: ${escapedDatasources}.\n\n`;
       md += formatUrls(urls);
+      md += '## Dependency types\n\n';
+      if (definition.knownDepTypes?.length) {
+        const hasPrettyDepType = definition.knownDepTypes.some(
+          (m) => m.prettyDepType,
+        );
+        md += 'This manager extracts the following `depType` values:\n\n';
+        if (hasPrettyDepType) {
+          md += '| `depType` | `prettyDepType` | Description |\n';
+          md += '|-----------|-----------------|-------------|\n';
+          for (const {
+            depType,
+            prettyDepType,
+            description,
+          } of definition.knownDepTypes) {
+            md += `| \`${depType}\` | ${prettyDepType ? `\`${prettyDepType}\`` : ''} | ${description} |\n`;
+          }
+        } else {
+          md += '| `depType` | Description |\n';
+          md += '|-----------|-------------|\n';
+          for (const { depType, description } of definition.knownDepTypes) {
+            md += `| \`${depType}\` | ${description} |\n`;
+          }
+        }
+        md += '\n';
+      }
+      if (definition.supportsDynamicDepTypesNote) {
+        md += `${definition.supportsDynamicDepTypesNote}\n\n`;
+      }
+      const hasNoKnownDepTypes =
+        !definition.knownDepTypes || definition.knownDepTypes.length === 0;
+      if (
+        hasNoKnownDepTypes &&
+        definition.supportsDynamicDepTypesNote === undefined
+      ) {
+        md += 'This manager has no documented `depType` values.\n';
+      }
       md += '## Default config\n\n';
       md += '```json\n';
-      md += JSON.stringify(definition.defaultConfig, null, 2) + '\n';
+      md += `${JSON.stringify(definition.defaultConfig, null, 2)}\n`;
       md += '```\n\n';
     }
     const managerReadmeContent = await readFile(
@@ -157,16 +224,33 @@ export async function generateManagers(
       }/readme.md`,
     );
 
-    if (!isCustomMgr && definition.supportsLockFileMaintenance) {
+    const lockFileSupport = definition.lockFileMaintenanceSupport;
+    if (!isCustomMgr && lockFileSupport) {
       md += '\n## Lock File Maintenance\n\n';
 
       md +=
         'This manager supports [`lockFileMaintenance`](../../../configuration-options.md#lockfilemaintenance) for the following file(s):\n';
       md += '\n';
-      for (const lockFile of definition.lockFileNames) {
+      for (const lockFile of lockFileSupport.fileNames) {
         md += `- \`${lockFile}\`\n`;
       }
       md += '\n';
+
+      const delegated = lockFileSupport.delegatedToPackageManager;
+      if (typeof delegated === 'string') {
+        md += `${delegated}\n\n`;
+      } else if (delegated === true) {
+        md +=
+          'Lock file maintenance is delegated to the underlying package manager, which Renovate runs as an external command.\n\n';
+      } else if (delegated === false) {
+        md +=
+          'Renovate performs lock file maintenance itself, without calling the underlying package manager.\n\n';
+      }
+
+      if (lockFileSupport.extractListsLockFiles) {
+        md +=
+          'Renovate creates no lock file maintenance update for a package file without a lock file, as it would change nothing.\n\n';
+      }
     }
 
     if (!isCustomMgr) {
@@ -202,5 +286,10 @@ export async function generateManagers(
 
   let indexContent = await readFile(`docs/usage/modules/manager/index.md`);
   indexContent = replaceContent(indexContent, categoryText);
+  indexContent = replaceContent(
+    indexContent,
+    generateDepTypesTable(allManagers),
+    '<!-- Autogenerate depTypes -->',
+  );
   await updateFile(`${dist}/modules/manager/index.md`, indexContent);
 }

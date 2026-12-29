@@ -1,3 +1,4 @@
+import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
 import { extractPackageFile } from './index.ts';
 
@@ -92,6 +93,50 @@ describe('modules/manager/kubernetes/extract', () => {
           versioning: 'kubernetes-api',
         },
       ]);
+    });
+
+    it.each`
+      indicator
+      ${'>-'}
+      ${'>'}
+      ${'|'}
+      ${'|-'}
+      ${'>2-'}
+      ${'>- # comment'}
+    `(
+      'extracts an image written as a block scalar ($indicator)',
+      ({ indicator }: { indicator: string }) => {
+        const content = codeBlock`
+          apiVersion: apps/v1
+          kind: Deployment
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - image: ${indicator}
+                      legitgames/apm-agent-java:1.44.0
+                containers:
+                  - name: app
+                    image: nginx:1.27.0
+        `;
+        expect(
+          extractPackageFile(content, 'file.yaml', {})?.deps,
+        ).toMatchObject([
+          { depName: 'legitgames/apm-agent-java', currentValue: '1.44.0' },
+          { depName: 'nginx', currentValue: '1.27.0' },
+        ]);
+      },
+    );
+
+    it('ignores a block scalar image that is not followed by an image', () => {
+      const content = codeBlock`
+        apiVersion: v1
+        kind: Pod
+        spec:
+          containers:
+            - image: >-
+      `;
+      expect(extractPackageFile(content, 'file.yaml', {})).toBeNull();
     });
 
     it('extracts image tag when it contains underscores', () => {
@@ -215,6 +260,168 @@ kind: ConfigMap
             replaceString: 'busybox',
           },
         ],
+      });
+    });
+
+    describe('image volume references', () => {
+      it.each`
+        kind                       | apiVersion
+        ${'DaemonSet'}             | ${'apps/v1'}
+        ${'Deployment'}            | ${'apps/v1'}
+        ${'Job'}                   | ${'batch/v1'}
+        ${'ReplicaSet'}            | ${'apps/v1'}
+        ${'ReplicationController'} | ${'v1'}
+        ${'StatefulSet'}           | ${'apps/v1'}
+      `(
+        'extracts image volumes from $kind',
+        ({ kind, apiVersion }: { kind: string; apiVersion: string }) => {
+          const res = extractPackageFile(
+            codeBlock`
+              apiVersion: ${apiVersion}
+              kind: ${kind}
+              metadata:
+                name: test
+              spec:
+                template:
+                  spec:
+                    volumes:
+                      - name: vol
+                        image:
+                          reference: quay.io/test/image:v1.0.0
+            `,
+            'file.yaml',
+            {},
+          );
+
+          expect(res?.deps).toContainEqual({
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest: undefined,
+            currentValue: 'v1.0.0',
+            datasource: 'docker',
+            depName: 'quay.io/test/image',
+            packageName: 'quay.io/test/image',
+            replaceString: 'quay.io/test/image:v1.0.0',
+          });
+        },
+      );
+
+      it('extracts image volumes from Pod and CronJob', () => {
+        const res = extractPackageFile(
+          codeBlock`
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: pod-test
+            spec:
+              volumes:
+                - name: vol
+                  image:
+                    reference: quay.io/test/pod-image:v1.0.0
+            ---
+            apiVersion: batch/v1
+            kind: CronJob
+            metadata:
+              name: cronjob-test
+            spec:
+              jobTemplate:
+                spec:
+                  template:
+                    spec:
+                      volumes:
+                        - name: vol
+                          image:
+                            reference: quay.io/test/cronjob-image:v2.0.0
+          `,
+          'file.yaml',
+          {},
+        );
+
+        expect(res?.deps).toStrictEqual([
+          {
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest: undefined,
+            currentValue: 'v1.0.0',
+            datasource: 'docker',
+            depName: 'quay.io/test/pod-image',
+            packageName: 'quay.io/test/pod-image',
+            replaceString: 'quay.io/test/pod-image:v1.0.0',
+          },
+          {
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest: undefined,
+            currentValue: 'v2.0.0',
+            datasource: 'docker',
+            depName: 'quay.io/test/cronjob-image',
+            packageName: 'quay.io/test/cronjob-image',
+            replaceString: 'quay.io/test/cronjob-image:v2.0.0',
+          },
+          {
+            currentValue: 'batch/v1',
+            datasource: 'kubernetes-api',
+            depName: 'CronJob',
+            versioning: 'kubernetes-api',
+          },
+        ]);
+      });
+
+      it('does not extract image volumes for unsupported kind', () => {
+        const res = extractPackageFile(
+          codeBlock`
+            apiVersion: extensions/v1beta1
+            kind: NetworkPolicy
+            metadata:
+              name: test-network-policy
+            spec:
+              podSelector: {}
+          `,
+          'file.yaml',
+          {},
+        );
+        expect(res?.deps).toStrictEqual([
+          {
+            currentValue: 'extensions/v1beta1',
+            datasource: 'kubernetes-api',
+            depName: 'NetworkPolicy',
+            versioning: 'kubernetes-api',
+          },
+        ]);
+      });
+
+      it('skips malformed volume entries and extracts valid ones', () => {
+        const res = extractPackageFile(
+          codeBlock`
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: pod-test
+            spec:
+              volumes:
+                - name: bad-vol
+                  image:
+                    notReference: invalid
+                - name: good-vol
+                  image:
+                    reference: quay.io/test/image:v1.0.0
+          `,
+          'file.yaml',
+          {},
+        );
+
+        expect(res?.deps).toStrictEqual([
+          {
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest: undefined,
+            currentValue: 'v1.0.0',
+            datasource: 'docker',
+            depName: 'quay.io/test/image',
+            packageName: 'quay.io/test/image',
+            replaceString: 'quay.io/test/image:v1.0.0',
+          },
+        ]);
       });
     });
   });

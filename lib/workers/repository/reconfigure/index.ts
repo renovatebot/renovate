@@ -54,13 +54,17 @@ export async function checkReconfigureBranch(
   const branchSha = getBranchCommit(reconfigureBranch)!;
   const cache = getCache();
   const reconfigureCache = cache.reconfigureBranchCache;
+  // migrate the extract result persisted by earlier versions
+  if (reconfigureCache?.extractResult) {
+    reconfigureCache.extractionSucceeded = true;
+    delete reconfigureCache.extractResult;
+  }
 
   // only use valid cached information
-  if (reconfigureCache?.reconfigureBranchSha === branchSha) {
-    if (!existingPr || reconfigureCache.extractResult) {
-      logger.debug('Skipping validation check as branch sha is unchanged');
-      return;
-    }
+  const isCacheUsable = !existingPr || reconfigureCache?.extractionSucceeded;
+  if (reconfigureCache?.reconfigureBranchSha === branchSha && isCacheUsable) {
+    logger.debug('Skipping validation check as branch sha is unchanged');
+    return;
   }
 
   const result = await getReconfigureConfig(reconfigureBranch);
@@ -93,7 +97,7 @@ export async function checkReconfigureBranch(
     return;
   }
 
-  let extractResult: ExtractResult | undefined;
+  let extractResult: ExtractResult;
   // Recompute config similar to repo config processing
   // Get non-global config from file config
   // Merge it with inherited and static repo config
@@ -101,8 +105,12 @@ export async function checkReconfigureBranch(
   let newConfig = GlobalConfig.set(
     applySecretsAndVariablesToConfig({
       config: repoConfig,
+      // keep them for the presets resolved by mergeRenovateConfig
+      deleteSecrets: false,
+      deleteVariables: false,
     }),
   );
+  newConfig.defaultBranch = config.defaultBranch;
   newConfig.baseBranch = config.defaultBranch;
   newConfig.repoIsOnboarded = true;
   newConfig.errors = [];
@@ -111,41 +119,42 @@ export async function checkReconfigureBranch(
   try {
     newConfig = await mergeInheritedConfig(newConfig);
     newConfig = await mergeRenovateConfig(newConfig, reconfigureBranch);
+    // Presets resolved by mergeRenovateConfig can contribute new templates, so
+    // apply secrets and variables again like initRepo does after getRepoConfig
+    newConfig = applySecretsAndVariablesToConfig({ config: newConfig });
     await scm.checkoutBranch(config.defaultBranch!);
     extractResult = await extractDependencies(newConfig, false);
   } catch (err) {
-    logger.debug(
+    logger.warn(
       { err },
       'Error while extracting dependencies using the reconfigure config',
+    );
+    await setBranchStatus(
+      reconfigureBranch,
+      'Failed to extract dependencies using the new config',
+      'red',
+      context,
     );
     setReconfigureBranchCache(branchSha, true);
     await scm.checkoutBranch(config.defaultBranch!); // being cautious
     return;
   }
 
-  let commentEnsured = false;
-  if (extractResult) {
-    commentEnsured = await ensureReconfigurePrComment(
-      newConfig,
-      extractResult.packageFiles,
-      extractResult.branches,
-      reconfigureBranch,
-      existingPr,
-    );
-  }
+  const commentEnsured = await ensureReconfigurePrComment(
+    newConfig,
+    extractResult.packageFiles,
+    extractResult.branches,
+    reconfigureBranch,
+    existingPr,
+  );
 
-  // if comment is not added or updated
-  // do not store extractResult in cache so that we re-process the reconfigure branch on next run and do not skip
-  // istanbul ignore if: should rarely happen
-  if (!commentEnsured) {
-    extractResult = undefined;
-  }
   await setBranchStatus(
     reconfigureBranch,
     'Validation Successful',
     'green',
     context,
   );
-  setReconfigureBranchCache(branchSha, true, extractResult);
+  // if comment is not added or updated, re-process the reconfigure branch on next run and do not skip
+  setReconfigureBranchCache(branchSha, true, commentEnsured);
   await scm.checkoutBranch(config.defaultBranch!); //being cautious
 }

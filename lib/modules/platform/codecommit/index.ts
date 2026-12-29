@@ -28,20 +28,14 @@ import type {
   MergePRConfig,
   PlatformParams,
   PlatformResult,
-  Pr,
   RepoParams,
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { getNewBranchName, repoFingerprint } from '../util.ts';
+import { findPrInList, getNewBranchName, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import * as client from './codecommit-client.ts';
-
-export interface CodeCommitPr extends Pr {
-  body: string;
-  destinationCommit: string;
-  sourceCommit: string;
-}
+import type { CodeCommitPr } from './types.ts';
 
 interface Config {
   repository?: string;
@@ -57,7 +51,7 @@ const platformConfig = {
   endpoint: 'https://git-codecommit.us-east-1.amazonaws.com',
 };
 
-let config: Config = {} as any;
+let config: Config = {};
 
 export async function initPlatform({
   endpoint,
@@ -111,7 +105,7 @@ export async function initRepo({
 }: RepoParams): Promise<RepoResult> {
   logger.debug(`initRepo("${repository}")`);
 
-  config = { repository } as Config;
+  config = { repository };
 
   let repo;
   try {
@@ -189,7 +183,7 @@ export async function getPrList(): Promise<CodeCommitPr[]> {
         prInfo.pullRequestStatus === PullRequestStatusEnum.OPEN
           ? 'open'
           : 'closed',
-      number: Number.parseInt(prId),
+      number: Number.parseInt(prId, 10),
       title: prInfo.title!,
       body: prInfo.description!,
       createdAt: prInfo.creationDate?.toISOString(),
@@ -206,39 +200,22 @@ export async function getPrList(): Promise<CodeCommitPr[]> {
 export async function findPr({
   branchName,
   prTitle,
-  state = 'all',
+  state,
 }: FindPRConfig): Promise<CodeCommitPr | null> {
-  let prsFiltered: CodeCommitPr[] = [];
   try {
     const prs = await getPrList();
-    const refsHeadBranchName = getNewBranchName(branchName);
-    prsFiltered = prs.filter(
-      (item) => item.sourceBranch === refsHeadBranchName,
+    return (
+      findPrInList(prs, {
+        // CodeCommit PRs keep the fully qualified ref as their source branch
+        branchName: getNewBranchName(branchName)!,
+        prTitle,
+        state,
+      }) ?? null
     );
-
-    if (prTitle) {
-      prsFiltered = prsFiltered.filter(
-        (item) => item.title.toUpperCase() === prTitle.toUpperCase(),
-      );
-    }
-
-    switch (state) {
-      case 'all':
-        break;
-      case '!open':
-        prsFiltered = prsFiltered.filter((item) => item.state !== 'open');
-        break;
-      default:
-        prsFiltered = prsFiltered.filter((item) => item.state === 'open');
-        break;
-    }
   } catch (err) {
     logger.error({ err }, 'findPr error');
-  }
-  if (prsFiltered.length === 0) {
     return null;
   }
-  return prsFiltered[0];
 }
 
 export async function getBranchPr(
@@ -292,8 +269,8 @@ export async function getRepos(): Promise<string[]> {
   try {
     reposRes = await client.listRepositories();
     //todo do we need pagination? maximum number of repos is 1000 without pagination, also the same for free account
-  } catch (error) {
-    logger.error({ error }, 'Could not retrieve repositories');
+  } catch (err) {
+    logger.error({ err }, 'Could not retrieve repositories');
     return [];
   }
 
@@ -394,7 +371,7 @@ export async function createPr({
   }
 
   return {
-    number: Number.parseInt(prCreateRes.pullRequest.pullRequestId),
+    number: Number.parseInt(prCreateRes.pullRequest.pullRequestId, 10),
     state: 'open',
     title: prCreateRes.pullRequest.title,
     sourceBranch,
@@ -416,7 +393,7 @@ export async function updatePr({
   logger.debug(`updatePr(${prNo}, ${title}, body)`);
 
   let cachedPr: CodeCommitPr | undefined = undefined;
-  const cachedPrs = config.prList ?? [];
+  const cachedPrs = coerceArray(config.prList);
   for (const p of cachedPrs) {
     // v8 ignore else -- TODO: add test #40625
     if (p.number === prNo) {
@@ -453,7 +430,7 @@ export async function updatePr({
 }
 
 // Auto-Merge not supported currently.
-/* v8 ignore next */
+/* v8 ignore next -- auto-merge is not supported on CodeCommit, so this stub is unexercised */
 export async function mergePr({
   branchName,
   id: prNo,
@@ -462,14 +439,12 @@ export async function mergePr({
   await client.getPr(`${prNo}`);
   return Promise.resolve(false);
   //
-  // /* v8 ignore next */
   // if (!prOut) {
   //   return false;
   // }
   // const pReq = prOut.pullRequest;
   // const targets = pReq?.pullRequestTargets;
   //
-  // /* v8 ignore next */
   // if (!targets) {
   //   return false;
   // }
@@ -548,7 +523,7 @@ export async function addReviewers(
   }
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: CodeCommit does not support adding assignees */
 export function addAssignees(
   _iid: number,
   _assignees: string[],
@@ -557,13 +532,13 @@ export function addAssignees(
   return Promise.resolve();
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: CodeCommit has no issues */
 export function findIssue(_title: string): Promise<Issue | null> {
   // CodeCommit does not have issues
   return Promise.resolve(null);
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: CodeCommit has no issues */
 export function ensureIssue(
   _cfg: EnsureIssueConfig,
 ): Promise<EnsureIssueResult | null> {
@@ -571,25 +546,25 @@ export function ensureIssue(
   return Promise.resolve(null);
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: CodeCommit has no issues */
 export function getIssueList(): Promise<Issue[]> {
   // CodeCommit does not have issues
   return Promise.resolve([]);
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: CodeCommit has no issues */
 export function ensureIssueClosing(_title: string): Promise<void> {
   // CodeCommit does not have issues
   return Promise.resolve();
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: label deletion is not implemented for CodeCommit */
 export function deleteLabel(_prNumber: number, _label: string): Promise<void> {
   return Promise.resolve();
 }
 
 // Returns the combined status for a branch.
-/* v8 ignore next */
+/* v8 ignore next -- stub: branch statuses are not supported on CodeCommit yet, always yellow */
 export function getBranchStatus(branchName: string): Promise<BranchStatus> {
   logger.debug(`getBranchStatus(${branchName})`);
   logger.debug(
@@ -598,7 +573,7 @@ export function getBranchStatus(branchName: string): Promise<BranchStatus> {
   return Promise.resolve('yellow');
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- stub: branch status checks are not supported on CodeCommit yet, always null */
 export function getBranchStatusCheck(
   branchName: string,
   context: string,
@@ -610,7 +585,7 @@ export function getBranchStatusCheck(
   return Promise.resolve(null);
 }
 
-/* v8 ignore next */
+/* v8 ignore next -- no-op stub: setting branch status is not supported on CodeCommit */
 export function setBranchStatus(_cfg: BranchStatusConfig): Promise<void> {
   return Promise.resolve();
 }
@@ -643,10 +618,10 @@ export async function ensureComment({
       continue;
     }
     const firstCommentContent = commentObj.comments[0].content;
-    if (
-      (topic && firstCommentContent?.startsWith(header)) === true ||
-      (!topic && firstCommentContent === body)
-    ) {
+    const isMatchingComment = topic
+      ? firstCommentContent?.startsWith(header) === true
+      : firstCommentContent === body;
+    if (isMatchingComment) {
       commentId = commentObj.comments[0].commentId;
       commentNeedsUpdating = firstCommentContent !== body;
       break;
@@ -682,7 +657,7 @@ export async function ensureComment({
   } else {
     logger.debug(
       { repository: config.repository, prNo: number, topic },
-      'Comment is already update-to-date',
+      'Comment is already up-to-date',
     );
   }
 
@@ -722,14 +697,13 @@ export async function ensureCommentRemoval(
     }
 
     for (const comment of commentObj.comments) {
+      const isMatchingComment =
+        removeConfig.type === 'by-topic'
+          ? comment.content?.startsWith(`### ${removeConfig.topic}\n\n`) ===
+            true
+          : removeConfig.content === comment.content?.trim();
       // v8 ignore else -- TODO: add test #40625
-      if (
-        (removeConfig.type === 'by-topic' &&
-          comment.content?.startsWith(`### ${removeConfig.topic}\n\n`)) ===
-          true ||
-        (removeConfig.type === 'by-content' &&
-          removeConfig.content === comment.content?.trim())
-      ) {
+      if (isMatchingComment) {
         commentIdToRemove = comment.commentId;
         break;
       }
