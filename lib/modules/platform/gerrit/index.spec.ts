@@ -1037,9 +1037,10 @@ describe('modules/platform/gerrit/index', () => {
       const change = partial<GerritChange>({
         submittable: false,
         problems: [],
+        owner: { _account_id: 1 },
         labels: {
           Verified: {
-            rejected: partial<GerritAccountInfo>({ username: 'jenkins' }),
+            rejected: { _account_id: 2 },
           },
         },
       });
@@ -1053,9 +1054,10 @@ describe('modules/platform/gerrit/index', () => {
       const change = partial<GerritChange>({
         submittable: false,
         problems: [],
+        owner: { _account_id: 1 },
         labels: {
           'renovate-stability': {
-            rejected: partial<GerritAccountInfo>({ username: 'user' }),
+            rejected: { _account_id: 1 },
           },
         },
       });
@@ -1063,6 +1065,15 @@ describe('modules/platform/gerrit/index', () => {
       await expect(
         gerrit.getBranchStatus('renovate/dependency-1.x'),
       ).resolves.toBe('yellow');
+      expect(clientMock.findChanges).toHaveBeenCalledExactlyOnceWith(
+        'test/repo',
+        {
+          state: 'open',
+          branchName: 'renovate/dependency-1.x',
+          singleChange: true,
+          requestDetails: ['LABELS', 'SUBMITTABLE', 'CHECK'],
+        },
+      );
     });
 
     it('getBranchStatus() - change found with labels neither rejected nor blocking and not submittable => yellow', async () => {

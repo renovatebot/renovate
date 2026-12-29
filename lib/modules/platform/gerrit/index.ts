@@ -38,6 +38,7 @@ import { readOnlyIssueBody } from '../utils/read-only-issue-body.ts';
 import { client } from './client.ts';
 import { GerritPrCache } from './pr-cache.ts';
 import type {
+  GerritAccountInfo,
   GerritChange,
   GerritLabelInfo,
   GerritLabels,
@@ -491,7 +492,7 @@ export async function getBranchStatus(
       state: 'open',
       branchName,
       singleChange: true,
-      requestDetails: ['LABELS', 'DETAILED_ACCOUNTS', 'SUBMITTABLE', 'CHECK'],
+      requestDetails: ['LABELS', 'SUBMITTABLE', 'CHECK'],
     })
   ).pop();
   if (change) {
@@ -502,7 +503,9 @@ export async function getBranchStatus(
     const hasLabelRejectedByAnotherAccountOrBlocking = Object.values(
       coerceObject(change.labels),
     ).some(
-      (label) => isRejectedByAnotherAccount(label) || label.blocking === true,
+      (label) =>
+        isRejectedByAnotherAccount(label, change.owner) ||
+        label.blocking === true,
     );
     if (hasLabelRejectedByAnotherAccountOrBlocking) {
       return 'red';
@@ -515,10 +518,13 @@ export async function getBranchStatus(
   return 'yellow';
 }
 
-function isRejectedByAnotherAccount(label: GerritLabelInfo): boolean {
+function isRejectedByAnotherAccount(
+  label: GerritLabelInfo,
+  owner: GerritAccountInfo,
+): boolean {
   return (
     label.rejected !== undefined &&
-    label.rejected.username !== config.gerritUsername
+    label.rejected._account_id !== owner._account_id
   );
 }
 
