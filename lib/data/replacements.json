@@ -121,6 +121,17 @@
       }
     ]
   },
+  "baszalmstra-rattler-to-conda-org-rattler": {
+    "description": "`@baszalmstra/rattler` was moved to `@conda-org/rattler`.",
+    "packageRules": [
+      {
+        "matchDatasources": ["npm"],
+        "matchPackageNames": ["@baszalmstra/rattler"],
+        "replacementName": "@conda-org/rattler",
+        "replacementVersion": "0.3.0"
+      }
+    ]
+  },
   "clang-format-to-maintenance-fork": {
     "description": "Maintenance fork of `clang-format`",
     "packageRules": [
