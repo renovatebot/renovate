@@ -265,19 +265,31 @@ function register(
   return rule;
 }
 
-export function add(params: HostRule, options?: AddHostRuleOptions): void {
-  const rule = register(params, options);
-  confidentialFields.forEach((field) => {
+/**
+ * Registers the confidential fields of `rule` for sanitizing.
+ *
+ * @param type how long they are sanitized: until {@link clear} for `repo`, or for the whole run for `global`
+ */
+export function addHostRuleSecretsForSanitizing(
+  rule: HostRule,
+  type: 'repo' | 'global' = 'repo',
+): void {
+  for (const field of confidentialFields) {
     const secret = rule[field];
     if (isString(secret) && secret.length > 3) {
-      sanitize.addSecretForSanitizing(secret);
+      sanitize.addSecretForSanitizing(secret, type);
     }
-  });
+  }
   if (rule.username && rule.password) {
     sanitize.addSecretForSanitizing(
       toBase64(`${rule.username}:${rule.password}`),
+      type,
     );
   }
+}
+
+export function add(params: HostRule, options?: AddHostRuleOptions): void {
+  addHostRuleSecretsForSanitizing(register(params, options));
 }
 
 /**
