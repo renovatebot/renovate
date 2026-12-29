@@ -1,5 +1,6 @@
 import { withCache } from '../../util/cache/package/with-cache.ts';
 import datasources from './api.ts';
+import { AwsMachineImageDatasource } from './aws-machine-image/index.ts';
 import { DenoDatasource } from './deno/index.ts';
 import { GalaxyCollectionDatasource } from './galaxy-collection/index.ts';
 import { JenkinsPluginsDatasource } from './jenkins-plugins/index.ts';
@@ -46,6 +47,11 @@ describe('modules/datasource/cache-privacy', () => {
     ${'pod'}                | ${undefined}                                           | ${true}
     ${'pod'}                | ${'https://github.com/CocoaPods/Specs'}                | ${true}
     ${'pod'}                | ${'https://github.com/example/Specs'}                  | ${false}
+    ${'artifactory'}        | ${'https://registry.example.com'}                      | ${false}
+    ${'nextcloud'}          | ${'https://registry.example.com'}                      | ${false}
+    ${'aws-eks-addon'}      | ${'https://registry.example.com'}                      | ${false}
+    ${'aws-rds'}            | ${'https://registry.example.com'}                      | ${false}
+    ${'aws-machine-image'}  | ${'https://registry.example.com'}                      | ${false}
   `(
     'caches $datasource releases of $registryUrl as public: $isPublic',
     async ({ datasource, registryUrl, isPublic }) => {
@@ -124,5 +130,17 @@ describe('modules/datasource/cache-privacy', () => {
       false,
     ]);
     expect(new Set(options.map(({ key }) => key))).toHaveLength(4);
+  });
+
+  it('does not cache aws-machine-image lookups as public', async () => {
+    const ds = new AwsMachineImageDatasource();
+
+    await ds.getSortedAwsMachineImages('[]');
+    await ds.getDigest({ packageName: '[]' }, 'ami-1');
+
+    expect(getCacheOptions().map((option) => option.public)).toEqual([
+      false,
+      false,
+    ]);
   });
 });

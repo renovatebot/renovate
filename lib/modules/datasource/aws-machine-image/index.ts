@@ -111,6 +111,7 @@ export class AwsMachineImageDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey('getSortedAwsMachineImages', serializedAmiFilter),
+        public: false,
       },
       () => this.fetchSortedAwsMachineImages(serializedAmiFilter),
     );
@@ -148,6 +149,7 @@ export class AwsMachineImageDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey('getDigest', config.packageName, newValue),
+        public: false,
         fallback: true,
       },
       () => this.fetchDigest(config, newValue),
@@ -176,6 +178,7 @@ export class AwsMachineImageDatasource extends Datasource {
     return this.cached(
       {
         key: buildCacheKey('getReleases', config.packageName),
+        public: false,
         fallback: true,
       },
       () => this.fetchReleases(config),
