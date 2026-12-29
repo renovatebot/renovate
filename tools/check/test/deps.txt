@@ -102,7 +102,7 @@ platforms.ts -> platform.spec.ts, @util/common.spec.ts
   *
   /test/other/validate-schemas.spec.ts
 java-version-lts.json -> @manager/mise/extract.spec.ts
-mise-registry.json -> @manager/mise/index.spec.ts
+mise-registry.json -> @manager/mise/{extract,index}.spec.ts
 monorepo.json -> @config/presets/index.spec.ts, @config/presets/internal/monorepos.spec.ts
 node-js-schedule.json -> @versioning/node/index.spec.ts
 replacements.json -> @config/presets/internal/replacements.preset.spec.ts
@@ -147,6 +147,7 @@ pypi/common.ts -> @manager/pep621/update-locked.spec.ts, @manager/{pip_requireme
 pypi/host-rules.ts -> @manager/pep621/processors/uv.spec.ts, @manager/pip-compile/common.spec.ts, @manager/{pipenv,poetry}/artifacts.spec.ts
 sbt-package/util.ts -> sbt-plugin/index.spec.ts
 terraform-module/utils.ts -> terraform-provider/index.spec.ts
+terraform-provider/**/*.ts, !@support -> @manager/terraform/lockfile/hash.spec.ts
 terraform-provider/__fixtures__/service-discovery.json -> @manager/terraform/lockfile/hash.spec.ts
 
 [@datasource/*]
@@ -397,7 +398,7 @@ modules.ts -> @manager/index.spec.ts, @platform/index.spec.ts
 mutex.ts -> cache/package/with-cache.spec.ts
 sanitize.ts -> @repo/update/branch/commit.spec.ts
 stringify.ts -> clone.spec.ts, fingerprint.spec.ts
-url.ts -> url-replacements.spec.ts, @config/validation.spec.ts
+url.ts -> url-replacements.spec.ts, @config/validation.spec.ts, @datasource/*/url.spec.ts
 url-replacements.ts -> @config/validation.spec.ts, ../workers/global/initialize.spec.ts, http/url-replacements.spec.ts
 url-replacements.ts, http/url-replacements.ts -> http/index.spec.ts
 url-replacements.ts, http/{http,url-replacements}.ts, cache/package/key.ts -> @datasource/maven/{index,util}.spec.ts
