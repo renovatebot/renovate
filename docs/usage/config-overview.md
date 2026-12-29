@@ -91,7 +91,7 @@ For example, `RENOVATE_PLATFORM=gitlab` is the same as setting `"platform": "git
 
 Usually there is a clear mapping from configuration option name to the corresponding Environment config name.
 But we recommend you still check the documentation for the field `env` for each option to make sure.
-If the configuration option lacks an `env` field, the config option also lacks a Environment config variable name.
+If the configuration option lacks an `env` field, the config option also lacks an Environment config variable name.
 
 A special case for Environment config is the `RENOVATE_CONFIG` "meta" config option.
 The `RENOVATE_CONFIG` option accepts a stringified full config, for example: `RENOVATE_CONFIG={"platform":"gitlab","onboarding":false}`.
