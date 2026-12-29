@@ -15,7 +15,7 @@ export const NUGET_LOCK_FILE = 'packages.lock.json';
 const lockFilePathProperty = 'nugetlockfilepath';
 const propertyRefRegex = regEx(/\$\((?<name>[^)]*)\)/g);
 const parentPropsImportRegex = regEx(
-  /GetPathOfFileAbove\(\s*['"]?(?:Directory\.Build\.props|\$\(MSBuildThisFile\))['"]?\s*[,)]/i,
+  /GetPathOfFileAbove\(\s*['"]?(?:Directory\.Build\.props|\$\(MSBuildThisFile\))['"]?\s*,\s*['"]?\$\(MSBuildThisFileDirectory\)[\\/]?\.\./i,
 );
 const logicalOperatorRegex = regEx(/\b(?:and|or)\b/i);
 const existsConditionRegex = regEx(/^exists\s*\(.+\)$/i);
