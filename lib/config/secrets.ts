@@ -1,5 +1,7 @@
 import { isPlainObject } from '@sindresorhus/is';
-import { getChildEnv } from '../util/exec/utils.ts';
+import type { HostRule } from '../types/host-rules.ts';
+import { coerceArray } from '../util/array.ts';
+import { getChildProcessEnv } from '../util/exec/env.ts';
 import type { InterpolatorOptions } from '../util/interpolator.ts';
 import {
   replaceInterpolatedValuesInObject,
@@ -93,21 +95,36 @@ export function applySecretsAndVariablesToConfig(
     deleteVariables,
   );
 
-  const configWithSecrets = replaceInterpolatedValuesInObject(
+  return replaceInterpolatedValuesInObject(
     configWithVars,
     coerceObject(secrets),
     options.secrets,
     deleteSecrets,
   );
+}
 
-  const env = getChildEnv({});
+/**
+ * Applies `{{ env.X }}` to the administrator's own `hostRules`, using the same environment variables as templates.
+ *
+ * This must only be used on the global config, as otherwise a repository could read the administrator's `customEnvVariables`.
+ *
+ * It needs to be called before `applySecretsAndVariablesToConfig()`, so that secrets and variables referenced by `customEnvVariables` are resolved as well.
+ */
+export function applyEnvToGlobalHostRules(
+  hostRules: HostRule[],
+  globalConfig: AllConfig,
+): HostRule[] {
+  const env = {
+    ...(globalConfig.exposeAllEnv ? process.env : getChildProcessEnv()),
+    ...globalConfig.customEnvVariables,
+  } as Record<string, string>;
 
-  const result = replaceInterpolatedValuesInObject(
-    configWithSecrets,
-    env,
-    options.env,
-    false,
+  return coerceArray(
+    replaceInterpolatedValuesInObject(
+      { hostRules: [...hostRules] },
+      env,
+      options.env,
+      false,
+    ).hostRules,
   );
-
-  return result;
 }

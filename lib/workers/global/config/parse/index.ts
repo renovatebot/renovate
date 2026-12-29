@@ -7,7 +7,10 @@ import {
   setHttpGlobalConfig,
 } from '../../../../config/global.ts';
 import { resolveConfigPresets } from '../../../../config/presets/index.ts';
-import { applySecretsAndVariablesToConfig } from '../../../../config/secrets.ts';
+import {
+  applyEnvToGlobalHostRules,
+  applySecretsAndVariablesToConfig,
+} from '../../../../config/secrets.ts';
 import type { AllConfig } from '../../../../config/types.ts';
 import { mergeChildConfig } from '../../../../config/utils.ts';
 import { CONFIG_PRESETS_INVALID } from '../../../../constants/error-messages.ts';
@@ -45,14 +48,16 @@ export async function resolveGlobalExtends(
 }
 
 /**
- * Returns the administrator's `hostRules` whose secrets and variables can be applied yet, or none if a rule which restricts access cannot.
+ * Returns the administrator's `hostRules` whose environment variables, secrets and variables can be applied yet, or none if a rule which restricts access cannot.
  */
 function getInterpolatedHostRules(config: AllConfig): HostRule[] {
   const interpolated: HostRule[] = [];
   for (const rule of coerceArray(config.hostRules)) {
     try {
       const { hostRules } = applySecretsAndVariablesToConfig({
-        config: { hostRules: [clone(rule)] },
+        config: {
+          hostRules: applyEnvToGlobalHostRules([clone(rule)], config),
+        },
         secrets: config.secrets,
         variables: config.variables,
         deleteSecrets: true,
@@ -258,6 +263,10 @@ export async function parseConfigs(
   if (!config.autodiscover && config.onboardingNoDeps !== 'disabled') {
     logger.debug('Enabling onboardingNoDeps while in non-autodiscover mode');
     config.onboardingNoDeps = 'enabled';
+  }
+
+  if (isNonEmptyArray(config.hostRules)) {
+    config.hostRules = applyEnvToGlobalHostRules(config.hostRules, config);
   }
 
   // do not add these secrets to repoSecrets and,

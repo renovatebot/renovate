@@ -6,6 +6,7 @@ import {
 import { setCustomEnv } from '../util/env.ts';
 import { getConfig } from './defaults.ts';
 import {
+  applyEnvToGlobalHostRules,
   applySecretsAndVariablesToConfig,
   validateConfigSecretsAndVariables,
 } from './secrets.ts';
@@ -58,10 +59,6 @@ describe('config/secrets', () => {
   });
 
   describe('applySecretsAndVariablesToConfig(config)', () => {
-    afterEach(() => {
-      setCustomEnv({});
-    });
-
     it('replaces both secrets and variables', () => {
       const config = {
         secrets: { TOKEN: 'secret123' },
@@ -164,6 +161,19 @@ describe('config/secrets', () => {
       );
     });
 
+    it('does not replace {{ env.X }}', () => {
+      setCustomEnv({ EXAMPLE_USER: 'some-user' });
+      const config = {
+        hostRules: [{ username: '{{ env.EXAMPLE_USER }}' }],
+        prHeader: '{{ env.EXAMPLE_USER }}',
+      };
+      expect(applySecretsAndVariablesToConfig({ config })).toEqual({
+        hostRules: [{ username: '{{ env.EXAMPLE_USER }}' }],
+        prHeader: '{{ env.EXAMPLE_USER }}',
+      });
+      setCustomEnv({});
+    });
+
     it('throws if variable is missing', () => {
       const config = {
         hostRules: [{ hostType: '{{ variables.MISSING_VAR }}' }],
@@ -172,38 +182,50 @@ describe('config/secrets', () => {
         CONFIG_VALIDATION,
       );
     });
+  });
 
-    it('replaces {{ env.X }} with customEnvVariables values in hostRules', () => {
-      setCustomEnv({ EXAMPLE_USER: 'somename' });
+  describe('applyEnvToGlobalHostRules(hostRules, globalConfig)', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
 
-      const config = {
-        hostRules: [
-          {
-            matchHost: 'example.com',
-            username: '{{ env.EXAMPLE_USER }}',
-          },
-        ],
-      };
-      const result = applySecretsAndVariablesToConfig({ config });
-      expect(result.hostRules).toEqual([
-        { matchHost: 'example.com', username: 'somename' },
+    it('replaces {{ env.X }} with customEnvVariables values', () => {
+      const hostRules = [
+        { matchHost: 'example.com', username: '{{ env.EXAMPLE_USER }}' },
+        { matchHost: 'example.org', username: '{{env.EXAMPLE_USER}}' },
+      ];
+      expect(
+        applyEnvToGlobalHostRules(hostRules, {
+          customEnvVariables: { EXAMPLE_USER: 'some-user' },
+        }),
+      ).toEqual([
+        { matchHost: 'example.com', username: 'some-user' },
+        { matchHost: 'example.org', username: 'some-user' },
       ]);
     });
 
-    it('throws if env variable in {{ env.X }} is not found', () => {
-      // No EXAMPLE_USER set
+    it('prefers customEnvVariables over process.env', () => {
+      vi.stubEnv('HOME', '/home/process');
+      const hostRules = [{ username: '{{ env.HOME }}' }];
+      expect(applyEnvToGlobalHostRules(hostRules, {})).toEqual([
+        { username: '/home/process' },
+      ]);
+      expect(
+        applyEnvToGlobalHostRules(hostRules, {
+          customEnvVariables: { HOME: '/home/custom' },
+        }),
+      ).toEqual([{ username: '/home/custom' }]);
+    });
 
-      const config = {
-        hostRules: [
-          {
-            matchHost: 'example.com',
-            username: '{{ env.EXAMPLE_USER }}',
-          },
-        ],
-      };
-      expect(() => applySecretsAndVariablesToConfig({ config })).toThrow(
+    it('only allows other process.env variables with exposeAllEnv', () => {
+      vi.stubEnv('EXAMPLE_USER', 'some-user');
+      const hostRules = [{ username: '{{ env.EXAMPLE_USER }}' }];
+      expect(() => applyEnvToGlobalHostRules(hostRules, {})).toThrow(
         CONFIG_VALIDATION,
       );
+      expect(
+        applyEnvToGlobalHostRules(hostRules, { exposeAllEnv: true }),
+      ).toEqual([{ username: 'some-user' }]);
     });
   });
 });
