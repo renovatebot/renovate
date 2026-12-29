@@ -3,6 +3,7 @@ import * as packageCache from '../../../util/cache/package/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { toSha256 } from '../../../util/hash.ts';
 import type { Http } from '../../../util/http/index.ts';
+import { regEx } from '../../../util/regex.ts';
 import type { AsyncResult } from '../../../util/result.ts';
 import { Result } from '../../../util/result.ts';
 import { parseUrl } from '../../../util/url.ts';
@@ -15,8 +16,21 @@ interface CacheRecord {
   isFallback?: true;
 }
 
+/**
+ * The compact index lists a build for a single Ruby ABI under a content
+ * address, for example `1.0.0-0123abcd`, a unique prefix of at least eight
+ * characters of the build's SHA-256. The v1 API doesn't return the content
+ * address, so the two lists can't match on these builds. Each of them is a
+ * build of a version and platform that the lists already contain, so leave
+ * them out of the comparison.
+ */
+const contentAddressedVersion = regEx(/^[^-]+-[0-9a-f]{8,64}$/);
+
 function hashVersions(versions: string[]): string {
-  return toSha256(versions.sort().join(','));
+  const comparable = versions.filter(
+    (version) => !contentAddressedVersion.test(version),
+  );
+  return toSha256([...new Set(comparable)].sort().join(','));
 }
 
 function hashReleases(releases: ReleaseResult): string {

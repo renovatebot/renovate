@@ -59,6 +59,70 @@ describe('modules/datasource/rubygems/metadata-cache', () => {
     },
   );
 
+  it('ignores builds for a single Ruby ABI', async () => {
+    const cache = new MetadataCache(new Http('test'));
+    httpMock
+      .scope('https://rubygems.org')
+      .get('/api/v1/versions/foobar.json')
+      .reply(200, [
+        { number: '1.0.0', platform: 'ruby', created_at: '2023-01-01' },
+        {
+          number: '1.0.0',
+          platform: 'x86_64-linux',
+          created_at: '2023-01-01',
+        },
+        {
+          number: '1.0.0',
+          platform: 'x86_64-linux',
+          ruby_version: '~> 3.4.0',
+          ruby_abi: 'ruby-3.4',
+          sha: '0123abcd00000000000000000000000000000000000000000000000000000000',
+          created_at: '2023-01-01',
+        },
+        {
+          number: '1.0.0',
+          platform: 'x86_64-linux',
+          ruby_version: '~> 3.4.0',
+          ruby_abi: 'ruby-3.4-static',
+          sha: '0123abcd45670000000000000000000000000000000000000000000000000000',
+          created_at: '2023-01-01',
+        },
+      ])
+      .get('/api/v1/gems/foobar.json')
+      .reply(200, {});
+
+    const result = await cache.getRelease('https://rubygems.org', 'foobar', [
+      '1.0.0',
+      '1.0.0-x86_64-linux',
+      '1.0.0-0123abcd',
+      '1.0.0-0123abcd4567',
+    ]);
+
+    expect(result.releases).toEqual([
+      {
+        version: '1.0.0',
+        releaseTimestamp: '2023-01-01T00:00:00.000Z',
+        constraints: { platform: ['ruby'] },
+      },
+      {
+        version: '1.0.0',
+        releaseTimestamp: '2023-01-01T00:00:00.000Z',
+        constraints: { platform: ['x86_64-linux'] },
+      },
+      {
+        version: '1.0.0',
+        releaseTimestamp: '2023-01-01T00:00:00.000Z',
+        constraints: { platform: ['x86_64-linux'], ruby: ['~> 3.4.0'] },
+      },
+      {
+        version: '1.0.0',
+        releaseTimestamp: '2023-01-01T00:00:00.000Z',
+        constraints: { platform: ['x86_64-linux'], ruby: ['~> 3.4.0'] },
+      },
+    ]);
+    expect(packageCache.set).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects metadata when the platform differs from the index', async () => {
     const cache = new MetadataCache(new Http('test'));
     httpMock
