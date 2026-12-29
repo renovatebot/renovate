@@ -59,68 +59,137 @@ describe('modules/datasource/rubygems/metadata-cache', () => {
     },
   );
 
-  it('ignores builds for a single Ruby ABI', async () => {
-    const cache = new MetadataCache(new Http('test'));
-    httpMock
-      .scope('https://rubygems.org')
-      .get('/api/v1/versions/foobar.json')
-      .reply(200, [
-        { number: '1.0.0', platform: 'ruby', created_at: '2023-01-01' },
-        {
-          number: '1.0.0',
-          platform: 'x86_64-linux',
-          created_at: '2023-01-01',
-        },
-        {
-          number: '1.0.0',
-          platform: 'x86_64-linux',
-          ruby_version: '~> 3.4.0',
-          ruby_abi: 'ruby-3.4',
-          sha: '0123abcd00000000000000000000000000000000000000000000000000000000',
-          created_at: '2023-01-01',
-        },
-        {
-          number: '1.0.0',
-          platform: 'x86_64-linux',
-          ruby_version: '~> 3.4.0',
-          ruby_abi: 'ruby-3.4-static',
-          sha: '0123abcd45670000000000000000000000000000000000000000000000000000',
-          created_at: '2023-01-01',
-        },
-      ])
-      .get('/api/v1/gems/foobar.json')
-      .reply(200, {});
+  describe('builds for a single Ruby ABI', () => {
+    const sha1 = `0123abcd1111${'0'.repeat(52)}`;
+    const sha2 = `0123abcd4567${'0'.repeat(52)}`;
+    const sha3 = `89abcdef${'0'.repeat(56)}`;
 
-    const result = await cache.getRelease('https://rubygems.org', 'foobar', [
-      '1.0.0',
-      '1.0.0-x86_64-linux',
-      '1.0.0-0123abcd',
-      '1.0.0-0123abcd4567',
-    ]);
+    const v1Versions = [
+      { number: '1.0.0', platform: 'ruby', created_at: '2023-01-01' },
+      { number: '1.0.0', platform: 'x86_64-linux', created_at: '2023-01-01' },
+      {
+        number: '1.0.0',
+        platform: 'x86_64-linux',
+        ruby_abi: '3.3',
+        sha: sha1,
+        created_at: '2023-01-01',
+      },
+      {
+        number: '1.0.0',
+        platform: 'x86_64-linux',
+        ruby_abi: '3.4',
+        sha: sha2,
+        created_at: '2023-01-01',
+      },
+      {
+        number: '1.1.0',
+        platform: 'arm64-darwin',
+        ruby_abi: '3.4',
+        sha: sha3,
+        created_at: '2023-02-01',
+      },
+    ];
 
-    expect(result.releases).toEqual([
-      {
-        version: '1.0.0',
-        releaseTimestamp: '2023-01-01T00:00:00.000Z',
-        constraints: { platform: ['ruby'] },
-      },
-      {
-        version: '1.0.0',
-        releaseTimestamp: '2023-01-01T00:00:00.000Z',
-        constraints: { platform: ['x86_64-linux'] },
-      },
-      {
-        version: '1.0.0',
-        releaseTimestamp: '2023-01-01T00:00:00.000Z',
-        constraints: { platform: ['x86_64-linux'], ruby: ['~> 3.4.0'] },
-      },
-      {
-        version: '1.0.0',
-        releaseTimestamp: '2023-01-01T00:00:00.000Z',
-        constraints: { platform: ['x86_64-linux'], ruby: ['~> 3.4.0'] },
-      },
-    ]);
-    expect(packageCache.set).toHaveBeenCalledTimes(1);
+    it('matches them to the compact index by content address', async () => {
+      const cache = new MetadataCache(new Http('test'));
+      httpMock
+        .scope('https://rubygems.org')
+        .get('/api/v1/versions/foobar.json')
+        .reply(200, v1Versions)
+        .get('/api/v1/gems/foobar.json')
+        .reply(200, {});
+
+      // The second build gets a longer content address, because its first
+      // eight characters are already taken by the first one.
+      const result = await cache.getRelease('https://rubygems.org', 'foobar', [
+        '1.0.0',
+        '1.0.0-x86_64-linux',
+        '1.0.0-0123abcd',
+        '1.0.0-0123abcd4',
+        '1.1.0-89abcdef',
+      ]);
+
+      expect(result.releases).toEqual([
+        {
+          version: '1.0.0',
+          releaseTimestamp: '2023-01-01T00:00:00.000Z',
+          constraints: { platform: ['ruby'] },
+        },
+        {
+          version: '1.0.0',
+          releaseTimestamp: '2023-01-01T00:00:00.000Z',
+          constraints: { platform: ['x86_64-linux'] },
+        },
+        {
+          version: '1.0.0',
+          releaseTimestamp: '2023-01-01T00:00:00.000Z',
+          constraints: { platform: ['x86_64-linux'] },
+        },
+        {
+          version: '1.0.0',
+          releaseTimestamp: '2023-01-01T00:00:00.000Z',
+          constraints: { platform: ['x86_64-linux'] },
+        },
+        {
+          version: '1.1.0',
+          releaseTimestamp: '2023-02-01T00:00:00.000Z',
+          constraints: { platform: ['arm64-darwin'] },
+        },
+      ]);
+      expect(packageCache.set).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects metadata that misses a build from the compact index', async () => {
+      const cache = new MetadataCache(new Http('test'));
+      httpMock
+        .scope('https://rubygems.org')
+        .get('/api/v1/versions/foobar.json')
+        .reply(200, v1Versions.slice(0, 4))
+        .get('/api/v1/gems/foobar.json')
+        .reply(200, {});
+
+      const versions = [
+        '1.0.0',
+        '1.0.0-x86_64-linux',
+        '1.0.0-0123abcd',
+        '1.0.0-0123abcd4',
+        '1.1.0-89abcdef',
+      ];
+      const result = await cache.getRelease(
+        'https://rubygems.org',
+        'foobar',
+        versions,
+      );
+
+      expect(result).toEqual({
+        releases: versions.map((version) => ({ version })),
+      });
+      expect(packageCache.set).not.toHaveBeenCalled();
+    });
+
+    it('rejects metadata for a build without a SHA-256', async () => {
+      const cache = new MetadataCache(new Http('test'));
+      httpMock
+        .scope('https://rubygems.org')
+        .get('/api/v1/versions/foobar.json')
+        .reply(200, [
+          {
+            number: '1.1.0',
+            platform: 'arm64-darwin',
+            ruby_abi: '3.4',
+            created_at: '2023-02-01',
+          },
+        ])
+        .get('/api/v1/gems/foobar.json')
+        .reply(200, {});
+
+      const result = await cache.getRelease('https://rubygems.org', 'foobar', [
+        '1.1.0-89abcdef',
+      ]);
+
+      expect(result).toEqual({ releases: [{ version: '1.1.0-89abcdef' }] });
+      expect(packageCache.set).not.toHaveBeenCalled();
+    });
   });
 
   it('rejects metadata when the platform differs from the index', async () => {

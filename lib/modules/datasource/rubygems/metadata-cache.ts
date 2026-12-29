@@ -8,7 +8,9 @@ import type { AsyncResult } from '../../../util/result.ts';
 import { Result } from '../../../util/result.ts';
 import { parseUrl } from '../../../util/url.ts';
 import type { ReleaseResult } from '../types.ts';
-import { getV1Releases } from './common.ts';
+import { addV1Metadata, getV1VersionEntries } from './common.ts';
+import type { GemVersionEntry } from './schema.ts';
+import { toReleaseResult } from './schema.ts';
 
 interface CacheRecord {
   hash: string;
@@ -17,34 +19,37 @@ interface CacheRecord {
 }
 
 /**
- * The compact index lists a build for a single Ruby ABI under a content
- * address, for example `1.0.0-0123abcd`, a unique prefix of at least eight
- * characters of the build's SHA-256. The v1 API doesn't return the content
- * address, so the two lists can't match on these builds. Each of them is a
- * build of a version and platform that the lists already contain, so leave
- * them out of the comparison.
+ * rubygems.org gives a build for a single Ruby ABI a content address: the
+ * shortest unique prefix of its SHA-256, at least eight characters long.
+ * The compact index lists the build as `<version>-<content address>`.
+ * The v1 API returns the full SHA-256 instead, so compare the first eight
+ * characters on both sides.
  */
-const contentAddressedVersion = regEx(/^[^-]+-[0-9a-f]{8,64}$/);
+const contentAddressedVersion = regEx(
+  /^(?<token>[^-]+-[0-9a-f]{8})[0-9a-f]{0,56}$/,
+);
 
 function hashVersions(versions: string[]): string {
-  const comparable = versions.filter(
-    (version) => !contentAddressedVersion.test(version),
+  const tokens = versions.map((version) =>
+    version.replace(contentAddressedVersion, '$<token>'),
   );
-  return toSha256([...new Set(comparable)].sort().join(','));
+  return toSha256(tokens.sort().join(','));
 }
 
-function hashReleases(releases: ReleaseResult): string {
-  const versions = releases.releases.map((release) => {
-    const platform = release.constraints?.platform?.[0];
-
-    if (platform && platform !== 'ruby') {
-      return `${release.version}-${platform}`;
+function hashVersionEntries(entries: GemVersionEntry[]): string {
+  const tokens = entries.map(({ number, platform, ruby_abi, sha }) => {
+    if (ruby_abi && sha) {
+      return `${number}-${sha.slice(0, 8)}`;
     }
 
-    return release.version;
+    if (platform && platform !== 'ruby') {
+      return `${number}-${platform}`;
+    }
+
+    return number;
   });
 
-  return hashVersions(versions);
+  return toSha256(tokens.sort().join(','));
 }
 
 interface CacheNotFoundError {
@@ -103,11 +108,17 @@ export class MetadataCache {
 
     return await loadCache()
       .catch((err) =>
-        getV1Releases(this.http, registryUrl, packageName).transform(
+        getV1VersionEntries(this.http, registryUrl, packageName).transform(
           async (
-            data: ReleaseResult,
+            entries: GemVersionEntry[],
           ): Promise<Result<ReleaseResult, CacheError>> => {
-            const dataHash = hashReleases(data);
+            const data = await addV1Metadata(
+              this.http,
+              registryUrl,
+              packageName,
+              toReleaseResult(entries),
+            );
+            const dataHash = hashVersionEntries(entries);
             if (dataHash === versionsHash) {
               await saveCache({
                 hash: dataHash,

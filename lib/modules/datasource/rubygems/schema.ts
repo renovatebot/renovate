@@ -5,7 +5,7 @@ import { filterMap } from '../../../util/filter-map.ts';
 import { newlineRegex } from '../../../util/regex.ts';
 import { LooseArray } from '../../../util/schema-utils/index.ts';
 import { MaybeTimestamp } from '../../../util/timestamp.ts';
-import type { Release } from '../types.ts';
+import type { Release, ReleaseResult } from '../types.ts';
 
 export const MarshalledVersionInfo = LooseArray(
   z
@@ -34,66 +34,71 @@ export const GemMetadata = z
   );
 export type GemMetadata = z.infer<typeof GemMetadata>;
 
-export const GemVersions = LooseArray(
-  z
+const GemVersionEntry = z.object({
+  number: z.string(),
+  created_at: MaybeTimestamp,
+  platform: z.string().optional().catch(undefined),
+  ruby_version: z.string().optional().catch(undefined),
+  rubygems_version: z.string().optional().catch(undefined),
+  ruby_abi: z.string().optional().catch(undefined),
+  sha: z.string().optional().catch(undefined),
+  metadata: z
     .object({
-      number: z.string(),
-      created_at: MaybeTimestamp,
-      platform: z.string().optional().catch(undefined),
-      ruby_version: z.string().optional().catch(undefined),
-      rubygems_version: z.string().optional().catch(undefined),
-      metadata: z
-        .object({
-          changelog_uri: z.string().optional().catch(undefined),
-          source_code_uri: z.string().optional().catch(undefined),
-        })
-        .catch({}),
+      changelog_uri: z.string().optional().catch(undefined),
+      source_code_uri: z.string().optional().catch(undefined),
     })
-    .transform(
-      ({
-        number: version,
-        created_at: releaseTimestamp,
-        platform,
-        ruby_version: rubyVersion,
-        rubygems_version: rubygemsVersion,
-        metadata,
-      }): Release => {
-        const result: Release = { version, releaseTimestamp };
-        const constraints: Partial<Record<ConstraintName, string[]>> = {};
+    .catch({}),
+});
+export type GemVersionEntry = z.infer<typeof GemVersionEntry>;
 
-        if (platform) {
-          constraints.platform = [platform];
-        }
+export const GemVersionEntries = LooseArray(GemVersionEntry).refine(
+  (value) => !isEmptyArray(value),
+  'Empty response from `/v1/gems` endpoint',
+);
 
-        if (rubyVersion) {
-          constraints.ruby = [rubyVersion];
-        }
+function toRelease({
+  number: version,
+  created_at: releaseTimestamp,
+  platform,
+  ruby_version: rubyVersion,
+  rubygems_version: rubygemsVersion,
+  metadata,
+}: GemVersionEntry): Release {
+  const result: Release = { version, releaseTimestamp };
+  const constraints: Partial<Record<ConstraintName, string[]>> = {};
 
-        if (rubygemsVersion) {
-          constraints.rubygems = [rubygemsVersion];
-        }
+  if (platform) {
+    constraints.platform = [platform];
+  }
 
-        if (!isEmptyObject(constraints)) {
-          result.constraints = constraints;
-        }
+  if (rubyVersion) {
+    constraints.ruby = [rubyVersion];
+  }
 
-        if (metadata.changelog_uri) {
-          result.changelogUrl = metadata.changelog_uri;
-        }
+  if (rubygemsVersion) {
+    constraints.rubygems = [rubygemsVersion];
+  }
 
-        if (metadata.source_code_uri) {
-          result.sourceUrl = metadata.source_code_uri;
-        }
+  if (!isEmptyObject(constraints)) {
+    result.constraints = constraints;
+  }
 
-        return result;
-      },
-    ),
-)
-  .refine(
-    (value) => !isEmptyArray(value),
-    'Empty response from `/v1/gems` endpoint',
-  )
-  .transform((releases) => ({ releases }));
+  if (metadata.changelog_uri) {
+    result.changelogUrl = metadata.changelog_uri;
+  }
+
+  if (metadata.source_code_uri) {
+    result.sourceUrl = metadata.source_code_uri;
+  }
+
+  return result;
+}
+
+export function toReleaseResult(entries: GemVersionEntry[]): ReleaseResult {
+  return { releases: entries.map(toRelease) };
+}
+
+export const GemVersions = GemVersionEntries.transform(toReleaseResult);
 export type GemVersions = z.infer<typeof GemVersions>;
 
 export const GemInfo = z
