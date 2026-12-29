@@ -413,6 +413,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getProviderPackages', repository, version),
+        public: true,
       },
       () => this.fetchProviderPackages(repository, version),
     );
@@ -475,6 +476,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
           backendLookUpName,
           version,
         ),
+        public: true,
       },
       () => this.fetchReleaseBackendIndex(backendLookUpName, version),
     );
