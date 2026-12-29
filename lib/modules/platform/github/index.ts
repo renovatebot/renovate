@@ -88,7 +88,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { remoteBranchExists } from './branch.ts';
 import { coerceRestPr, githubApi, mapMergeStartegy } from './common.ts';
@@ -1018,16 +1018,6 @@ export async function getPr(
   return fetchPr(prNo);
 }
 
-function matchesState(state: string, desiredState: string): boolean {
-  if (desiredState === 'all') {
-    return true;
-  }
-  if (desiredState.startsWith('!')) {
-    return state !== desiredState.substring(1);
-  }
-  return state === desiredState;
-}
-
 export async function getPrList(): Promise<GhPr[]> {
   if (!config.prList) {
     const repo = config.parentRepo ?? config.repository;
@@ -1075,25 +1065,13 @@ export async function findPr({
   }
 
   const prList = await getPrList();
-  const pr = prList.find((p) => {
-    if (p.sourceBranch !== branchName) {
-      return false;
-    }
-
-    if (prTitle && prTitle.toUpperCase() !== p.title.toUpperCase()) {
-      return false;
-    }
-
-    if (!matchesState(p.state, state)) {
-      return false;
-    }
-
-    if (!config.forkToken && !looseEquals(config.repository, p.sourceRepo)) {
-      return false;
-    }
-
-    return true;
-  });
+  // PRs opened from a fork have a different sourceRepo, only allow those when
+  // renovate is authenticated with a fork token for this run.
+  const pr = findPrInList(
+    prList,
+    { branchName, prTitle, state },
+    (p) => !!config.forkToken || looseEquals(config.repository, p.sourceRepo),
+  );
   if (pr) {
     logger.debug(`Found PR #${pr.number}`);
   }
@@ -1198,6 +1176,12 @@ export async function tryReuseAutoclosedPr(
     return result;
   } catch {
     logger.debug('Could not reopen autoclosed PR');
+    // The branch was reset to the autoclosed PR's head above, so restore the
+    // fresh local commit to let the caller create a new PR from it
+    const localSha = git.getBranchCommit(branchName);
+    if (localSha && localSha !== sha) {
+      await git.forcePushToRemote(branchName, 'origin');
+    }
     return null;
   }
 }
@@ -1935,15 +1919,53 @@ export async function ensureCommentRemoval(
 
 // Pull Request
 
-async function tryPrAutomerge(
+interface AutomergeCommit {
+  mergeMethod: string;
+  commitHeadline?: string;
+  commitBody?: string;
+}
+
+type AutomergeResult = 'enabled' | 'skipped' | 'failed';
+
+/**
+ * Returns the merge method and the commit headline and body to pass to GitHub-native automerge.
+ */
+function getAutomergeCommit(
   prNumber: number,
-  prNodeId: string,
-  platformPrOptions: PlatformPrOptions | undefined,
-): Promise<void> {
-  if (!platformPrOptions?.usePlatformAutomerge) {
-    return;
+  platformPrOptions: PlatformPrOptions,
+): AutomergeCommit {
+  const configuredMergeMethod =
+    mapMergeStartegy(platformPrOptions.automergeStrategy) ?? config.mergeMethod;
+  const mergeMethod = configuredMergeMethod?.toUpperCase() || 'MERGE';
+
+  // For SQUASH and MERGE methods, pass the commit message explicitly to avoid
+  // GitHub using the PR description as the commit body when "Use PR title and
+  // body as commit message" is enabled in repository settings.
+  const automergeCommitMessage = platformPrOptions.automergeCommitMessage;
+  if (mergeMethod === 'REBASE' || !automergeCommitMessage) {
+    return { mergeMethod };
   }
 
+  let commitHeadline: string;
+  let commitBody: string | undefined;
+  const newlineIndex = automergeCommitMessage.indexOf('\n');
+  if (newlineIndex === -1) {
+    commitHeadline = automergeCommitMessage;
+  } else {
+    commitHeadline = automergeCommitMessage.slice(0, newlineIndex);
+    commitBody = automergeCommitMessage.slice(newlineIndex + 1).trim();
+  }
+
+  // Add PR number to the commit headline to match the default GitHub behavior
+  commitHeadline = `${commitHeadline} (#${prNumber})`;
+
+  return { mergeMethod, commitHeadline, commitBody };
+}
+
+/**
+ * Returns true when GitHub-native automerge is supported by the host and enabled in the repository settings.
+ */
+function isAutomergeAvailable(prNumber: number): boolean {
   // If GitHub Enterprise Server <3.3.0 it doesn't support automerge
   // TODO #22198
   if (isGhesVersionSatisfying('<3.3.0')) {
@@ -1951,7 +1973,7 @@ async function tryPrAutomerge(
       { prNumber },
       'GitHub-native automerge: not supported on this version of GHE. Use 3.3.0 or newer.',
     );
-    return;
+    return false;
   }
 
   if (!config.autoMergeAllowed) {
@@ -1959,33 +1981,33 @@ async function tryPrAutomerge(
       { prNumber },
       'GitHub-native automerge: not enabled in repo settings',
     );
-    return;
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Enables GitHub-native automerge and returns whether it was enabled, skipped or failed.
+ */
+async function tryPrAutomerge(
+  prNumber: number,
+  prNodeId: string,
+  platformPrOptions: PlatformPrOptions | undefined,
+): Promise<AutomergeResult> {
+  if (!platformPrOptions?.usePlatformAutomerge) {
+    return 'skipped';
+  }
+
+  if (!isAutomergeAvailable(prNumber)) {
+    return 'skipped';
   }
 
   try {
-    const configuredMergeMethod =
-      mapMergeStartegy(platformPrOptions.automergeStrategy) ??
-      config.mergeMethod;
-    const mergeMethod = configuredMergeMethod?.toUpperCase() || 'MERGE';
-
-    let commitHeadline: string | undefined;
-    let commitBody: string | undefined;
-    // For SQUASH and MERGE methods, pass the commit message explicitly to avoid
-    // GitHub using the PR description as the commit body when "Use PR title and
-    // body as commit message" is enabled in repository settings.
-    const automergeCommitMessage = platformPrOptions?.automergeCommitMessage;
-    if (mergeMethod !== 'REBASE' && automergeCommitMessage) {
-      const newlineIndex = automergeCommitMessage.indexOf('\n');
-      if (newlineIndex === -1) {
-        commitHeadline = automergeCommitMessage;
-      } else {
-        commitHeadline = automergeCommitMessage.slice(0, newlineIndex);
-        commitBody = automergeCommitMessage.slice(newlineIndex + 1).trim();
-      }
-
-      // Add PR number to the commit headline to match the default GitHub behavior
-      commitHeadline = `${commitHeadline} (#${prNumber})`;
-    }
+    const { mergeMethod, commitHeadline, commitBody } = getAutomergeCommit(
+      prNumber,
+      platformPrOptions,
+    );
 
     const variables = {
       pullRequestId: prNodeId,
@@ -2006,15 +2028,17 @@ async function tryPrAutomerge(
         { prNumber, errors: res.errors },
         'GitHub-native automerge: fail',
       );
-      return;
+      return 'failed';
     }
 
     logger.debug(`GitHub-native automerge: success...PrNo: ${prNumber}`);
+    return 'enabled';
   } catch (err) {
     if (err instanceof Error && err.message === PLATFORM_RATE_LIMIT_EXCEEDED) {
       throw err;
     }
     logger.warn({ prNumber, err }, 'GitHub-native automerge: REST API error');
+    return 'failed';
   }
 }
 
@@ -2327,6 +2351,11 @@ async function tryEnqueuePr(pr: GhPr): Promise<boolean> {
     );
 
     if (res?.errors) {
+      logger.debug(
+        { errors: res.errors },
+        `Failed to enqueue PR #${prNo} to the merge queue`,
+      );
+
       // GitHub does not document the exact message, so match loosely.
       // "enqueue" contains "queue", so both wordings are covered.
       if (
@@ -2641,18 +2670,13 @@ async function pushFiles(
   }
 }
 
-export async function commitFiles(
+/**
+ * Recreates a commit created by `git.prepareCommit()` through the REST API and fetches the resulting branch.
+ */
+export async function pushCommitFiles(
   config: CommitFilesConfig,
+  commitResult: CommitResult,
 ): Promise<LongCommitSha | null> {
-  const commitResult = await git.prepareCommit(config); // Commit locally and don't push
-  const { branchName, files } = config;
-  if (!commitResult) {
-    logger.debug(
-      { branchName, files: files.map(({ path }) => path) },
-      `Platform-native commit: unable to prepare for commit`,
-    );
-    return null;
-  }
   // Perform the commits using REST API
   const pushResult = await pushFiles(config, commitResult);
   if (!pushResult) {
@@ -2661,6 +2685,6 @@ export async function commitFiles(
   // Replace locally created branch with the remotely created one
   // and return the remote commit SHA
   await git.resetToCommit(commitResult.parentCommitSha);
-  const commitSha = await git.fetchBranch(branchName);
+  const commitSha = await git.fetchBranch(config.branchName);
   return commitSha;
 }

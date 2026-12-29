@@ -42,7 +42,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import * as comments from './comments.ts';
 import { getRepoFile } from './files.ts';
@@ -333,17 +333,6 @@ export async function initRepo({
   return repoConfig;
 }
 
-/* v8 ignore next -- covered only through findPr callers, never invoked directly in specs */
-function matchesState(state: string, desiredState: string): boolean {
-  if (desiredState === 'all') {
-    return true;
-  }
-  if (desiredState.startsWith('!')) {
-    return state !== desiredState.substring(1);
-  }
-  return state === desiredState;
-}
-
 export async function getPrList(): Promise<Pr[]> {
   logger.trace('getPrList()');
   return await BitbucketPrCache.getPrs(
@@ -379,12 +368,7 @@ export async function findPr({
   }
 
   const prList = await getPrList();
-  const pr = prList.find((p) => {
-    if (p.sourceBranch !== branchName || !matchesState(p.state, state)) {
-      return false;
-    }
-    return !prTitle || p.title.toUpperCase() === prTitle.toUpperCase();
-  });
+  const pr = findPrInList(prList, { branchName, prTitle, state });
 
   if (!pr) {
     return null;
@@ -702,8 +686,10 @@ function massageDetailSummaryHtmlToNestedLists(body: string): string {
     .replace(regEx(/<\/?(?:summary|details|blockquote)>/g), '');
 }
 
+// Bitbucket drops PR webhooks over ~1.39 MB of PR JSON, up to ~11x the body length
+// Measurements: https://github.com/renovatebot/renovate/discussions/48241
 export function maxBodyLength(): number {
-  return 250000;
+  return 100000;
 }
 
 function logIssuesRemoved(): void {

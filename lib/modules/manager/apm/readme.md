@@ -27,8 +27,14 @@ On GitHub hosts this uses the `github-digest` datasource, as `github-actions` do
 Renovate then updates the SHA of a branch-pinned commit as the branch moves, and with `pinDigests` it pins a plain branch ref to its commit, keeping the branch as the comment.
 A branch whose name the default versioning reads as a version, such as `release/2024`, is still looked up as a tag.
 
-When an `apm.lock.yaml` lockfile is present, Renovate refreshes it by running `apm install` after updating the manifest.
+When an `apm.lock.yaml` lockfile is present, Renovate refreshes it by running `apm install --no-frozen` after updating the manifest.
+Renovate runs commands with `CI=true`, and APM 0.37.0 and later then install as `--frozen`, which refuses the updated manifest.
+When the `apm` constraint only allows versions older than 0.37.0, which reject `--no-frozen`, Renovate runs plain `apm install`.
 This requires the `apm` CLI to be available (for example, with `binarySource=global`).
 
 With `lockFileMaintenance` enabled, Renovate runs `apm install --update` instead, which re-resolves each dependency to the latest ref `apm.yml` allows without editing `apm.yml`.
 Renovate keeps `apm.lock.yaml` in place for both commands: it is APM's record of which deployed files it owns, and without it APM skips the committed files instead of updating them.
+
+Use APM 0.39.2 or later, both for Renovate and in your repository.
+APM 0.37.0 to 0.39.1 refuse a lockfile written by a newer APM.
+See [Update bots](https://microsoft.github.io/apm/consumer/update-and-refresh/#update-bots) in the APM documentation.

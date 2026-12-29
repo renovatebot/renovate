@@ -27,6 +27,8 @@ export const presets: Record<string, Preset> = {
       'workarounds:helmDocs',
       'workarounds:guavaVariants',
       'workarounds:aospTagVersioning',
+      'workarounds:mendRenovateSelfHostedImageVersioning',
+      'workarounds:zigCodeberg',
     ],
     overrideDescription: [
       'Apply crowd-sourced workarounds for known problems with packages.',
@@ -269,6 +271,22 @@ export const presets: Record<string, Preset> = {
       },
       {
         description:
+          'Parse four-part Eclipse Temurin tags (e.g. 17.0.4.1_1) so out-of-band releases are offered.',
+        matchDatasources: ['docker'],
+        matchPackageNames: ['eclipse-temurin'],
+        versioning:
+          'regex:^(?<major>\\d+)?(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?(_(?<revision>\\d+))?(-(?<compatibility>.*))?$',
+      },
+      {
+        description:
+          'Parse four-part Eclipse Temurin tags (e.g. 17.0.4.1_1) so out-of-band releases are offered.',
+        matchDatasources: ['docker'],
+        matchDepNames: ['eclipse-temurin'],
+        versioning:
+          'regex:^(?<major>\\d+)?(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?(\\.(?<build>\\d+))?(_(?<revision>\\d+))?(-(?<compatibility>.*))?$',
+      },
+      {
+        description:
           'Use docker versioning for major-only Java image tags so rolling tags (e.g. 21-jre) are not upgraded to full-precision tags (e.g. 21.0.11_10-jre).',
         matchCurrentValue: '/^\\d+(-|$)/',
         matchDatasources: ['docker'],
@@ -385,6 +403,31 @@ export const presets: Record<string, Preset> = {
       },
     ],
   },
+  mendRenovateSelfHostedImageVersioning: {
+    description:
+      'Use custom regex versioning for Mend Renovate Self-Hosted images',
+    packageRules: [
+      {
+        matchDatasources: ['docker'],
+        matchPackageNames: [
+          'ghcr.io/mend/renovate-ce',
+          'ghcr.io/mend/renovate-ee-server',
+          'ghcr.io/mend/renovate-ee-worker',
+          'ghcr.io/mend/renovate-web-server',
+          'mend/renovate-ce',
+          'mend/renovate-ee-server',
+          'mend/renovate-ee-worker',
+          'mend/renovate-web-server',
+          'docker.io/mend/renovate-ce',
+          'docker.io/mend/renovate-ee-server',
+          'docker.io/mend/renovate-ee-worker',
+          'docker.io/mend/renovate-web-server',
+        ],
+        versioning:
+          'regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<prerelease>beta\\d+))?(?<compatibility>-full)?$',
+      },
+    ],
+  },
   nodeDockerVersioning: {
     description: 'Use node versioning for `node` docker images.',
     packageRules: [
@@ -457,6 +500,18 @@ export const presets: Record<string, Preset> = {
         matchDatasources: ['docker'],
         matchDepNames: ['ubuntu'],
         versioning: 'ubuntu',
+      },
+    ],
+  },
+  zigCodeberg: {
+    description:
+      'Fetch `ziglang/zig` tags from Codeberg, as the GitHub repository has moved there.',
+    packageRules: [
+      {
+        matchDatasources: ['github-tags'],
+        matchPackageNames: ['ziglang/zig'],
+        overrideDatasource: 'forgejo-tags',
+        registryUrls: ['https://codeberg.org'],
       },
     ],
   },

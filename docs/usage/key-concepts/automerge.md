@@ -21,6 +21,11 @@ Renovate requires automerging branches to be up-to-date with their target branch
 As merging more than one branch in a row does not work _reliably_, Renovate will only automerge one branch/PR, per target branch, per run.
 Then you will have to wait for the next time Renovate runs.
 
+Renovate also never merges a PR itself in the same run that creates it, because the status checks for the new PR may not be reported yet.
+This applies even when the branch tests have already passed, for example when you set [`prCreation`](../configuration-options.md#prcreation) to `"status-success"`.
+Renovate merges the PR on its next run, unless you set [`ignoreTests`](../configuration-options.md#ignoretests) to `true`.
+If you use [`platformAutomerge`](../configuration-options.md#platformautomerge), Renovate enables the platform's automerge when it creates the PR, so the platform can merge it without waiting for the next Renovate run.
+
 ## Recommendations from the Renovate maintainers
 
 In general, we recommend you enable automerge for any dependency update where you would select "merge" anyway.
