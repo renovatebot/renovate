@@ -180,7 +180,7 @@ function isFileUrl(url: unknown): boolean {
 }
 
 /**
- * Whether any package file or dependency has a `file://` registry URL, which is read from the working tree during lookup.
+ * Whether any package file or dependency has a `file://` registry URL.
  */
 function hasFileRegistryUrl(
   packageFiles: Record<string, PackageFile[]>,
@@ -191,14 +191,15 @@ function hasFileRegistryUrl(
     .some(({ registryUrls }) => coerceArray(registryUrls).some(isFileUrl));
 }
 
-function needsCachedExtractCheckout(
+/**
+ * Whether the lookup reads `file://` registries from the working tree.
+ */
+function needsLookupCheckout(
   config: RenovateConfig,
-  cachedPackageFiles: Record<string, PackageFile[]>,
+  packageFiles: Record<string, PackageFile[]>,
 ): boolean {
   return (
-    // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
-    needsNpmrcFromDisk(cachedPackageFiles) ||
-    hasFileRegistryUrl(cachedPackageFiles) ||
+    hasFileRegistryUrl(packageFiles) ||
     Object.values(coerceObject(config.customDatasources)).some((ds) =>
       isFileUrl(ds.defaultRegistryUrlTemplate),
     )
@@ -223,7 +224,8 @@ export async function extract(
     overwriteCache &&
     isCacheExtractValid(baseBranchSha!, configHash, cachedExtract)
   ) {
-    if (needsCachedExtractCheckout(config, cachedExtract.packageFiles)) {
+    if (needsNpmrcFromDisk(cachedExtract.packageFiles)) {
+      // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
       await instrument(
         'checkoutBranch',
         async () => await scm.checkoutBranch(baseBranch!),
@@ -400,6 +402,13 @@ export async function lookup(
   config: RenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<ExtractResult> {
+  if (needsLookupCheckout(config, packageFiles)) {
+    // a cached extract skips the checkout, and with multiple base branches the last extracted one is checked out
+    await instrument(
+      'checkoutBranch',
+      async () => await scm.checkoutBranch(config.baseBranch!),
+    );
+  }
   await fetchVulnerabilities(config, packageFiles);
   await fetchUpdates(config, packageFiles);
   // call this twice, as the second time, the updates will be availalbe for malicious package checks
