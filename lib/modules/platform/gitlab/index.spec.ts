@@ -79,6 +79,7 @@ describe('modules/platform/gitlab/index', () => {
     vi.stubEnv('GITLAB_IGNORE_REPO_URL', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_BRANCH_STATUS_DELAY', undefined);
+    vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_AUTO_APPROVE_TOKEN', undefined);
     vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', undefined);
@@ -2526,7 +2527,7 @@ describe('modules/platform/gitlab/index', () => {
 
   describe('createPr(branchName, title, body)', () => {
     beforeEach(() => {
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
       vi.stubEnv('RENOVATE_X_GITLAB_MERGE_REQUEST_DELAY', '100');
     });
 
@@ -2887,7 +2888,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2950,7 +2951,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(200, reply_body)
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -2979,6 +2980,79 @@ describe('modules/platform/gitlab/index', () => {
       );
       expect(timers.setTimeout.mock.calls).toMatchObject([[100], [400], [900]]);
     });
+
+    it.each`
+      attempts     | legacyAttempts | warnsDeprecation
+      ${'3'}       | ${undefined}   | ${false}
+      ${undefined} | ${'3'}         | ${true}
+      ${'3'}       | ${'1'}         | ${false}
+    `(
+      'uses $attempts/$legacyAttempts auto mergeable check attempts (warns deprecation: $warnsDeprecation)',
+      async ({
+        attempts,
+        legacyAttempts,
+        warnsDeprecation,
+      }: {
+        attempts: string | undefined;
+        legacyAttempts: string | undefined;
+        warnsDeprecation: boolean;
+      }) => {
+        await initPlatform('15.6.0-ee');
+        const reply_body = {
+          detailed_merge_status: 'pending',
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get(
+            '/api/v4/projects/undefined/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+          )
+          .reply(200, [])
+          .post('/api/v4/projects/undefined/merge_requests')
+          .reply(200, {
+            id: 1,
+            iid: 12345,
+            title: 'some title',
+            source_branch: 'some-branch',
+            target_branch: 'master',
+            description: 'the-body',
+          })
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(3)
+          .reply(200, reply_body)
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200, {});
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', attempts);
+        vi.stubEnv(
+          'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS',
+          legacyAttempts,
+        );
+
+        await gitlab.createPr({
+          sourceBranch: 'some-branch',
+          targetBranch: 'master',
+          prTitle: 'some-title',
+          prBody: 'the-body',
+          platformPrOptions: {
+            usePlatformAutomerge: true,
+          },
+        });
+
+        expect(timers.setTimeout.mock.calls).toMatchObject([
+          [100],
+          [400],
+          [900],
+        ]);
+        expect(logger.logger.once.warn.mock.calls).toEqual(
+          warnsDeprecation
+            ? [
+                [
+                  'RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS is deprecated, use RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS instead',
+                ],
+              ]
+            : [],
+        );
+      },
+    );
 
     it('should retry auto merge creation on 405 method not allowed', async () => {
       await initPlatform('15.6.0-ee');
@@ -3012,7 +3086,7 @@ describe('modules/platform/gitlab/index', () => {
         .reply(405, {})
         .put('/api/v4/projects/undefined/merge_requests/12345/merge')
         .reply(200, {});
-      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '3');
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '3');
       const pr = await gitlab.createPr({
         sourceBranch: 'some-branch',
         targetBranch: 'master',
@@ -4346,7 +4420,7 @@ describe('modules/platform/gitlab/index', () => {
       });
 
       it('skips when the merge request never reaches the pushed commit and automerge is enabled', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
         await initPlatform('18.0.0');
         httpMock
           .scope(gitlabApiHost)
@@ -4372,7 +4446,7 @@ describe('modules/platform/gitlab/index', () => {
       });
 
       it('enables automerge without sha when the merge request never reaches the pushed commit', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '1');
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
         await initPlatform('18.0.0');
         httpMock
           .scope(gitlabApiHost)
@@ -4397,6 +4471,152 @@ describe('modules/platform/gitlab/index', () => {
           `MR !12345 did not reach pushed commit ${pushedSha}`,
         );
       });
+    });
+
+    it.each`
+      ref
+      ${'refs/heads/renovate/foo'}
+      ${'refs/merge-requests/12345/head'}
+    `(
+      'should not set automatic merge while the $ref pipeline belongs to a previous commit',
+      async ({ ref }) => {
+        await initPlatform('13.3.6-ee');
+        const reply_body = {
+          merge_status: 'can_be_merged',
+          sha: 'new-sha',
+          pipeline: {
+            status: 'failed',
+            sha: 'old-sha',
+            ref,
+          },
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, reply_body)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, reply_body);
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '2');
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          { mrSha: 'new-sha', pipelineSha: 'old-sha' },
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+      },
+    );
+
+    it('should wait for the pipeline of the latest commit before setting automatic merge', async () => {
+      await initPlatform('13.3.6-ee');
+      httpMock
+        .scope(gitlabApiHost)
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .reply(200, {
+          merge_status: 'can_be_merged',
+          sha: 'new-sha',
+          pipeline: {
+            status: 'failed',
+            sha: 'old-sha',
+            ref: 'refs/merge-requests/12345/head',
+          },
+        })
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .reply(200, {
+          merge_status: 'can_be_merged',
+          sha: 'new-sha',
+          pipeline: {
+            status: 'running',
+            sha: 'new-sha',
+            ref: 'refs/merge-requests/12345/head',
+          },
+        })
+        .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+        .reply(200);
+
+      await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'PR not yet in mergeable state. Retrying 1',
+      );
+    });
+
+    it.each`
+      ref
+      ${'refs/merge-requests/12345/merge'}
+      ${'refs/merge-requests/12345/train'}
+    `('should set automatic merge for $ref pipelines', async ({ ref }) => {
+      await initPlatform('13.3.6-ee');
+      httpMock
+        .scope(gitlabApiHost)
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .reply(200, {
+          merge_status: 'can_be_merged',
+          sha: 'head-sha',
+          pipeline: {
+            status: 'running',
+            sha: 'merge-ref-sha',
+            ref,
+          },
+        })
+        .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+        .reply(200);
+
+      await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Skipping platform automerge - MR pipeline is not for the latest commit',
+      );
+    });
+
+    it('should not treat a merge ref of another MR as merged results pipeline', async () => {
+      await initPlatform('13.3.6-ee');
+      httpMock
+        .scope(gitlabApiHost)
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .reply(200, {
+          merge_status: 'can_be_merged',
+          sha: 'head-sha',
+          pipeline: {
+            status: 'running',
+            sha: 'merge-ref-sha',
+            ref: 'refs/merge-requests/1234/merge',
+          },
+        });
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '1');
+
+      await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        { mrSha: 'head-sha', pipelineSha: 'merge-ref-sha' },
+        'Skipping platform automerge - MR pipeline is not for the latest commit',
+      );
+    });
+
+    it('should not treat a null pipeline as outdated', async () => {
+      await initPlatform('13.3.6-ee');
+      httpMock
+        .scope(gitlabApiHost)
+        .get('/api/v4/projects/undefined/merge_requests/12345')
+        .reply(200, {
+          merge_status: 'can_be_merged',
+          sha: 'head-sha',
+          pipeline: null,
+        })
+        .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+        .reply(200);
+      vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS', '1');
+
+      await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'PR not yet in mergeable state. Retrying 1',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'Skipping platform automerge - MR pipeline is not for the latest commit',
+      );
     });
   });
 

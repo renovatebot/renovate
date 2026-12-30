@@ -97,3 +97,12 @@ You can use the `enabledManagers` array, to list the managers you want to use (`
 ```
 
 Using the `enabledManagers` array disables all other managers, this includes Bundler, Composer, Docker Compose, etc.
+
+## Dependency types by manager
+
+Some managers extract `depType` values, which you can use with options like [`matchDepTypes`](../../configuration-options.md#packagerulesmatchdeptypes).
+See each manager's documentation to see more information about what the `depType` means to that manager, and for details of dynamically generated `depTypes`, if they are provided by that manager.
+
+Managers with no `depType` values can never match a `matchDepTypes` rule, including one with a negative matcher.
+
+<!-- Autogenerate depTypes -->

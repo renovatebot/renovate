@@ -1415,6 +1415,156 @@ describe('workers/repository/process/vulnerabilities', () => {
       ]);
     });
 
+    // Shape of the GitHub-reviewed record: one `affected` entry per release line
+    const gradleCoreVulnerability: Osv.Vulnerability = {
+      id: 'GHSA-w78c-w6vf-rw82',
+      modified: '',
+      aliases: ['CVE-2026-22816'],
+      affected: [
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '0' }, { fixed: '8.14.4' }],
+            },
+          ],
+        },
+        {
+          package: {
+            name: 'org.gradle:gradle-core',
+            ecosystem: 'Maven',
+            purl: 'pkg:maven/org.gradle/gradle-core',
+          },
+          ranges: [
+            {
+              type: 'ECOSYSTEM',
+              events: [{ introduced: '9.0.0' }, { fixed: '9.3.0' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    it('creates vulnerability alert for the gradle wrapper using gradle-core', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'gradle-wrapper': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle',
+                currentValue: '8.3',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: 'gradle/wrapper/gradle-wrapper.properties',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'org.gradle:gradle-core',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-w78c-w6vf-rw82 affects gradle 8.3',
+      );
+
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['gradle-version'],
+          matchPackageNames: ['gradle'],
+          matchCurrentVersion: '/^\\x38\\.3$/',
+          versioning: 'gradle',
+          allowedVersions: '[8.14.4,)',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('uses the fix of the release line for a gradle version set on setup-gradle', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'github-actions': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle/gradle',
+                currentValue: '9.1.0',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: '.github/workflows/build.yml',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['gradle-version'],
+          matchPackageNames: ['gradle/gradle'],
+          matchCurrentVersion: '/^\\x39\\.1\\.0$/',
+          allowedVersions: '[9.3.0,)',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('creates no vulnerability alert for a fixed gradle version', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        'gradle-wrapper': [
+          {
+            deps: [
+              {
+                depName: 'gradle',
+                packageName: 'gradle',
+                currentValue: '9.3.0',
+                datasource: 'gradle-version',
+                versioning: 'gradle',
+              },
+            ],
+            packageFile: 'gradle/wrapper/gradle-wrapper.properties',
+          },
+        ],
+      };
+
+      getVulnerabilitiesMock.mockResolvedValueOnce([gradleCoreVulnerability]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith(
+        'Maven',
+        'org.gradle:gradle-core',
+      );
+      expect(config.packageRules).toHaveLength(0);
+    });
+
     it('does not apply go stdlib toolchain remediation to the module go directive', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         gomod: [

@@ -170,6 +170,13 @@ export function handleKotlinShortNotationDep(ctx: Ctx): Ctx {
   return ctx;
 }
 
+/**
+ * Checks whether a string is a dependency string, with or without a version.
+ */
+function isIndependentDepString(input: string): boolean {
+  return isDependencyString(input) || isGroupArtifactString(input);
+}
+
 export function handleLongFormDep(ctx: Ctx): Ctx {
   const groupIdTokens = loadFromTokenMap(ctx, 'groupId');
   const artifactIdTokens = loadFromTokenMap(ctx, 'artifactId');
@@ -184,9 +191,9 @@ export function handleLongFormDep(ctx: Ctx): Ctx {
 
   // Special handling: 3 independent dependencies mismatched as groupId, artifactId, version
   if (
-    isDependencyString(groupId) &&
-    isDependencyString(artifactId) &&
-    isDependencyString(version)
+    isIndependentDepString(groupId) &&
+    isIndependentDepString(artifactId) &&
+    isIndependentDepString(version)
   ) {
     ctx.tokenMap.templateStringTokens = groupIdTokens;
     handleDepString(ctx);

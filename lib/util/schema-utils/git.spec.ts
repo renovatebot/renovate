@@ -1,4 +1,9 @@
-import { LongCommitSha, isLongCommitSha, toLongCommitSha } from './git.ts';
+import {
+  LongCommitSha,
+  isLongCommitSha,
+  isShortCommitSha,
+  toLongCommitSha,
+} from './git.ts';
 
 describe('util/schema-utils/git', () => {
   const sha40 = '0123456789abcdef0123456789abcdef01234567';
@@ -32,6 +37,19 @@ describe('util/schema-utils/git', () => {
       ['non-string', 42, false],
     ])('%s → %s', (_label, value, expected) => {
       expect(isLongCommitSha(value)).toBe(expected);
+    });
+  });
+
+  describe('isShortCommitSha', () => {
+    it.each([
+      ['6-char sha', 'abc123', true],
+      ['7-char sha', 'abc1234', true],
+      ['5-char sha', 'abc12', false],
+      ['8-char sha', 'abc12345', false],
+      ['40-char sha', sha40, false],
+      ['non-hex 7-char string', 'g'.repeat(7), false],
+    ])('%s → %s', (_label, value, expected) => {
+      expect(isShortCommitSha(value)).toBe(expected);
     });
   });
 

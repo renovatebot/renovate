@@ -20,18 +20,14 @@ import * as juliaVersioning from '../../versioning/julia/index.ts';
 import { Datasource } from '../datasource.ts';
 import { JuliaGeneralMetadataDatasource } from '../julia-general-metadata/index.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
+import {
+  isCloneableRegistryUrl,
+  isGeneralRegistryUrl,
+} from './registry-url.ts';
 import { Package, Registry, Versions } from './schema.ts';
 
-// Pkg knows General by its UUID and its name: `pkg> registry add General`.
-const generalRegistryUuid = '23338594-aafe-5451-b93e-139f81909106';
-const generalRegistryRegex = regEx(
-  /^(?:General|https:\/\/github\.com\/JuliaRegistries\/General(?:\.git)?)$/,
-);
 const generalMetadata = new JuliaGeneralMetadataDatasource();
 
-// `ssh://host/path` or scp-like `git@host:path`. A word character comes
-// first, so that git cannot take the URL for an option.
-const sshUrlRegex = regEx(/^(?:ssh:\/\/|\w[\w.-]*@[\w.-]+:)/);
 const versionLineRegex = regEx(/^\t\["(?<version>[^"]+)"\]$/);
 
 export class JuliaDatasource extends Datasource {
@@ -68,18 +64,14 @@ export class JuliaDatasource extends Datasource {
     }
 
     // GeneralMetadata.jl serves General's versions without a clone.
-    if (
-      generalRegistryRegex.test(registryUrl) ||
-      registryUrl.toLowerCase() === generalRegistryUuid
-    ) {
+    if (isGeneralRegistryUrl(registryUrl)) {
       return generalMetadata.getReleases({
         packageName,
         registryUrl: generalMetadata.getDefaultRegistryUrls(packageName)[0],
       });
     }
 
-    // Other transports, such as `file://`, would clone from the Renovate host.
-    if (!isHttpUrl(registryUrl) && !sshUrlRegex.test(registryUrl)) {
+    if (!isCloneableRegistryUrl(registryUrl)) {
       logger.debug({ registryUrl }, 'Unsupported Julia registry URL');
       return null;
     }
