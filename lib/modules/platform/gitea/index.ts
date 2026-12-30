@@ -41,7 +41,7 @@ import type {
   SortMethod,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { getRepoFile } from './files.ts';
 import * as helper from './gitea-helper.ts';
@@ -108,17 +108,6 @@ function haveLabelsChanged(
     labels.length !== existingLabelIds.length ||
     labels.some((labelId) => !existingLabelIds.includes(labelId))
   );
-}
-
-function matchesState(actual: string, expected: string): boolean {
-  if (expected === 'all') {
-    return true;
-  }
-  if (expected.startsWith('!')) {
-    return actual !== expected.substring(1);
-  }
-
-  return actual === expected;
 }
 
 function findCommentByTopic(
@@ -582,16 +571,11 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         return toRenovatePR(pr, null);
       }
       const prList = await platform.getPrList();
-      const pr = prList.find((p) => {
-        if (
-          p.sourceRepo !== config.repository ||
-          p.sourceBranch !== branchName ||
-          !matchesState(p.state, state)
-        ) {
-          return false;
-        }
-        return !title || p.title === title;
-      });
+      const pr = findPrInList(
+        prList,
+        { branchName, prTitle: title, state },
+        (p) => p.sourceRepo === config.repository,
+      );
 
       if (pr) {
         logger.debug(`Found PR #${pr.number}`);
@@ -618,11 +602,12 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
 
       logger.debug(`Creating pull request: ${title} (${head} => ${base})`);
       try {
-        const labels = Array.isArray(labelNames)
-          ? await map(labelNames, (name) =>
-              lookupLabelByName(http, config, name),
-            )
-          : [];
+        let labels: (number | null)[] = [];
+        if (Array.isArray(labelNames)) {
+          labels = await map(labelNames, (name) =>
+            lookupLabelByName(http, config, name),
+          );
+        }
         const gpr = await helper.createPR(http, config.repository, {
           base,
           head,
@@ -849,13 +834,14 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
           issues = issueList.filter((i) => i.title === reuseTitle);
         }
 
-        const labels = Array.isArray(labelNames)
-          ? (
-              await Promise.all(
-                labelNames.map((name) => lookupLabelByName(http, config, name)),
-              )
-            ).filter(isNumber)
-          : undefined;
+        let labels: number[] | undefined;
+        if (Array.isArray(labelNames)) {
+          labels = (
+            await Promise.all(
+              labelNames.map((name) => lookupLabelByName(http, config, name)),
+            )
+          ).filter(isNumber);
+        }
 
         // Update any matching issues which currently exist
         if (issues.length) {

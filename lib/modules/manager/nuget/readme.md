@@ -87,3 +87,35 @@ You can enable this behavior by adding `dotnetWorkloadRestore` to the `postUpdat
   "postUpdateOptions": ["dotnetWorkloadRestore"]
 }
 ```
+
+### Lock files in a custom location
+
+Renovate updates `packages.lock.json` files next to the project file by default.
+If you move lock files with the `NuGetLockFilePath` MSBuild property, Renovate finds and updates them there.
+Renovate reads the property from the project file, or from the closest `Directory.Build.props`.
+If that `Directory.Build.props` imports its parent, Renovate evaluates the parent too, in the same order as MSBuild does.
+
+```xml
+<Project>
+  <PropertyGroup>
+    <NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>
+```
+
+Renovate supports the `MSBuildThisFileDirectory`, `MSBuildProjectDirectory`, `MSBuildProjectName` and `MSBuildProjectFile` properties.
+An empty `NuGetLockFilePath` resets the lock file to the default location.
+Paths that cannot be resolved, or that point outside the repository, fall back to the default location.
+
+Renovate follows parent imports that use `GetPathOfFileAbove` with `Directory.Build.props` or `$(MSBuildThisFile)`, also inside an `<ImportGroup>`:
+
+```xml
+<Import Project="$([MSBuild]::GetPathOfFileAbove('$(MSBuildThisFile)', '$(MSBuildThisFileDirectory)../'))" />
+```
+
+Known limitations:
+
+- Renovate cannot evaluate conditions, so it ignores conditional `NuGetLockFilePath` definitions and conditional imports.
+  Imports which only check if the file exists, like `Exists(...)` or `'' != $([MSBuild]::GetPathOfFileAbove(...))`, are followed
+- Renovate does not follow parent imports that use `GetDirectoryNameOfFileAbove`, or a plain relative path like `..\Directory.Build.props`
+- Renovate ignores the `ImportDirectoryBuildProps` and `DirectoryBuildPropsPath` properties, and always uses the closest `Directory.Build.props`

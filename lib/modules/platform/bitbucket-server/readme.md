@@ -13,7 +13,7 @@ If you use project or repository based HTTP access tokens, it can only be used a
 
 Remember to set `platform=bitbucket-server` somewhere in your Renovate config file.
 
-If you're not using `@renovate-bot` as username then set your custom `username` for the Renovate account.
+If you are not using `@renovate-bot` as username then set your custom `username` for the Renovate account.
 
 If you use MySQL or MariaDB you must set `unicodeEmoji` to `false` in the global self-hosted config (`RENOVATE_CONFIG_FILE`) to prevent issues with emojis.
 
@@ -25,7 +25,6 @@ If you use MySQL or MariaDB you must set `unicodeEmoji` to `false` in the global
 ## Features awaiting implementation
 
 - Creating issues not implemented yet, used to alert users when there is a config error
-- The `automergeStrategy` configuration option has not been implemented for this platform, and all values behave as if the value `auto` was used. Renovate will implicitly use the merge strategy configured as 'default' in the Bitbucket Server repository itself, and this cannot be overridden yet
 
 ## Testing
 
@@ -38,7 +37,7 @@ docker volume create --name bitbucketVolume
 docker run -v bitbucketVolume:/var/atlassian/application-data/bitbucket --name="bitbucket" -d -p 7990:7990 -p 7999:7999 atlassian/bitbucket-server:8.9.6
 ```
 
-Once it's running and initialized, the quickest way to testing with Renovate is:
+Once it is running and initialized, the quickest way to testing with Renovate is:
 
 1. Create the admin user as prompted
 2. Create a new project and a repository for that project

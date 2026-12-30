@@ -5,7 +5,10 @@ import { ExternalHostError } from '../../../types/errors/external-host-error.ts'
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { withCache } from '../../../util/cache/package/with-cache.ts';
 import * as hostRules from '../../../util/host-rules.ts';
-import { isRateLimitedOrServerError } from '../../../util/http/status.ts';
+import {
+  isNotFound,
+  isRateLimitedOrServerError,
+} from '../../../util/http/status.ts';
 import type { HttpOptions } from '../../../util/http/types.ts';
 import * as p from '../../../util/promises.ts';
 import { parseUrl, replaceUrlPath, resolveBaseUrl } from '../../../util/url.ts';
@@ -47,6 +50,14 @@ function isTransientPackagistError(err: PackagistLookupError): boolean {
   return isRateLimitedOrServerError(err);
 }
 
+/** Whether the error is a 404, or an `AggregateError` of 404s only */
+function isFileNotFound(err: PackagistLookupError | AggregateError): boolean {
+  if (err instanceof AggregateError) {
+    return err.errors.every((e) => isNotFound(e));
+  }
+  return isNotFound(err);
+}
+
 export class PackagistDatasource extends Datasource {
   static readonly id = 'packagist';
 
@@ -82,15 +93,19 @@ export class PackagistDatasource extends Datasource {
   private async getJson<Schema extends z.ZodType<any, any, any>>(
     url: string,
     schema: Schema,
+    httpOptions?: HttpOptions,
   ): Promise<z.infer<Schema>> {
-    const opts = PackagistDatasource.getHostOpts(url);
+    const opts = { ...PackagistDatasource.getHostOpts(url), ...httpOptions };
     const { body } = await this.http.getJson(url, opts, schema);
     return body;
   }
 
-  private async _getRegistryMeta(regUrl: string): Promise<RegistryMeta> {
+  private async _getRegistryMeta(
+    regUrl: string,
+    httpOptions?: HttpOptions,
+  ): Promise<RegistryMeta> {
     const url = resolveBaseUrl(regUrl, 'packages.json');
-    const result = await this.getJson(url, RegistryMeta);
+    const result = await this.getJson(url, RegistryMeta, httpOptions);
     return result;
   }
 
@@ -244,6 +259,91 @@ export class PackagistDatasource extends Datasource {
     return null;
   }
 
+  private static hasHashedPkgUrl(
+    packageName: string,
+    registryMeta: RegistryMeta,
+  ): boolean {
+    return (
+      !!registryMeta.providersUrl?.includes('%hash%') &&
+      !!registryMeta.providerPackages[packageName]
+    );
+  }
+
+  /**
+   * Looks up the package in the files with a hash from `packages.json`.
+   * Returns `undefined` when the package file URL has no hash.
+   */
+  private async lookupInHashedFiles(
+    packageName: string,
+    registryUrl: string,
+    meta: RegistryMeta,
+  ): Promise<ReleaseResult | null | undefined> {
+    await this.fetchIncludesPackages(registryUrl, meta);
+    if (meta.includesPackages[packageName]) {
+      return meta.includesPackages[packageName];
+    }
+
+    await this.fetchProviderPackages(registryUrl, meta);
+    if (!PackagistDatasource.hasHashedPkgUrl(packageName, meta)) {
+      return undefined;
+    }
+
+    return await this.lookupPackage(packageName, registryUrl, meta);
+  }
+
+  /**
+   * Looks up the package in the files listed in `packages.json`,
+   * fetching `packages.json` again once when a file with a hash is not found.
+   */
+  private async lookupInFiles(
+    packageName: string,
+    registryUrl: string,
+    meta: RegistryMeta,
+  ): Promise<ReleaseResult | null> {
+    let filesMeta = meta;
+    let result: ReleaseResult | null | undefined;
+    try {
+      result = await this.lookupInHashedFiles(packageName, registryUrl, meta);
+    } catch (err) {
+      if (!isFileNotFound(err)) {
+        throw err;
+      }
+      logger.debug(
+        `Packagist: a file listed in the packages.json of ${registryUrl} was not found, fetching packages.json again`,
+      );
+      filesMeta = await this._getRegistryMeta(registryUrl, {
+        memCache: false,
+      });
+      result = await this.lookupInHashedFiles(
+        packageName,
+        registryUrl,
+        filesMeta,
+      );
+    }
+
+    if (result !== undefined) {
+      return result;
+    }
+
+    return await this.lookupPackage(packageName, registryUrl, filesMeta);
+  }
+
+  private async lookupPackage(
+    packageName: string,
+    registryUrl: string,
+    meta: RegistryMeta,
+  ): Promise<ReleaseResult | null> {
+    const pkgUrl = this.getPkgUrl(packageName, registryUrl, meta);
+    if (!pkgUrl) {
+      return null;
+    }
+
+    const pkgRes = await this.getJson(pkgUrl, PackagesResponse);
+    const dep = extractDepReleases(pkgRes.packages[packageName]);
+    logger.trace({ dep }, 'dep');
+    return dep;
+  }
+
   public override async getReleases({
     packageName,
     registryUrl,
@@ -279,21 +379,7 @@ export class PackagistDatasource extends Datasource {
         return result;
       }
 
-      await this.fetchIncludesPackages(registryUrl, meta);
-      if (meta.includesPackages[packageName]) {
-        return meta.includesPackages[packageName];
-      }
-
-      await this.fetchProviderPackages(registryUrl, meta);
-      const pkgUrl = this.getPkgUrl(packageName, registryUrl, meta);
-      if (!pkgUrl) {
-        return null;
-      }
-
-      const pkgRes = await this.getJson(pkgUrl, PackagesResponse);
-      const dep = extractDepReleases(pkgRes.packages[packageName]);
-      logger.trace({ dep }, 'dep');
-      return dep;
+      return await this.lookupInFiles(packageName, registryUrl, meta);
     } catch (err) /* istanbul ignore next */ {
       if (
         isDefaultPackagistHost(registryUrl) &&

@@ -1,13 +1,21 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
+import { fs } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.ts';
+import { extractPackageFile as extractGemspec } from '../../../../modules/manager/gemspec/index.ts';
+import { extractPackageFile as extractGithubActionsPackageFile } from '../../../../modules/manager/github-actions/index.ts';
 import { extractPackageFile } from '../../../../modules/manager/html/index.ts';
 import { extractPackageFile as extractMisePackageFile } from '../../../../modules/manager/mise/index.ts';
+import { extractPackageFile as extractPep621PackageFile } from '../../../../modules/manager/pep621/index.ts';
 import { extractPackageFile as extractRenovateConfigPackageFile } from '../../../../modules/manager/renovate-config/index.ts';
+import { api as rubyVersioning } from '../../../../modules/versioning/ruby/index.ts';
 import type { BranchUpgradeConfig } from '../../../types.ts';
-import { doAutoReplace } from './auto-replace.ts';
+import { normalizeDepNames } from '../../extract/manager-files.ts';
+import { hasVulnerabilityAlertsRules } from '../../extract/vulnerability-alerts.ts';
+import { flattenUpdates } from '../../updates/flatten.ts';
+import { checkBranchDepsMatchBaseDeps, doAutoReplace } from './auto-replace.ts';
 
 const sampleHtml = Fixtures.get(
   'sample.html',
@@ -15,6 +23,7 @@ const sampleHtml = Fixtures.get(
 );
 
 vi.mock('../../../../util/fs/index.ts');
+vi.mock('../../../../util/git/semantic.ts');
 
 describe('workers/repository/update/branch/auto-replace', () => {
   describe('doAutoReplace', () => {
@@ -141,6 +150,22 @@ describe('workers/repository/update/branch/auto-replace', () => {
       reuseExistingBranch = false;
       const res = await doAutoReplace(upgrade, src, reuseExistingBranch, false);
       expect(res).toEqual(src);
+    });
+
+    it('updates when not first update and dep is not yet updated', async () => {
+      const script =
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/reactstrap/7.1.0/reactstrap.min.js">';
+      const src = `     ${script}   `;
+      upgrade.baseDeps = extractPackageFile(src)?.deps;
+      upgrade.depName = 'reactstrap';
+      upgrade.packageName = 'reactstrap/7.1.0/reactstrap.min.js';
+      upgrade.currentValue = '7.1.0';
+      upgrade.newValue = '7.1.1';
+      upgrade.depIndex = 0;
+      upgrade.replaceString = script;
+      reuseExistingBranch = false;
+      const res = await doAutoReplace(upgrade, src, reuseExistingBranch, false);
+      expect(res).toBe(`     ${script.replace('7.1.0', '7.1.1')}   `);
     });
 
     it('returns existing content if replaceString mismatch', async () => {
@@ -499,6 +524,142 @@ describe('workers/repository/update/branch/auto-replace', () => {
           .replace(upgrade.depName, upgrade.newName)
           .replace(upgrade.currentValue, upgrade.newValue),
       );
+    });
+
+    it('updates with bundler gem replacement for compound constraints', async () => {
+      const gemfile = codeBlock`
+        source 'https://rubygems.org'
+
+        gem 'activesupport', '~> 4.2', '!= 4.2.5'
+      `;
+      upgrade.manager = 'bundler';
+      upgrade.depName = 'activesupport';
+      upgrade.currentValue = "'~> 4.2', '!= 4.2.5'";
+      upgrade.depIndex = 0;
+      upgrade.updateType = 'replacement';
+      upgrade.newName = 'activemodel';
+      upgrade.newValue = "'~> 5.0', '!= 4.2.5'";
+      upgrade.packageFile = 'Gemfile';
+
+      const res = await doAutoReplace(upgrade, gemfile, reuseExistingBranch);
+
+      expect(res).toBe(
+        gemfile
+          .replace(upgrade.depName, upgrade.newName)
+          .replace(upgrade.currentValue, upgrade.newValue),
+      );
+    });
+
+    it('bumps a simple gemspec constraint', async () => {
+      const gemspec = codeBlock`
+        Gem::Specification.new do |spec|
+          spec.add_dependency "rails", "~> 6.0"
+        end
+      `;
+      const deps = (await extractGemspec(gemspec))!.deps;
+      upgrade.manager = 'gemspec';
+      upgrade.baseDeps = deps;
+      upgrade.depName = deps[0].depName;
+      upgrade.currentValue = deps[0].currentValue!;
+      upgrade.newValue = rubyVersioning.getNewValue({
+        currentValue: deps[0].currentValue!,
+        rangeStrategy: 'replace',
+        currentVersion: '6.0.0',
+        newVersion: '7.1.0',
+      })!;
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'foo.gemspec';
+
+      const res = await doAutoReplace(upgrade, gemspec, reuseExistingBranch);
+
+      expect(upgrade.newValue).toBe('"~> 7.0"');
+      expect(res).toBe(gemspec.replace(upgrade.currentValue, upgrade.newValue));
+    });
+
+    it('bumps multiple parts of a compound gemspec constraint that no longer apply', async () => {
+      const gemspec = codeBlock`
+        Gem::Specification.new do |spec|
+          spec.add_runtime_dependency "activesupport", "~> 4.2", "< 5.5", ">= 4.2.1"
+        end
+      `;
+      const deps = (await extractGemspec(gemspec))!.deps;
+      upgrade.manager = 'gemspec';
+      upgrade.baseDeps = deps;
+      upgrade.depName = deps[0].depName;
+      upgrade.currentValue = deps[0].currentValue!;
+      upgrade.newValue = rubyVersioning.getNewValue({
+        currentValue: deps[0].currentValue!,
+        rangeStrategy: 'replace',
+        currentVersion: '4.2.1',
+        newVersion: '6.0.0',
+      })!;
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'foo.gemspec';
+
+      const res = await doAutoReplace(upgrade, gemspec, reuseExistingBranch);
+
+      // ~> and < both fall out of range for 6.0.0; >= 4.2.1 still holds
+      expect(upgrade.newValue).toBe('"~> 6.0", "< 6.0.1", ">= 4.2.1"');
+      expect(res).toBe(gemspec.replace(upgrade.currentValue, upgrade.newValue));
+    });
+
+    it('bumps a gemspec constraint given as an array', async () => {
+      const gemspec = codeBlock`
+        Gem::Specification.new do |spec|
+          spec.add_dependency "rails", [">= 7.0", "< 8.0"]
+        end
+      `;
+      const deps = (await extractGemspec(gemspec))!.deps;
+      upgrade.manager = 'gemspec';
+      upgrade.baseDeps = deps;
+      upgrade.depName = deps[0].depName;
+      upgrade.currentValue = deps[0].currentValue!;
+      upgrade.newValue = rubyVersioning.getNewValue({
+        currentValue: deps[0].currentValue!,
+        rangeStrategy: 'replace',
+        currentVersion: '7.2.0',
+        newVersion: '8.0.1',
+      })!;
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'foo.gemspec';
+
+      const res = await doAutoReplace(upgrade, gemspec, reuseExistingBranch);
+
+      expect(upgrade.newValue).toBe('">= 7.0", "< 8.1"');
+      expect(res).toBe(
+        gemspec.replace('[">= 7.0", "< 8.0"]', '[">= 7.0", "< 8.1"]'),
+      );
+    });
+
+    it('bumps a gemspec constraint that wraps over several lines', async () => {
+      const gemspec = codeBlock`
+        Gem::Specification.new do |spec|
+          spec.add_dependency "rails", ">= 7.0",
+                              "< 8.0"
+        end
+      `;
+      const deps = (await extractGemspec(gemspec))!.deps;
+      upgrade.manager = 'gemspec';
+      upgrade.baseDeps = deps;
+      upgrade.depName = deps[0].depName;
+      upgrade.currentValue = deps[0].currentValue!;
+      upgrade.newValue = rubyVersioning.getNewValue({
+        currentValue: deps[0].currentValue!,
+        rangeStrategy: 'replace',
+        currentVersion: '7.2.0',
+        newVersion: '8.0.1',
+      })!;
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'foo.gemspec';
+
+      const res = await doAutoReplace(upgrade, gemspec, reuseExistingBranch);
+
+      // ruby versioning rewrites the parts onto one line
+      expect(res).toBe(codeBlock`
+        Gem::Specification.new do |spec|
+          spec.add_dependency "rails", ">= 7.0", "< 8.1"
+        end
+      `);
     });
 
     it('updates with cake #addin replacement', async () => {
@@ -1433,6 +1594,75 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('regex: pins a digest via autoReplaceStringTemplate', async () => {
+      const yml = 'image: node:22.11.0\n';
+      upgrade.manager = 'regex';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.newDigest = 'sha256:abcdef';
+      upgrade.isPinDigest = true;
+      upgrade.depIndex = 0;
+      upgrade.replaceString = 'image: node:22.11.0';
+      upgrade.packageFile = 'pipeline.yml';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+      expect(res).toBe('image: node:22.11.0@sha256:abcdef\n');
+    });
+
+    it('regex: updates a pinned digest via autoReplaceStringTemplate', async () => {
+      const yml = 'image: node:22.11.0@sha256:abcdef\n';
+      upgrade.manager = 'regex';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.currentDigest = 'sha256:abcdef';
+      upgrade.newDigest = 'sha256:123456';
+      upgrade.depIndex = 0;
+      upgrade.replaceString = 'image: node:22.11.0@sha256:abcdef';
+      upgrade.packageFile = 'pipeline.yml';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+      expect(res).toBe('image: node:22.11.0@sha256:123456\n');
+    });
+
+    it('jsonata: cannot update a digest with a value and digest template', async () => {
+      // the template only replaces the extracted digest, so the value is written twice
+      const source =
+        '{ "images": [{ "name": "node", "tag": "22.11.0@sha256:abcdef" }] }';
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.currentDigest = 'sha256:abcdef';
+      upgrade.newDigest = 'sha256:123456';
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'images.json';
+      upgrade.fileFormat = 'json';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'images.{ "depName": name, "currentValue": $split(tag, "@")[0], "currentDigest": $split(tag, "@")[1] }',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      await expect(
+        doAutoReplace(upgrade, source, reuseExistingBranch),
+      ).rejects.toThrow(WORKER_FILE_UPDATE_FAILED);
+    });
+
     it('jsonata: reformats newValue via autoReplaceStringTemplate', async () => {
       const source = '[ { "version": "26.0.0.1", "package": "foo" } ]';
       upgrade.manager = 'jsonata';
@@ -1791,6 +2021,83 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it.each`
+      newValue | expected
+      ${'v4'}  | ${'ratchet:actions/setup-java@v4'}
+      ${'v5'}  | ${'ratchet:actions/setup-java@v5'}
+    `(
+      'github-actions: keeps ratchet comment prefix when updating to $newValue',
+      async ({ newValue, expected }) => {
+        const content = codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: "actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4
+        `;
+        const dep = (await extractGithubActionsPackageFile(
+          content,
+          'workflow.yml',
+          {},
+        ))!.deps[0];
+        upgrade = {
+          ...upgrade,
+          depName: dep.depName,
+          currentValue: dep.currentValue!,
+          currentDigest: dep.currentDigest,
+          replaceString: dep.replaceString,
+          autoReplaceStringTemplate: dep.autoReplaceStringTemplate,
+          manager: 'github-actions',
+          packageFile: 'workflow.yml',
+          depIndex: 0,
+          newValue,
+          newDigest: '99b8673ff64fbf99d8d325f52d9a5bdedb8483e9',
+        };
+        const res = await doAutoReplace(upgrade, content, reuseExistingBranch);
+        expect(res).toBe(
+          codeBlock`
+            jobs:
+              build:
+                steps:
+                  - uses: "actions/setup-java@99b8673ff64fbf99d8d325f52d9a5bdedb8483e9" # ${expected}
+          `,
+        );
+      },
+    );
+
+    it('github-actions: updates one of several tools in a single input', async () => {
+      const githubAction = codeBlock`
+        jobs:
+          build:
+            steps:
+              - uses: taiki-e/install-action@v2
+                with:
+                  tool: cargo-hack@0.6.14,cargo-udeps@0.6.14
+      `;
+      upgrade.manager = 'github-actions';
+      upgrade.depName = 'cargo-udeps';
+      upgrade.currentValue = '0.6.14';
+      upgrade.depIndex = 2;
+      upgrade.newValue = '0.6.15';
+      upgrade.packageFile = 'workflow.yml';
+
+      const res = await doAutoReplace(
+        upgrade,
+        githubAction,
+        reuseExistingBranch,
+      );
+
+      expect(res).toBe(
+        codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: taiki-e/install-action@v2
+                  with:
+                    tool: cargo-hack@0.6.14,cargo-udeps@0.6.15
+        `,
+      );
+    });
+
     it('docker: replacement with same digest should not corrupt digest via currentDigestShort', async () => {
       // Regression test for https://github.com/renovatebot/renovate/discussions/38703
       // When doing a replacement where currentDigest === newDigest, the currentDigestShort
@@ -1961,5 +2268,87 @@ describe('workers/repository/update/branch/auto-replace', () => {
         }
       `);
     });
+  });
+
+  describe('checkBranchDepsMatchBaseDeps()', () => {
+    const pyproject = codeBlock`
+      [project]
+      name = "app"
+      version = "0.1.0"
+      dependencies = ["attrs>=24.1.0"]
+    `;
+
+    beforeEach(() => {
+      // `idna` is only in the lock file, so it is a transitive dependency
+      fs.findLocalSiblingOrParent.mockImplementation((_, otherFileName) =>
+        Promise.resolve(otherFileName === 'uv.lock' ? 'uv.lock' : null),
+      );
+      fs.readLocalFile.mockResolvedValue(codeBlock`
+        version = 1
+
+        [[package]]
+        name = "app"
+        version = "0.1.0"
+        source = { virtual = "." }
+        dependencies = [
+            { name = "attrs" },
+        ]
+
+        [[package]]
+        name = "attrs"
+        version = "24.2.0"
+        source = { registry = "https://pypi.org/simple" }
+
+        [[package]]
+        name = "idna"
+        version = "3.10"
+        source = { registry = "https://pypi.org/simple" }
+      `);
+    });
+
+    // Platform alerts are turned into rules of this shape during init
+    const alertRule = {
+      matchPackageNames: ['idna'],
+      matchCurrentVersion: '< 3.11',
+      isVulnerabilityAlert: true,
+    };
+
+    it.each`
+      alerts            | alertConfig
+      ${'no'}           | ${{}}
+      ${'OSV'}          | ${{ osvVulnerabilityAlerts: true }}
+      ${'packageRules'} | ${{ packageRules: [alertRule] }}
+    `(
+      'matches the base deps of a branch with $alerts vulnerability alerts',
+      async ({ alertConfig }) => {
+        const config = { ...getConfig(), ...alertConfig };
+        const packageFile = 'pyproject.toml';
+
+        // Extract the base branch the way `extractAllDependencies()` does,
+        // which includes `idna` only when vulnerability alerts are on
+        const extracted = (await extractPep621PackageFile(
+          pyproject,
+          packageFile,
+          { hasVulnerabilityAlertsRules: hasVulnerabilityAlertsRules(config) },
+        ))!;
+        extracted.deps.forEach(normalizeDepNames);
+
+        // Simulate the lookup, which finds an update for `attrs` only
+        for (const dep of extracted.deps) {
+          dep.updates = dep.depName === 'attrs' ? [{ newValue: '>=25' }] : [];
+        }
+
+        // Turn the update into the upgrade config of its branch, which
+        // records the extracted deps as `baseDeps`
+        const [upgrade] = await flattenUpdates(config, {
+          pep621: [{ ...extracted, packageFile }],
+        });
+
+        // Extract the unchanged branch content again and compare its deps
+        // with `baseDeps`, a mismatch makes Renovate rebuild the branch
+        const matches = await checkBranchDepsMatchBaseDeps(upgrade, pyproject);
+        expect(matches).toBeTrue();
+      },
+    );
   });
 });
