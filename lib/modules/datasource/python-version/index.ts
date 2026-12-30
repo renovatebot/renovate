@@ -50,8 +50,7 @@ export class PythonVersionDatasource extends Datasource {
       return null;
     }
 
-    const parsedUrl = parseUrl(registryUrl);
-    if (!parsedUrl) {
+    if (!parseUrl(registryUrl)) {
       logger.warn(
         { registryUrl },
         'python-version datasource: Invalid registryUrl',
