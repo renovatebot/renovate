@@ -41,12 +41,13 @@ import type {
 
 const { fromVector } = aeCvss;
 
-function isGoToolchainDependency(dep: PackageDependency): boolean {
+function isGoToolchainDependency(
+  dep: PackageDependency,
+  ecosystem: Ecosystem | undefined,
+): boolean {
   const packageName = dep.packageName ?? dep.depName;
   return (
-    dep.datasource === 'golang-version' &&
-    packageName === 'go' &&
-    dep.depType === 'toolchain'
+    ecosystem === 'Go' && packageName === 'go' && dep.depType === 'toolchain'
   );
 }
 
@@ -203,17 +204,12 @@ export class Vulnerabilities {
     const packageName = dep.packageName ?? dep.depName!;
     const datasourceEcosystem =
       Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
-    const isExistingGoToolchain =
-      datasourceEcosystem === 'Go' &&
-      packageName === 'go' &&
-      dep.depType === 'toolchain';
-    const isGoToolchain =
-      packageFileConfig.osvVulnerabilityAlertsGoToolchain &&
-      isGoToolchainDependency(dep);
-    const isGoToolchainLookup = isExistingGoToolchain || isGoToolchain;
-    const ecosystem = isGoToolchainLookup
-      ? 'Go'
-      : Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
+    const isGoToolchain = isGoToolchainDependency(dep, datasourceEcosystem);
+    const isGoToolchainAdvisoryEnabled =
+      isGoToolchain &&
+      dep.datasource === 'golang-version' &&
+      packageFileConfig.osvVulnerabilityAlertsGoToolchain;
+    const ecosystem = datasourceEcosystem;
     if (!ecosystem) {
       logger.trace(`Cannot map datasource ${dep.datasource!} to OSV ecosystem`);
       return null;
@@ -221,8 +217,10 @@ export class Vulnerabilities {
 
     let osvPackageNames = [packageName];
     let depType: string | undefined;
-    if (isGoToolchainLookup) {
-      osvPackageNames = isGoToolchain ? ['stdlib', 'toolchain'] : ['stdlib'];
+    if (isGoToolchain) {
+      osvPackageNames = isGoToolchainAdvisoryEnabled
+        ? ['stdlib', 'toolchain']
+        : ['stdlib'];
       depType = dep.depType;
     } else if (ecosystem === 'PyPI') {
       // https://peps.python.org/pep-0503/#normalized-names
@@ -271,7 +269,7 @@ export class Vulnerabilities {
       const versioning = dep.versioning ?? getDefaultVersioning(dep.datasource);
       const versioningApi = getVersioning(versioning);
       const depVersion =
-        isGoToolchainLookup && regEx(/^go\d/).test(rawDepVersion)
+        isGoToolchain && regEx(/^go\d/).test(rawDepVersion)
           ? rawDepVersion.slice(2)
           : rawDepVersion;
 

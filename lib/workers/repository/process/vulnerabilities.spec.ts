@@ -1543,6 +1543,55 @@ describe('workers/repository/process/vulnerabilities', () => {
       ]);
     });
 
+    it('preserves stdlib alerts for Go datasource toolchain dependencies', async () => {
+      config.osvVulnerabilityAlerts = true;
+      getVulnerabilitiesMock.mockReset();
+      getVulnerabilitiesMock.mockResolvedValue([
+        {
+          id: 'GO-2025-3563',
+          modified: '',
+          affected: [
+            {
+              package: { name: 'stdlib', ecosystem: 'Go' },
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '1.23.0' }, { fixed: '1.23.8' }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      const packageFiles: Record<string, PackageFile[]> = {
+        custom: [
+          {
+            deps: [
+              {
+                depName: 'go',
+                packageName: 'go',
+                depType: 'toolchain',
+                currentValue: '1.23.6',
+                datasource: 'go',
+              },
+            ],
+            packageFile: 'custom.json',
+          },
+        ],
+      };
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(getVulnerabilitiesMock).toHaveBeenCalledOnce();
+      expect(getVulnerabilitiesMock).toHaveBeenCalledWith('Go', 'stdlib');
+      expect(config.packageRules).toMatchObject([
+        { allowedVersions: '>= 1.23.8', isVulnerabilityAlert: true },
+      ]);
+    });
+
     it('normalizes the Go toolchain version prefix for OSV lookups', async () => {
       config.osvVulnerabilityAlertsGoToolchain = true;
       getVulnerabilitiesMock.mockReset();
