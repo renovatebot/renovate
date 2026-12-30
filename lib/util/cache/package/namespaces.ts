@@ -28,6 +28,7 @@ export const packageCacheNamespaces = [
   'datasource-aws-machine-image',
   'datasource-aws-rds',
   'datasource-aws-eks-addon',
+  'datasource-aws-elasticache',
   'datasource-azure-bicep-resource',
   'datasource-azure-pipelines-tasks',
   'datasource-azure-tags',

@@ -1,6 +1,7 @@
 import { ApkDatasource } from './apk/index.ts';
 import { ArtifactoryDatasource } from './artifactory/index.ts';
 import { AwsEKSAddonDataSource } from './aws-eks-addon/index.ts';
+import { AwsElastiCacheDatasource } from './aws-elasticache/index.ts';
 import { AwsMachineImageDatasource } from './aws-machine-image/index.ts';
 import { AwsRdsDatasource } from './aws-rds/index.ts';
 import { AzureBicepResourceDatasource } from './azure-bicep-resource/index.ts';
@@ -92,6 +93,7 @@ export default api;
 api.set(ApkDatasource.id, new ApkDatasource());
 api.set(ArtifactoryDatasource.id, new ArtifactoryDatasource());
 api.set(AwsEKSAddonDataSource.id, new AwsEKSAddonDataSource());
+api.set(AwsElastiCacheDatasource.id, new AwsElastiCacheDatasource());
 api.set(AwsMachineImageDatasource.id, new AwsMachineImageDatasource());
 api.set(AwsRdsDatasource.id, new AwsRdsDatasource());
 api.set(AzureBicepResourceDatasource.id, new AzureBicepResourceDatasource());
