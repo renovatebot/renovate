@@ -3,20 +3,15 @@ import * as fs from '../../../util/fs/index.ts';
 
 /**
  * Extracts the specified compressed file to the output file.
+ * The compression method is detected from the file content.
  *
  * @param compressedFile - The path to the compressed file.
- * @param compression - The compression method used (currently 'gz' and 'xz' are supported).
  * @param outputFile - The path where the extracted content will be stored.
- * @throws Will throw an error if the compression method is unknown.
  */
 export async function extract(
   compressedFile: string,
-  compression: string,
   outputFile: string,
 ): Promise<void> {
-  if (compression !== 'gz' && compression !== 'xz') {
-    throw new Error(`Unsupported compression standard '${compression}'`);
-  }
   const source = await createDecompressStream(
     fs.createCacheReadStream(compressedFile),
   );

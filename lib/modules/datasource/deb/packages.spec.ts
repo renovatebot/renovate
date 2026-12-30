@@ -590,7 +590,7 @@ describe('modules/datasource/deb/packages', () => {
 
       // first lookup: extraction writes a partial file, then fails
       vi.spyOn(fileUtils, 'extract').mockImplementationOnce(
-        async (_compressedFile, _compression, outputFile) => {
+        async (_compressedFile, outputFile) => {
           await fs.outputCacheFile(outputFile, 'Package: partial');
           throw new Error('Extraction failed');
         },

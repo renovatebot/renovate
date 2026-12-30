@@ -112,11 +112,7 @@ export async function downloadAndExtractPackage(
     if (hasCompression) {
       // let's extract if we have a compressed file
       try {
-        await extract(
-          downloadedPackageFile,
-          packageReleaseInfo.compression,
-          extractedFile,
-        );
+        await extract(downloadedPackageFile, extractedFile);
       } catch (error) {
         logger.warn(
           {

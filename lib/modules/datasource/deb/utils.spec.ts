@@ -34,22 +34,16 @@ describe('modules/datasource/deb/utils', () => {
 
     it('should support xz compression', async () => {
       await copyFile(fixturePackagesArchiveXzPath, packageArchiveCache);
-      await extract(packageArchiveCache, 'xz', extractedPackageFile);
+      await extract(packageArchiveCache, extractedPackageFile);
       const fileContent = await fs.readCacheFile(extractedPackageFile, 'utf8');
       expect(fileContent).toContain('Package:');
     });
 
     it('should support gz compression', async () => {
       await copyFile(fixturePackagesArchiveGzPath, packageArchiveCache);
-      await extract(packageArchiveCache, 'gz', extractedPackageFile);
+      await extract(packageArchiveCache, extractedPackageFile);
       const fileContent = await fs.readCacheFile(extractedPackageFile, 'utf8');
       expect(fileContent).toContain('Package:');
-    });
-
-    it('should throw error on unknown compression', async () => {
-      await expect(
-        extract(packageArchiveCache, 'unknown', extractedPackageFile),
-      ).rejects.toThrow("Unsupported compression standard 'unknown'");
     });
   });
 });
