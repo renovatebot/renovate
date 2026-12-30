@@ -1,5 +1,5 @@
 import { coerceArray } from '../array.ts';
-import { readLocalFile } from '../fs/index.ts';
+import { readLocalFile, statLocalFile } from '../fs/index.ts';
 import type { FileAddition, FileChange, StatusResult } from './types.ts';
 
 /**
@@ -38,6 +38,34 @@ export interface CollectFileChangesOptions {
 }
 
 const defaultInclude: RepoStatusBucket[] = ['modified', 'not_added', 'deleted'];
+const ownerExecutePermission = 0o100;
+
+/**
+ * Returns `true` if the local file should be committed as executable, else
+ * `undefined`.
+ *
+ * @param canReadFileMode the result of `isFileModeEnabled()`
+ */
+export async function detectExecutable(
+  path: string,
+  canReadFileMode: boolean,
+): Promise<true | undefined> {
+  if (!canReadFileMode) {
+    return undefined;
+  }
+
+  const fileStats = await statLocalFile(path);
+  if (!fileStats?.isFile()) {
+    return undefined;
+  }
+
+  if ((fileStats.mode & ownerExecutePermission) === 0) {
+    return undefined;
+  }
+
+  // Git derives its executable flag from the owner's execute permission.
+  return true;
+}
 
 async function toAddition(
   path: string,

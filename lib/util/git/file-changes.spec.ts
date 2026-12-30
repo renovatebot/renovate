@@ -1,5 +1,6 @@
+import type { Stats } from 'node:fs';
 import { fs, partial } from '~test/util.ts';
-import { collectFileChanges } from './file-changes.ts';
+import { collectFileChanges, detectExecutable } from './file-changes.ts';
 import type { StatusResult } from './types.ts';
 
 vi.mock('../fs/index.ts');
@@ -130,5 +131,40 @@ describe('util/git/file-changes', () => {
         include: ['modified', 'deleted', 'renamed'],
       }),
     ).resolves.toEqual([]);
+  });
+
+  describe('detectExecutable()', () => {
+    it.each`
+      isFile   | mode     | expected
+      ${true}  | ${0o755} | ${true}
+      ${true}  | ${0o644} | ${undefined}
+      ${true}  | ${0o611} | ${undefined}
+      ${false} | ${0o755} | ${undefined}
+    `(
+      'returns $expected when isFile=$isFile and mode=$mode',
+      async ({ isFile, mode, expected }) => {
+        fs.statLocalFile.mockResolvedValueOnce(
+          partial<Stats>({ isFile: () => isFile, mode }),
+        );
+
+        await expect(detectExecutable('bin/tool', true)).resolves.toBe(
+          expected,
+        );
+      },
+    );
+
+    it('returns undefined when the file does not exist', async () => {
+      fs.statLocalFile.mockResolvedValueOnce(null);
+
+      await expect(detectExecutable('bin/tool', true)).resolves.toBeUndefined();
+    });
+
+    it('does not read the file mode when it is not reliable', async () => {
+      await expect(
+        detectExecutable('bin/tool', false),
+      ).resolves.toBeUndefined();
+
+      expect(fs.statLocalFile).not.toHaveBeenCalled();
+    });
   });
 });

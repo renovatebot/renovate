@@ -3,9 +3,11 @@ import upath from 'upath';
 import { GlobalConfig } from '../../../config/global.ts';
 import { logger } from '../../../logger/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
-import { statLocalFile } from '../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../util/git/exec.ts';
-import { collectFileChanges } from '../../../util/git/file-changes.ts';
+import {
+  collectFileChanges,
+  detectExecutable,
+} from '../../../util/git/file-changes.ts';
 import { getRepoStatus, isFileModeEnabled } from '../../../util/git/index.ts';
 import type {
   UpdateArtifact,
@@ -19,29 +21,7 @@ import {
 } from '../util.ts';
 
 const DEFAULT_COMMAND_OPTIONS = ['--skip-answered', '--defaults'];
-const ownerExecutePermission = 0o100;
 const gitExec = withGitEnvironment(['git-tags']);
-
-async function detectExecutable(
-  path: string,
-  canReadFileMode: boolean,
-): Promise<true | undefined> {
-  if (!canReadFileMode) {
-    return undefined;
-  }
-
-  const fileStats = await statLocalFile(path);
-  if (!fileStats?.isFile()) {
-    return undefined;
-  }
-
-  if ((fileStats.mode & ownerExecutePermission) === 0) {
-    return undefined;
-  }
-
-  // Git derives its executable flag from the owner's execute permission.
-  return true;
-}
 
 function buildCommand(
   config: UpdateArtifactsConfig,
