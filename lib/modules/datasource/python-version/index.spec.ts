@@ -181,63 +181,25 @@ describe('modules/datasource/python-version/index', () => {
       });
     });
 
-    it('supports registryUrl override', async () => {
+    it.each([
+      'https://artifactory.company.com/static-python-org/api/v2/downloads/release',
+      'https://static-python-org.artifactory.company.com/api/v2/downloads/release',
+    ])('supports custom registry %s', async (registryUrl) => {
       httpMock
-        .scope(
-          'https://artifactory.company.com/static-python-org/api/v2/downloads/release',
-        )
+        .scope(registryUrl)
         .get('')
         .reply(200, Fixtures.get('release.json'));
 
       const res = await getPkgReleases({
         datasource,
         packageName: 'python',
-        registryUrls: [
-          'https://artifactory.company.com/static-python-org/api/v2/downloads/release',
-        ],
+        registryUrls: [registryUrl],
       });
 
       expect(res?.releases).toHaveLength(2);
     });
 
-    it('support host-level registry override', async () => {
-      httpMock
-        .scope(
-          'https://static-python-org.artifactory.company.com/api/v2/downloads/release',
-        )
-        .get('')
-        .reply(200, Fixtures.get('release.json'));
-
-      const res = await getPkgReleases({
-        datasource,
-        packageName: 'python',
-        registryUrls: [
-          'https://static-python-org.artifactory.company.com/api/v2/downloads/release',
-        ],
-      });
-
-      expect(res?.releases).toHaveLength(2);
-    });
-
-    it('Fall back to default registry if registryUrl is not specified', async () => {
-      httpMock
-        .scope(defaultRegistryUrl)
-        .get('')
-        .reply(200, Fixtures.get('release.json'));
-
-      const res = await getPkgReleases({
-        datasource,
-        packageName: 'python',
-        registryUrls: [],
-      });
-
-      expect(res?.releases).toHaveLength(2);
-    });
-
-    it('error when registry URL is invalid', async () => {
-      // consume the global EOL mock which is set in beforeEach
-      await new PythonVersionDatasource().getEolReleases();
-
+    it('returns null for an invalid registryUrl', async () => {
       const res = await getPkgReleases({
         datasource,
         packageName: 'python',
@@ -245,12 +207,40 @@ describe('modules/datasource/python-version/index', () => {
       });
 
       expect(res).toBeNull();
-      expect(logger.warn).toHaveBeenCalledWith(
-        {
-          registryUrl: 'this/is-an;invalid$url',
-        },
-        'python-version datasource: Invalid registryUrl',
-      );
+    });
+
+    it.each`
+      description              | status | body
+      ${'a 404 response'}      | ${404} | ${''}
+      ${'an HTML response'}    | ${200} | ${'<html><body>Simple index</body></html>'}
+      ${'an unexpected shape'} | ${200} | ${{ meta: { 'api-version': '1.0' }, projects: [] }}
+    `(
+      'warns when a custom registry returns $description',
+      async ({ status, body }) => {
+        const registryUrl = 'https://pypi.company.com/simple';
+        httpMock.scope(registryUrl).get('').reply(status, body);
+
+        const res = await getPkgReleases({
+          datasource,
+          packageName: 'python',
+          registryUrls: [registryUrl],
+        });
+
+        expect(res).toBeNull();
+        expect(logger.warn).toHaveBeenCalledWith(
+          { registryUrl, err: expect.any(Error) },
+          'python-version datasource: custom registry did not return the python.org releases API',
+        );
+      },
+    );
+
+    it('does not warn about a custom registry for the default registry', async () => {
+      httpMock.scope(defaultRegistryUrl).get('').reply(404);
+
+      const res = await getPkgReleases({ datasource, packageName: 'python' });
+
+      expect(res).toBeNull();
+      expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 });

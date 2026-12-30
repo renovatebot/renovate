@@ -1,7 +1,6 @@
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import { isRateLimited } from '../../../util/http/status.ts';
-import { parseUrl } from '../../../util/url.ts';
 import { id as versioning } from '../../versioning/python/index.ts';
 import { Datasource } from '../datasource.ts';
 import { registryUrl as eolRegistryUrl } from '../endoflife-date/common.ts';
@@ -49,15 +48,6 @@ export class PythonVersionDatasource extends Datasource {
     if (!registryUrl) {
       return null;
     }
-
-    if (!parseUrl(registryUrl)) {
-      logger.warn(
-        { registryUrl },
-        'python-version datasource: Invalid registryUrl',
-      );
-      return null;
-    }
-
     const pythonPrebuildReleases = await this.getPrebuildReleases();
     const pythonPrebuildVersions = new Set<string>(
       pythonPrebuildReleases?.releases.map((release) => release.version),
@@ -92,6 +82,12 @@ export class PythonVersionDatasource extends Datasource {
         );
         result.releases.push(...coerceArray(pythonPrebuildReleases?.releases));
       } else {
+        if (registryUrl !== defaultRegistryUrl) {
+          logger.warn(
+            { registryUrl, err },
+            'python-version datasource: custom registry did not return the python.org releases API',
+          );
+        }
         this.handleGenericErrors(err);
       }
     }
