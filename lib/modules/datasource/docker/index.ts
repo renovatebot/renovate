@@ -1161,7 +1161,7 @@ export class DockerDatasource extends Datasource {
 
   private async _getDockerHubTags(
     dockerRepository: string,
-  ): Promise<Release[] | null> {
+  ): Promise<Release[] | undefined> {
     let url = `https://hub.docker.com/v2/repositories/${dockerRepository}/tags?page_size=1000&ordering=last_updated`;
 
     const cache = await DockerHubCache.init(dockerRepository);
@@ -1178,7 +1178,7 @@ export class DockerDatasource extends Datasource {
       if (err) {
         if (page === 0) {
           logger.debug({ err }, `Docker: error fetching data from DockerHub`);
-          return null;
+          return undefined;
         }
 
         // Docker Hub rejects anonymous requests beyond the first 1000 tags with a 403.
@@ -1238,7 +1238,7 @@ export class DockerDatasource extends Datasource {
     // The registry lists every tag, so take the tags from there instead.
     const tags = await this.getTags(DOCKER_HUB, dockerRepository);
     if (!tags) {
-      return null;
+      return undefined;
     }
 
     const timestamps = new Map(
@@ -1259,7 +1259,7 @@ export class DockerDatasource extends Datasource {
     });
   }
 
-  getDockerHubTags(dockerRepository: string): Promise<Release[] | null> {
+  getDockerHubTags(dockerRepository: string): Promise<Release[] | undefined> {
     return withCache(
       {
         namespace: 'datasource-docker-hub-tags',

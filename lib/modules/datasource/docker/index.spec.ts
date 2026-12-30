@@ -3858,27 +3858,33 @@ describe('modules/datasource/docker/index', () => {
       });
     });
 
-    it('retries the registry fallback after a failed Docker Hub lookup', async () => {
+    it('recovers timestamps after Docker Hub and the registry fallback fail', async () => {
       vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
       const config = { registryUrl: DOCKER_HUB, packageName: 'library/node' };
       const ds = new DockerDatasource();
-      const path = '/library/node/tags/list?n=10000';
+      const path = '/library/node/tags?page_size=1000&ordering=last_updated';
+      const releaseTimestamp = '2021-01-01T00:00:00.000Z';
       httpMock
         .scope(dockerHubUrl)
-        .get('/library/node/tags?page_size=1000&ordering=last_updated')
-        .reply(403);
-      httpMock
-        .scope(baseUrl)
         .get(path)
         .reply(403)
         .get(path)
-        .reply(200)
-        .get(path)
-        .reply(200, { tags: ['2.0.0'] });
+        .reply(200, {
+          count: 1,
+          results: [
+            {
+              id: 1,
+              name: '2.0.0',
+              last_updated: '2021-01-02T00:00:00.000Z',
+              tag_last_pushed: releaseTimestamp,
+            },
+          ],
+        });
+      httpMock.scope(baseUrl).get('/library/node/tags/list?n=10000').reply(403);
 
       await expect(ds.getReleases(config)).resolves.toBeNull();
       await expect(ds.getReleases(config)).resolves.toMatchObject({
-        releases: [{ version: '2.0.0' }],
+        releases: [{ version: '2.0.0', releaseTimestamp }],
       });
     });
 
