@@ -22,21 +22,23 @@ import type { UpdateArtifact } from '../types.ts';
 export const minimumDependencyAgeRange = '>=2.5.5';
 
 const DenoConfig = Jsonc.pipe(
-  z.object({ minimumDependencyAge: z.number().int().nonnegative().default(0) }),
+  z.object({ minimumDependencyAge: z.number().int().nonnegative().optional() }),
 );
 
 // The flag replaces Deno's own setting, including a date or a workspace policy.
-async function shouldKeepConfiguredAge(
+async function getInstallAgeMinutes(
   cwdFile: string,
   minutes: number,
   version: string,
-): Promise<boolean> {
-  // https://github.com/denoland/deno/pull/35458
+): Promise<number | null> {
+  let defaultMinutes = 0;
+  // Deno 2.9 added a 24-hour default: https://github.com/denoland/deno/pull/35458
   if (denoVersioning.matches(version, '>=2.9.0')) {
     const env = getChildEnv();
     if (env.NPM_CONFIG_MIN_RELEASE_AGE || env.npm_config_min_release_age) {
-      return true;
+      return null;
     }
+    defaultMinutes = 1440;
   }
 
   // https://github.com/denoland/deno/pull/33983
@@ -49,9 +51,17 @@ async function shouldKeepConfiguredAge(
       const content = await readLocalFile(upath.join(dir, name), 'utf8');
       if (content) {
         const config = DenoConfig.safeParse(content);
-        if (!config.success || config.data.minimumDependencyAge >= minutes) {
-          return true;
+        if (!config.success) {
+          return null;
         }
+        const age = config.data.minimumDependencyAge;
+        if (age === undefined) {
+          continue;
+        }
+        if (age >= minutes) {
+          return null;
+        }
+        defaultMinutes = 0;
       }
     }
     if (readsNpmrcAge) {
@@ -59,12 +69,12 @@ async function shouldKeepConfiguredAge(
       if (npmrc) {
         const policy = NpmrcCooldown.safeParse(npmrc);
         if (!policy.success || policy.data['min-release-age']) {
-          return true;
+          return null;
         }
       }
     }
   }
-  return false;
+  return Math.max(defaultMinutes, minutes);
 }
 
 function getMinimumDependencyAgeMs({
@@ -117,10 +127,6 @@ export async function getMinimumDependencyAgeArg(
   if (!version || !denoVersioning.matches(version, minimumDependencyAgeRange)) {
     return '';
   }
-  if (await shouldKeepConfiguredAge(cwdFile, minutes, version)) {
-    return '';
-  }
-  // Deno 2.9 added a 24-hour default: https://github.com/denoland/deno/pull/35458
-  const defaultMinutes = denoVersioning.matches(version, '>=2.9.0') ? 1440 : 0;
-  return ` --minimum-dependency-age=${Math.max(defaultMinutes, minutes)}`;
+  const age = await getInstallAgeMinutes(cwdFile, minutes, version);
+  return age === null ? '' : ` --minimum-dependency-age=${age}`;
 }

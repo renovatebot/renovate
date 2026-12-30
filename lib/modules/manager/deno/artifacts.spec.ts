@@ -351,6 +351,29 @@ describe('modules/manager/deno/artifacts', () => {
         ]);
       });
 
+      it.each`
+        content                            | expected
+        ${'{}'}                            | ${`${install} --minimum-dependency-age=1440`}
+        ${'{"minimumDependencyAge": 0}'}   | ${`${install} --minimum-dependency-age=180`}
+        ${'{"minimumDependencyAge": 60}'}  | ${`${install} --minimum-dependency-age=180`}
+        ${'{"minimumDependencyAge": 720}'} | ${install}
+      `(
+        'applies the Deno 2.9 default only when no age is set in $content',
+        async ({ content, expected }) => {
+          const commands = await run(
+            {
+              ...artifact,
+              config: { minimumReleaseAge: '3 hours' },
+              updatedDeps: [{ lockFiles: ['deno.lock'] }],
+              newPackageFileContent: content,
+            },
+            'deno 2.9.0',
+          );
+
+          expect(commands).toEqual(['deno --version', expected]);
+        },
+      );
+
       it('respects the Deno config that refers to an import map', async () => {
         const commands = await run(
           {
