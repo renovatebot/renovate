@@ -41,14 +41,24 @@ function formatLockUpdates(upgrades: Upgrade[]): string {
     .join(' ');
 }
 
+interface LockUpdateGroups {
+  recursive: Upgrade[];
+  byImporter: Map<string, Upgrade[]>;
+}
+
 function groupLockUpdatesByImporter(
   lockFileDir: string,
   upgrades: Upgrade[],
-): Map<string, Upgrade[]> | null {
+): LockUpdateGroups | null {
+  const recursive: Upgrade[] = [];
   const byImporter = new Map<string, Upgrade[]>();
   for (const upgrade of upgrades) {
     if (!upgrade.packageFile) {
       return null;
+    }
+    if (upath.basename(upgrade.packageFile) === 'pnpm-workspace.yaml') {
+      recursive.push(upgrade);
+      continue;
     }
     const importer = upath.relative(
       lockFileDir,
@@ -59,7 +69,7 @@ function groupLockUpdatesByImporter(
       upgrade,
     ]);
   }
-  return byImporter;
+  return { recursive, byImporter };
 }
 
 function getPnpmConstraintFromUpgrades(upgrades: Upgrade[]): string | null {
@@ -176,12 +186,17 @@ export async function generateLockFile(
     // rangeStrategy = update-lockfile
     if (lockUpdates.length) {
       logger.debug('Performing lockfileUpdate (pnpm)');
-      const byImporter = isWorkspace
+      const groups = isWorkspace
         ? groupLockUpdatesByImporter(lockFileDir, lockUpdates)
         : null;
-      if (byImporter) {
+      if (groups) {
+        if (groups.recursive.length) {
+          commands.push(
+            `pnpm update --no-save ${formatLockUpdates(groups.recursive)} ${args}`,
+          );
+        }
         const importerArgs = args.replace(' --recursive', '');
-        for (const [importer, updates] of byImporter) {
+        for (const [importer, updates] of groups.byImporter) {
           const dirArg = importer ? ` --dir ${quote(importer)}` : '';
           commands.push(
             `pnpm update --no-save ${formatLockUpdates(updates)} ${importerArgs}${dirArg}`,

@@ -199,6 +199,40 @@ describe('modules/manager/npm/post-update/pnpm', () => {
     ]);
   });
 
+  it('performs catalog lock file updates recursively for workspace with packages', async () => {
+    const execSnapshots = mockExecAll();
+    mockPnpmFiles(
+      codeBlock`
+        packages:
+          - legacy
+      `,
+    );
+
+    const res = await pnpmHelper.generateLockFile('some-folder', {}, config, [
+      {
+        packageName: 'some-dep',
+        newVersion: '1.0.1',
+        isLockfileUpdate: true,
+        packageFile: 'some-folder/legacy/package.json',
+      },
+      {
+        packageName: 'some-catalog-dep',
+        newVersion: '2.0.1',
+        isLockfileUpdate: true,
+        packageFile: 'some-folder/pnpm-workspace.yaml',
+      },
+    ]);
+    expect(res.lockFile).toBe('package-lock-contents');
+    expect(execSnapshots).toMatchObject([
+      {
+        cmd: 'pnpm update --no-save some-catalog-dep@2.0.1 --lockfile-only --recursive --ignore-scripts --ignore-pnpmfile',
+      },
+      {
+        cmd: 'pnpm update --no-save some-dep@1.0.1 --lockfile-only --ignore-scripts --ignore-pnpmfile --dir legacy',
+      },
+    ]);
+  });
+
   it('performs one recursive lock file update when an upgrade has no package file', async () => {
     const execSnapshots = mockExecAll();
     mockPnpmFiles(
