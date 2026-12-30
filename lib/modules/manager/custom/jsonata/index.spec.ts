@@ -349,6 +349,110 @@ describe('modules/manager/custom/jsonata/index', () => {
     });
   });
 
+  it('marks dependencies without a digest as not pinnable', async () => {
+    const json = codeBlock`
+      {
+        "images": [
+          { "name": "amazon/aws-cli", "tag": "latest" },
+          { "name": "node", "tag": "22.11.0", "digest": "sha256:abcdef" }
+        ]
+      }
+    `;
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [
+        'images.{ "depName": name, "currentValue": tag, "currentDigest": digest }',
+      ],
+      datasourceTemplate: 'docker',
+    };
+    const res = await extractPackageFile(json, 'images.json', config);
+
+    expect(res?.deps).toEqual([
+      {
+        depName: 'amazon/aws-cli',
+        currentValue: 'latest',
+        datasource: 'docker',
+        digestPinningUnsupported: true,
+      },
+      {
+        depName: 'node',
+        currentValue: '22.11.0',
+        currentDigest: 'sha256:abcdef',
+        datasource: 'docker',
+      },
+    ]);
+  });
+
+  it('marks dependencies as not pinnable even when the template writes the digest', async () => {
+    const json = codeBlock`
+      { "images": [{ "name": "node", "tag": "22.11.0" }] }
+    `;
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [
+        'images.{ "depName": name, "currentValue": $split(tag, "@")[0], "currentDigest": $split(tag, "@")[1] }',
+      ],
+      datasourceTemplate: 'docker',
+      autoReplaceStringTemplate:
+        '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}',
+    };
+    const res = await extractPackageFile(json, 'images.json', config);
+
+    expect(res?.deps).toEqual([
+      {
+        depName: 'node',
+        currentValue: '22.11.0',
+        datasource: 'docker',
+        digestPinningUnsupported: true,
+      },
+    ]);
+  });
+
+  it('replace depName with registryAliases', async () => {
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [`{"depName": "old/bar"}`],
+      currentValueTemplate: '1.0.0',
+      datasourceTemplate: 'npm',
+      registryAliases: {
+        old: 'new',
+      },
+    };
+    const res = await extractPackageFile('{}', 'unused', config);
+    expect(res?.deps).toEqual([
+      {
+        depName: 'old/bar',
+        packageName: 'new/bar',
+        currentValue: '1.0.0',
+        datasource: 'npm',
+        digestPinningUnsupported: true,
+      },
+    ]);
+  });
+
+  it('replace registryUrl with registryAliases', async () => {
+    const config = {
+      fileFormat: 'json',
+      matchStrings: [`{"depName": "foo"}`],
+      currentValueTemplate: '1.0.0',
+      datasourceTemplate: 'npm',
+      registryUrlTemplate: 'https://old.registry',
+      registryAliases: {
+        'https://old.registry': 'https://new.registry',
+      },
+    };
+    const res = await extractPackageFile('{}', 'unused', config);
+    expect(res?.deps).toEqual([
+      {
+        depName: 'foo',
+        registryUrls: ['https://new.registry/'],
+        currentValue: '1.0.0',
+        datasource: 'npm',
+        digestPinningUnsupported: true,
+      },
+    ]);
+  });
+
   it('extracts other matchStrings if one finds no match', async () => {
     const config = {
       fileFormat: 'json',
@@ -483,6 +587,7 @@ describe('modules/manager/custom/jsonata/index', () => {
           currentValue: '1.5.14',
           datasource: 'docker',
           depName: 'bitnamicharts/cert-manager',
+          digestPinningUnsupported: true,
           packageName: 'public.ecr.aws/bitnamicharts/cert-manager',
         },
       ],

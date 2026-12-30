@@ -5,6 +5,7 @@ import is, {
   isNonEmptyArray,
   isNonEmptyString,
   isNonEmptyStringAndNotWhitespace,
+  isNullOrUndefined,
   isObject,
   isPlainObject,
   isString,
@@ -14,25 +15,24 @@ import type { PlatformId } from '../constants/index.ts';
 import { instrument } from '../instrumentation/index.ts';
 import { logger } from '../logger/index.ts';
 import { AllManagersListLiteral } from '../manager-list.generated.ts';
-import { isCustomManager } from '../modules/manager/custom/index.ts';
 import type { CustomManager } from '../modules/manager/custom/types.ts';
 import type { HostRule } from '../types/index.ts';
 import { coerceArray } from '../util/array.ts';
-import { packageCacheNamespaces } from '../util/cache/package/namespaces.ts';
+import { cacheTtlOverrideNamespaces } from '../util/cache/package/namespaces.ts';
 import { clone } from '../util/clone.ts';
-import { getToolConfig } from '../util/exec/containerbase.ts';
-import { isConstraintName, isToolName } from '../util/exec/types.ts';
 import { isValidCommitTrailer } from '../util/git/commit-trailers.ts';
 import { getExpression } from '../util/jsonata.ts';
 import { regEx } from '../util/regex.ts';
 import {
   anyMatchRegexOrGlobList,
+  getRegexOrGlobPredicate,
   getRegexPredicate,
   isRegexMatch,
   matchRegexOrGlobList,
 } from '../util/string-match.ts';
 import * as template from '../util/template/index.ts';
-import { parseUrl } from '../util/url.ts';
+import { isHttpUrl, isHttpUrlPrefix, parseUrl } from '../util/url.ts';
+import { classifyUrlReplacements } from '../util/url-replacements.ts';
 import {
   AllVersioningsListLiteral,
   type VersioningName,
@@ -44,6 +44,12 @@ import {
 import { getConfigFileNames } from './app-strings.ts';
 import { GlobalConfig } from './global.ts';
 import { migrateConfig } from './migration.ts';
+import {
+  getToolConfig,
+  isConstraintName,
+  isCustomManager,
+  isToolName,
+} from './modules-data.ts';
 import { getOptions } from './options/index.ts';
 import {
   describeAllowedLocations,
@@ -58,6 +64,7 @@ import type {
   RenovateOptions,
   StatusCheckKey,
   StatusCheckWhen,
+  UrlReplacement,
   ValidationMessage,
   ValidationResult,
 } from './types.ts';
@@ -114,6 +121,13 @@ const tzRe = regEx(/^:timezone\((?<timezone>.+)\)$/);
 const rulesRe = regEx(/p.*Rules\[\d+\]$/);
 const repoEntryRe = regEx(/^repositories\[\d+\]$/);
 
+function isRepoRootPath(parentPath: string | undefined): boolean {
+  if (!parentPath) {
+    return false;
+  }
+  return parentPath === 'onboardingConfig' || repoEntryRe.test(parentPath);
+}
+
 function isIgnored(key: string): boolean {
   return ignoredNodes.includes(key);
 }
@@ -152,6 +166,19 @@ function isGlobalOption(key: string): boolean {
   return optionGlobals.has(key);
 }
 
+/**
+ * Returns whether `key` is an option of `urlReplacements` used outside of a `urlReplacements` entry.
+ */
+function isMisplacedUrlReplacementOption(
+  key: string,
+  parentPath: string | undefined,
+): boolean {
+  return (
+    !!optionParents[key]?.includes('urlReplacements') &&
+    getParentName(parentPath) !== 'urlReplacements'
+  );
+}
+
 function initOptions(): void {
   if (optionsInitialized) {
     return;
@@ -173,7 +200,8 @@ function initOptions(): void {
     optionsByName.set(option.name, option);
 
     const parents = getAllowedParents(option);
-    if (parents) {
+    /* an option which can be used anywhere is valid in any object, even one which `any` doesn't (yet) expand to */
+    if (parents && !option.scopes?.includes('any')) {
       optionParents[option.name] = parents;
       // TODO: types (#22198)
       optionLocations[option.name] = describeAllowedLocations(option)!;
@@ -315,6 +343,15 @@ export async function validateConfig(
 
         if (isGlobalOption(key)) {
           if (configType === 'global') {
+            if (isMisplacedUrlReplacementOption(key, parentPath)) {
+              const usedIn = parentPath
+                ? `in "${parentPath}"`
+                : 'at the top level of a config';
+              errors.push({
+                topic: ConfigValidationTopic.Error,
+                message: `"${key}" can't be used ${usedIn}, as it can only be used ${optionLocations[key]}.`,
+              });
+            }
             await validateGlobalConfig(
               key,
               val,
@@ -375,12 +412,12 @@ export async function validateConfig(
               });
             }
           }
-          const parentName =
-            parentOptionName ??
-            (parentPath &&
-            (parentPath === 'onboardingConfig' || repoEntryRe.test(parentPath))
+          let parentName = parentOptionName;
+          if (is.undefined(parentName)) {
+            parentName = isRepoRootPath(parentPath)
               ? '.'
-              : getParentName(parentPath));
+              : getParentName(parentPath);
+          }
           if (
             !isPreset &&
             parentName &&
@@ -389,10 +426,16 @@ export async function validateConfig(
             /* an object which may only be top-level is already reported above, with a message which says so more precisely */
             !topLevelObjects.includes(key)
           ) {
+            /* the path of the parent, like `packageRules[1]`, naming a custom manager like we do in `enabledManagers` */
+            const { customType } = config as Partial<CustomManager>;
+            const parent =
+              parentName === 'customManagers' && isString(customType)
+                ? parentPath?.replace('customManagers', `custom.${customType}`)
+                : parentPath;
             const usedIn =
               parentName === '.'
                 ? 'at the top level of a config'
-                : `in "${parentName}"`;
+                : `in "${parent}"`;
             const message = `"${key}" can't be used ${usedIn}, as it can only be used ${optionLocations[key]}.`;
             warnings.push({
               topic: `${parentPath ? `${parentPath}.` : ''}${key}`,
@@ -772,13 +815,18 @@ export async function validateConfig(
                     }
                   }
                 }
+                const isSelectorKey =
+                  selectors.includes(key) ||
+                  key === 'matchCurrentVersion' ||
+                  key === 'matchCurrentValue';
+                // top level in a preset
+                const isStringPathOrNotPreset =
+                  isString(parentPath) || !isPreset;
                 if (
-                  (selectors.includes(key) ||
-                    key === 'matchCurrentVersion' ||
-                    key === 'matchCurrentValue') &&
+                  isSelectorKey &&
                   // TODO: can be undefined ? #22198
                   !rulesRe.test(parentPath!) && // Inside a packageRule
-                  (isString(parentPath) || !isPreset) // top level in a preset
+                  isStringPathOrNotPreset
                 ) {
                   errors.push({
                     topic: ConfigValidationTopic.Error,
@@ -920,6 +968,7 @@ export async function validateConfig(
                   }
                 } else if (key === 'constraints') {
                   const { get: getVersioning } =
+                    // oxlint-disable-next-line no-restricted-imports -- versioning validation needs the real versioning code
                     await import('../modules/versioning/index.ts');
                   for (const [k, v] of Object.entries(val)) {
                     if (!isString(v)) {
@@ -1183,6 +1232,18 @@ async function validateGlobalConfig(
             message: `reportType '${val}' requires a configured reportPath`,
           });
         }
+
+        const isUrlPrefixOption = [
+          'matchUrlPrefix',
+          'replaceUrlPrefix',
+        ].includes(key);
+        // a value with secrets or variables cannot be checked until they are applied
+        if (isUrlPrefixOption && !val.includes('{{') && !isHttpUrlPrefix(val)) {
+          errors.push({
+            topic: ConfigValidationTopic.Error,
+            message: getUrlPrefixMessage(val, currentPath),
+          });
+        }
       } else {
         warnings.push({
           topic: ConfigValidationTopic.Error,
@@ -1205,6 +1266,11 @@ async function validateGlobalConfig(
       if (isArray(val) && key !== 'repositories') {
         validateStringArray(key, val, currentPath, errors);
         for (const [subIndex, subval] of val.entries()) {
+          if (key === 'urlReplacements') {
+            errors.push(
+              ...validateUrlReplacement(subval, `${currentPath}[${subIndex}]`),
+            );
+          }
           if (isObject(subval)) {
             const subValidation = await validateConfig(
               'global',
@@ -1215,6 +1281,18 @@ async function validateGlobalConfig(
             warnings.push(...subValidation.warnings);
             errors.push(...subValidation.errors);
           }
+        }
+        if (key === 'urlReplacements') {
+          const { downgraded, chained, shadowed } =
+            classifyUrlReplacements(val);
+          errors.push(
+            ...validateDowngradedUrlReplacements(val, downgraded, currentPath!),
+
+            ...validateUrlReplacementChains(val, chained, currentPath!),
+          );
+          warnings.push(
+            ...validateShadowedUrlReplacements(val, shadowed, currentPath!),
+          );
         }
 
         if (isRegexOrGlobOption(key)) {
@@ -1233,6 +1311,14 @@ async function validateGlobalConfig(
                 topic: ConfigValidationTopic.Error,
                 message: `${currentPath}[${subIndex}]: each repository object entry must have a \`repository\` string property`,
               });
+            }
+            for (const option of GlobalConfig.NON_REPOSITORY_OPTIONS) {
+              if (option in subval) {
+                errors.push({
+                  topic: ConfigValidationTopic.Error,
+                  message: `${currentPath}[${subIndex}]: \`${option}\` can't be set in a repository object entry, only in the global config`,
+                });
+              }
             }
             const { repository: _, ...repoEntryConfig } = subval;
             // Each repository object entry is validated as its own global config, so it does not automatically see the top-level `allowedEnv`/`allowedHeaders`.
@@ -1309,11 +1395,8 @@ async function validateGlobalConfig(
             );
 
             if (
-              !(packageCacheNamespaces as readonly string[]).includes(subKey) &&
-              !anyMatchRegexOrGlobList(
-                packageCacheNamespaces as unknown as string[],
-                [subKey],
-              )
+              !cacheTtlOverrideNamespaces.includes(subKey) &&
+              !anyMatchRegexOrGlobList(cacheTtlOverrideNamespaces, [subKey])
             ) {
               errors.push({
                 message: `${currentPath}: namespace \`${subKey}\` does not exist`,
@@ -1357,6 +1440,115 @@ function getPossibleConfigFileNames({
   return filenames;
 }
 
+/**
+ * Returns the names of the username, password, query and fragment parts which `url` has.
+ */
+function getDisallowedUrlParts(url: URL): string[] {
+  const parts: [string, string][] = [
+    ['username', url.username],
+    ['password', url.password],
+    ['query', url.search],
+    ['fragment', url.hash],
+  ];
+  return parts.filter(([, value]) => value !== '').map(([name]) => name);
+}
+
+/**
+ * Returns the error message for the invalid url prefix `val`, which names what the prefix must not contain, or the normalized prefix when only the normalization is missing.
+ */
+function getUrlPrefixMessage(
+  val: string,
+  currentPath: string | undefined,
+): string {
+  const url = parseUrl(val);
+  const disallowedParts = isHttpUrl(url) ? getDisallowedUrlParts(url!) : [];
+  if (disallowedParts.length) {
+    const found = disallowedParts.map((part) => `a ${part}`).join(' and ');
+    return `Configuration option \`${currentPath}\` must not contain ${found}.`;
+  }
+  const normalized = url?.href;
+  if (val.endsWith('/') && isHttpUrlPrefix(normalized)) {
+    return `Configuration option \`${currentPath}\` must be normalized, use \`${normalized}\` instead.`;
+  }
+  return `Configuration option \`${currentPath}\` must be an absolute http or https URL ending with \`/\`.`;
+}
+
+/**
+ * Returns an error for each `urlReplacements` entry of `val` which rewrites an https URL to an http URL.
+ */
+function validateDowngradedUrlReplacements(
+  val: unknown[],
+  downgraded: UrlReplacement[],
+  currentPath: string,
+): ValidationMessage[] {
+  return downgraded.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` must not be an http URL when the \`matchUrlPrefix\` is an https URL.`,
+  }));
+}
+
+/**
+ * Returns an error for each chained `urlReplacements` entry of `val`.
+ */
+function validateUrlReplacementChains(
+  val: unknown[],
+  chained: UrlReplacement[],
+  currentPath: string,
+): ValidationMessage[] {
+  return chained.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].replaceUrlPrefix\` overlaps a \`matchUrlPrefix\`, but a rewritten URL cannot be rewritten again.`,
+  }));
+}
+
+/**
+ * Returns a message for each shadowed `urlReplacements` entry of `val`, which the caller reports as a warning.
+ */
+function validateShadowedUrlReplacements(
+  val: unknown[],
+  shadowed: UrlReplacement[],
+  currentPath: string,
+): ValidationMessage[] {
+  return shadowed.map((rule) => ({
+    topic: ConfigValidationTopic.Error,
+    message: `Configuration option \`${currentPath}[${val.indexOf(rule)}].matchUrlPrefix\` starts with the \`matchUrlPrefix\` of an earlier rule, so this rule never applies.`,
+  }));
+}
+
+/**
+ * Checks that a `urlReplacements` entry is an object with both `matchUrlPrefix` and `replaceUrlPrefix`.
+ */
+function validateUrlReplacement(
+  val: unknown,
+  currentPath: string,
+): ValidationMessage[] {
+  if (!isPlainObject(val)) {
+    return [
+      {
+        topic: ConfigValidationTopic.Error,
+        message: `Configuration option \`${currentPath}\` should be a JSON object.`,
+      },
+    ];
+  }
+  const prefixNames = ['matchUrlPrefix', 'replaceUrlPrefix'];
+  const messages: ValidationMessage[] = prefixNames
+    .filter((name) => isNullOrUndefined(val[name]))
+    .map((name) => ({
+      topic: ConfigValidationTopic.Error,
+      message: `Configuration option \`${currentPath}\` requires \`${name}\`.`,
+    }));
+  // the nested validation only warns about values which are not strings
+  messages.push(
+    ...prefixNames
+      .filter((name) => !isNullOrUndefined(val[name]) && !isString(val[name]))
+      .map((name) => ({
+        topic: ConfigValidationTopic.Error,
+        message: `Configuration option \`${currentPath}.${name}\` must be a string.`,
+      })),
+  );
+  return messages;
+}
+
 function validateStringArray(
   key: string,
   val: unknown[],
@@ -1385,9 +1577,32 @@ function describeAllowedValues(option: RenovateOptions): string {
     const page = option.globalOnly
       ? 'self-hosted-configuration'
       : 'configuration-options';
-    return `allowedValues, which are listed at ${GlobalConfig.get('productLinks').documentation}${page}/#${option.name.toLowerCase()}`;
+    // options which can only be used in one parent, like `packageRules`, are documented under it
+    const heading =
+      option.parents?.length === 1
+        ? `${option.parents[0]}${option.name}`
+        : option.name;
+    return `allowedValues, which are listed at ${GlobalConfig.get('productLinks').documentation}${page}/#${heading.toLowerCase()}`;
   }
   return `allowedValues: ${JSON.stringify(allowedValues)}`;
+}
+
+function isAllowedValue(
+  option: RenovateOptions,
+  allowedValues: readonly string[],
+  val: string,
+): boolean {
+  if (allowedValues.includes(val)) {
+    return true;
+  }
+  if (!option.patternMatch) {
+    return false;
+  }
+  // pattern matching options also accept negation, globs and regexes, which are valid if they can match any of the allowed values
+  const predicate = getRegexOrGlobPredicate(
+    val.startsWith('!') ? val.slice(1) : val,
+  );
+  return allowedValues.some((allowed) => predicate(allowed));
 }
 
 function validateAllowedValues(
@@ -1406,7 +1621,9 @@ function validateAllowedValues(
     if (val === null && option.default === null) {
       // do nothing
     } else if (isArray(val, isString)) {
-      const invalidOptions = val.filter((v) => !allowedValues.includes(v));
+      const invalidOptions = val.filter(
+        (v) => !isAllowedValue(option, allowedValues, v),
+      );
       if (invalidOptions.length) {
         errors.push({
           topic: ConfigValidationTopic.Error,
@@ -1422,7 +1639,7 @@ function validateAllowedValues(
           });
         }
       } else if (
-        !allowedValues.includes(val) &&
+        !isAllowedValue(option, allowedValues, val) &&
         // a templated value can't be checked until it's been rendered
         !(option.supportsTemplating && val.includes('{{'))
       ) {
