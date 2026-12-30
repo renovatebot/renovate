@@ -15,7 +15,7 @@ import {
 } from '../../../modules/manager/npmrc.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import { scm } from '../../../modules/platform/scm.ts';
-import { isNotNullOrUndefined } from '../../../util/array.ts';
+import { coerceArray, isNotNullOrUndefined } from '../../../util/array.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import { getCache } from '../../../util/cache/repository/index.ts';
 import type { BaseBranchCache } from '../../../util/cache/repository/types.ts';
@@ -175,17 +175,33 @@ function dropExtractedPackageRules(
   }
 }
 
+function isFileUrl(url: unknown): boolean {
+  return isString(url) && url.startsWith('file://');
+}
+
+/**
+ * Whether any package file or dependency has a `file://` registry URL, which is read from the working tree during lookup.
+ */
+function hasFileRegistryUrl(
+  packageFiles: Record<string, PackageFile[]>,
+): boolean {
+  return Object.values(coerceObject(packageFiles))
+    .flat()
+    .flatMap((file) => [file, ...file.deps])
+    .some(({ registryUrls }) => coerceArray(registryUrls).some(isFileUrl));
+}
+
 function needsCachedExtractCheckout(
   config: RenovateConfig,
   cachedPackageFiles: Record<string, PackageFile[]>,
 ): boolean {
-  // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
-  if (needsNpmrcFromDisk(cachedPackageFiles)) {
-    return true;
-  }
-  const customDatasources = coerceObject(config.customDatasources);
-  return Object.values(customDatasources).some((ds) =>
-    ds.defaultRegistryUrlTemplate?.startsWith('file://'),
+  return (
+    // a repository `.npmrc` with credentials is not cached, so it is read from the base branch again
+    needsNpmrcFromDisk(cachedPackageFiles) ||
+    hasFileRegistryUrl(cachedPackageFiles) ||
+    Object.values(coerceObject(config.customDatasources)).some((ds) =>
+      isFileUrl(ds.defaultRegistryUrlTemplate),
+    )
   );
 }
 

@@ -284,20 +284,41 @@ describe('workers/repository/process/extract-update', () => {
       expect(scm.checkoutBranch).not.toHaveBeenCalled();
     });
 
-    it('checks out base branch when cached extract has file:// datasources', async () => {
-      const packageFiles: Record<string, PackageFile[]> = {};
+    it('checks out base branch when a custom manager sets a file:// registryUrlTemplate', async () => {
+      const customManager = {
+        customType: 'regex' as const,
+        managerFilePatterns: ['/app.txt$/'],
+        matchStrings: [
+          '# renovate: depName=(?<depName>\\S+)\\s+\\S+=(?<currentValue>\\S+)',
+        ],
+        datasourceTemplate: 'custom.local-versions',
+        registryUrlTemplate: 'file://versions/{{{depName}}}.json',
+      };
       const config = {
         repoIsOnboarded: true,
-        baseBranch: 'master',
+        baseBranch: 'develop',
         customDatasources: {
           'local-versions': {
-            defaultRegistryUrlTemplate: 'file://versions.json',
+            transformTemplates: ['$."{{{packageName}}}"'],
           },
         },
+        customManagers: [customManager],
+      };
+      const content = codeBlock`
+        # renovate: depName=foo
+        foo=1.0.0
+      `;
+      const regexPackageFile = await extractRegexPackageFile(
+        content,
+        'app.txt',
+        customManager,
+      );
+      const packageFiles: Record<string, PackageFile[]> = {
+        regex: [{ ...regexPackageFile!, packageFile: 'app.txt' }],
       };
       repositoryCache.getCache.mockReturnValueOnce({
         scan: {
-          master: {
+          develop: {
             revision: EXTRACT_CACHE_REVISION,
             sha: branchSha,
             configHash: fingerprint(generateFingerprintConfig(config)),
@@ -308,10 +329,57 @@ describe('workers/repository/process/extract-update', () => {
       });
       scm.getBranchCommit.mockResolvedValueOnce(branchSha);
       scm.checkoutBranch.mockResolvedValueOnce(branchSha);
+
       const res = await extract(config);
-      expect(res).toEqual(packageFiles);
-      expect(scm.checkoutBranch).toHaveBeenCalledWith('master');
+
+      expect(res.regex[0].deps[0].registryUrls).toEqual([
+        'file://versions/foo.json',
+      ]);
+      expect(scm.checkoutBranch).toHaveBeenCalledExactlyOnceWith('develop');
+      expect(extractAll.extractAllDependencies).not.toHaveBeenCalled();
     });
+
+    it.each`
+      source                 | defaultRegistryUrlTemplate      | registryUrl                       | checkouts
+      ${'custom datasource'} | ${'file://versions.json'}       | ${'https://registry.example.com'} | ${1}
+      ${'package file'}      | ${'https://custom.example.com'} | ${'file://registry'}              | ${1}
+      ${'no source'}         | ${'https://custom.example.com'} | ${'https://registry.example.com'} | ${0}
+    `(
+      'checks out base branch $checkouts times when $source of a cached extract has a file:// URL',
+      async ({ defaultRegistryUrlTemplate, registryUrl, checkouts }) => {
+        const packageFiles: Record<string, PackageFile[]> = {
+          bazel: [
+            {
+              packageFile: 'MODULE.bazel',
+              registryUrls: [registryUrl],
+              deps: [{ depName: 'foo', datasource: 'bazel' }],
+            },
+          ],
+        };
+        const config = {
+          repoIsOnboarded: true,
+          baseBranch: 'master',
+          customDatasources: { local: { defaultRegistryUrlTemplate } },
+        };
+        repositoryCache.getCache.mockReturnValueOnce({
+          scan: {
+            master: {
+              revision: EXTRACT_CACHE_REVISION,
+              sha: branchSha,
+              configHash: fingerprint(generateFingerprintConfig(config)),
+              extractionFingerprints: {},
+              packageFiles,
+            },
+          },
+        });
+        scm.getBranchCommit.mockResolvedValueOnce(branchSha);
+
+        const res = await extract(config);
+
+        expect(res).toEqual(packageFiles);
+        expect(scm.checkoutBranch).toHaveBeenCalledTimes(checkouts);
+      },
+    );
 
     it('extracts again when cached registry URLs hold credentials', async () => {
       const registryUrl = 'https://user:pass@reg.example.com/npm';
