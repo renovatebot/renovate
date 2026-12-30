@@ -7,7 +7,7 @@ export const pythonRuntimeRegex = regEx(
 );
 
 export function extractPackageFile(content: string): PackageFileContent | null {
-  const regexResult = pythonRuntimeRegex.exec(content);
+  const regexResult = pythonRuntimeRegex.exec(content.trim());
   const runtimeVersion = regexResult?.groups?.version;
 
   if (runtimeVersion) {
