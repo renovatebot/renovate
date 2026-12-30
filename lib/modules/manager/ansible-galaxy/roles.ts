@@ -54,7 +54,7 @@ function finalize(dependency: AnsibleGalaxyPackageDependency): boolean {
   const sourceMatch = nameMatchRegex.exec(source);
   if (sourceMatch?.groups) {
     dep.datasource = GitTagsDatasource.id;
-    dep.depName = sourceMatch.groups.depName.replace(regEx(/.git$/), '');
+    dep.depName = sourceMatch.groups.depName.replace(regEx(/\.git$/), '');
     // remove leading `git+` from URLs like `git+https://...`
     dep.packageName = source.replace(regEx(/git\+/), '');
   } else if (galaxyDepRegex.exec(source)) {

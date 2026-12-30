@@ -113,6 +113,33 @@ describe('modules/manager/ansible-galaxy/extract', () => {
       ]);
     });
 
+    it.each`
+      src                                  | depName
+      ${'https://github.com/org/legit'}    | ${'org/legit'}
+      ${'https://github.com/org/repo.git'} | ${'org/repo'}
+    `(
+      'uses $depName as depName for a role from $src',
+      ({ src, depName }: { src: string; depName: string }) => {
+        const yamlFile = codeBlock`
+          roles:
+            - src: ${src}
+              version: 1.2.2
+        `;
+
+        const res = extractPackageFile(yamlFile, 'requirements.yml');
+
+        expect(res?.deps).toEqual([
+          {
+            currentValue: '1.2.2',
+            datasource: 'git-tags',
+            depName,
+            depType: 'role',
+            packageName: src,
+          },
+        ]);
+      },
+    );
+
     it('extracts dependencies from requirements.yml with a space at the end of line', () => {
       const yamlFile = codeBlock`collections:
       - name: https://github.com/lowlydba/lowlydba.sqlserver.git
