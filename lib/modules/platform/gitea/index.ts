@@ -1129,7 +1129,13 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
     },
 
     extractRulesFromCodeOwnersLines(cleanedLines: string[]): FileOwnerRule[] {
-      return parseCodeOwners(cleanedLines, config.orgName);
+      const isGitea = id === 'gitea';
+      return parseCodeOwners(cleanedLines, {
+        orgName: config.orgName,
+        stripLeadingSlash: isGitea,
+        globsAndSections:
+          isGitea && semver.satisfies(defaults.version, '>=29.0.0'),
+      });
     },
 
     maxBodyLength,

@@ -177,6 +177,8 @@ Read the docs for your platform for details on syntax and allowed file locations
 - [Forgejo, Review requests and code owners](https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/#review-requests-and-code-owners)
 - [Gitea, Code Owners](https://docs.gitea.com/usage/code-owners)
 
+Teams of a Forgejo or Gitea organization are skipped, because only users can be assigned.
+
 ## `assigneesSampleSize`
 
 If configured, Renovate will take a random sample of given size from assignees and assign them only, instead of assigning the entire list of `assignees` you have configured.
@@ -5052,6 +5054,8 @@ Read the docs for your platform for details on syntax and allowed file locations
 - [Bitbucket, Set up and use code owners](https://support.atlassian.com/bitbucket-cloud/docs/set-up-and-use-code-owners/)
 - [Forgejo, Review requests and code owners](https://forgejo.org/docs/latest/user/pull-requests-and-git-flow/#review-requests-and-code-owners)
 - [Gitea, Code Owners](https://docs.gitea.com/usage/code-owners)
+
+The `## review-request` annotations of Gitea 29 are ignored.
 
 Please note that Reviewers are only added during creation of a PR, but are not modified afterwards.
 

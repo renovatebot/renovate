@@ -1,6 +1,9 @@
+import { isNonEmptyString } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { FileOwnerRule } from '../types.ts';
+import type { CodeOwnersOptions } from './types.ts';
 
 /**
  * Splits a CODEOWNERS line into tokens the way Forgejo and Gitea do.
@@ -10,30 +13,29 @@ import type { FileOwnerRule } from '../types.ts';
  * unescaped `#` starts a comment.
  */
 export function tokenizeCodeOwnersLine(line: string): string[] {
-  const tokens: string[] = [];
+  const tokens = [''];
   let escape = false;
-  let token = '';
   for (const char of line.trim().replaceAll('\t', ' ')) {
     if (escape) {
-      token += char;
+      tokens[tokens.length - 1] += char;
       escape = false;
-    } else if (char === '\\') {
-      escape = true;
-    } else if (char === '#') {
-      break;
-    } else if (char === ' ') {
-      if (token.length) {
-        tokens.push(token);
-        token = '';
-      }
-    } else {
-      token += char;
+      continue;
+    }
+
+    switch (char) {
+      case '\\':
+        escape = true;
+        break;
+      case '#':
+        return tokens.filter(isNonEmptyString);
+      case ' ':
+        tokens.push('');
+        break;
+      default:
+        tokens[tokens.length - 1] += char;
     }
   }
-  if (token.length) {
-    tokens.push(token);
-  }
-  return tokens;
+  return tokens.filter(isNonEmptyString);
 }
 
 /**
@@ -65,6 +67,70 @@ function toParticipant(
 }
 
 /**
+ * Converts a glob to a regex the way Gitea 29 does.
+ *
+ * `minimatch` can't be used, as Gitea's `*` and `?` also match `/`, so `*.md`
+ * matches `docs/index.md`.
+ */
+function globToRegex(glob: string): string {
+  let depth = 0;
+  return glob.replace(
+    regEx(/\\.|\[(?:\\.|[^\]\\])*\]|\*+|[?+.^$()|{},]/g),
+    (match) => {
+      switch (match[0]) {
+        case '*':
+          return '.*';
+        case '?':
+          return '.';
+        case '{':
+          depth++;
+          return '(';
+        case '}':
+          if (depth === 0) {
+            return '\\}';
+          }
+          depth--;
+          return ')';
+        case ',':
+          return depth > 0 ? '|' : ',';
+        case '[':
+          // `!` negates a character class, while a leading `^` is a literal
+          return match
+            .replace(regEx(/^\[(?<negation>!?)\^/), '[$<negation>\\^')
+            .replace(regEx(/^\[!/), '[^');
+        case '\\':
+          return match[1].replace(regEx(/[\\^$.*+?()[\]{}|]/), '\\$&');
+        default:
+          return `\\${match}`;
+      }
+    },
+  );
+}
+
+function isGlob(path: string): boolean {
+  return path.startsWith('*') || path.includes('/*');
+}
+
+function compileMatcher(
+  pattern: string,
+  negative: boolean,
+  options: CodeOwnersOptions,
+): FileOwnerRule['match'] | null {
+  const path = options.stripLeadingSlash
+    ? pattern.replace(regEx(/^\//), '')
+    : pattern;
+  const useGlob = options.globsAndSections && isGlob(path);
+
+  try {
+    const matcher = regEx(`^${useGlob ? globToRegex(path) : path}$`);
+    return (file) => matcher.test(file) !== negative;
+  } catch {
+    logger.debug({ pattern }, 'CODEOWNERS: ignoring invalid pattern');
+    return null;
+  }
+}
+
+/**
  * Parses CODEOWNERS lines with Forgejo / Gitea semantics.
  *
  * Unlike the gitignore style globs of GitHub and GitLab, each path is a Go
@@ -73,34 +139,54 @@ function toParticipant(
  * which is how Renovate already combines rules. Lines without owners, with an
  * invalid expression, or whose owners all get dropped are skipped, as Forgejo
  * does.
+ *
+ * With `globsAndSections`, paths starting with `*` or containing `/*` are globs.
+ * Rules below a `[Section] @owner` header default to the owners of the header,
+ * and only the last matching rule of each section applies.
  */
 export function extractRulesFromCodeOwnersLines(
   cleanedLines: string[],
-  orgName?: string,
+  options: CodeOwnersOptions = {},
 ): FileOwnerRule[] {
   const rules: FileOwnerRule[] = [];
+  const sections = new Map<string, FileOwnerRule['match'][]>();
+  let sectionMatchers: FileOwnerRule['match'][] | undefined;
+  let sectionOwners: string[] = [];
 
   for (const line of cleanedLines) {
-    const [token, ...owners] = tokenizeCodeOwnersLine(line);
+    const header = options.globsAndSections
+      ? regEx(/^\[(?<name>[^\]]+)\](?<owners>[ \t].*)?$/).exec(line)
+      : null;
+    if (header?.groups) {
+      const { name, owners } = header.groups;
+      sectionMatchers = coerceArray(sections.get(name));
+      sections.set(name, sectionMatchers);
+      sectionOwners = tokenizeCodeOwnersLine(owners ?? '');
+      continue;
+    }
+
+    const [token, ...lineOwners] = tokenizeCodeOwnersLine(line);
+    const owners = lineOwners.length ? lineOwners : sectionOwners;
     if (!token || !owners.length) {
       continue;
     }
 
     const negative = token.startsWith('!');
     const pattern = negative ? token.substring(1) : token;
-
-    let matcher: RegExp;
-    try {
-      matcher = regEx(`^${pattern}$`);
-    } catch {
-      logger.debug({ pattern }, 'CODEOWNERS: ignoring invalid regex');
+    const matchesPath = compileMatcher(pattern, negative, options);
+    if (!matchesPath) {
       continue;
     }
+
+    // Tracked even when all owners get dropped below, as such a rule still
+    // overrides the previous rules of its section.
+    const matchers = sectionMatchers;
+    const position = matchers?.push(matchesPath);
 
     const usernames = [
       ...new Set(
         owners
-          .map((owner) => toParticipant(owner, orgName))
+          .map((owner) => toParticipant(owner, options.orgName))
           .filter((owner) => owner !== null),
       ),
     ];
@@ -112,7 +198,9 @@ export function extractRulesFromCodeOwnersLines(
       pattern: token,
       usernames,
       score: pattern.length,
-      match: (path: string) => matcher.test(path) !== negative,
+      match: (path: string) =>
+        matchesPath(path) &&
+        !matchers?.slice(position).some((overrides) => overrides(path)),
     });
   }
 

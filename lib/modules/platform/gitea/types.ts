@@ -147,3 +147,14 @@ export interface PrCacheData {
  * could apply.
  */
 export type AllowedMergeMethods = ReadonlySet<PRMergeMethod>;
+
+export interface CodeOwnersOptions {
+  /** Organization owning the repository, whose teams can be requested. */
+  orgName?: string;
+
+  /** Ignore a leading `/`, as Gitea does. Forgejo matches it literally. */
+  stripLeadingSlash?: boolean;
+
+  /** Support the globs and `[Section] @owner` headers added in Gitea 29. */
+  globsAndSections?: boolean;
+}

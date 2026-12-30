@@ -366,7 +366,9 @@ describe('workers/repository/update/pr/code-owners', () => {
       beforeAll(() => {
         Object.defineProperty(platform, 'extractRulesFromCodeOwnersLines', {
           value: (lines: string[]) =>
-            forgejoCodeOwners.extractRulesFromCodeOwnersLines(lines, 'org'),
+            forgejoCodeOwners.extractRulesFromCodeOwnersLines(lines, {
+              orgName: 'org',
+            }),
           writable: true,
         });
       });

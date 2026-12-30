@@ -163,6 +163,27 @@ describe('workers/repository/update/pr/participants', () => {
         'baz',
       ]);
     });
+
+    it('drops teams from code owners assignees', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce(['team:devs', '@foo']);
+      await addParticipants(
+        { ...config, assignees: ['a'], assigneesFromCodeOwners: true },
+        pr,
+      );
+      expect(platform.addAssignees).toHaveBeenCalledExactlyOnceWith(123, [
+        'a',
+        'foo',
+      ]);
+    });
+
+    it('does not add assignees when all code owners are teams', async () => {
+      codeOwners.codeOwnersForPr.mockResolvedValueOnce(['team:devs']);
+      await addParticipants(
+        { ...config, assignees: [], assigneesFromCodeOwners: true },
+        pr,
+      );
+      expect(platform.addAssignees).not.toHaveBeenCalled();
+    });
   });
 
   describe('reviewers', () => {

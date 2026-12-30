@@ -3158,6 +3158,30 @@ describe('modules/platform/gitea/index', () => {
       expect(rule.usernames).toEqual(['team:devs', '@alice']);
       expect(rule.match('cmd/main.go')).toBeTrue();
     });
+
+    it.each`
+      version     | expected
+      ${'28.5.0'} | ${['/src/.*']}
+      ${'29.0.0'} | ${['src/*.go', '/src/.*']}
+    `(
+      'supports the syntax of Gitea $version',
+      async ({ version, expected }) => {
+        const scope = httpMock.scope('https://gitea.com/api/v1');
+        await initFakePlatform(scope, version);
+        await initFakeRepo(scope);
+
+        const rules = gitea.extractRulesFromCodeOwnersLines!([
+          'src/*.go @alice',
+          '/src/.* @alice',
+        ]);
+
+        expect(
+          rules
+            .filter((rule) => rule.match('src/main.go'))
+            .map((rule) => rule.pattern),
+        ).toEqual(expected);
+      },
+    );
   });
 
   describe('massageMarkdown', () => {
