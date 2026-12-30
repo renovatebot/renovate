@@ -32,9 +32,9 @@ interface Range {
 
 function parseRange(input: string): Range | null {
   const stripped = massageValue(input);
-  const parsed = isPartialVersion(input.trim().toLowerCase())
-    ? semver.coerce(stripped)
-    : semver.parse(stripped);
+  // A remaining prefix means the selector had more than one.
+  const isPartial = !stripped.startsWith('v') && isPartialVersion(stripped);
+  const parsed = isPartial ? semver.coerce(stripped) : semver.parse(stripped);
   if (!parsed) {
     return null;
   }

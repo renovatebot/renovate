@@ -15,6 +15,7 @@ describe('modules/versioning/semver-partial/index', () => {
       ${'v1'}           | ${true}
       ${'v1.2'}         | ${true}
       ${' V1.2 '}       | ${true}
+      ${'vv1'}          | ${false}
       ${'v1.2.3'}       | ${true}
       ${'v1.2.3-alpha'} | ${true}
       ${'>=1.2.3'}      | ${false}
