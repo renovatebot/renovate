@@ -38,6 +38,7 @@ Use [`registryAliases`](../../../configuration-options.md#registryaliases) to ma
 Native OCI sources (an `oci://` `repoURL` without a `chart` field, Argo CD v3.1 and later) accept a `targetRevision` of the form `<tag>@<digest>`.
 Renovate updates the tag and digest together, and pins the digest if you enable [`pinDigests`](../../../configuration-options.md#pindigests).
 Helm repository sources (with a `chart` field) accept a version only, so Renovate never pins their digests.
+Renovate skips a `targetRevision` that is only a digest, because it has no tag to update.
 
 ```yaml title="Native OCI source pinned to a digest"
 spec:
@@ -45,4 +46,22 @@ spec:
     repoURL: oci://ghcr.io/grafana/helm-charts/grafana-operator
     path: .
     targetRevision: 5.26.0@sha256:ed199fff9f727777762762496c5663047d46fc208889ba568420e3f11e490539
+```
+
+The [`docker:pinDigests`](../../../presets-docker.md#dockerpindigests) preset, which `config:best-practices` includes, sets `pinDigests` to `false` for the `argocd` manager.
+If you use either preset, add a package rule that enables `pinDigests` for your native OCI sources.
+Limit the rule with `matchPackageNames`, because it also overrides the default for Helm repository sources, whose digests cannot be pinned.
+If you use `registryAliases`, `matchPackageNames` must contain the name with the alias applied:
+
+```json title="Pin digests of native OCI sources when using a preset"
+{
+  "extends": ["config:best-practices"],
+  "packageRules": [
+    {
+      "matchManagers": ["argocd"],
+      "matchPackageNames": ["ghcr.io/grafana/helm-charts/grafana-operator"],
+      "pinDigests": true
+    }
+  ]
+}
 ```

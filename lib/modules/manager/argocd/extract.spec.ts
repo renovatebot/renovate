@@ -164,6 +164,35 @@ spec:
       });
     });
 
+    it.each([
+      'sha256:8be5de38826b494a8ad1565b8d1eb49183d736d0277a89191bd1100d78479a42',
+      '@sha256:8be5de38826b494a8ad1565b8d1eb49183d736d0277a89191bd1100d78479a42',
+    ])('skips native OCI source with targetRevision %s', (targetRevision) => {
+      const result = extractPackageFile(
+        codeBlock`
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata:
+            name: test
+          spec:
+            source:
+              repoURL: oci://registry.example.com/charts/chart
+              path: .
+              targetRevision: '${targetRevision}'
+        `,
+        'applications.yml',
+      );
+      expect(result).toEqual({
+        deps: [
+          {
+            currentValue: targetRevision,
+            depName: 'registry.example.com/charts/chart',
+            skipReason: 'invalid-value',
+          },
+        ],
+      });
+    });
+
     it('full test', () => {
       const result = extractPackageFile(validApplication, 'applications.yml');
       expect(result).toEqual({
