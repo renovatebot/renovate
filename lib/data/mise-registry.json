@@ -1,6 +1,6 @@
 {
   "meta": {
-    "version": "2026.12.14 linux-x64 (2026-12-19)"
+    "version": "2026.12.19 linux-x64 (2026-12-26)"
   },
   "tools": {
     "1password": {
@@ -341,6 +341,9 @@
     },
     "blender": {
       "aqua": "blender/blender"
+    },
+    "blood": {
+      "github": "anomalyco/blood"
     },
     "bob": {
       "aqua": "MordechaiHadad/bob",
@@ -1550,6 +1553,11 @@
     "jd": {
       "aqua": "josephburnett/jd",
       "go": "github.com/josephburnett/jd"
+    },
+    "jdix": {
+      "cargo": "jdix",
+      "github": "jdx/jdix",
+      "packslip": "github.com/jdx/jdix"
     },
     "jfrog-cli": {
       "asdf": "mise-plugins/mise-jfrog-cli",
