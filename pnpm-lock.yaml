@@ -181,8 +181,8 @@ importers:
         specifier: 1.8.2
         version: 1.8.2
       croner:
-        specifier: 11.2.0
-        version: 11.2.0
+        specifier: 11.2.1
+        version: 11.2.1
       cronstrue:
         specifier: 3.71.0
         version: 3.71.0
@@ -3117,8 +3117,8 @@ packages:
       typescript:
         optional: true
 
-  croner@11.2.0:
-    resolution: {integrity: sha512-+Aq6/3KuXdJLKVS7sjykUMyqgfIOogCJwcaqhB/6QU/toTrOnEWNhr5EPblhms5Wx+rlOr63N9m7al6lQR0NrQ==}
+  croner@11.2.1:
+    resolution: {integrity: sha512-hjI6YpuuHXKEuNp6JvNqqtz0KUxgTFGBoqQQ9A77kN5kF+INZdQoqFI9J7nQF8H9LXK/vKMVBt27X2qSljrd5A==}
     engines: {node: '>=18.0'}
 
   cronstrue@3.71.0:
@@ -8371,7 +8371,7 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.2
 
-  croner@11.2.0: {}
+  croner@11.2.1: {}
 
   cronstrue@3.71.0: {}
 
