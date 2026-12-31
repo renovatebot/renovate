@@ -2819,7 +2819,10 @@ None detected
       const result = await getDashboardMarkdownVulnerabilities(
         {
           ...config,
-          dependencyDashboardOSVVulnerabilitySummary: 'unresolved',
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'unresolved',
+          },
           osvVulnerabilityAlerts: true,
         },
         packageFiles,
