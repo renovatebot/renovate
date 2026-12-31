@@ -1,6 +1,7 @@
 import { logger } from '../logger/index.ts';
 import type { HostRule } from '../types/index.ts';
-import { addHostRuleSecretsForSanitizing } from './host-rules.ts';
+import { getHostRuleSecrets } from './host-rules.ts';
+import { addSecretForSanitizing } from './sanitize.ts';
 
 export type Credentials = readonly Readonly<HostRule>[];
 
@@ -84,8 +85,10 @@ export function createCredentialRegistry(
  */
 function sanitizeCredentials(credentials: Credentials): Credentials {
   for (const rule of credentials) {
-    // the registry can be used for more than one repository
-    addHostRuleSecretsForSanitizing(rule, 'global');
+    for (const secret of getHostRuleSecrets(rule)) {
+      // the registry can be used for more than one repository
+      addSecretForSanitizing(secret, 'global');
+    }
   }
   return [...credentials];
 }

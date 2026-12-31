@@ -266,30 +266,27 @@ function register(
 }
 
 /**
- * Registers the confidential fields of `rule` for sanitizing.
- *
- * @param type how long they are sanitized: until {@link clear} for `repo`, or for the whole run for `global`
+ * Returns the values of `rule` which must be sanitized.
  */
-export function addHostRuleSecretsForSanitizing(
-  rule: HostRule,
-  type: 'repo' | 'global' = 'repo',
-): void {
+export function getHostRuleSecrets(rule: HostRule): string[] {
+  const secrets: string[] = [];
   for (const field of confidentialFields) {
     const secret = rule[field];
     if (isString(secret) && secret.length > 3) {
-      sanitize.addSecretForSanitizing(secret, type);
+      secrets.push(secret);
     }
   }
   if (rule.username && rule.password) {
-    sanitize.addSecretForSanitizing(
-      toBase64(`${rule.username}:${rule.password}`),
-      type,
-    );
+    secrets.push(toBase64(`${rule.username}:${rule.password}`));
   }
+  return secrets;
 }
 
 export function add(params: HostRule, options?: AddHostRuleOptions): void {
-  addHostRuleSecretsForSanitizing(register(params, options));
+  const rule = register(params, options);
+  for (const secret of getHostRuleSecrets(rule)) {
+    sanitize.addSecretForSanitizing(secret);
+  }
 }
 
 /**
