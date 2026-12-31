@@ -402,6 +402,7 @@ url.ts -> url-replacements.spec.ts, @config/validation.spec.ts, @datasource/*/ur
 url-replacements.ts -> @config/validation.spec.ts, ../workers/global/initialize.spec.ts, http/url-replacements.spec.ts
 url-replacements.ts, http/url-replacements.ts -> http/index.spec.ts
 url-replacements.ts, http/{http,url-replacements}.ts, cache/package/key.ts -> @datasource/maven/{index,util}.spec.ts
+fs/index.ts -> @manager/nuget/{extract,lock-file}.spec.ts
 fs/util.ts -> @manager/gomod/package-tree.spec.ts
 json-writer/index.ts -> @repo/onboarding/branch/config.spec.ts
 json-writer/__fixtures__/* -> json-writer/editor-config.spec.ts
