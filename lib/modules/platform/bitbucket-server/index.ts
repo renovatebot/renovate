@@ -54,7 +54,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { getNewBranchName, repoFingerprint } from '../util.ts';
+import { findPrInList, getNewBranchName, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { BbsPrCache } from './pr-cache.ts';
 import type {
@@ -370,10 +370,27 @@ export async function getPr(
     opts.cacheProvider = memCacheProvider;
   }
 
-  const res = await bitbucketServerHttp.getJsonUnchecked<BbsRestPr>(
-    `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNo}`,
-    opts,
-  );
+  let res: HttpResponse<BbsRestPr>;
+  try {
+    res = await bitbucketServerHttp.getJsonUnchecked<BbsRestPr>(
+      `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNo}`,
+      opts,
+    );
+  } catch (err) {
+    if (!isNotFound(err)) {
+      throw err;
+    }
+    // Bitbucket Server PRs can be hard-deleted, which the PR list sync never reports
+    logger.debug(`PR #${prNo} not found - removing it from the PR cache`);
+    BbsPrCache.deletePr(
+      config.projectKey,
+      config.repositorySlug,
+      config.ignorePrAuthor,
+      config.username,
+      prNo,
+    );
+    return null;
+  }
 
   const pr: BbsPr = {
     ...utils.prInfo(res.body),
@@ -383,33 +400,6 @@ export async function getPr(
   pr.version = updatePrVersion(pr.number, pr.version!);
 
   return pr;
-}
-
-// TODO: coverage (#40625)
-/* v8 ignore next -- covered only through findPr callers, direct coverage tracked in #40625 */
-function matchesState(state: string, desiredState: string): boolean {
-  if (desiredState === 'all') {
-    return true;
-  }
-  if (desiredState.startsWith('!')) {
-    return state !== desiredState.substring(1);
-  }
-  return state === desiredState;
-}
-
-// TODO: coverage (#40625)
-/* v8 ignore next -- covered only through findPr callers, direct coverage tracked in #40625 */
-function isRelevantPr(
-  branchName: string,
-  prTitle: string | null | undefined,
-  state: string,
-) {
-  return (p: Pr): boolean => {
-    if (p.sourceBranch !== branchName || !matchesState(p.state, state)) {
-      return false;
-    }
-    return !prTitle || p.title.toUpperCase() === prTitle.toUpperCase();
-  };
 }
 
 // TODO: coverage (#40625)
@@ -462,7 +452,7 @@ export async function findPr({
   }
 
   const prList = await getPrList();
-  const pr = prList.find(isRelevantPr(branchName, prTitle, state));
+  const pr = findPrInList(prList, { branchName, prTitle, state });
   if (pr) {
     logger.debug(`Found PR #${pr.number}`);
   } else {
@@ -1237,19 +1227,24 @@ export async function updatePr({
 export async function mergePr({
   branchName,
   id: prNo,
+  strategy,
 }: MergePRConfig): Promise<boolean> {
-  logger.debug(`mergePr(${prNo}, ${branchName!})`);
+  logger.debug(`mergePr(${prNo}, ${branchName!}, ${strategy})`);
   // Used for "automerge" feature
   try {
     const pr = await getPr(prNo);
     if (!pr) {
       throw Object.assign(new Error(REPOSITORY_NOT_FOUND), { statusCode: 404 });
     }
+    const mergeBody: PullRequestMerge = {
+      strategyId: utils.getMergeStrategyId(strategy),
+    };
     const { body } = await bitbucketServerHttp.postJson<{ version: number }>(
       // TODO: types (#22198)
       `./rest/api/1.0/projects/${config.projectKey}/repos/${
         config.repositorySlug
       }/pull-requests/${prNo}/merge?version=${pr.version!}`,
+      { body: mergeBody },
     );
     updatePrVersion(prNo, body.version);
   } catch (err) {
@@ -1292,7 +1287,10 @@ async function tryPrAutomerge(
   }
 
   try {
-    const body: PullRequestMerge = { autoMerge: true };
+    const body: PullRequestMerge = {
+      autoMerge: true,
+      strategyId: utils.getMergeStrategyId(platformPrOptions.automergeStrategy),
+    };
     await bitbucketServerHttp.postJson(
       `./rest/api/1.0/projects/${config.projectKey}/repos/${config.repositorySlug}/pull-requests/${prNumber}/merge?version=${prVersion}`,
       { body },

@@ -26,13 +26,15 @@ Please also see [Self-Hosted Experimental Options](./self-hosted-experimental.md
 
 ## `allowCustomCrateGitRegistries`
 
+## `allowCustomJuliaRegistries`
+
 ## `allowPlugins`
 
 ## `allowScripts`
 
 ## `allowShellExecutorForPostUpgradeCommands`
 
-Enabling this allows `postUpgradeTasks`' `commands` to execute as if they're in a shell.
+Enabling this allows `postUpgradeTasks`' `commands` to execute as if they are in a shell.
 
 This takes effect if you are using shell semantics, such as:
 
@@ -119,7 +121,7 @@ For more details on the syntax and supported patterns, see Renovate's [String Pa
 
 ## `allowedHeaders`
 
-`allowedHeaders` can be useful when a registry uses a authentication system that's not covered by Renovate's default credential handling in `hostRules`.
+`allowedHeaders` can be useful when a registry uses a authentication system that is not covered by Renovate's default credential handling in `hostRules`.
 By default, all headers starting with "X-" are allowed.
 If needed, you can allow additional headers with the `allowedHeaders` option.
 Any set `allowedHeaders` overrides the default "X-" allowed headers, so you should include them in your config if you wish for them to remain allowed.
@@ -183,6 +185,7 @@ Allowed options:
 | `bazelModDeps`  | Allows the `bazel mod deps` when perfoming bazelisk or bazel-module updates.                  |
 | `goGenerate`    | Allows the `goGenerate` `postUpdateOption` to run after a go mod update.                      |
 | `gradleWrapper` | Allows using `./gradlew` or `gradle.bat` when performing updates with Gradle.                 |
+| `mavenWrapper`  | Allows using `./mvnw` or `mvnw.cmd` when performing updates with the Maven Wrapper.           |
 | `mise`          | Allows running any `mise` commands, for instance `mise lock` when updating `mise.lock` files. |
 | `pixi`          | Allows running `pixi lock` when updating `pixi.lock` files (`pixi` and `pep621` managers).    |
 
@@ -251,7 +254,7 @@ For example:
 ```
 
 !!! note
-  On Gitea/Forgejo, you can't use `autodiscoverTopics` together with `autodiscoverNamespaces` because both platforms do not support this.
+  On Gitea/Forgejo, you cannot use `autodiscoverTopics` together with `autodiscoverNamespaces` because both platforms do not support this.
   Topics are preferred and `autodiscoverNamespaces` will be ignored when you configure `autodiscoverTopics` on Gitea/Forgejo.
 
 ## `autodiscoverProjects`
@@ -439,7 +442,7 @@ In this example:
 
 Namespaces of special interest follow the pattern `datasource-{datasource}`.
 When releases for a datasource are fetched, they are stored in this namespace.
-Whether caching is enabled for a particular datasource depends on whether it's private or caching is forced with [`cachePrivatePackages`](./self-hosted-configuration.md#cacheprivatepackages).
+Whether caching is enabled for a particular datasource depends on whether it is private or caching is forced with [`cachePrivatePackages`](./self-hosted-configuration.md#cacheprivatepackages).
 
 Other valid cache namespaces are as follows:
 
@@ -465,7 +468,7 @@ Example: `renovate --checked-branches=renovate/chalk-4.x renovate-reproductions/
 
 A list of filenames where repository config can be stored.
 
-This list doesn't replace the existing list of default config filenames used internally, instead these filenames are prepended to the list.
+This list does not replace the existing list of default config filenames used internally, instead these filenames are prepended to the list.
 
 Example:
 
@@ -544,7 +547,7 @@ The process that runs Renovate must have the correct permissions to delete the c
 
 The purpose of this config option is to allow you (as an administrator) to configure manager-specific files such as a global `.npmrc` file, instead of configuring it in Renovate config.
 
-This config option is disabled by default because it may prove surprising or undesirable for some users who don't expect Renovate to go into their home directory and import registry or credential information.
+This config option is disabled by default because it may prove surprising or undesirable for some users who do not expect Renovate to go into their home directory and import registry or credential information.
 
 Currently this config option is supported for the `npm` manager only - specifically the `~/.npmrc` file.
 If found, it will be imported into `config.npmrc` with `config.npmrcMerge` set to `true`.
@@ -564,7 +567,7 @@ Hyphens (`-`) in datasource or host name must be replaced with double underscore
 Periods (`.`) in host names must be replaced with a single underscore (`_`).
 
 !!! note
-  You can't use these prefixes with the `detectHostRulesFromEnv` config option: `npm_config_`, `npm_lifecycle_`, `npm_package_`.
+  You cannot use these prefixes with the `detectHostRulesFromEnv` config option: `npm_config_`, `npm_lifecycle_`, `npm_package_`.
   In addition, platform host rules will only be picked up when `matchHost` is supplied.
 
 ### npmjs registry token example
@@ -693,7 +696,7 @@ Set this to `1001:1002` to use UID 1001 and GID 1002.
 
 If you use `binarySource=docker|install` read the section below.
 
-If you need to change the Docker user please make sure to use the root (`0`) group, otherwise you'll get in trouble with missing file and directory permissions.
+If you need to change the Docker user please make sure to use the root (`0`) group, otherwise you will get in trouble with missing file and directory permissions.
 Like this:
 
 ```
@@ -770,7 +773,7 @@ Setting this to `true` also allows for variable substitution in `.npmrc` files.
 ## `force`
 
 This object is used as a "force override" when you need to make sure certain configuration overrides whatever is configured in the repository.
-For example, forcing a null (no) schedule to make sure Renovate raises PRs on a run even if the repository itself or its preset defines a schedule that's currently inactive.
+For example, forcing a null (no) schedule to make sure Renovate raises PRs on a run even if the repository itself or its preset defines a schedule that is currently inactive.
 
 In practice, it is implemented by converting the `force` configuration into a `packageRule` that matches all packages.
 
@@ -791,9 +794,9 @@ This configuration option lets you choose an organization you want repositories 
 It must be set to a GitHub Organization name and not a GitHub user account.
 When set, "allow edits by maintainers" will be false for PRs because GitHub does not allow this setting for organizations.
 
-This can be used if you're migrating from user-based forks to organization-based forks.
+This can be used if you are migrating from user-based forks to organization-based forks.
 
-If you've set a `forkOrg` then Renovate will:
+If you have set a `forkOrg` then Renovate will:
 
 1. Check if a fork exists in the preferred organization before checking it exists in the fork user's account
 1. If no fork exists: it will be created in the `forkOrg`, not the user account
@@ -825,12 +828,12 @@ For PGP, it should be an armored private key, so the type you get from running `
 Replace the newlines with `\n` before adding the resulting single-line value to your self-hosted config.
 
 !!! note
-  The private key can't be protected with a passphrase if running in a headless environment. Renovate will not be able to handle entering the passphrase.
+  The private key cannot be protected with a passphrase if running in a headless environment. Renovate will not be able to handle entering the passphrase.
 
 It will be loaded _lazily_.
 Before the first commit in a repository, Renovate will:
 
-1. Run `gpg import` (if you haven't before) when using PGP
+1. Run `gpg import` (if you have not before) when using PGP
 1. Run `git config user.signingkey`, `git config commit.gpgsign true` and `git config gpg.format`
 1. Run `git config push.gpgSign if-asked` when using PGP with Gerrit
 
@@ -873,7 +876,7 @@ Possible values:
 
 By default, Renovate logs and displays a warning when the `RENOVATE_GITHUB_COM_TOKEN` is not set.
 By setting `githubTokenWarn` to `false`, Renovate suppresses these warnings on Pull Requests, etc.
-Disabling the warning is helpful for self-hosted environments that can't access the `github.com` domain, because the warning is useless in these environments.
+Disabling the warning is helpful for self-hosted environments that cannot access the `github.com` domain, because the warning is useless in these environments.
 
 ## `globalExtends`
 
@@ -903,7 +906,7 @@ See [`hostRules`](./configuration-options.md#hostrules) for the rest of the avai
 
 When Renovate prepares outgoing HTTP traffic, it considers:
 
-> could this outbound HTTP call lead to configuration being included? (i.e. it's part of an `extends`, but _not_ part of i.e. `customDatasources`)
+> could this outbound HTTP call lead to configuration being included? (i.e. it is part of an `extends`, but _not_ part of i.e. `customDatasources`)
 
 If it is, Renovate treats it more cautiously, alongside the current configuration for [`internalHostAccess`](./self-hosted-configuration.md#internalhostaccess).
 
@@ -928,9 +931,9 @@ If it is, Renovate treats it more cautiously, alongside the current configuratio
 | No                          | `internalHostAccess=allow`   | `169.254.169.254`                                                       | Blocked                  | Not possible                                                                                                               |
 | No                          | `internalHostAccess=allow`   | `http://172.16.1.5:8081/artifactory/repo/internal-presets/default.json` | Allowed, no warning      | Already allowed - no host rule needed                                                                                      |
 
-<sup>1</sup>: a "trusted" host rule is one that's configured by the self-hosted administrator
+<sup>1</sup>: a "trusted" host rule is one that is configured by the self-hosted administrator
 
-<sup>2</sup>: under `internalHostAccess=warn`, the request is allowed either way - the host rule only silences the WARN log, it isn't required for the request to go through
+<sup>2</sup>: under `internalHostAccess=warn`, the request is allowed either way - the host rule only silences the WARN log, it is not required for the request to go through
 
 ### `hostRules.allowInternal`
 
@@ -1016,7 +1019,7 @@ Value of `0` means no caching.
 
 ## `ignorePrAuthor`
 
-This is usually needed if someone needs to migrate the account Renovate runs as, including from the Mend Renovate App to self-hosted.
+This is usually needed if someone needs to migrate the account Renovate runs as, including from the Mend Renovate app to self-hosted.
 An additional use case is for GitLab users of project or group access tokens who need to rotate them.
 
 If `ignorePrAuthor` is configured to true, it means Renovate will fetch the entire list of repository PRs instead of optimizing to fetch only those PRs which it created itself.
@@ -1045,9 +1048,9 @@ The inherited config may include all valid repository config and these config op
 This way organizations can change/control the default behavior, like whether configs are required and how repositories are onboarded.
 
 Configured `hostRules` in inherited config are treated as if they are repository configuration, when applying precedence and whether [`internalHostAccess`](#internalhostaccess) can be configured.
-If you trust each organisation onboarded to this Renovate deployment to be able to specify at an organisation level whether they should be able to access internal hosts, you can set [`inheritConfigTrusted=true`](#inheritconfigtrusted).
+If you trust each organization onboarded to this Renovate deployment to be able to specify at an organization level whether they should be able to access internal hosts, you can set [`inheritConfigTrusted=true`](#inheritconfigtrusted).
 
-We disabled `inheritConfig` in the Mend Renovate App to avoid wasting millions of API calls per week.
+We disabled `inheritConfig` in the Mend Renovate app to avoid wasting millions of API calls per week.
 This is because each `404` response from the GitHub API due to a missing org inherited config counts as a used API call.
 We will add a smart/dynamic approach in future, so that we can selectively enable `inheritConfig` per organization.
 
@@ -1064,7 +1067,7 @@ The repository must be on the same platform and endpoint, and Renovate's token m
 ## `inheritConfigStrict`
 
 By default Renovate will silently (debug log message only) ignore cases where `inheritConfig=true` but no inherited config is found.
-When you set `inheritConfigStrict=true` then Renovate will abort the run and raise a config error if Renovate can't find the inherited config.
+When you set `inheritConfigStrict=true` then Renovate will abort the run and raise a config error if Renovate cannot find the inherited config.
 
 !!! warning
   Only set this config option to `true` if _every_ organization has an inherited config file _and_ you want to make sure Renovate _always_ uses that inherited config.
@@ -1074,7 +1077,7 @@ When you set `inheritConfigStrict=true` then Renovate will abort the run and rai
 !!! warning
   Only set this to `true` if everyone who can push to the `inheritConfigRepoName` repositories are trusted to control these additional settings.
   This trust is transitive: `hostRules` defined in any preset the inherited config `extends` are trusted at the same level, so everyone who can change those preset sources must be trusted too.
-  If you're running a multi-tenant platform, it is recommended you leave this disabled.
+  If you are running a multi-tenant platform, it is recommended you leave this disabled.
 
 ### Host Rules
 
@@ -1110,7 +1113,7 @@ This applies whether the URL names an IP address directly, or a hostname which r
 - `allow`: requests to internal hosts are permitted, and not logged
 
 The default will become `block` in a future major release, so treat the warnings as the work to do before then.
-Hosted platforms, such as the Mend Renovate App, may run with `block` regardless of this setting.
+Hosted platforms, such as the Mend Renovate app, may run with `block` regardless of this setting.
 
 !!! warning
   `allow` is a migration escape hatch, and we plan to remove it in a future major release.
@@ -1215,7 +1218,7 @@ In the above example any reference to the `@company` preset will be replaced wit
 
 Only set this to `false` if all three statements are true:
 
-- You've configured Renovate entirely on the admin side (e.g. empty `renovate.json` in repositories)
+- You have configured Renovate entirely on the admin side (e.g. empty `renovate.json` in repositories)
 - You want to run Renovate on every repository Renovate has access to
 - You want to skip all onboarding PRs
 
@@ -1231,13 +1234,29 @@ By default this option is set to `null`.
   This setting is independent of `branchPrefix`.
 
 For example, if you configure `branchPrefix` to be `renovate-` then you'd still have the onboarding PR created with branch `renovate/configure` until you configure `onboardingBranch=renovate-configure` or similar.
-If you have an existing Renovate installation and you change `onboardingBranch` then it's possible that you'll get onboarding PRs for repositories that had previously closed the onboarding PR unmerged.
+If you have an existing Renovate installation and you change `onboardingBranch` then it is possible that you will get onboarding PRs for repositories that had previously closed the onboarding PR unmerged.
 
 ## `onboardingCommitMessage`
 
 If `commitMessagePrefix` or `semanticCommits` values are set then they will be prepended to the commit message using the same logic that is used for adding them to non-onboarding commit messages.
 
 ## `onboardingConfig`
+
+By default, the onboarding config extends the `config:recommended` preset.
+
+Renovate will merge your configured `onboardingConfig` with its defaults, so if you would prefer to not use this preset, you will need configuration like so:
+
+```js
+module.exports = {
+  onboardingConfig: {
+    // ensure that the default `onboardingConfig` does not merge with ours
+    extends: [],
+
+    // custom configuration
+    minimumReleaseAge: '1 day',
+  },
+};
+```
 
 ## `onboardingConfigFileName`
 
@@ -1316,7 +1335,7 @@ When this feature is enabled, resolved presets will be cached in Renovate's pack
 TTL is 15 minutes by default, and it is adjustable in [cacheTtlOverride](#cachettloverride).
 
 !!! warning
-  Doing so improves efficiency because shared presets don't need to be reloaded/resolved for every repository, however it also means that private presets can be "leaked" between repositories.
+  Doing so improves efficiency because shared presets do not need to be reloaded/resolved for every repository, however it also means that private presets can be "leaked" between repositories.
   You should only enable this when all repositories are trusted, such as a corporate environment.
 
 ## `privateKey`
@@ -1428,7 +1447,7 @@ Instead, with scoped secrets it means that Renovate ensures that the organizatio
 !!! note
   You could use public key encryption with earlier versions of Renovate.
   We deprecated this approach and removed the documentation for it.
-  If you're _still_ using public key encryption then we recommend that you use private keys instead.
+  If you are _still_ using public key encryption then we recommend that you use private keys instead.
 
 ## `privateKeyOld`
 
@@ -1486,7 +1505,7 @@ Example: `renovate --rebase-all-open-branches=true renovate-reproductions/checke
 ## `redisPrefix`
 
 If this value is set then Renovate will prepend this string to the name of all Redis cache entries used in Renovate.
-It's only used if `redisUrl` is configured.
+It is only used if `redisUrl` is configured.
 
 ## `redisUrl`
 
@@ -1573,7 +1592,7 @@ Therefore, Renovate supports all the authentication methods supported by the AWS
 Read more about [the default credential provider chain for AWS SDK for JavaScript V3](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/Package/-aws-sdk-credential-providers/#fromnodeproviderchain).
 
 !!! tip
-  If you're storing the repository cache on Amazon S3 then you may set a folder hierarchy as part of `repositoryCacheType`.
+  If you are storing the repository cache on Amazon S3 then you may set a folder hierarchy as part of `repositoryCacheType`.
   For example, `repositoryCacheType: 's3://bucket-name/dir1/.../dirN/'`.
 
 !!! note
@@ -1592,11 +1611,11 @@ You can choose any of these settings:
 This feature is closely related to the `onboarding` config option.
 The combinations of `requireConfig` and `onboarding` are:
 
-|                          | `onboarding=true`                                                                                                                                       | `onboarding=false`                                            |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `requireConfig=required` | An onboarding PR will be created if no config file exists. If the onboarding PR is closed and there's no config file, then the repository is skipped.   | Repository is skipped unless a config file is added manually. |
-| `requireConfig=optional` | An onboarding PR will be created if no config file exists. If the onboarding PR is closed and there's no config file, the repository will be processed. | Repository is processed regardless of config file presence.   |
-| `requireConfig=ignored`  | No onboarding PR will be created and repo will be processed while ignoring any config file present.                                                     | Repository is processed, any config file is ignored.          |
+|                          | `onboarding=true`                                                                                                                                        | `onboarding=false`                                            |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `requireConfig=required` | An onboarding PR will be created if no config file exists. If the onboarding PR is closed and there is no config file, then the repository is skipped.   | Repository is skipped unless a config file is added manually. |
+| `requireConfig=optional` | An onboarding PR will be created if no config file exists. If the onboarding PR is closed and there is no config file, the repository will be processed. | Repository is processed regardless of config file presence.   |
+| `requireConfig=ignored`  | No onboarding PR will be created and repo will be processed while ignoring any config file present.                                                      | Repository is processed, any config file is ignored.          |
 
 ## `s3Endpoint`
 
@@ -1665,13 +1684,159 @@ Secret names must start with an upper or lower case character and can have only 
 If enabled emoji shortcodes are replaced with their Unicode equivalents.
 For example: `:warning:` will be replaced with `⚠️`.
 
+## `urlReplacements`
+
+You can use `urlReplacements` to make Renovate fetch from a mirror, without any user configuration changes.
+
+For example, if your organization sends all traffic through `https://artifactory.example.com`, you can make Renovate fetch from Maven Central through it:
+
+```json {configType=global}
+{
+  "urlReplacements": [
+    {
+      "matchUrlPrefix": "https://repo.maven.apache.org/maven2/",
+      "replaceUrlPrefix": "https://artifactory.example.com/maven-public/"
+    },
+    {
+      "matchUrlPrefix": "https://repo1.maven.org/maven2/",
+      "replaceUrlPrefix": "https://artifactory.example.com/maven-public/"
+    }
+  ]
+}
+```
+
+Maven Central is available at both URLs, so each needs its own rule.
+
+!!! note
+  `urlReplacements` currently only supports the `maven` datasource, and lookups using the `maven` host type.
+  Requests of all other datasources, including `clojure`, `sbt-package` and `sbt-plugin`, keep their original URL.
+
+When applying `urlReplacements`, Renovate will:
+
+1. Replace the `matchUrlPrefix` at the start of a request URL with the `replaceUrlPrefix`
+1. Ignore rules whose prefixes do not meet the [`matchUrlPrefix`](#urlreplacementsmatchurlprefix) requirements, and log a warning for them
+1. Not chain rules, so a rewritten URL is never rewritten again
+   - The `replaceUrlPrefix` of a rule must not overlap any `matchUrlPrefix`, including the `matchUrlPrefix` of the same rule
+   - Two prefixes overlap when one starts with the other
+   - Renovate ignores such rules and logs a warning
+   - Config validation reports them as errors
+1. Apply the first matching rule, in the order of the `urlReplacements` array in your config
+   - Renovate does not sort the rules
+   - A rule whose `matchUrlPrefix` starts with the `matchUrlPrefix` of an earlier rule never applies, so put longer prefixes first
+   - Renovate ignores such rules and logs a warning
+   - Config validation warns about them
+
+`urlReplacements` applies to all repositories, and cannot be set in a [`repositories`](#repositories) object entry.
+
+The rewrite only applies to the HTTP requests Renovate makes itself, not to package manager commands.
+Renovate only rewrites `GET` and `HEAD` requests, and keeps the original URL for all other methods.
+
+Registry URLs and lookup results keep the original URL.
+Cached HTTP responses are stored under the mirror URL, so responses of the mirror and of the original host are never mixed up.
+Lookup results and not-found responses are cached separately for a mirror too, so Renovate instances with and without a mirror rule can share a package cache.
+
+Renovate applies only the host rules that match the mirror URL to a rewritten request.
+Host rules for the original URL do not apply to it, including credentials, `abortOnError`, `abortIgnoreStatusCodes`, timeouts and concurrency limits.
+Add a host rule for the mirror with the options you need, such as `timeout` or `concurrentRequestLimit`.
+Any host rule which matches the mirror URL applies, including rules with a broad `matchHost` domain and host rules from repository config.
+[`internalHostAccess`](#internalhostaccess) is also resolved for the mirror URL only.
+
+If the mirror is on an internal host, add a host rule to your global config which grants access to it with [`hostRules.allowInternal`](#hostrulesallowinternal), see also [`internalHostAccess`](#internalhostaccess):
+
+```json {configType=global}
+{
+  "hostRules": [
+    {
+      "hostType": "maven",
+      "matchHost": "https://artifactory.example.com/maven-public/",
+      "allowInternal": true
+    }
+  ]
+}
+```
+
+This rule permits only `maven` requests to URLs below that path.
+The rule must not carry credentials or headers, or Renovate skips the mirror.
+A rule which names only the host, like `artifactory.example.com`, permits every host type and every path on that host.
+
+### Mirror authentication
+
+The mirror must allow anonymous access, as Renovate does not support mirrors with credentials yet.
+Support for mirrors with credentials is tracked in [#48700](https://github.com/renovatebot/renovate/issues/48700).
+
+Renovate does not rewrite a request when:
+
+- the request itself has credentials
+- the host rule for the original URL has a `token`, a `password`, a client certificate or key, a certificate authority, or any `headers`
+- the host rule for the original URL has `enabled=false`
+- the host rule for the mirror URL has a `token`, a `password`, a client certificate or key, or any `headers`
+
+Renovate sends such requests to the original host, or rejects them when the original host is disabled, and logs this at debug level.
+So any host rule with credentials which matches the original URL or the mirror URL keeps the mirror from being used.
+Scope your credential host rules with `matchHost`.
+
+A host rule for the mirror URL with `enabled=false` does not keep the mirror from being used.
+Renovate rejects such rewritten requests, and does not fall back to the original host.
+
+!!! warning
+  `urlReplacements` is not a security or egress control.
+  Requests of other datasources, requests with credentials, URLs which do not match a `matchUrlPrefix`, and redirects to other hosts still go to the original or redirected host.
+  Repository config can also keep a request off the mirror, for example with a host rule with credentials for the original host, or with a registry URL which is spelled differently from the `matchUrlPrefix`.
+  If every request must go through the mirror, enforce this with egress rules on your network.
+
+### `urlReplacements.matchUrlPrefix`
+
+The URL prefix to replace, for example `https://repo.example.com/`.
+It must be an absolute `http://` or `https://` URL which:
+
+- ends with `/`, so the replacement cannot change the host
+- is already normalized, for example a lowercase host, no default port, and no `..` segments
+- has no username, password, query or fragment
+
+It can use [`secrets`](#secrets) and [`variables`](#variables), like `{{ variables.MAVEN_MIRROR }}`.
+Config validation skips such values, and Renovate ignores the rule with a warning when the applied value does not meet these requirements.
+
+### `urlReplacements.replaceUrlPrefix`
+
+The URL prefix to use instead of `matchUrlPrefix`.
+It has the same requirements as `matchUrlPrefix`, and one more:
+
+- it must not be an `http://` URL when `matchUrlPrefix` is an `https://` URL, so a rule cannot downgrade the connection
+
+Renovate ignores such a rule and logs a warning, and config validation reports an error.
+
+### Maven datasource specifics
+
+Renovate does not rewrite requests to `s3://` Maven registries, as it uses the AWS SDK for them.
+Renovate never rewrites requests to `artifactregistry:` Maven registries.
+
+A credential host rule without `matchHost`, for example one with only a `hostType` of `maven`, matches the original URL, so it keeps the mirror from being used.
+
+The `maven` datasource treats temporary errors of a Maven Central mirror, like rate limiting (HTTP 429) or server errors (HTTP 5xx), like those of Maven Central itself: it logs them as Maven Central errors and fails the lookup of that dependency.
+Renovate adds a lookup warning for the dependency and still updates the other dependencies of the repository, but in that run it leaves group branches unchanged and does not prune stale branches.
+Do not set `abortOnError` for a Maven mirror: the `maven` datasource turns the resulting errors into lookups without results, so Renovate can prune branches of updates it then no longer finds.
+
+The `maven` datasource caches not-found responses (HTTP 404) of a mirror for 15 minutes, while it caches those of the original host for 12 to 24 hours.
+A [`cacheTtlOverride`](#cachettloverride) which matches the `datasource-maven:metadata-not-found` or `datasource-maven:postprocess-reject` namespace replaces these times, for a mirror too.
+Proxies like Nexus or Artifactory also return HTTP 404 when their upstream is unavailable or rate limited, and keep that result in their own negative cache.
+Keep this cache of the mirror short too, for example "Not found cache TTL" in Nexus or "Missed Retrieval Cache Period" in Artifactory.
+
+A mirror caches metadata such as `maven-metadata.xml`, so new releases can show up later than on the original registry.
+Set the metadata cache time of the mirror to the delay you accept, for example "Maximum metadata age" in Nexus (24 hours by default) or "Metadata Retrieval Cache Period" in Artifactory.
+
+Maven release timestamps come from the `Last-Modified` header of the mirror, which depends on the upstream of the mirror.
+A proxy of `repo.maven.apache.org` keeps the dates of Maven Central, while a proxy of a re-hosted copy, like the Maven Central mirror of Google, reports the upload time of that copy, which is later.
+Timestamps can only be later than the real release, so [`minimumReleaseAge`](./configuration-options.md#minimumreleaseage) waits longer, never shorter.
+If the mirror sends no `Last-Modified` header, the releases have no timestamp.
+With a `minimumReleaseAge`, their updates then stay pending with the default [`minimumReleaseAgeBehaviour`](./configuration-options.md#minimumreleaseagebehaviour) `timestamp-required`, and skip the age check with `timestamp-optional`.
+
 ## `useCloudMetadataServices`
 
 Some cloud providers offer services to receive metadata about the current instance, for example [AWS Instance metadata](https://docs.aws.amazon.com/AWSEC2/latest/WindowsGuide/ec2-instance-metadata.html) or [GCP VM metadata](https://cloud.google.com/compute/docs/metadata/overview).
 You can control if Renovate should try to access these services with the `useCloudMetadataServices` config option.
 
 !!! note
-  This should only be set via an environment variable, as it is used before Renovate initialises its global configuration.
+  This should only be set via an environment variable, as it is used before Renovate initializes its global configuration.
 
 ## `userAgent`
 
@@ -1681,13 +1846,13 @@ Supports `{{renovateVersion}}` as a template variable for the current Renovate v
 ## `username`
 
 The only time where `username` is required is if using `username` + `password` credentials for the `bitbucket` platform.
-You don't need to configure `username` directly if you have already configured `token`.
-Renovate will use the token to discover its username on the platform, including if you're running Renovate as a GitHub App.
+You do not need to configure `username` directly if you have already configured `token`.
+Renovate will use the token to discover its username on the platform, including if you are running Renovate as a GitHub App.
 
 ## `variables`
 
 Variables may be configured by an administrator in `config.js`, which will then make them available for templating within repository configs.
-This config option behaves exactly like [secrets](#secrets), except that it won't be masked in the logs.
+This config option behaves exactly like [secrets](#secrets), except that it will not be masked in the logs.
 For example, to configure a `SOME_VARIABLE` to be accessible by all repositories:
 
 ```js
