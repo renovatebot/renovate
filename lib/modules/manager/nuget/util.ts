@@ -10,7 +10,7 @@ import {
 import { minimatch } from '../../../util/minimatch.ts';
 import { regEx } from '../../../util/regex.ts';
 import { nugetOrg } from '../../datasource/nuget/index.ts';
-import { GlobalJson } from './schema.ts';
+import { DotnetToolsJson, GlobalJson } from './schema.ts';
 import type { NugetPackageDependency, Registry } from './types.ts';
 
 export async function readFileAsXmlDocument(
@@ -260,4 +260,50 @@ export async function findGlobalJson(
     return null;
   }
   return result.data;
+}
+
+async function readDotnetToolsJson(
+  manifestPath: string,
+): Promise<DotnetToolsJson | null> {
+  const content = await readLocalFile(manifestPath, 'utf8');
+  if (!content) {
+    return null;
+  }
+
+  const result = DotnetToolsJson.safeParse(content);
+  if (!result.success) {
+    logger.debug(
+      { manifestPath, err: result.error },
+      'Failed to parse dotnet-tools.json',
+    );
+    return null;
+  }
+  return result.data;
+}
+
+/**
+ * Get the version of a tool from the closest `dotnet-tools.json` manifest which lists it.
+ * The search goes up the parent directories until a manifest with `isRoot: true`.
+ *
+ * https://github.com/dotnet/sdk/blob/main/src/Cli/dotnet/ToolManifest/ToolManifestFinder.cs
+ */
+export async function findDotnetToolVersion(
+  packageFile: string,
+  toolName: string,
+): Promise<string | null> {
+  const segments = packageFile.split('/');
+  while (segments.length) {
+    segments.pop();
+    for (const name of ['.config/dotnet-tools.json', 'dotnet-tools.json']) {
+      const manifest = await readDotnetToolsJson([...segments, name].join('/'));
+      const version = manifest?.tools[toolName]?.version;
+      if (version) {
+        return version;
+      }
+      if (manifest?.isRoot) {
+        return null;
+      }
+    }
+  }
+  return null;
 }

@@ -62,3 +62,17 @@ export const GlobalJson = Jsonc.pipe(
 );
 
 export type GlobalJson = z.infer<typeof GlobalJson>;
+
+/**
+ * The part of a `dotnet-tools.json` manifest which is needed to look up tool versions.
+ *
+ * https://learn.microsoft.com/en-us/dotnet/core/tools/local-tools-how-to-use
+ */
+export const DotnetToolsJson = Jsonc.pipe(
+  z.object({
+    isRoot: z.boolean().optional(),
+    tools: z.record(z.string(), z.object({ version: z.string() })),
+  }),
+);
+
+export type DotnetToolsJson = z.infer<typeof DotnetToolsJson>;
