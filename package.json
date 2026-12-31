@@ -200,7 +200,7 @@
     "clean-git-ref": "2.0.1",
     "commander": "15.1.0",
     "common-tags": "1.8.2",
-    "croner": "11.2.0",
+    "croner": "11.2.1",
     "cronstrue": "3.71.0",
     "deepmerge": "4.3.1",
     "dequal": "2.0.3",
