@@ -33,7 +33,6 @@ import { sanitize } from '../../../../util/sanitize.ts';
 import { compile } from '../../../../util/template/index.ts';
 import { uniq } from '../../../../util/uniq.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
-
 import { writeUpdatedFiles } from './artifacts.ts';
 
 export interface PostUpgradeCommandsExecutionResult {
