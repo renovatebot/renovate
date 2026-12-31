@@ -4,8 +4,8 @@ import { isString, isUndefined } from '@sindresorhus/is';
 import { GlobalConfig } from '../config/global.ts';
 import { parseUrl } from './url.ts';
 
-let s3Instance: S3Client | undefined;
-export async function getS3Client(
+let s3Instance: Promise<S3Client> | undefined;
+export function getS3Client(
   // Only needed if GlobalConfig is not initialized due to some error
   s3Endpoint?: string,
   s3PathStyle?: boolean,
@@ -16,11 +16,7 @@ export async function getS3Client(
     return newS3Client(s3Endpoint, s3PathStyle, credentials);
   }
 
-  if (s3Instance) {
-    return s3Instance;
-  }
-
-  s3Instance = await newS3Client(s3Endpoint, s3PathStyle);
+  s3Instance ??= newS3Client(s3Endpoint, s3PathStyle);
   return s3Instance;
 }
 

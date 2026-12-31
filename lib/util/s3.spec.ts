@@ -27,6 +27,15 @@ describe('util/s3', () => {
     expect(client1).toBe(client2);
   });
 
+  it('returns a singleton S3 client for concurrent first calls', async () => {
+    const s3 = await import('./s3.ts');
+    const [client1, client2] = await Promise.all([
+      s3.getS3Client(),
+      s3.getS3Client(),
+    ]);
+    expect(client1).toBe(client2);
+  });
+
   it('uses user-configured s3 values', async () => {
     const s3 = await import('./s3.ts');
     const globalConfig = await import('../config/global.ts');

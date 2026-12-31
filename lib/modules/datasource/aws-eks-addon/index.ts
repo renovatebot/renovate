@@ -13,7 +13,7 @@ export class AwsEKSAddonDataSource extends Datasource {
   static readonly id = 'aws-eks-addon';
 
   override readonly defaultVersioning = awsEksAddonVersioning.id;
-  private readonly clients: Record<string, EKSClient> = {};
+  private readonly clients: Record<string, Promise<EKSClient>> = {};
 
   constructor() {
     super(AwsEKSAddonDataSource.id);
@@ -78,33 +78,35 @@ export class AwsEKSAddonDataSource extends Datasource {
     );
   }
 
-  private async getClient({
-    region,
-    profile,
-  }: EksAddonsFilter): Promise<EKSClient> {
+  private getClient({ region, profile }: EksAddonsFilter): Promise<EKSClient> {
     const clientKey = `${region ?? 'default'}#${profile ?? 'default'}`;
-    if (!(clientKey in this.clients)) {
-      const { password, token, username } = hostRules.find({
-        hostType: AwsEKSAddonDataSource.id,
-      });
-      const { EKSClient } = await import('@aws-sdk/client-eks');
-      let credentials;
-      if (username && password) {
-        credentials = {
-          accessKeyId: username,
-          secretAccessKey: password,
-          sessionToken: token,
-        };
-      } else {
-        const { fromNodeProviderChain } =
-          await import('@aws-sdk/credential-providers');
-        credentials = fromNodeProviderChain(profile ? { profile } : undefined);
-      }
-      this.clients[clientKey] = new EKSClient({
-        ...(region && { region }),
-        credentials,
-      });
-    }
+    this.clients[clientKey] ??= this.createClient(region, profile);
     return this.clients[clientKey];
+  }
+
+  private async createClient(
+    region: string | undefined,
+    profile: string | undefined,
+  ): Promise<EKSClient> {
+    const { password, token, username } = hostRules.find({
+      hostType: AwsEKSAddonDataSource.id,
+    });
+    const { EKSClient } = await import('@aws-sdk/client-eks');
+    let credentials;
+    if (username && password) {
+      credentials = {
+        accessKeyId: username,
+        secretAccessKey: password,
+        sessionToken: token,
+      };
+    } else {
+      const { fromNodeProviderChain } =
+        await import('@aws-sdk/credential-providers');
+      credentials = fromNodeProviderChain(profile ? { profile } : undefined);
+    }
+    return new EKSClient({
+      ...(region && { region }),
+      credentials,
+    });
   }
 }
