@@ -1,5 +1,6 @@
 import { isTruthy } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
+import { execa } from 'execa';
 import fs from 'fs-extra';
 import { DateTime } from 'luxon';
 import type { PushResult, SimpleGit as SimpleGitApi } from 'simple-git';
@@ -25,7 +26,7 @@ import * as _conflictsCache from './conflicts-cache.ts';
 import * as git from './index.ts';
 import { setNoVerify } from './index.ts';
 import * as _modifiedCache from './modified-cache.ts';
-import type { FileChange } from './types.ts';
+import type { CommitFilesConfig, FileChange } from './types.ts';
 import * as _updateDateCache from './update-date-cache.ts';
 
 vi.mock('./conflicts-cache.ts');
@@ -64,13 +65,37 @@ const SimpleGit = simpleGit().constructor as {
   prototype: ReturnType<typeof simpleGit>;
 };
 
+async function configureGit(
+  repo: SimpleGitApi,
+  key: string,
+  value: string,
+): Promise<void> {
+  const gitDir = (await repo.revparse(['--absolute-git-dir'])).trim();
+
+  // simple-git delays completion of quiet commands, including config writes.
+  await execa('git', ['--git-dir', gitDir, 'config', '--local', key, value]);
+}
+
+/**
+ * Creates a local commit with `prepareCommit()` and pushes it with `pushPreparedCommit()`.
+ */
+async function commitAndPush(
+  commitConfig: CommitFilesConfig,
+): Promise<LongCommitSha | null> {
+  const commitResult = await git.prepareCommit(commitConfig);
+  if (!commitResult) {
+    return null;
+  }
+  return await git.pushPreparedCommit(commitConfig, commitResult);
+}
+
 // Avoids flakiness when cleaning up temp directories
 async function disableGitAutoMaintenance(
   repo: ReturnType<typeof simpleGit>,
 ): Promise<void> {
-  await repo.addConfig('gc.auto', '0');
-  await repo.addConfig('maintenance.auto', 'false');
-  await repo.addConfig('receive.autogc', 'false');
+  await configureGit(repo, 'gc.auto', '0');
+  await configureGit(repo, 'maintenance.auto', 'false');
+  await configureGit(repo, 'receive.autogc', 'false');
 }
 
 // `base` is the repository the describes below clone from. They run in file
@@ -88,10 +113,10 @@ describe('util/git/index', { timeout: 30000 }, () => {
     await repo.init();
     await disableGitAutoMaintenance(repo);
     defaultBranch = (await repo.raw('branch', '--show-current')).trim();
-    await repo.addConfig('user.email', 'Jest@example.com');
-    await repo.addConfig('user.name', 'Jest');
+    await configureGit(repo, 'user.email', 'Jest@example.com');
+    await configureGit(repo, 'user.name', 'Jest');
     await fs.writeFile(`${base.path}/past_file`, 'past');
-    await repo.addConfig('commit.gpgsign', 'false');
+    await configureGit(repo, 'commit.gpgsign', 'false');
     await repo.add(['past_file']);
     await repo.commit('past message');
 
@@ -122,13 +147,14 @@ describe('util/git/index', { timeout: 30000 }, () => {
     await repo.checkoutBranch('renovate/custom_author', defaultBranch);
     await fs.writeFile(`${base.path}/custom_file`, 'custom');
     await repo.add(['custom_file']);
-    await repo.addConfig('user.email', 'custom@example.com');
+    await configureGit(repo, 'user.email', 'custom@example.com');
     await repo.commit('custom message');
 
     await repo.checkoutBranch('renovate/custom_author_brackets', defaultBranch);
     await fs.writeFile(`${base.path}/custom_brackets_file`, 'custom');
     await repo.add(['custom_brackets_file']);
-    await repo.addConfig(
+    await configureGit(
+      repo,
       'user.email',
       '29139614+renovate[bot]@users.noreply.github.com',
     );
@@ -139,7 +165,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
     await fs.writeFile(`${base.path}/bin/nested`, 'nested');
     await fs.writeFile(`${base.path}/root`, 'root');
     await repo.add(['root', 'bin/nested']);
-    await repo.addConfig('user.email', 'custom@example.com');
+    await configureGit(repo, 'user.email', 'custom@example.com');
     await repo.commit('nested message');
 
     await repo.checkout(['-b', 'renovate/hidden-unicode', defaultBranch]);
@@ -161,16 +187,16 @@ describe('util/git/index', { timeout: 30000 }, () => {
       'renovate/branch_with_multiple_authors',
       defaultBranch,
     );
-    await repo.addConfig('user.email', 'author1@example.com');
+    await configureGit(repo, 'user.email', 'author1@example.com');
     await repo.commit('first commit', undefined, { '--allow-empty': null });
-    await repo.addConfig('user.email', 'author2@example.com');
+    await configureGit(repo, 'user.email', 'author2@example.com');
     await repo.commit('second commit', undefined, { '--allow-empty': null });
 
     await repo.checkoutBranch('renovate/deeply/nested', defaultBranch);
 
     // Renovate author, foreign committer (e.g. rebase/amend by someone else)
     await repo.checkoutBranch('renovate/different_committer', defaultBranch);
-    await repo.addConfig('user.email', 'Jest@example.com');
+    await configureGit(repo, 'user.email', 'Jest@example.com');
     await fs.writeFile(`${base.path}/committer_file`, 'test');
     await repo.add(['committer_file']);
     await repo
@@ -179,7 +205,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
 
     // Renovate author, GitHub platformCommit committer
     await repo.checkoutBranch('renovate/platform_commit', defaultBranch);
-    await repo.addConfig('user.email', 'Jest@example.com');
+    await configureGit(repo, 'user.email', 'Jest@example.com');
     await fs.writeFile(`${base.path}/platform_commit_file`, 'test');
     await repo.add(['platform_commit_file']);
     await repo
@@ -217,7 +243,10 @@ describe('util/git/index', { timeout: 30000 }, () => {
         const envSpy = vi.spyOn(SimpleGit.prototype, 'env');
 
         git.createSimpleGit({
-          authentication: { hostTypes: ['git-refs'] },
+          authentication: {
+            hostTypes: ['git-refs'],
+            url: 'https://git.example.com/repo.git',
+          },
         });
 
         expect(auth.getGitEnvironmentVariables).toHaveBeenCalledExactlyOnceWith(
@@ -227,6 +256,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
             GIT_CONFIG_VALUE_0: 'existing-value',
           }),
           ['git-refs'],
+          'https://git.example.com/repo.git',
         );
         expect(envSpy).toHaveBeenCalledWith(authenticatedEnv);
       });
@@ -266,6 +296,22 @@ describe('util/git/index', { timeout: 30000 }, () => {
           'some result',
         );
         expect(gitFunc).toHaveBeenCalledTimes(3);
+      });
+
+      it('retries the func call if git reports an SSL connection timeout', async () => {
+        vi.stubEnv('NODE_ENV', '');
+        const gitFunc = vi
+          .fn()
+          .mockImplementationOnce(() => {
+            throw new Error(
+              "fatal: unable to access 'https://github.com/foo/bar.git/': SSL connection timeout",
+            );
+          })
+          .mockImplementationOnce(() => 'some result');
+        await expect(git.gitRetry(() => gitFunc())).resolves.toBe(
+          'some result',
+        );
+        expect(gitFunc).toHaveBeenCalledTimes(2);
       });
 
       it('retries the func call up to retry count if ExternalHostError thrown', async () => {
@@ -334,7 +380,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
   // Read-only tests: one clone and one `initRepo()` for the whole describe.
   // The module config is reset before each test, so tests may set ignored
   // authors, but must not change the clone, its refs or the working tree
-  // (`commitFiles`, `checkoutBranch`, `initRepo`, local git config).
+  // (`prepareCommit`, `checkoutBranch`, `initRepo`, local git config).
   describe('shared clone', () => {
     let origin: tmp.DirectoryResult;
     let tmpDir: tmp.DirectoryResult;
@@ -345,7 +391,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
       const repo = simpleGit(origin.path);
       await repo.clone(base.path, '.', ['--bare']);
       await disableGitAutoMaintenance(repo);
-      await repo.addConfig('commit.gpgsign', 'false');
+      await configureGit(repo, 'commit.gpgsign', 'false');
       tmpDir = await tmp.dir({ unsafeCleanup: true });
       GlobalConfig.set({ localDir: tmpDir.path });
       await git.initRepo({ url: origin.path });
@@ -355,9 +401,9 @@ describe('util/git/index', { timeout: 30000 }, () => {
       setNoVerify([]);
       await git.syncGit();
       const local = simpleGit(tmpDir.path);
-      await local.addConfig('commit.gpgsign', 'false');
-      await local.addConfig('user.name', 'Jest');
-      await local.addConfig('user.email', 'Jest@example.com');
+      await configureGit(local, 'commit.gpgsign', 'false');
+      await configureGit(local, 'user.name', 'Jest');
+      await configureGit(local, 'user.email', 'Jest@example.com');
       await disableGitAutoMaintenance(local);
     });
 
@@ -870,13 +916,13 @@ describe('util/git/index', { timeout: 30000 }, () => {
       const repo = simpleGit(origin.path);
       await repo.clone(base.path, '.', ['--bare']);
       await disableGitAutoMaintenance(repo);
-      await repo.addConfig('commit.gpgsign', 'false');
+      await configureGit(repo, 'commit.gpgsign', 'false');
       tmpDir = await tmp.dir({ unsafeCleanup: true });
       GlobalConfig.set({ localDir: tmpDir.path });
       await git.initRepo({ url: origin.path });
       await git.syncGit();
       const local = simpleGit(tmpDir.path);
-      await local.addConfig('commit.gpgsign', 'false');
+      await configureGit(local, 'commit.gpgsign', 'false');
       await disableGitAutoMaintenance(local);
     });
 
@@ -892,8 +938,8 @@ describe('util/git/index', { timeout: 30000 }, () => {
       // `syncGit()` leaves local git config alone, and `writeGitAuthor()` may
       // have changed the author in the previous test
       const local = simpleGit(tmpDir.path);
-      await local.addConfig('user.name', 'Jest');
-      await local.addConfig('user.email', 'Jest@example.com');
+      await configureGit(local, 'user.name', 'Jest');
+      await configureGit(local, 'user.email', 'Jest@example.com');
       behindBaseCache.getCachedBehindBaseResult.mockReturnValue(null);
       updateDateCache.getCachedUpdateDateResult.mockReturnValue(null);
     });
@@ -1002,6 +1048,35 @@ describe('util/git/index', { timeout: 30000 }, () => {
         expect(pushSpy).not.toHaveBeenCalled();
       });
 
+      it('should merge a local branch without fetching from origin', async () => {
+        await git.prepareCommit({
+          branchName: 'renovate/unpushed_branch',
+          message: 'unpushed commit',
+          files: [
+            { type: 'addition', path: 'unpushed_file', contents: 'local' },
+          ],
+        });
+        // Reset working tree back to default branch so the file is not present yet
+        const local = simpleGit(tmpDir.path);
+        await local.checkout(defaultBranch);
+
+        await expect(
+          fs.pathExists(`${tmpDir.path}/unpushed_file`),
+        ).resolves.toBeFalse();
+        const fetchSpy = vi.spyOn(SimpleGit.prototype, 'fetch');
+        const pushSpy = vi.spyOn(SimpleGit.prototype, 'push');
+
+        await git.mergeToLocal('renovate/unpushed_branch', {
+          localBranch: true,
+        });
+
+        await expect(
+          fs.pathExists(`${tmpDir.path}/unpushed_file`),
+        ).resolves.toBeTrue();
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(pushSpy).not.toHaveBeenCalled();
+      });
+
       it('should throw', async () => {
         await expect(git.mergeToLocal('not_found')).rejects.toThrow(
           "fatal: couldn't find remote ref not_found",
@@ -1095,8 +1170,8 @@ describe('util/git/index', { timeout: 30000 }, () => {
     describe('diffCommitTree', () => {
       it('returns renames as deletion and addition entries', async () => {
         const repo = simpleGit(tmpDir.path);
-        await repo.addConfig('user.email', 'Jest@example.com');
-        await repo.addConfig('user.name', 'Jest');
+        await configureGit(repo, 'user.email', 'Jest@example.com');
+        await configureGit(repo, 'user.name', 'Jest');
         const parentCommit = git.getBranchCommit(defaultBranch)!;
 
         await repo.raw(['mv', 'master_file', 'renamed_master_file']);
@@ -1171,7 +1246,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
       const repo = simpleGit(origin.path);
       await repo.clone(base.path, '.', ['--bare']);
       await disableGitAutoMaintenance(repo);
-      await repo.addConfig('commit.gpgsign', 'false');
+      await configureGit(repo, 'commit.gpgsign', 'false');
       tmpDir = await tmp.dir({ unsafeCleanup: true });
       GlobalConfig.set({ localDir: tmpDir.path });
       await git.initRepo({
@@ -1184,9 +1259,9 @@ describe('util/git/index', { timeout: 30000 }, () => {
       await git.syncGit();
       // override some local git settings for better testing
       const local = simpleGit(tmpDir.path);
-      await local.addConfig('commit.gpgsign', 'false');
-      await local.addConfig('user.name', 'Jest');
-      await local.addConfig('user.email', 'Jest@example.com');
+      await configureGit(local, 'commit.gpgsign', 'false');
+      await configureGit(local, 'user.name', 'Jest');
+      await configureGit(local, 'user.email', 'Jest@example.com');
       await disableGitAutoMaintenance(local);
       behindBaseCache.getCachedBehindBaseResult.mockReturnValue(null);
       updateDateCache.getCachedUpdateDateResult.mockReturnValue(null);
@@ -1213,9 +1288,9 @@ describe('util/git/index', { timeout: 30000 }, () => {
           const submodule = simpleGit(submoduleBasePath);
           await submodule.init();
           await disableGitAutoMaintenance(submodule);
-          await submodule.addConfig('user.email', 'Jest@example.com');
-          await submodule.addConfig('user.name', 'Jest');
-          await submodule.addConfig('commit.gpgsign', 'false');
+          await configureGit(submodule, 'user.email', 'Jest@example.com');
+          await configureGit(submodule, 'user.name', 'Jest');
+          await configureGit(submodule, 'commit.gpgsign', 'false');
 
           await fs.writeFile(`${submoduleBasePath}/init_file`, 'init');
           await submodule.add('init_file');
@@ -1302,7 +1377,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
         // causing the branches to diverge
         const local = simpleGit(tmpDir.path);
         await local.checkout(defaultBranch);
-        await local.addConfig('user.email', 'other-dev@example.com');
+        await configureGit(local, 'user.email', 'other-dev@example.com');
         await fs.writeFile(`${tmpDir.path}/diverge_file`, 'diverge');
         await local.add(['diverge_file']);
         await local.commit('diverge commit');
@@ -1324,7 +1399,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
       it('should return null and log error when git show fails', async () => {
         // Create a valid branch first
         const branchName = 'renovate/test_error_branch';
-        await git.commitFiles({
+        await commitAndPush({
           branchName,
           files: [
             {
@@ -1355,7 +1430,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
       it('works if running with a Repo Cache', async () => {
         // Create a branch with a commit so it exists in the remote
         const branchName = 'renovate/cache-test-branch';
-        await git.commitFiles({
+        await commitAndPush({
           branchName,
           files: [
             {
@@ -1395,7 +1470,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           path: 'some-new-file',
           contents: 'some new-contents',
         };
-        await git.commitFiles({
+        await commitAndPush({
           branchName: 'renovate/branch_with_changes',
           files: [
             file,
@@ -1417,7 +1492,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           path: 'some-new-file',
           contents: 'some new-contents',
         };
-        const sha = await git.commitFiles({
+        const sha = await commitAndPush({
           branchName: 'renovate/branch_with_changes',
           files: [
             file,
@@ -1476,17 +1551,73 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
     });
 
-    describe('commitFiles({branchName, files, message})', () => {
-      it('creates file', async () => {
+    describe('prepareCommit() and pushPreparedCommit()', () => {
+      it('pushes a prepared commit and records it as the branch commit', async () => {
+        const commitConfig = {
+          branchName: 'renovate/prepared_branch',
+          files: [
+            {
+              type: 'addition',
+              path: 'some-prepared-file',
+              contents: 'some new-contents',
+            },
+          ],
+          message: 'Create something',
+        } satisfies CommitFilesConfig;
+        const commitResult = await git.prepareCommit(commitConfig);
+        expect(commitResult).not.toBeNull();
+
+        const commitSha = await git.pushPreparedCommit(
+          commitConfig,
+          commitResult!,
+        );
+
+        expect(commitSha).toBe(commitResult!.commitSha);
+        expect(git.getBranchCommit('renovate/prepared_branch')).toBe(commitSha);
+        const remoteSha = await simpleGit(origin.path).revparse([
+          'renovate/prepared_branch',
+        ]);
+        expect(remoteSha.trim()).toBe(commitSha);
+      });
+
+      it('returns null if a prepared commit cannot be pushed', async () => {
+        const commitConfig = {
+          branchName: 'renovate/unpushed_branch',
+          files: [
+            {
+              type: 'addition',
+              path: 'some-unpushed-file',
+              contents: 'some new-contents',
+            },
+          ],
+          message: 'Create something',
+        } satisfies CommitFilesConfig;
+        const commitResult = await git.prepareCommit(commitConfig);
+        expect(commitResult).not.toBeNull();
+        vi.spyOn(SimpleGit.prototype, 'push').mockRejectedValueOnce(
+          new Error('remote: error: cannot lock ref'),
+        );
+
+        const commitSha = await git.pushPreparedCommit(
+          commitConfig,
+          commitResult!,
+        );
+
+        expect(commitSha).toBeNull();
+        expect(git.getBranchCommit('renovate/unpushed_branch')).toBeNull();
+      });
+
+      it('skips the diff check when force is set', async () => {
         const file: FileChange = {
           type: 'addition',
-          path: 'some-new-file',
+          path: 'some-forced-file',
           contents: 'some new-contents',
         };
-        const commit = await git.commitFiles({
+        const commit = await git.prepareCommit({
           branchName: 'renovate/past_branch',
           files: [file],
           message: 'Create something',
+          force: true,
         });
         expect(commit).not.toBeNull();
       });
@@ -1498,7 +1629,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           contents: 'past_file',
           isSymlink: true,
         };
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/future_branch',
           files: [file],
           message: 'Create a link',
@@ -1522,7 +1653,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           contents: 'some new-contents',
         };
 
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/branch_with_trailers',
           files: [file],
           message: ['Update something', 'Some commit body'],
@@ -1555,7 +1686,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           contents: 'some new-contents',
         };
 
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/branch_with_string_message_trailers',
           files: [file],
           message: 'Update something',
@@ -1580,7 +1711,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           type: 'deletion',
           path: 'file_to_delete',
         };
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/something',
           files: [file],
           message: 'Delete something',
@@ -1601,7 +1732,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
             contents: 'other updated content',
           },
         ];
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/something',
           files,
           message: 'Update something',
@@ -1628,7 +1759,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           files,
           message: 'Update something',
         };
-        const commitSha = await git.commitFiles(commitConfig);
+        const commitSha = await commitAndPush(commitConfig);
         const remoteSha = await git.fetchBranch(commitConfig.branchName);
         expect(commitSha).toEqual(remoteSha);
       });
@@ -1641,7 +1772,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
             contents: 'some content',
           },
         ];
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/something',
           files,
           message: 'Update something',
@@ -1657,7 +1788,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
             contents: 'future',
           },
         ];
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/future_branch',
           files,
           message: 'No change update',
@@ -1677,7 +1808,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           },
         ];
 
-        await git.commitFiles({
+        await commitAndPush({
           branchName: 'renovate/something',
           files,
           message: 'Pass no-verify',
@@ -1708,7 +1839,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
         ];
         setNoVerify(['commit']);
 
-        await git.commitFiles({
+        await commitAndPush({
           branchName: 'renovate/something',
           files,
           message: 'Pass no-verify',
@@ -1739,7 +1870,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
         ];
         setNoVerify(['push']);
 
-        await git.commitFiles({
+        await commitAndPush({
           branchName: 'renovate/something',
           files,
           message: 'Pass no-verify',
@@ -1764,7 +1895,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
           contents: 'some new-contents',
           isExecutable: true,
         };
-        const commit = await git.commitFiles({
+        const commit = await commitAndPush({
           branchName: 'renovate/past_branch',
           files: [file],
           message: 'Create something',
@@ -1877,6 +2008,19 @@ describe('util/git/index', { timeout: 30000 }, () => {
           'past message',
         ]);
         expect(msg).toContain('past message2');
+      });
+
+      it('should keep a given currentBranch when fetching an existing checkout', async () => {
+        await git.initRepo({
+          url: origin.path,
+          currentBranch: defaultBranch,
+        });
+
+        await expect(git.syncGit()).resolves.toBeUndefined();
+        await expect(git.getCommitMessages()).resolves.toEqual([
+          'master message',
+          'past message',
+        ]);
       });
 
       it('should set branch prefix', async () => {
@@ -2222,7 +2366,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
 
     describe('syncGit()', () => {
       it('should clone a specified base branch', async () => {
-        tmpDir = await tmp.dir({ unsafeCleanup: true });
+        await fs.emptyDir(tmpDir.path);
         GlobalConfig.set({
           baseBranchPatterns: ['develop'],
           localDir: tmpDir.path,
@@ -2240,15 +2384,15 @@ describe('util/git/index', { timeout: 30000 }, () => {
       });
 
       it('should set core.hooksPath when RENOVATE_X_CLEAR_HOOKS is set', async () => {
-        // set up our repo again, so we can initialise it with `RENOVATE_X_CLEAR_HOOKS`
-        tmpDir = await tmp.dir({ unsafeCleanup: true });
+        // set up our repo again, so we can initialize it with `RENOVATE_X_CLEAR_HOOKS`
+        await fs.emptyDir(tmpDir.path);
         GlobalConfig.set({ localDir: tmpDir.path });
         vi.stubEnv('RENOVATE_X_CLEAR_HOOKS', 'true');
         await git.initRepo({
           url: origin.path,
         });
 
-        // initialise the repo
+        // initialize the repo
         await git.syncGit();
         // then hit the RENOVATE_X_CLEAR_HOOKS code path
         await git.syncGit();
@@ -2442,10 +2586,10 @@ describe('util/git/index', { timeout: 30000 }, () => {
         const defaultUpsBranch = (
           await upstream.raw('branch', '--show-current')
         ).trim();
-        await upstream.addConfig('user.email', 'other@example.com');
-        await upstream.addConfig('user.name', 'Other');
+        await configureGit(upstream, 'user.email', 'other@example.com');
+        await configureGit(upstream, 'user.name', 'Other');
         await fs.writeFile(`${upstreamBase.path}/past_file`, 'past');
-        await upstream.addConfig('commit.gpgsign', 'false');
+        await configureGit(upstream, 'commit.gpgsign', 'false');
         await upstream.add(['past_file']);
         await upstream.commit('past message');
         await upstream.raw(['checkout', '-B', defaultUpsBranch]);
@@ -2456,7 +2600,7 @@ describe('util/git/index', { timeout: 30000 }, () => {
         const upstreamRepo = simpleGit(upstreamOrigin.path);
         await upstreamRepo.clone(upstreamBase.path, '.', ['--bare']);
         await disableGitAutoMaintenance(upstreamRepo);
-        await upstreamRepo.addConfig('commit.gpgsign', 'false');
+        await configureGit(upstreamRepo, 'commit.gpgsign', 'false');
       });
 
       afterAll(async () => {
@@ -2793,6 +2937,100 @@ describe('util/git/index', { timeout: 30000 }, () => {
         await expect(
           git.isBranchModified('renovate/virtual-test', defaultBranch),
         ).resolves.toBeFalse();
+      });
+    });
+  });
+
+  describe('SHA-256 repository', () => {
+    const sha256Regex = /^[0-9a-f]{64}$/;
+    let origin: tmp.DirectoryResult;
+    let tmpDir: tmp.DirectoryResult;
+
+    beforeAll(async () => {
+      origin = await tmp.dir({ unsafeCleanup: true });
+      const repo = simpleGit(origin.path);
+      await repo.init(['--object-format=sha256', '--initial-branch=main']);
+      await disableGitAutoMaintenance(repo);
+      await configureGit(repo, 'user.email', 'Jest@example.com');
+      await configureGit(repo, 'user.name', 'Jest');
+      await configureGit(repo, 'commit.gpgsign', 'false');
+      await fs.writeFile(
+        `${origin.path}/compose.yaml`,
+        'image: busybox:1.37.0',
+      );
+      await fs.writeFile(`${origin.path}/old_name`, 'renamed');
+      await fs.writeFile(`${origin.path}/file_to_delete`, 'bye');
+      await repo.add(['.']);
+      await repo.commit('base');
+
+      tmpDir = await tmp.dir({ unsafeCleanup: true });
+      GlobalConfig.set({ localDir: tmpDir.path });
+      await git.initRepo({ url: origin.path });
+      git.setUserRepoConfig({ branchPrefix: 'renovate/' });
+      git.setGitAuthor('Jest <Jest@example.com>');
+      await git.syncGit();
+      const local = simpleGit(tmpDir.path);
+      await configureGit(local, 'commit.gpgsign', 'false');
+      await disableGitAutoMaintenance(local);
+    });
+
+    afterAll(async () => {
+      await tmpDir?.cleanup();
+      await origin?.cleanup();
+    });
+
+    it('returns the full tree SHA and changed files of a prepared commit', async () => {
+      const commitResult = await git.prepareCommit({
+        branchName: 'renovate/sha256',
+        message: 'update busybox',
+        files: [
+          {
+            type: 'addition',
+            path: 'compose.yaml',
+            contents: 'image: busybox:1.38.0',
+          },
+          { type: 'addition', path: 'new_name', contents: 'renamed' },
+          { type: 'deletion', path: 'old_name' },
+          { type: 'deletion', path: 'file_to_delete' },
+        ],
+      });
+      const { parentCommitSha, commitSha } = commitResult!;
+      expect(parentCommitSha).toMatch(sha256Regex);
+      expect(commitSha).toMatch(sha256Regex);
+
+      const local = simpleGit(tmpDir.path);
+      const expectedTreeSha = await local.revparse([
+        `${parentCommitSha}^{tree}`,
+      ]);
+      await expect(git.getCommitTreeSha(parentCommitSha)).resolves.toBe(
+        expectedTreeSha,
+      );
+
+      const diff = await git.diffCommitTree(parentCommitSha, commitSha);
+      expect(diff).toHaveLength(4);
+      expect(diff).toContainEqual({
+        path: 'compose.yaml',
+        mode: '100644',
+        type: 'blob',
+        sha: expect.stringMatching(sha256Regex),
+      });
+      expect(diff).toContainEqual({
+        path: 'file_to_delete',
+        mode: '100644',
+        type: 'blob',
+        sha: null,
+      });
+      expect(diff).toContainEqual({
+        path: 'old_name',
+        mode: '100644',
+        type: 'blob',
+        sha: null,
+      });
+      expect(diff).toContainEqual({
+        path: 'new_name',
+        mode: '100644',
+        type: 'blob',
+        sha: expect.stringMatching(sha256Regex),
       });
     });
   });

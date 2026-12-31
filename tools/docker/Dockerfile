@@ -1,31 +1,31 @@
-# syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 ARG BASE_IMAGE_TYPE=slim
 
 # --------------------------------------
 # slim image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.132.1@sha256:a3569fe36db1d6568982eb4306ae3d5e42b9ac7e833a2bdc18a49d42dc0e1e7a AS slim-base
+FROM ghcr.io/renovatebot/base-image:14.27.6@sha256:36abb10765ab6d5bb59d8b3fe3b6a7b7fdd49824cfccd51fdd11d176dbb7ddd0 AS slim-base
 
 # --------------------------------------
 # full image
 # --------------------------------------
-FROM ghcr.io/renovatebot/base-image:13.132.1-full@sha256:00572f953f572fb5c703087ad8e7f730c998a3f5467addaf87bb8a5ed7838aac AS full-base
+FROM ghcr.io/renovatebot/base-image:14.27.6-full@sha256:d11f2bfb32cddf33003c50f819faa13395330d33e479e47e5edcd42d4509b9a5 AS full-base
 
 ENV RENOVATE_BINARY_SOURCE=global
 
 # --------------------------------------
 # build image
 # --------------------------------------
-FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:13.132.1@sha256:a3569fe36db1d6568982eb4306ae3d5e42b9ac7e833a2bdc18a49d42dc0e1e7a AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/renovatebot/base-image:14.27.6@sha256:36abb10765ab6d5bb59d8b3fe3b6a7b7fdd49824cfccd51fdd11d176dbb7ddd0 AS build
 
 # We want a specific node version here
 # renovate: datasource=github-releases packageName=containerbase/node-prebuild versioning=node
-RUN install-tool node 24.22.0
+RUN install-tool node 26.15.1
 
 # corepack is too buggy 😞
 # renovate: datasource=npm
-RUN install-tool pnpm 11.28.5
+RUN install-tool pnpm 11.29.1
 
 WORKDIR /usr/local/renovate
 
@@ -49,6 +49,7 @@ RUN set -ex; \
   curl -fsSL "https://github.com/containerbase/node-prebuild/releases/download/${ver}/node-${ver}-${ARCH}.tar.xz" -o ${temp_dir}/node.tar.xz; \
   bsdtar --strip 1 -C ${temp_dir} -xf ${temp_dir}/node.tar.xz; \
   cp ${temp_dir}/bin/node ./node; \
+  chmod 0111 ./node; \
   true
 
 # prepare pnpm env
