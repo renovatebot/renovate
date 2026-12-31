@@ -21,6 +21,7 @@ MSBuild SDK dependencies are also extracted from:
 .NET Core projects are supported by default.
 
 Renovate extracts literal versions from the MSBuild `RuntimeFrameworkVersion` property as `dotnet-runtime` dependencies.
+When Renovate resolves a NuGet package version from that property, it skips the separate runtime dependency for that property.
 It looks up runtime releases separately from the SDK version in `global.json`.
 
 For Renovate to work with .NET Framework projects, you need to update these files so they match the new SDK-style format:

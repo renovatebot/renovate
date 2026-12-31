@@ -47,11 +47,15 @@ const propertyGroupContainers = new Set([
 function extractRuntimeVersions(
   element: XmlElement,
   deps: PackageDependency[],
+  packageVersions: ReadonlySet<XmlElement>,
 ): void {
   for (const child of element.children.filter(isXmlElement)) {
     if (child.name === 'PropertyGroup') {
       for (const property of child.children.filter(isXmlElement)) {
-        if (property.name.toLowerCase() !== 'runtimeframeworkversion') {
+        if (
+          property.name.toLowerCase() !== 'runtimeframeworkversion' ||
+          packageVersions.has(property)
+        ) {
           continue;
         }
         // The runtime host reads this value verbatim, including whitespace.
@@ -71,14 +75,17 @@ function extractRuntimeVersions(
         }
       }
     } else if (propertyGroupContainers.has(child.name)) {
-      extractRuntimeVersions(child, deps);
+      extractRuntimeVersions(child, deps, packageVersions);
     }
   }
 }
 
-function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
+function extractDepsFromXml(
+  xmlNode: XmlDocument,
+  packageVersions: Set<XmlElement>,
+): NugetPackageDependency[] {
   const results: NugetPackageDependency[] = [];
-  const vars = new Map<string, string>();
+  const vars = new Map<string, XmlElement>();
   const todo: XmlElement[] = [xmlNode];
   while (todo.length) {
     const child = todo.pop()!;
@@ -121,9 +128,10 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
         ?.trim()
         ?.replace(regEx(/^\$\((?<key>\w+)\)$/), (match, key) => {
           sharedVariableName = key;
-          const val = vars.get(key);
-          if (val) {
-            return val;
+          const property = vars.get(key);
+          if (property?.val) {
+            packageVersions.add(property);
+            return property.val;
           }
           return match;
         });
@@ -181,9 +189,9 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
         if (propertyGroup) {
           for (const propChild of propertyGroup.children) {
             if (isXmlElement(propChild)) {
-              const { name, val } = propChild;
+              const { name } = propChild;
               if (!['Version', 'TargetFramework'].includes(name)) {
-                vars.set(name, val);
+                vars.set(name, propChild);
               }
             }
           }
@@ -267,11 +275,13 @@ export async function extractPackageFile(
   let packageFileVersion: string | undefined;
   try {
     const parsedXml = new XmlDocument(content);
-    deps = extractDepsFromXml(parsedXml).map((dep) =>
+    // A package and the runtime must not both update the same property.
+    const packageVersions = new Set<XmlElement>();
+    deps = extractDepsFromXml(parsedXml, packageVersions).map((dep) =>
       applyRegistries(dep, registries),
     );
     if (parsedXml.name === 'Project') {
-      extractRuntimeVersions(parsedXml, deps);
+      extractRuntimeVersions(parsedXml, deps, packageVersions);
     }
     packageFileVersion = findVersion(parsedXml)?.val;
   } catch (err) {

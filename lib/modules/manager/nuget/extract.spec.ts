@@ -119,6 +119,50 @@ describe('modules/manager/nuget/extract', () => {
       );
     });
 
+    it('leaves a shared runtime property to the package that uses it', async () => {
+      const content = codeBlock`
+        <Project>
+          <PropertyGroup>
+            <RuntimeFrameworkVersion>8.0.14</RuntimeFrameworkVersion>
+          </PropertyGroup>
+          <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
+            <RuntimeFrameworkVersion>9.0.3</RuntimeFrameworkVersion>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="Example" Version="$(RuntimeFrameworkVersion)" />
+          </ItemGroup>
+        </Project>
+      `;
+      const res = await extractPackageFile(content, 'app.csproj', config);
+      expect(res?.deps).toMatchObject([
+        {
+          depName: 'Example',
+          sharedVariableName: 'RuntimeFrameworkVersion',
+          currentValue: '8.0.14',
+        },
+        { depName: 'dotnet-runtime', currentValue: '9.0.3' },
+      ]);
+    });
+
+    it('keeps an independent runtime property with the same version', async () => {
+      const content = codeBlock`
+        <Project>
+          <PropertyGroup>
+            <RuntimeFrameworkVersion>8.0.14</RuntimeFrameworkVersion>
+            <ExampleVersion>8.0.14</ExampleVersion>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="Example" Version="$(ExampleVersion)" />
+          </ItemGroup>
+        </Project>
+      `;
+      const res = await extractPackageFile(content, 'app.csproj', config);
+      expect(res?.deps).toMatchObject([
+        { depName: 'Example', sharedVariableName: 'ExampleVersion' },
+        { depName: 'dotnet-runtime', currentValue: '8.0.14' },
+      ]);
+    });
+
     it.each([' 8.0.14 ', '8.0.14\n', 'v8.0.14', '8.0', '8.0.14.1'])(
       'ignores a version that the runtime host cannot load: %j',
       async (value) => {
