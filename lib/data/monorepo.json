@@ -743,6 +743,7 @@
     ],
     "slack-net": "https://github.com/soxtoby/SlackNet",
     "slf4j": "https://github.com/qos-ch/slf4j",
+    "slidev": "https://github.com/slidevjs/slidev",
     "slim-message-bus": "https://github.com/zarusz/SlimMessageBus",
     "spectre-console": "https://github.com/spectreconsole/spectre.console",
     "spectre-console-cli": "https://github.com/spectreconsole/spectre.console.cli",
