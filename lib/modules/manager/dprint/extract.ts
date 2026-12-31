@@ -1,5 +1,6 @@
 import { isNonEmptyArray } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
 import { NpmDatasource } from '../../datasource/npm/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
@@ -23,7 +24,7 @@ export function extractPackageFile(
 
   const deps: PackageDependency[] = [];
 
-  for (const plugin of config.data.plugins ?? []) {
+  for (const plugin of coerceArray(config.data.plugins)) {
     if (!plugin.startsWith('npm:')) {
       // URL-based plugins are not supported
       continue;
