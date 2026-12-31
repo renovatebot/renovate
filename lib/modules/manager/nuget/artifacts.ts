@@ -3,12 +3,12 @@ import { quote } from 'shlex';
 import upath from 'upath';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
   ensureDir,
   getLocalFiles,
-  getSiblingFileName,
   outputCacheFile,
   privateCacheDir,
   writeLocalFile,
@@ -21,7 +21,13 @@ import type {
   UpdateArtifactsResult,
   Upgrade,
 } from '../types.ts';
+import {
+  artifactErrorResult,
+  fileAddition,
+  resolveToolConstraint,
+} from '../util.ts';
 import { createNuGetConfigXml } from './config-formatter.ts';
+import { getLockFileName } from './lock-file.ts';
 import {
   DIRECTORY_BUILD_PROPS,
   GLOBAL_JSON,
@@ -47,7 +53,7 @@ async function createCachedNuGetConfigFile(
   const updatedDepsRegistries: Registry[] = Array.from(
     new Set(
       updatedDeps
-        .flatMap((dep) => dep.registryUrls ?? [])
+        .flatMap((dep) => coerceArray(dep.registryUrls))
         .filter(isNonEmptyString),
     ),
     (url) => ({ url }),
@@ -78,9 +84,11 @@ async function runDotnetRestore(
     updatedDeps,
   );
 
-  const dotnetVersion =
-    config.constraints?.dotnet ??
-    (await findGlobalJson(packageFileName))?.sdk?.version;
+  const dotnetVersion = await resolveToolConstraint(
+    config,
+    'dotnet',
+    async () => (await findGlobalJson(packageFileName))?.sdk?.version,
+  );
   const execOptions: ExecOptions = {
     docker: {},
     extraEnv: {
@@ -157,9 +165,9 @@ export async function updateArtifacts({
     `Found ${packageFiles.length} dependent package files`,
   );
 
-  const lockFileNames = deps.map((f) =>
-    getSiblingFileName(f.name, 'packages.lock.json'),
-  );
+  const lockFileNames = [
+    ...new Set(await Promise.all(deps.map((f) => getLockFileName(f.name)))),
+  ];
 
   const existingLockFileContentMap = await getFiles(lockFileNames);
 
@@ -196,13 +204,9 @@ export async function updateArtifacts({
       ) {
         logger.trace(`Lock file ${lockFileName} is unchanged`);
       } else if (newLockFileContentMap[lockFileName]) {
-        retArray.push({
-          file: {
-            type: 'addition',
-            path: lockFileName,
-            contents: newLockFileContentMap[lockFileName],
-          },
-        });
+        retArray.push(
+          fileAddition(lockFileName, newLockFileContentMap[lockFileName]),
+        );
       }
       // TODO: else should we return an artifact error if new content is missing?
     }
@@ -213,14 +217,6 @@ export async function updateArtifacts({
       throw err;
     }
     logger.debug({ err }, 'Failed to generate lock file');
-    return [
-      {
-        artifactError: {
-          fileName: lockFileNames.join(', '),
-          // error is written to stdout
-          stderr: err.stdout ?? err.message,
-        },
-      },
-    ];
+    return artifactErrorResult(lockFileNames.join(', '), err);
   }
 }

@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { hostRules } from '~test/host-rules.ts';
 import { partial } from '~test/util.ts';
 import { CONFIG_GIT_URL_UNAVAILABLE } from '../../../constants/error-messages.ts';
@@ -5,7 +6,6 @@ import type { BranchStatus } from '../../../types/index.ts';
 import { setBaseUrl } from '../../../util/http/gerrit.ts';
 import { hashBody } from '../pr-body.ts';
 import type {
-  GerritAccountInfo,
   GerritChange,
   GerritChangeMessageInfo,
   GerritLabelTypeInfo,
@@ -37,7 +37,23 @@ describe('modules/platform/gerrit/utils', () => {
           undefined,
           'abc',
         );
-        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web%2Fapps');
+        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web/apps');
+      });
+
+      it('preserves slashes for deeply nested repository paths', () => {
+        hostRules.add({
+          username: 'abc',
+          password: '123',
+        });
+        const repoUrl = utils.getGerritRepoUrl(
+          'group/subgroup/my-repo',
+          baseUrl,
+          undefined,
+          'abc',
+        );
+        expect(repoUrl).toBe(
+          'https://abc:123@gerrit.example.com/a/group/subgroup/my-repo',
+        );
       });
 
       it('create a git url without username/password', () => {
@@ -64,7 +80,7 @@ describe('modules/platform/gerrit/utils', () => {
           'default',
           'abc',
         );
-        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web%2Fapps');
+        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web/apps');
       });
     });
     describe('endpoint gitUrl', () => {
@@ -79,7 +95,7 @@ describe('modules/platform/gerrit/utils', () => {
           'endpoint',
           'abc',
         );
-        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web%2Fapps');
+        expect(repoUrl).toBe('https://abc:123@gerrit.example.com/a/web/apps');
       });
     });
     describe('ssh gitUrl', () => {
@@ -157,6 +173,25 @@ describe('modules/platform/gerrit/utils', () => {
     );
   });
 
+  describe('prStateMatchesFilter()', () => {
+    it.each([
+      ['open', undefined, true],
+      ['open', 'all', true],
+      ['closed', 'all', true],
+      ['closed', '!open', true],
+      ['merged', '!open', true],
+      ['open', '!open', false],
+      ['open', 'open', true],
+      ['closed', 'open', false],
+      ['open', 'closed', false],
+    ])(
+      'prStateMatchesFilter(%p, %p) -> %p',
+      (prState: string, findState: any, expected: boolean) => {
+        expect(utils.prStateMatchesFilter(prState, findState)).toBe(expected);
+      },
+    );
+  });
+
   describe('mapGerritChangeStateToPrState()', () => {
     it.each([
       ['NEW', 'open'],
@@ -178,9 +213,11 @@ describe('modules/platform/gerrit/utils', () => {
         branch: 'main',
         subject: 'Fix for',
         created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:40:00.000000000',
         hashtags: ['hashtag1', 'hashtag2'],
+        owner: { _account_id: 1, username: 'renovate' },
         reviewers: {
-          REVIEWER: [partial<GerritAccountInfo>({ username: 'username' })],
+          REVIEWER: [{ _account_id: 2, username: 'username' }],
         },
         current_revision: currentRevision,
         revisions: {
@@ -212,6 +249,7 @@ describe('modules/platform/gerrit/utils', () => {
         state: 'open',
         title: 'Fix for',
         createdAt: '2025-04-14T16:33:37.000000000',
+        updatedAt: '2025-04-14T16:40:00.000000000',
         sourceBranch: 'renovate/dependency-1.x',
         targetBranch: 'main',
         labels: ['hashtag1', 'hashtag2'],
@@ -221,6 +259,35 @@ describe('modules/platform/gerrit/utils', () => {
         },
         sha: currentRevision,
       });
+    });
+
+    it('does not map the owner of a gerrit change to a Pr reviewer', () => {
+      const change = partial<GerritChange>({
+        _number: 123456,
+        status: 'NEW',
+        branch: 'main',
+        subject: 'Fix for',
+        owner: { _account_id: 1, username: 'renovate' },
+        reviewers: {
+          REVIEWER: [
+            { _account_id: 1, username: 'renovate' },
+            { _account_id: 2, username: 'username' },
+          ],
+        },
+        current_revision: currentRevision,
+        revisions: {
+          [currentRevision]: partial<GerritRevisionInfo>({
+            commit_with_footers:
+              'Some change\n\nRenovate-Branch: renovate/dependency-1.x\nChange-Id: ...',
+          }),
+        },
+        created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:35:00.000000000',
+      });
+
+      expect(utils.mapGerritChangeToPr(change)?.reviewers).toEqual([
+        'username',
+      ]);
     });
 
     it('map a gerrit change without reviewers to Pr', () => {
@@ -238,6 +305,7 @@ describe('modules/platform/gerrit/utils', () => {
           }),
         },
         created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:35:00.000000000',
       });
       expect(utils.mapGerritChangeToPr(change)).toEqual({
         number: 123456,
@@ -250,6 +318,7 @@ describe('modules/platform/gerrit/utils', () => {
         bodyStruct: {
           hash: hashBody(''),
         },
+        updatedAt: '2025-04-14T16:35:00.000000000',
         createdAt: '2025-04-14T16:33:37.000000000',
       });
     });
@@ -286,6 +355,7 @@ describe('modules/platform/gerrit/utils', () => {
           }),
         },
         created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:40:00.000000000',
       });
       expect(
         utils.mapGerritChangeToPr(change, {
@@ -303,6 +373,7 @@ describe('modules/platform/gerrit/utils', () => {
           hash: hashBody(''),
         },
         createdAt: '2025-04-14T16:33:37.000000000',
+        updatedAt: '2025-04-14T16:40:00.000000000',
       });
     });
 
@@ -320,6 +391,7 @@ describe('modules/platform/gerrit/utils', () => {
           }),
         },
         created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:40:00.000000000',
       });
       expect(
         utils.mapGerritChangeToPr(change, {
@@ -337,6 +409,7 @@ describe('modules/platform/gerrit/utils', () => {
           hash: hashBody('PR Body'),
         },
         createdAt: '2025-04-14T16:33:37.000000000',
+        updatedAt: '2025-04-14T16:40:00.000000000',
       });
     });
   });
@@ -460,6 +533,24 @@ describe('modules/platform/gerrit/utils', () => {
       expect(
         utils.convertGerritDateToISO('2023-05-20 14:25:30.123456789'),
       ).toBe('2023-05-20T14:25:30.123456789');
+    });
+  });
+
+  describe('currentGerritTimestamp()', () => {
+    beforeAll(() => {
+      vi.useFakeTimers();
+      const t0 = DateTime.fromISO('2025-06-15T09:30:45.123Z', { zone: 'utc' });
+      vi.setSystemTime(t0.toMillis());
+    });
+
+    afterAll(() => {
+      vi.useRealTimers();
+    });
+
+    it('formats the current time like a Gerrit timestamp', () => {
+      expect(utils.currentGerritTimestamp()).toBe(
+        '2025-06-15 09:30:45.123000000',
+      );
     });
   });
 });

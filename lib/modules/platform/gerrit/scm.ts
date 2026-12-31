@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { isNonEmptyArray, isString } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import * as git from '../../../util/git/index.ts';
 import type { CommitFilesConfig, FileChange } from '../../../util/git/types.ts';
 import { hash } from '../../../util/hash.ts';
-import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
 import { DefaultGitScm } from '../default-scm.ts';
+import type { PreparedCommit } from '../types.ts';
 import { client } from './client.ts';
 import type { GerritLabels } from './schema.ts';
 import { mapBranchStatusToLabel } from './utils.ts';
@@ -64,6 +65,22 @@ export async function pushForReview(options: {
     }
   }
 
+  // When the pusher cannot read every ref, Gerrit rejects a thin pack whose
+  // delta base is an older commit's tree ("Missing tree", see
+  // https://github.com/eclipse-jgit/jgit/issues/316). Git falls back to such a
+  // base when it lacks the advertised tip of the target branch, so fetch it.
+  // `--refmap=` keeps origin/<target> where the run's base is. The push may
+  // still succeed without the tip, so a failed fetch must not prevent it.
+  try {
+    await git.fetchRevSpec(
+      '--no-tags',
+      '--refmap=',
+      `refs/heads/${options.targetBranch}`,
+    );
+  } catch (err) {
+    logger.debug({ err }, 'gerrit: failed to fetch target branch before push');
+  }
+
   return git.pushCommit({
     sourceRef: options.sourceRef,
     targetRef: `refs/for/${options.targetBranch}`,
@@ -73,10 +90,10 @@ export async function pushForReview(options: {
 }
 
 export class GerritScm extends DefaultGitScm {
-  override async commitAndPush(
+  override async prepareCommit(
     commit: CommitFilesConfig,
-  ): Promise<LongCommitSha | null> {
-    logger.debug(`commitAndPush(${commit.branchName})`);
+  ): Promise<PreparedCommit | null> {
+    logger.debug(`prepareCommit(${commit.branchName})`);
 
     const existingChange = await client.getBranchChange(repository, {
       branchName: commit.branchName,
@@ -100,7 +117,7 @@ export class GerritScm extends DefaultGitScm {
     const changeId = existingChange?.change_id ?? generateChangeId();
     commit.message = message;
     commit.trailers = [
-      ...(commit.trailers ?? []).filter(
+      ...coerceArray(commit.trailers).filter(
         (trailer) =>
           !trailer.startsWith('Renovate-Branch:') &&
           !trailer.startsWith('Change-Id:'),
@@ -113,9 +130,24 @@ export class GerritScm extends DefaultGitScm {
     // refs/remotes/origin/<branchName> during init.  This avoids pushing empty
     // patch sets without a separate diff check.
     const commitResult = await git.prepareCommit(commit);
-    if (commitResult) {
-      const { commitSha } = commitResult;
-      if (existingChange) {
+    if (!commitResult) {
+      return null; // empty commit, no changes in this Gerrit Change
+    }
+    const { commitSha } = commitResult;
+
+    if (!existingChange) {
+      return {
+        sha: commitSha,
+        push: () => {
+          logger.debug(`Commit prepared, push deferred to createPr()`);
+          return Promise.resolve(commitSha);
+        },
+      };
+    }
+
+    return {
+      sha: commitSha,
+      push: async () => {
         // Since the change already exists, we push to the same target branch to
         // avoid creating a new change if the base branch has changed.
         // updatePr() will later take care of moving the existing change to a
@@ -126,7 +158,6 @@ export class GerritScm extends DefaultGitScm {
           files: commit.files,
           autoApprove: commit.autoApprove,
         });
-        /* v8 ignore else -- should never happen */
         if (pushResult) {
           const currentRef =
             existingChange.revisions![existingChange.current_revision!].ref;
@@ -137,12 +168,17 @@ export class GerritScm extends DefaultGitScm {
           );
           return commitSha;
         }
-      } else {
-        logger.debug(`Commit prepared, push deferred to createPr()`);
-        return commitSha;
-      }
-    }
-    return null; // empty commit, no changes in this Gerrit Change
+        return null;
+      },
+    };
+  }
+
+  /**
+   * Merges the virtual branch of an open change, or else the local branch
+   * prepared by prepareCommit() for a change that is not pushed yet.
+   */
+  override async mergeToLocal(branchName: string): Promise<void> {
+    await git.mergeToLocal(branchName, { localBranch: true });
   }
 }
 
@@ -154,7 +190,7 @@ export class GerritScm extends DefaultGitScm {
  */
 export function nextPatchSetRef(currentRef: string): string {
   const lastSlash = currentRef.lastIndexOf('/');
-  const patchSet = Number(currentRef.slice(lastSlash + 1));
+  const patchSet = parseInt(currentRef.slice(lastSlash + 1), 10);
   return `${currentRef.slice(0, lastSlash + 1)}${patchSet + 1}`;
 }
 

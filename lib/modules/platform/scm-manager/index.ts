@@ -1,6 +1,7 @@
 import { GlobalConfig } from '../../../config/global.ts';
 import { logger } from '../../../logger/index.ts';
 import type { BranchStatus } from '../../../types/index.ts';
+import { coerceArray } from '../../../util/array.ts';
 import * as git from '../../../util/git/index.ts';
 import { getBaseUrl, setBaseUrl } from '../../../util/http/scm-manager.ts';
 import { sanitize } from '../../../util/sanitize.ts';
@@ -22,7 +23,7 @@ import type {
   RepoResult,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { mapPrFromScmToRenovate } from './mapper.ts';
 import {
@@ -35,7 +36,7 @@ import {
   getRepoPr,
   updateScmPr,
 } from './scm-manager-helper.ts';
-import { getRepoUrl, mapPrState, matchPrState, smartLinks } from './utils.ts';
+import { getRepoUrl, mapPrState, smartLinks } from './utils.ts';
 
 interface SCMMRepoConfig {
   repository: string;
@@ -128,12 +129,7 @@ export async function findPr({
   state = 'all',
 }: FindPRConfig): Promise<Pr | null> {
   const inProgressPrs = await getPrList();
-  const result = inProgressPrs.find(
-    (pr) =>
-      branchName === pr.sourceBranch &&
-      (!prTitle || prTitle === pr.title) &&
-      matchPrState(pr, state),
-  );
+  const result = findPrInList(inProgressPrs, { branchName, prTitle, state });
 
   if (result) {
     logger.debug({ result }, `Found PR`);
@@ -179,7 +175,7 @@ export async function getPrList(): Promise<Pr[]> {
     }
   }
 
-  return config.prList ?? [];
+  return coerceArray(config.prList);
 }
 
 export async function createPr({
@@ -243,7 +239,7 @@ export function setBranchStatus(
 
 export function getBranchStatusCheck(
   _branchName: string,
-  _context: string | null | undefined,
+  _context: string,
 ): Promise<BranchStatus | null> {
   logger.debug('Not implemented setBranchStatus');
   return Promise.resolve(null);
@@ -299,8 +295,7 @@ export function ensureComment(_config: EnsureCommentConfig): Promise<boolean> {
 
 export function ensureCommentRemoval(
   _ensureCommentRemoval:
-    | EnsureCommentRemovalConfigByTopic
-    | EnsureCommentRemovalConfigByContent,
+    EnsureCommentRemovalConfigByTopic | EnsureCommentRemovalConfigByContent,
 ): Promise<void> {
   logger.debug('Not implemented ensureCommentRemoval');
   return Promise.resolve();
@@ -308,10 +303,6 @@ export function ensureCommentRemoval(
 
 export function massageMarkdown(prBody: string): string {
   return smartTruncate(smartLinks(prBody), maxBodyLength());
-}
-
-export function getRepoForceRebase(): Promise<boolean> {
-  return Promise.resolve(false);
 }
 
 export function getRawFile(

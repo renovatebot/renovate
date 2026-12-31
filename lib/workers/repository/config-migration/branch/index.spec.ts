@@ -1,7 +1,7 @@
 import { mock } from 'vitest-mock-extended';
 import { Fixtures } from '~test/fixtures.ts';
 import type { RenovateConfig } from '~test/util.ts';
-import { git, partial, platform, scm } from '~test/util.ts';
+import { partial, platform, scm } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -91,7 +91,8 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(1);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(rebaseMigrationBranch).not.toHaveBeenCalled();
+      expect(createConfigMigrationBranch).not.toHaveBeenCalled();
       expect(platform.refreshPr).toHaveBeenCalledTimes(0);
 
       expect(logger.debug).toHaveBeenCalledWith(
@@ -107,14 +108,15 @@ describe('workers/repository/config-migration/branch/index', () => {
       );
       platform.refreshPr = vi.fn().mockResolvedValueOnce(null);
       vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
-      const res = await checkConfigMigrationBranch(
-        {
-          ...config,
-          configMigration: false,
-          dependencyDashboardChecks: {
-            configMigrationCheckboxState: 'migration-pr-exists',
-          },
+      const migrationConfig: RenovateConfig = {
+        ...config,
+        configMigration: false,
+        dependencyDashboardChecks: {
+          configMigrationCheckboxState: 'migration-pr-exists',
         },
+      };
+      const res = await checkConfigMigrationBranch(
+        migrationConfig,
         migratedData,
       );
       // TODO: types (#22198)
@@ -123,7 +125,11 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(1);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(rebaseMigrationBranch).toHaveBeenCalledExactlyOnceWith(
+        migrationConfig,
+        migratedData,
+      );
+      expect(createConfigMigrationBranch).not.toHaveBeenCalled();
       expect(platform.refreshPr).toHaveBeenCalledTimes(1);
 
       expect(logger.debug).toHaveBeenCalledWith(
@@ -131,16 +137,48 @@ describe('workers/repository/config-migration/branch/index', () => {
       );
     });
 
+    it('updates migration branch on a platform that cannot refresh prs', async () => {
+      const { refreshPr } = platform;
+      Object.defineProperty(platform, 'refreshPr', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      platform.getBranchPr.mockResolvedValue(mock<Pr>({ number: 1 }));
+      vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
+
+      try {
+        const res = await checkConfigMigrationBranch(
+          {
+            ...config,
+            configMigration: false,
+            dependencyDashboardChecks: {
+              configMigrationCheckboxState: 'migration-pr-exists',
+            },
+          },
+          migratedData,
+        );
+
+        expect(res).toMatchObject({
+          result: 'migration-branch-exists',
+          migrationBranch: `${config.branchPrefix!}migrate-config`,
+        });
+      } finally {
+        platform.refreshPr = refreshPr;
+      }
+    });
+
     it('creates migration branch when migration enabled but no pr exists', async () => {
       vi.mocked(createConfigMigrationBranch).mockResolvedValueOnce('committed');
-      const res = await checkConfigMigrationBranch(
-        {
-          ...config,
-          configMigration: true,
-          dependencyDashboardChecks: {
-            configMigrationCheckboxState: 'no-checkbox',
-          },
+      const migrationConfig: RenovateConfig = {
+        ...config,
+        configMigration: true,
+        dependencyDashboardChecks: {
+          configMigrationCheckboxState: 'no-checkbox',
         },
+      };
+      const res = await checkConfigMigrationBranch(
+        migrationConfig,
         migratedData,
       );
       // TODO: types (#22198)
@@ -149,7 +187,11 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(1);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(createConfigMigrationBranch).toHaveBeenCalledExactlyOnceWith(
+        migrationConfig,
+        migratedData,
+      );
+      expect(rebaseMigrationBranch).not.toHaveBeenCalled();
 
       expect(logger.debug).toHaveBeenCalledWith('Need to create migration PR');
     });
@@ -158,14 +200,15 @@ describe('workers/repository/config-migration/branch/index', () => {
       platform.getBranchPr.mockResolvedValue(mock<Pr>());
       platform.refreshPr = vi.fn().mockResolvedValueOnce(null);
       vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
-      const res = await checkConfigMigrationBranch(
-        {
-          ...config,
-          configMigration: true,
-          dependencyDashboardChecks: {
-            configMigrationCheckboxState: 'migration-pr-exists',
-          },
+      const migrationConfig: RenovateConfig = {
+        ...config,
+        configMigration: true,
+        dependencyDashboardChecks: {
+          configMigrationCheckboxState: 'migration-pr-exists',
         },
+      };
+      const res = await checkConfigMigrationBranch(
+        migrationConfig,
         migratedData,
       );
       // TODO: types (#22198)
@@ -174,7 +217,11 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(1);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(rebaseMigrationBranch).toHaveBeenCalledExactlyOnceWith(
+        migrationConfig,
+        migratedData,
+      );
+      expect(createConfigMigrationBranch).not.toHaveBeenCalled();
 
       expect(logger.debug).toHaveBeenCalledWith(
         'Config Migration PR already exists',
@@ -187,14 +234,15 @@ describe('workers/repository/config-migration/branch/index', () => {
       });
       platform.getBranchPr.mockResolvedValueOnce(mock<Pr>());
       vi.mocked(rebaseMigrationBranch).mockResolvedValueOnce('committed');
-      const res = await checkConfigMigrationBranch(
-        {
-          ...config,
-          configMigration: true,
-          dependencyDashboardChecks: {
-            configMigrationCheckboxState: 'migration-pr-exists',
-          },
+      const migrationConfig: RenovateConfig = {
+        ...config,
+        configMigration: true,
+        dependencyDashboardChecks: {
+          configMigrationCheckboxState: 'migration-pr-exists',
         },
+      };
+      const res = await checkConfigMigrationBranch(
+        migrationConfig,
         migratedData,
       );
       // TODO: types (#22198)
@@ -203,7 +251,11 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(0);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(rebaseMigrationBranch).toHaveBeenCalledExactlyOnceWith(
+        migrationConfig,
+        migratedData,
+      );
+      expect(createConfigMigrationBranch).not.toHaveBeenCalled();
     });
 
     it('Dry runs create migration PR', async () => {
@@ -211,13 +263,14 @@ describe('workers/repository/config-migration/branch/index', () => {
         dryRun: 'full',
       });
       vi.mocked(createConfigMigrationBranch).mockResolvedValueOnce('committed');
-      const res = await checkConfigMigrationBranch(
-        {
-          ...config,
-          dependencyDashboardChecks: {
-            configMigrationCheckboxState: 'checked',
-          },
+      const migrationConfig: RenovateConfig = {
+        ...config,
+        dependencyDashboardChecks: {
+          configMigrationCheckboxState: 'checked',
         },
+      };
+      const res = await checkConfigMigrationBranch(
+        migrationConfig,
         migratedData,
       );
       // TODO: types (#22198)
@@ -226,7 +279,11 @@ describe('workers/repository/config-migration/branch/index', () => {
         migrationBranch: `${config.branchPrefix!}migrate-config`,
       });
       expect(scm.checkoutBranch).toHaveBeenCalledTimes(0);
-      expect(git.commitFiles).toHaveBeenCalledTimes(0);
+      expect(createConfigMigrationBranch).toHaveBeenCalledExactlyOnceWith(
+        migrationConfig,
+        migratedData,
+      );
+      expect(rebaseMigrationBranch).not.toHaveBeenCalled();
     });
 
     describe('handle closed PR', () => {
@@ -293,6 +350,32 @@ describe('workers/repository/config-migration/branch/index', () => {
         );
         expect(res).toMatchObject({
           result: 'no-migration-branch',
+        });
+      });
+
+      it('creates a new migration branch when the old branch is already gone', async () => {
+        platform.findPr.mockResolvedValueOnce(pr);
+        platform.getBranchPr.mockResolvedValue(null);
+        scm.branchExists.mockResolvedValueOnce(false);
+        vi.mocked(createConfigMigrationBranch).mockResolvedValueOnce(
+          'committed',
+        );
+
+        const res = await checkConfigMigrationBranch(
+          {
+            ...config,
+            configMigration: false,
+            dependencyDashboardChecks: {
+              configMigrationCheckboxState: 'checked',
+            },
+          },
+          migratedData,
+        );
+
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(res).toMatchObject({
+          result: 'migration-branch-exists',
+          migrationBranch: `${config.branchPrefix!}migrate-config`,
         });
       });
 

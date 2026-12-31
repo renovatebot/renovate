@@ -2,7 +2,8 @@ import { isNonEmptyStringAndNotWhitespace, isString } from '@sindresorhus/is';
 import type { XmlElement } from 'xmldoc';
 import { XmlDocument } from 'xmldoc';
 import { logger } from '../../../logger/index.ts';
-import { getSiblingFileName, localPathExists } from '../../../util/fs/index.ts';
+import { localPathExists } from '../../../util/fs/index.ts';
+import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
 import * as semver from '../../versioning/semver/index.ts';
@@ -14,6 +15,7 @@ import type {
 } from '../types.ts';
 import { extractMsbuildGlobalManifest } from './extract/global-manifest.ts';
 import { extractPackagesFromSingleCsharpFile } from './extract/single-csharp-file.ts';
+import { getLockFileName } from './lock-file.ts';
 import type { DotnetToolsManifest, NugetPackageDependency } from './types.ts';
 import {
   applyRegistries,
@@ -44,8 +46,9 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
     const { name, attr } = child;
 
     if (name === 'ContainerBaseImage') {
-      const { depName, ...dep } = getDep(child.val, true);
+      const { depName, ...dep } = getDep(child.val);
 
+      // v8 ignore else -- needs a ContainerBaseImage element with a blank value
       if (isNonEmptyStringAndNotWhitespace(depName)) {
         results.push({ ...dep, depName, depType: 'docker' });
       }
@@ -77,7 +80,7 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
 
       currentValue = currentValue
         ?.trim()
-        ?.replace(regEx(/^\$\((\w+)\)$/), (match, key) => {
+        ?.replace(regEx(/^\$\((?<key>\w+)\)$/), (match, key) => {
           sharedVariableName = key;
           const val = vars.get(key);
           if (val) {
@@ -179,7 +182,7 @@ export async function extractPackageFile(
       return null;
     }
 
-    for (const depName of Object.keys(manifest.tools ?? {})) {
+    for (const depName of Object.keys(coerceObject(manifest.tools))) {
       const tool = manifest.tools[depName];
       const currentValue = tool.version;
       const dep: NugetPackageDependency = {
@@ -188,6 +191,7 @@ export async function extractPackageFile(
         currentValue,
         datasource: NugetDatasource.id,
       };
+      // v8 ignore else -- needs a package reference pinned to a non-semver value
       if (isString(currentValue) && semver.isVersion(currentValue)) {
         // This is to avoid nuget versioning pinning to [1.2.3]
         dep.versioning = 'semver';
@@ -237,7 +241,7 @@ export async function extractPackageFile(
   }
 
   const res: PackageFileContent = { deps, packageFileVersion };
-  const lockFileName = getSiblingFileName(packageFile, 'packages.lock.json');
+  const lockFileName = await getLockFileName(packageFile);
   if (await localPathExists(lockFileName)) {
     res.lockFiles = [lockFileName];
   }

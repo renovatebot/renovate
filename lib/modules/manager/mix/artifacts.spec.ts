@@ -47,36 +47,36 @@ describe('modules/manager/mix/artifacts', () => {
   });
 
   it('returns null if no mix.lock found', async () => {
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '',
         config,
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
   });
 
   it('returns null if no updatedDeps were provided', async () => {
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [],
         newPackageFileContent: '',
         config,
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
   });
 
   it('returns null if updatedDeps is empty', async () => {
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '',
         config,
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
   });
 
   it('returns null if unchanged', async () => {
@@ -84,15 +84,20 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('Current mix.lock');
     fs.readLocalFile.mockResolvedValueOnce('Current mix.lock');
     const execSnapshots = mockExecAll();
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '',
         config,
       }),
-    ).toBeNull();
-    expect(execSnapshots).toMatchSnapshot();
+    ).resolves.toBeNull();
+    expect(execSnapshots).toMatchObject([
+      {
+        cmd: 'mix deps.update plug',
+        options: { cwd: '/tmp/github/some/repo' },
+      },
+    ]);
   });
 
   it('returns null when trying to use lockFileMaintenance with no mix.lock file', async () => {
@@ -103,27 +108,27 @@ describe('modules/manager/mix/artifacts', () => {
 
     fs.writeLocalFile.mockClear(); // Clear the mock to ensure we can check if it's called
 
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
         config: { ...config, isLockFileMaintenance: true },
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
 
     expect(fs.writeLocalFile).not.toHaveBeenCalled();
   });
 
   it('returns null if no updatedDeps and no lockFileMaintenance', async () => {
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
   });
 
   it('returns null if using lockFileMaintenance in umbrella project', async () => {
@@ -132,14 +137,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce(null);
     fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'apps/foo/mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
         config: { ...config, isLockFileMaintenance: true },
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
     expect(logger.logger.debug).toHaveBeenCalledWith(
       'Cannot use lockFileMaintenance in an umbrella project, see https://docs.renovatebot.com/modules/manager/mix/#lockFileMaintenance',
     );
@@ -155,14 +160,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce(null);
     fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'apps/foo/mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
         config: { ...config, isLockFileMaintenance: true },
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
     expect(logger.logger.debug).toHaveBeenCalledWith(
       'Cannot use lockFileMaintenance in an umbrella project, see https://custom.example.com/modules/manager/mix/#lockFileMaintenance',
     );
@@ -182,11 +187,9 @@ describe('modules/manager/mix/artifacts', () => {
     // erlang
     getPkgReleases.mockResolvedValueOnce({
       releases: [
-        { version: '22.3.4.26' },
-        { version: '23.1.1.0' },
         { version: '24.3.4.1' },
-        { version: '24.3.4.2' },
         { version: '25.0.0.0' },
+        { version: '27.3.4.3' },
       ],
     });
     // elixir
@@ -198,19 +201,33 @@ describe('modules/manager/mix/artifacts', () => {
       ],
     });
 
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         file: { type: 'addition', path: 'mix.lock', contents: 'New mix.lock' },
       },
     ]);
-    expect(execSnapshots).toMatchSnapshot();
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
+      { cmd: 'docker ps --filter name=renovate_sidecar -aq' },
+      {
+        cmd:
+          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
+          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
+          '-v "/tmp/cache":"/tmp/cache" ' +
+          '-e CI -e CONTAINERBASE_CACHE_DIR ' +
+          '-w "/tmp/github/some/repo" ' +
+          'ghcr.io/renovatebot/base-image ' +
+          "bash -l -c 'install-tool erlang 27.3.4.3 && install-tool elixir v1.13.4 && mix deps.update plug'",
+        options: { cwd: '/tmp/github/some/repo' },
+      },
+    ]);
   });
 
   it('uses constraints on install mode', async () => {
@@ -220,8 +237,8 @@ describe('modules/manager/mix/artifacts', () => {
     const execSnapshots = mockExecAll();
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
 
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
@@ -230,7 +247,7 @@ describe('modules/manager/mix/artifacts', () => {
           constraints: { erlang: '26.0.0', elixir: '1.14.5' },
         },
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         file: { type: 'addition', path: 'mix.lock', contents: 'New mix.lock' },
       },
@@ -240,6 +257,139 @@ describe('modules/manager/mix/artifacts', () => {
       { cmd: 'install-tool elixir 1.14.5' },
       { cmd: 'mix deps.update plug' },
     ]);
+  });
+
+  it('falls back to the extracted erlang and elixir constraints', async () => {
+    GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
+    fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+    fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+    const execSnapshots = mockExecAll();
+    fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+
+    // erlang
+    getPkgReleases.mockResolvedValueOnce({
+      releases: [{ version: '24.3.4.1' }, { version: '26.2.5.4' }],
+    });
+
+    await updateArtifacts({
+      packageFileName: 'mix.exs',
+      updatedDeps: [{ depName: 'plug' }],
+      newPackageFileContent: '{}',
+      config: {
+        ...config,
+        extractedConstraints: { erlang: '24.3.4.1', elixir: '1.14.5' },
+      },
+    });
+
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'install-tool erlang 24.3.4.1' },
+      { cmd: 'install-tool elixir 1.14.5' },
+      { cmd: 'mix deps.update plug' },
+    ]);
+  });
+
+  describe('erlang constraint from the elixir constraint', () => {
+    beforeEach(() => {
+      GlobalConfig.set({ ...adminConfig, binarySource: 'install' });
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      getPkgReleases.mockImplementation(({ packageName }) => {
+        const versions =
+          packageName === 'elixir-lang/elixir'
+            ? ['v1.10.4', 'v1.13.4', 'v1.15.8', 'v1.18.4', 'v1.20.5']
+            : [
+                '24.3.4.17',
+                '25.3.2.21',
+                '26.2.5.4',
+                '27.3.4.3',
+                '28.3.1.0',
+                '29.1.2.0',
+              ];
+        return Promise.resolve({
+          releases: versions.map((version) => ({ version })),
+        });
+      });
+    });
+
+    it.each`
+      constraint              | erlang         | elixir
+      ${undefined}            | ${'29.1.2.0'}  | ${'v1.20.5'}
+      ${'>=1.13.0 <2.0.0-0'}  | ${'29.1.2.0'}  | ${'v1.20.5'}
+      ${'>=1.15.0 <1.16.0-0'} | ${'26.2.5.4'}  | ${'v1.15.8'}
+      ${'1.18.4'}             | ${'27.3.4.3'}  | ${'1.18.4'}
+      ${'1.14.5'}             | ${'25.3.2.21'} | ${'1.14.5'}
+      ${'>=1.10.0 <1.11.0-0'} | ${'24.3.4.17'} | ${'v1.10.4'}
+      ${'>=1.10.0 <1.10.4.1'} | ${'29.1.2.0'}  | ${'v1.10.4'}
+    `(
+      'installs erlang $erlang and elixir $elixir for elixir constraint $constraint',
+      async ({
+        constraint,
+        erlang,
+        elixir,
+      }: {
+        constraint: string | undefined;
+        erlang: string;
+        elixir: string;
+      }) => {
+        const execSnapshots = mockExecAll();
+
+        await updateArtifacts({
+          packageFileName: 'mix.exs',
+          updatedDeps: [{ depName: 'plug' }],
+          newPackageFileContent: '{}',
+          config: { ...config, extractedConstraints: { elixir: constraint } },
+        });
+
+        expect(execSnapshots).toMatchObject([
+          { cmd: `install-tool erlang ${erlang}` },
+          { cmd: `install-tool elixir ${elixir}` },
+          { cmd: 'mix deps.update plug' },
+        ]);
+      },
+    );
+
+    it('prefers the configured elixir constraint over the extracted one', async () => {
+      const execSnapshots = mockExecAll();
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'plug' }],
+        newPackageFileContent: '{}',
+        config: {
+          ...config,
+          constraints: { elixir: '1.15.8' },
+          extractedConstraints: { elixir: '>=1.18.0 <2.0.0-0' },
+        },
+      });
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: 'install-tool erlang 26.2.5.4' },
+        { cmd: 'install-tool elixir 1.15.8' },
+        { cmd: 'mix deps.update plug' },
+      ]);
+    });
+
+    it('keeps the configured erlang constraint', async () => {
+      const execSnapshots = mockExecAll();
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'plug' }],
+        newPackageFileContent: '{}',
+        config: {
+          ...config,
+          constraints: { erlang: '25' },
+          extractedConstraints: { elixir: '>=1.18.0 <2.0.0-0' },
+        },
+      });
+
+      expect(execSnapshots).toMatchObject([
+        { cmd: 'install-tool erlang 25.3.2.21' },
+        { cmd: 'install-tool elixir v1.20.5' },
+        { cmd: 'mix deps.update plug' },
+      ]);
+    });
   });
 
   it('authenticates to private repositories in updated dependencies', async () => {
@@ -260,11 +410,9 @@ describe('modules/manager/mix/artifacts', () => {
     // erlang
     getPkgReleases.mockResolvedValueOnce({
       releases: [
-        { version: '22.3.4.26' },
-        { version: '23.1.1.0' },
         { version: '24.3.4.1' },
-        { version: '24.3.4.2' },
         { version: '25.0.0.0' },
+        { version: '27.3.4.3' },
       ],
     });
     // elixir
@@ -292,20 +440,35 @@ describe('modules/manager/mix/artifacts', () => {
       config,
     });
 
-    expect(result).toMatchSnapshot('result');
-    expect(execSnapshots).toMatchSnapshot('execSnapshots');
-
-    // TODO #22198
-    const [updateResult] = result!;
-    expect(updateResult).toEqual({
-      file: { type: 'addition', path: 'mix.lock', contents: 'New mix.lock' },
-    });
-
-    const [, packageUpdateCommand] = execSnapshots;
-    expect(packageUpdateCommand.cmd).toInclude(
-      'mix hex.organization auth renovate_test --key valid_test_token && ' +
-        'mix deps.update private_package other_package',
-    );
+    expect(result).toEqual([
+      {
+        file: { type: 'addition', path: 'mix.lock', contents: 'New mix.lock' },
+      },
+    ]);
+    expect(execSnapshots).toMatchObject([
+      { cmd: 'docker ps --filter name=renovate_sidecar -aq' },
+      {
+        cmd:
+          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
+          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
+          '-v "/tmp/cache":"/tmp/cache" ' +
+          '-e CI ' +
+          '-e GIT_CONFIG_KEY_0 ' +
+          '-e GIT_CONFIG_VALUE_0 ' +
+          '-e GIT_CONFIG_KEY_1 ' +
+          '-e GIT_CONFIG_VALUE_1 ' +
+          '-e GIT_CONFIG_KEY_2 ' +
+          '-e GIT_CONFIG_VALUE_2 ' +
+          '-e GIT_CONFIG_COUNT ' +
+          '-e CONTAINERBASE_CACHE_DIR ' +
+          '-w "/tmp/github/some/repo" ' +
+          'ghcr.io/renovatebot/base-image ' +
+          "bash -l -c 'install-tool erlang 27.3.4.3 && install-tool elixir v1.13.4 && " +
+          'mix hex.organization auth renovate_test --key valid_test_token && ' +
+          "mix deps.update private_package other_package'",
+        options: { cwd: '/tmp/github/some/repo' },
+      },
+    ]);
   });
 
   it('authenticates to private repositories configured in hostRules', async () => {
@@ -338,11 +501,9 @@ describe('modules/manager/mix/artifacts', () => {
     // erlang
     getPkgReleases.mockResolvedValueOnce({
       releases: [
-        { version: '22.3.4.26' },
-        { version: '23.1.1.0' },
         { version: '24.3.4.1' },
-        { version: '24.3.4.2' },
         { version: '25.0.0.0' },
+        { version: '27.3.4.3' },
       ],
     });
     // elixir
@@ -367,7 +528,7 @@ describe('modules/manager/mix/artifacts', () => {
       },
     ]);
     expect(execSnapshots).toMatchObject([
-      { cmd: 'install-tool erlang 25.0.0.0' },
+      { cmd: 'install-tool erlang 27.3.4.3' },
       { cmd: 'install-tool elixir v1.13.4' },
       {
         cmd: 'mix hex.organization auth an_organization --key an_organization_token',
@@ -391,7 +552,7 @@ describe('modules/manager/mix/artifacts', () => {
 
     // erlang
     getPkgReleases.mockResolvedValueOnce({
-      releases: [{ version: '25.0.0.0' }],
+      releases: [{ version: '27.3.4.3' }],
     });
     // elixir
     getPkgReleases.mockResolvedValueOnce({
@@ -413,13 +574,151 @@ describe('modules/manager/mix/artifacts', () => {
     });
 
     expect(execSnapshots).toMatchObject([
-      { cmd: 'install-tool erlang 25.0.0.0' },
+      { cmd: 'install-tool erlang 27.3.4.3' },
       { cmd: 'install-tool elixir v1.13.4' },
       {
         cmd: "mix hex.organization auth 'evil --key leaked_or_arbitrary' --key secret_token",
       },
       { cmd: 'mix deps.update private_package' },
     ]);
+  });
+
+  describe('git dependencies', () => {
+    it('passes git credentials from hostRules to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'git-tags',
+        matchHost: 'git.example.com',
+        token: 'git-tags-token',
+      });
+      hostRules.add({
+        hostType: 'github-tags',
+        matchHost: 'github.example.com',
+        token: 'github-tags-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '6',
+              GIT_CONFIG_KEY_0:
+                'url.https://ssh:git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://git:git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_3:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_KEY_4:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_KEY_5:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@git.example.com/',
+              GIT_CONFIG_VALUE_1: 'git@git.example.com:',
+              GIT_CONFIG_VALUE_2: 'https://git.example.com/',
+              GIT_CONFIG_VALUE_3: 'ssh://git@github.example.com/',
+              GIT_CONFIG_VALUE_4: 'git@github.example.com:',
+              GIT_CONFIG_VALUE_5: 'https://github.example.com/',
+            },
+          },
+        },
+      ]);
+    });
+
+    it('passes the github.com platform token to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'github',
+        matchHost: 'api.github.com',
+        token: 'github-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '3',
+              GIT_CONFIG_KEY_0:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@github.com/',
+              GIT_CONFIG_VALUE_1: 'git@github.com:',
+              GIT_CONFIG_VALUE_2: 'https://github.com/',
+            },
+          },
+        },
+      ]);
+    });
+
+    it('passes platform credentials but not hex credentials to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'gitlab',
+        matchHost: 'gitlab.com',
+        token: 'gitlab-token',
+      });
+      hostRules.add({
+        hostType: 'hex',
+        matchHost: 'repo.example.com',
+        token: 'hex-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '3',
+              GIT_CONFIG_KEY_0:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@gitlab.com/',
+              GIT_CONFIG_VALUE_1: 'git@gitlab.com:',
+              GIT_CONFIG_VALUE_2: 'https://gitlab.com/',
+            },
+          },
+        },
+      ]);
+    });
   });
 
   it('returns updated mix.lock in subdir', async () => {
@@ -429,14 +728,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
 
     const execSnapshots = mockExecAll();
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'subdir/mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config: { ...config, constraints },
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         file: {
           path: 'subdir/mix.lock',
@@ -465,14 +764,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
 
     const execSnapshots = mockExecAll();
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'apps/foo/mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config: { ...config, constraints },
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         file: {
           path: 'mix.lock',
@@ -487,7 +786,7 @@ describe('modules/manager/mix/artifacts', () => {
       { cmd: 'install-tool elixir v1.13.4' },
       {
         cmd: 'mix deps.update plug',
-        options: { cwd: '/tmp/github/some/repo/apps/foo' },
+        options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
   });
@@ -499,8 +798,8 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
 
     const execSnapshots = mockExecAll();
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
@@ -510,7 +809,7 @@ describe('modules/manager/mix/artifacts', () => {
           isLockFileMaintenance: true,
         },
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         file: {
           path: 'mix.lock',
@@ -536,14 +835,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
 
     mockExecAll();
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [],
         newPackageFileContent: '{}',
         config: { ...config, isLockFileMaintenance: true },
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
   });
 
   it('catches write errors', async () => {
@@ -552,14 +851,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.writeLocalFile.mockImplementationOnce(() => {
       throw new Error('not found');
     });
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       { artifactError: { fileName: 'mix.lock', stderr: 'not found' } },
     ]);
   });
@@ -568,14 +867,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.readLocalFile.mockResolvedValueOnce('Current mix.lock');
     fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
     mockExecAll(new Error('exec-error'));
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       { artifactError: { fileName: 'mix.lock', stderr: 'exec-error' } },
     ]);
   });
@@ -584,14 +883,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
     fs.readLocalFile.mockResolvedValueOnce(null);
     fs.localPathExists.mockResolvedValueOnce(true);
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         artifactError: {
           fileName: 'mix.lock',
@@ -608,14 +907,14 @@ describe('modules/manager/mix/artifacts', () => {
     fs.findLocalSiblingOrParent.mockResolvedValueOnce('mix.lock');
     fs.readLocalFile.mockResolvedValueOnce(null);
     fs.localPathExists.mockResolvedValueOnce(true);
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'apps/foo/mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: '{}',
         config,
       }),
-    ).toEqual([
+    ).resolves.toEqual([
       {
         artifactError: {
           fileName: 'mix.lock',
@@ -623,6 +922,56 @@ describe('modules/manager/mix/artifacts', () => {
         },
       },
     ]);
+  });
+
+  it.each`
+    isLockFileMaintenance
+    ${false}
+    ${true}
+  `(
+    'treats an empty mix.lock as missing (isLockFileMaintenance=$isLockFileMaintenance)',
+    async ({ isLockFileMaintenance }) => {
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('');
+      fs.findLocalSiblingOrParent.mockResolvedValueOnce('mix.lock');
+      fs.readLocalFile.mockResolvedValueOnce('');
+      const execSnapshots = mockExecAll();
+
+      await expect(
+        updateArtifacts({
+          packageFileName: 'mix.exs',
+          updatedDeps: isLockFileMaintenance ? [] : [{ depName: 'plug' }],
+          newPackageFileContent: '{}',
+          config: { ...config, isLockFileMaintenance },
+        }),
+      ).resolves.toBeNull();
+
+      expect(fs.localPathExists).not.toHaveBeenCalled();
+      expect(execSnapshots).toHaveLength(0);
+    },
+  );
+
+  it('treats an empty parent mix.lock as missing', async () => {
+    fs.getSiblingFileName.mockReturnValueOnce('apps/foo/mix.lock');
+    fs.readLocalFile.mockResolvedValueOnce(null);
+    fs.localPathExists.mockResolvedValueOnce(false);
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce('mix.lock');
+    fs.readLocalFile.mockResolvedValueOnce('');
+    const execSnapshots = mockExecAll();
+
+    await expect(
+      updateArtifacts({
+        packageFileName: 'apps/foo/mix.exs',
+        updatedDeps: [{ depName: 'plug' }],
+        newPackageFileContent: '{}',
+        config,
+      }),
+    ).resolves.toBeNull();
+
+    expect(fs.localPathExists).toHaveBeenCalledExactlyOnceWith(
+      'apps/foo/mix.lock',
+    );
+    expect(execSnapshots).toHaveLength(0);
   });
 
   it("handles updates and doesn't try to create mix.lock file if it doesn't exist", async () => {
@@ -633,14 +982,14 @@ describe('modules/manager/mix/artifacts', () => {
 
     const execSnapshots = mockExecAll();
 
-    expect(
-      await updateArtifacts({
+    await expect(
+      updateArtifacts({
         packageFileName: 'mix.exs',
         updatedDeps: [{ depName: 'plug' }],
         newPackageFileContent: 'New mix.exs',
         config,
       }),
-    ).toBeNull();
+    ).resolves.toBeNull();
 
     expect(execSnapshots).toHaveLength(0);
     expect(fs.writeLocalFile).toHaveBeenCalledExactlyOnceWith(
