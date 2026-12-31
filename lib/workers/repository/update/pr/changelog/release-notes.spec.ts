@@ -1,6 +1,7 @@
 import { GitObjectType } from 'azure-devops-node-api/interfaces/GitInterfaces.js';
 import { codeBlock } from 'common-tags';
 import { DateTime } from 'luxon';
+import MarkdownIt from 'markdown-it';
 import { Fixtures } from '~test/fixtures.ts';
 import * as httpMock from '~test/http-mock.ts';
 import { hostRules, partial, platform } from '~test/util.ts';
@@ -2243,6 +2244,53 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
         }),
       );
       expect(res).toBeNull();
+    });
+
+    it('parses a changelog once for all releases', async () => {
+      memCache.init();
+      const parse = vi.spyOn(MarkdownIt.prototype, 'parse');
+      httpMock
+        .scope('https://api.github.com')
+        .get('/repos/some/repository')
+        .reply(200)
+        .get('/repos/some/repository/git/trees/HEAD')
+        .reply(200, githubTreeResponse)
+        .get('/repos/some/repository/git/blobs/abcd')
+        .reply(200, {
+          content: toBase64(codeBlock`
+            # Changelog
+
+            ## 1.1.0
+
+            ### Features
+
+            second
+
+            ## 1.0.0
+
+            first
+          `),
+        });
+      const project = { ...githubProject, repository: 'some/repository' };
+
+      const bodies: (string | undefined)[] = [];
+      for (const version of ['1.0.0', '1.1.0', '1.2.0']) {
+        const res = await getReleaseNotesMd(
+          project,
+          partial<ChangeLogRelease>({ version, gitRef: version }),
+        );
+        bodies.push(res?.body);
+      }
+
+      const parseCount = parse.mock.calls.length;
+      parse.mockRestore();
+      memCache.reset();
+      expect(bodies).toEqual([
+        'first\n',
+        '##### Features\n\nsecond\n',
+        undefined,
+      ]);
+      expect(parseCount).toBe(1);
     });
 
     it('handles bad markdown', async () => {
