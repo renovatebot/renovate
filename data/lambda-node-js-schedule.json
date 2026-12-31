@@ -30,5 +30,9 @@
   "24": {
     "cycle": "nodejs24.x",
     "support": "2028-04-30"
+  },
+  "26": {
+    "cycle": "nodejs26.x",
+    "support": "2029-04-30"
   }
 }

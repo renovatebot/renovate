@@ -1574,6 +1574,33 @@ Supported fields:
 
 ### `dependencyDashboard.footer`
 
+### `dependencyDashboard.groupByBaseBranch`
+
+Set this to `true` to group the updates in each section of the Dependency Dashboard by their base branch.
+
+This is useful when you are using Renovate to manage multiple branches through [`baseBranchPatterns`](#basebranchpatterns), and want to see more clearly which update targets which branch.
+
+For example, instead of listing the updates as:
+
+```markdown
+- [ ] Update ubuntu Docker tag to v26
+- [ ] Update dependency @yarnpkg/core to v4.9.2
+```
+
+Renovate lists them as:
+
+```markdown
+- `main`
+  - [ ] Update ubuntu Docker tag to v26
+- `next`
+  - [ ] Update dependency @yarnpkg/core to v4.9.2
+```
+
+The base branches are listed in the order they are matched by `baseBranchPatterns`.
+If Renovate only manages one base branch, then the updates are not grouped.
+
+If you also use [`dependencyDashboardCategory`](#dependencydashboardcategory) then Renovate groups the updates by base branch within each category.
+
 ### `dependencyDashboard.header`
 
 ### `dependencyDashboard.osvVulnerabilitySummary`
@@ -5327,6 +5354,49 @@ To allow repositories to use _more_ than 512m of heap during any invocations of 
 Initial heap size in MB for Java VMs. Must be less than or equal to `jvmMaxMemory`.
 Defaults to `jvmMaxMemory`.
 
+### `toolSettings.minimumReleaseAgeExcludeSecurityUpdates`
+
+This option controls whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager.
+The [table of package managers](./key-concepts/minimum-release-age.md#my-package-manager-has-support-for-minimum-release-age-how-does-renovate-work-with-that-do-i-need-to-set-it-in-both) lists which package managers support it.
+
+For pnpm:
+
+When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
+This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
+With this option disabled, pnpm refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
+
+For npm:
+
+When a security update updates an npm package of a `package-lock.json` or `npm-shrinkwrap.json`, and the `.npmrc` next to the lock file sets `min-release-age` or `before`, Renovate passes the package name with `--min-release-age-exclude` while it updates the lock file.
+This needs npm v11.17.0 or later.
+Renovate does not change the `.npmrc`.
+Renovate also passes the `min-release-age-exclude` entries of the `.npmrc`, as the flag replaces that list.
+
+!!! warning
+  npm excludes package names, not versions.
+  If the `package.json` uses a range for the package, npm installs the newest version in that range, even if it is younger than the minimum release age.
+  The dependencies of the package still follow the minimum release age.
+  Support for exact versions is requested in [this npm discussion](https://github.com/orgs/community/discussions/215162).
+
+For Cargo:
+
+When a security update updates a crate, Renovate passes `--config 'resolver.incompatible-publish-age="allow"'` to the `cargo update` command which updates that crate.
+This lets Cargo install the fixed version, even if it is younger than the `min-publish-age` of the Cargo config allows.
+Cargo checks the publish age since Rust 1.100.0, older versions ignore the flag.
+Renovate does not change the Cargo config.
+
+!!! warning
+  Cargo cannot exclude a single crate, so the flag turns off the publish age check for the whole command.
+  New dependencies which the fixed version pulls in can also be younger than the `min-publish-age`.
+  A later full `cargo update`, like lock file maintenance, can downgrade the fixed version again while it is younger than the `min-publish-age`, see [rust-lang/cargo#17642](https://github.com/rust-lang/cargo/issues/17642).
+
+Set this option to `true` to have Renovate add the exclusions.
+Be aware that this means a newly published release, which could be malicious, is installed without waiting for the minimum release age.
+
+You can set this option in the repository config and in the [global self-hosted configuration](./self-hosted-configuration.md).
+The repository config takes precedence over the global self-hosted configuration, unless the global self-hosted configuration sets it to `false`.
+This lets the administrator of a self-hosted Renovate instance prevent it for all repositories.
+
 ### `toolSettings.nodeMaxMemory`
 
 !!! note
@@ -5335,21 +5405,6 @@ Defaults to `jvmMaxMemory`.
 ### `toolSettings.pnpmMinimumReleaseAgeExcludePrune`
 
 Renovate removes the `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the updated `pnpm-lock.yaml` no longer resolves, unless the `pnpm-workspace.yaml` sets [`minimumReleaseAgeExcludePrune`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexcludeprune) itself.
-
-### `toolSettings.pnpmMinimumReleaseAgeExcludeSecurityUpdates`
-
-When a security update updates an npm package which belongs to a `pnpm-lock.yaml`, and the `pnpm-workspace.yaml` next to it sets `minimumReleaseAge`, Renovate adds the fixed version to the `minimumReleaseAgeExclude` list of the `pnpm-workspace.yaml`.
-This lets pnpm install the fixed version, even if it is younger than pnpm allows, as a security update should generally be installed as early as possible.
-
-This option is disabled by default, so Renovate does not modify `minimumReleaseAgeExclude`.
-pnpm then refuses a fixed version which is younger than pnpm allows, and the PR shows an artifact error, unless you add exclusions to the `pnpm-workspace.yaml` yourself.
-
-Set this option to `true` to have Renovate add the exclusions.
-Be aware that this means a newly published release, which could be malicious, is installed without waiting for the minimum release age.
-
-You can set this option in the repository config and in the [global self-hosted configuration](./self-hosted-configuration.md).
-The repository config takes precedence over the global self-hosted configuration, unless the global self-hosted configuration sets it to `false`.
-This lets the administrator of a self-hosted Renovate instance prevent it for all repositories.
 
 ## `updateInternalDeps`
 

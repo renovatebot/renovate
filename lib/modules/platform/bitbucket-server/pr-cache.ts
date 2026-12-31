@@ -94,7 +94,7 @@ export class BbsPrCache {
     ignorePrAuthor: boolean,
     author: string,
   ): Promise<BbsPr[]> {
-    const prCache = await BbsPrCache.init(
+    const prCache: BbsPrCache = await BbsPrCache.init(
       http,
       projectKey,
       repo,
@@ -117,7 +117,7 @@ export class BbsPrCache {
     author: string,
     item: BbsPr,
   ): Promise<void> {
-    const prCache = await BbsPrCache.init(
+    const prCache: BbsPrCache = await BbsPrCache.init(
       http,
       projectKey,
       repo,

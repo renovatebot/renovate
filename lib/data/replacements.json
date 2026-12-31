@@ -813,6 +813,31 @@
       }
     ]
   },
+  "jactionlint-to-arbitre": {
+    "description": "`jdx/jactionlint` was renamed to `jdx/arbitre`. Version 3.0.0 has the same rules and config as 2.7.2. Mise tools using the `aqua` backend move to `github`, as `arbitre` has no aqua package.",
+    "packageRules": [
+      {
+        "matchCurrentValue": "/^[0-2](?:\\.|$)/",
+        "matchDatasources": ["github-releases", "github-tags"],
+        "matchPackageNames": ["jdx/jactionlint"],
+        "replacementNameTemplate": "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}",
+        "replacementVersion": "3.0.0"
+      },
+      {
+        "matchCurrentValue": "/^v[0-2](?:\\.|$)/",
+        "matchDatasources": ["github-releases", "github-tags"],
+        "matchPackageNames": ["jdx/jactionlint"],
+        "replacementNameTemplate": "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}",
+        "replacementVersion": "v3.0.0"
+      },
+      {
+        "matchCurrentValue": "!/^v?[0-2](?:\\.|$)/",
+        "matchDatasources": ["github-releases", "github-tags"],
+        "matchPackageNames": ["jdx/jactionlint"],
+        "replacementNameTemplate": "{{{replace '^aqua:' 'github:' (replace 'jactionlint' 'arbitre' depName)}}}"
+      }
+    ]
+  },
   "jade-to-pug": {
     "description": "Jade was renamed to Pug.",
     "packageRules": [
@@ -1333,18 +1358,6 @@
         "matchPackageNames": ["typeorm-seeding"],
         "replacementName": "@jorgebodega/typeorm-seeding",
         "replacementVersion": "2.0.0"
-      }
-    ]
-  },
-  "ucanaccess-to-io-github-spannm": {
-    "description": "`net.sf.ucanaccess:ucanaccess` is no longer maintained, development continues at `io.github.spannm:ucanaccess`.",
-    "packageRules": [
-      {
-        "matchCurrentVersion": ">=5.0.1",
-        "matchDatasources": ["maven"],
-        "matchPackageNames": ["net.sf.ucanaccess:ucanaccess"],
-        "replacementName": "io.github.spannm:ucanaccess",
-        "replacementVersion": "5.1.0"
       }
     ]
   },

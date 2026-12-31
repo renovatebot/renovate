@@ -1,6 +1,7 @@
 import type { ReleaseType } from 'semver';
 import type {
   MatchStringsStrategy,
+  MinimumReleaseAgeBehaviour,
   PackageRule,
   RepoToolSettingsOptions,
   UpdateType,
@@ -85,6 +86,7 @@ export interface UpdateArtifactsConfig extends ToolConstraintsConfig {
   composerIgnorePlatformReqs?: string[];
   goGetDirs?: string[];
   currentValue?: string;
+  minimumReleaseAgeBehaviour?: MinimumReleaseAgeBehaviour;
   postUpdateOptions?: string[];
   ignorePlugins?: boolean;
   ignoreScripts?: boolean;
@@ -540,6 +542,8 @@ export interface MinimumReleaseAgeToolSupport {
   readsConfiguredAge?: MinimumReleaseAgeToolCapability;
   /** The package manager enforces the minimum release age during lock file maintenance */
   enforcedInLockFile?: MinimumReleaseAgeToolCapability;
+  /** Renovate excludes the fixed versions of security updates from the package manager's minimum release age, with `toolSettings.minimumReleaseAgeExcludeSecurityUpdates` */
+  excludesSecurityUpdates?: MinimumReleaseAgeToolCapability;
   /** Markdown note */
   note?: string;
 }

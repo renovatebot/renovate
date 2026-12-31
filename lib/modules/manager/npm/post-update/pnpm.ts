@@ -45,7 +45,10 @@ import type {
   PnpmMinimumReleaseAgeExclude,
   PnpmWorkspaceFile,
 } from '../extract/types.ts';
-import { minimumReleaseAgePnpmRange } from '../minimum-release-age.ts';
+import {
+  minimumReleaseAgePnpmRange,
+  pnpmExactVersionExcludeRange,
+} from '../minimum-release-age.ts';
 import type { PnpmWorkspaceMinimumReleaseAge } from '../schema.ts';
 import { getNodeToolConstraint } from './node-version.ts';
 import type { GenerateLockFileResult } from './types.ts';
@@ -64,10 +67,6 @@ function getPnpmConstraintFromUpgrades(upgrades: Upgrade[]): string | null {
   }
   return null;
 }
-
-// pnpm supports exact versions in `minimumReleaseAgeExclude` since v10.19.0
-// https://github.com/pnpm/pnpm/releases/tag/v10.19.0
-const pnpmExactVersionExcludeRange = '>=10.19.0';
 
 interface MinimumReleaseAgeArgs {
   args: string;

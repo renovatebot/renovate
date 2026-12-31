@@ -288,6 +288,12 @@ export interface RepoGlobalConfig extends GlobalInheritableConfig {
   productLinks?: Record<string, string>;
   rebaseAllOpenBranches?: boolean;
   toolSettings?: GlobalToolSettingsOptions;
+  urlReplacements?: UrlReplacement[];
+}
+
+export interface UrlReplacement {
+  matchUrlPrefix: string;
+  replaceUrlPrefix: string;
 }
 
 /**
@@ -673,9 +679,15 @@ export const namedParents = [
   'vulnerabilityAlerts',
 ] as const;
 
+/**
+ * The objects which only the global config has, and which the `any` scope does not cover.
+ */
+const globalOnlyParents = ['urlReplacements'] as const;
+
 export type AllowedParents =
   | '.'
   | (typeof namedParents)[number]
+  | (typeof globalOnlyParents)[number]
   | ManagerName
   | CustomManagerName
   | UpdateTypeOptions;
@@ -952,6 +964,7 @@ export interface DependencyDashboardConfig {
   title?: string;
   header?: string;
   footer?: string;
+  groupByBaseBranch?: boolean;
   labels?: string[];
   osvVulnerabilitySummary?: 'none' | 'all' | 'unresolved';
   reportAbandonment?: boolean;
@@ -977,8 +990,8 @@ export interface GlobalToolSettingsOptions {
   jvmMemory?: number;
   /** An upper limit on what the Node.JS process' maximum memory can be set to. Repositories can specify <= this value */
   nodeMaxMemory?: number;
-  /** Whether security updates add their versions to the `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml`. If `false`, repositories cannot enable it, otherwise repositories can override this value */
-  pnpmMinimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. Currently only supported for pnpm. If `false`, repositories cannot enable it, otherwise repositories can override this value */
+  minimumReleaseAgeExcludeSecurityUpdates?: boolean;
   /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Repositories can override this value */
   pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }
@@ -993,8 +1006,8 @@ export interface RepoToolSettingsOptions {
   jvmMemory?: number;
   /** The maximum memory child Node.JS processes can use. If greater than the Global Self-Hosted configuration setting, it will be set to that limit **/
   nodeMaxMemory?: number;
-  /** Whether security updates add their versions to the `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml`. Overrides the Global Self-Hosted configuration setting, unless that is `false` **/
-  pnpmMinimumReleaseAgeExcludeSecurityUpdates?: boolean;
+  /** Whether Renovate excludes the fixed versions of security updates from the minimum release age of the package manager. Currently only supported for pnpm. Overrides the Global Self-Hosted configuration setting, unless that is `false` **/
+  minimumReleaseAgeExcludeSecurityUpdates?: boolean;
   /** Whether pnpm prunes `minimumReleaseAgeExclude` entries of the `pnpm-workspace.yaml` which the lock file no longer resolves. Overrides the Global Self-Hosted configuration setting **/
   pnpmMinimumReleaseAgeExcludePrune?: boolean;
 }

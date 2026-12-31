@@ -452,7 +452,15 @@ describe('modules/manager/mix/artifacts', () => {
           'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
           '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
           '-v "/tmp/cache":"/tmp/cache" ' +
-          '-e CI -e CONTAINERBASE_CACHE_DIR ' +
+          '-e CI ' +
+          '-e GIT_CONFIG_KEY_0 ' +
+          '-e GIT_CONFIG_VALUE_0 ' +
+          '-e GIT_CONFIG_KEY_1 ' +
+          '-e GIT_CONFIG_VALUE_1 ' +
+          '-e GIT_CONFIG_KEY_2 ' +
+          '-e GIT_CONFIG_VALUE_2 ' +
+          '-e GIT_CONFIG_COUNT ' +
+          '-e CONTAINERBASE_CACHE_DIR ' +
           '-w "/tmp/github/some/repo" ' +
           'ghcr.io/renovatebot/base-image ' +
           "bash -l -c 'install-tool erlang 27.3.4.3 && install-tool elixir v1.13.4 && " +
@@ -573,6 +581,144 @@ describe('modules/manager/mix/artifacts', () => {
       },
       { cmd: 'mix deps.update private_package' },
     ]);
+  });
+
+  describe('git dependencies', () => {
+    it('passes git credentials from hostRules to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'git-tags',
+        matchHost: 'git.example.com',
+        token: 'git-tags-token',
+      });
+      hostRules.add({
+        hostType: 'github-tags',
+        matchHost: 'github.example.com',
+        token: 'github-tags-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '6',
+              GIT_CONFIG_KEY_0:
+                'url.https://ssh:git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://git:git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://git-tags-token@git.example.com/.insteadOf',
+              GIT_CONFIG_KEY_3:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_KEY_4:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_KEY_5:
+                'url.https://x-access-token:github-tags-token@github.example.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@git.example.com/',
+              GIT_CONFIG_VALUE_1: 'git@git.example.com:',
+              GIT_CONFIG_VALUE_2: 'https://git.example.com/',
+              GIT_CONFIG_VALUE_3: 'ssh://git@github.example.com/',
+              GIT_CONFIG_VALUE_4: 'git@github.example.com:',
+              GIT_CONFIG_VALUE_5: 'https://github.example.com/',
+            },
+          },
+        },
+      ]);
+    });
+
+    it('passes the github.com platform token to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'github',
+        matchHost: 'api.github.com',
+        token: 'github-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '3',
+              GIT_CONFIG_KEY_0:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://x-access-token:github-token@github.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@github.com/',
+              GIT_CONFIG_VALUE_1: 'git@github.com:',
+              GIT_CONFIG_VALUE_2: 'https://github.com/',
+            },
+          },
+        },
+      ]);
+    });
+
+    it('passes platform credentials but not hex credentials to mix', async () => {
+      fs.readLocalFile.mockResolvedValueOnce('Old mix.lock');
+      fs.getSiblingFileName.mockReturnValueOnce('mix.lock');
+      const execSnapshots = mockExecAll();
+      fs.readLocalFile.mockResolvedValueOnce('New mix.lock');
+      hostRules.add({
+        hostType: 'gitlab',
+        matchHost: 'gitlab.com',
+        token: 'gitlab-token',
+      });
+      hostRules.add({
+        hostType: 'hex',
+        matchHost: 'repo.example.com',
+        token: 'hex-token',
+      });
+
+      await updateArtifacts({
+        packageFileName: 'mix.exs',
+        updatedDeps: [{ depName: 'private_git_dep' }],
+        newPackageFileContent: '{}',
+        config,
+      });
+
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: 'mix deps.update private_git_dep',
+          options: {
+            env: {
+              GIT_CONFIG_COUNT: '3',
+              GIT_CONFIG_KEY_0:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_KEY_1:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_KEY_2:
+                'url.https://gitlab-ci-token:gitlab-token@gitlab.com/.insteadOf',
+              GIT_CONFIG_VALUE_0: 'ssh://git@gitlab.com/',
+              GIT_CONFIG_VALUE_1: 'git@gitlab.com:',
+              GIT_CONFIG_VALUE_2: 'https://gitlab.com/',
+            },
+          },
+        },
+      ]);
+    });
   });
 
   it('returns updated mix.lock in subdir', async () => {

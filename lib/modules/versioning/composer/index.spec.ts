@@ -145,9 +145,14 @@ describe('modules/versioning/composer/index', () => {
   );
 
   it.each`
-    a          | b         | expected
-    ${'0.3.1'} | ${'~0.4'} | ${false}
-    ${'0.5.1'} | ${'~0.4'} | ${true}
+    a                 | b                                | expected
+    ${'0.3.1'}        | ${'~0.4'}                        | ${false}
+    ${'0.5.1'}        | ${'~0.4'}                        | ${true}
+    ${'1.8.0'}        | ${'>=1.0.0-rc.1 <=1.8.0-beta.7'} | ${false}
+    ${'1.8.0-beta-7'} | ${'<=1.8.0-beta-7'}              | ${true}
+    ${'1.8.0'}        | ${'<=1.8.0-beta-7'}              | ${false}
+    ${'4.0.0-beta1'}  | ${'>=3.0.0-BETA1 <4.0.0-rc1'}    | ${true}
+    ${'4.0.0'}        | ${'>=3.0.0-BETA1 <4.0.0-rc1'}    | ${false}
   `('matches("$a", "$b") === $expected', ({ a, b, expected }) => {
     expect(semver.matches(a, b)).toBe(expected);
   });

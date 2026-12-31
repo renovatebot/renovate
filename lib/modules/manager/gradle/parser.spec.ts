@@ -684,6 +684,11 @@ describe('modules/manager/gradle/parser', () => {
         ${'baz = "1.2.3"'}  | ${'id "foo.bar" version baz'}              | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
         ${'baz = "1.2.3"'}  | ${'id("foo.bar") version baz'}             | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
         ${'baz = "1.2.3"'}  | ${'id("foo.bar").version(baz)'}            | ${{ depName: 'foo.bar', packageName: 'foo.bar:foo.bar.gradle.plugin', currentValue: '1.2.3' }}
+        ${'foo = "a.b"'}    | ${'id "${foo}" version "1.2.3"'}           | ${{ depName: 'a.b', packageName: 'a.b:a.b.gradle.plugin', currentValue: '1.2.3' }}
+        ${''}               | ${'id "${foo}" version "1.2.3"'}           | ${null}
+        ${'foo = "a.b"'}    | ${'id foo version "1.2.3"'}                | ${{ depName: 'a.b', packageName: 'a.b:a.b.gradle.plugin', currentValue: '1.2.3' }}
+        ${''}               | ${'id foo version "1.2.3"'}                | ${null}
+        ${'foo = "a.b"'}    | ${'id "${foo}" version "$baz"'}            | ${{ depName: 'a.b', skipReason: 'unspecified-version', currentValue: 'baz' }}
         ${''}               | ${'kotlin("jvm") version "1.3.71"'}        | ${{ depName: 'org.jetbrains.kotlin.jvm', packageName: 'org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin', currentValue: '1.3.71' }}
         ${'baz = "1.3.71"'} | ${'kotlin("jvm") version baz'}             | ${{ depName: 'org.jetbrains.kotlin.jvm', packageName: 'org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin', currentValue: '1.3.71', sharedVariableName: 'baz' }}
       `('$def | $input', ({ def, input, output }) => {
@@ -1110,6 +1115,37 @@ describe('modules/manager/gradle/parser', () => {
         { depName: 'foo:baz', currentValue: '4.5.6' },
         { depName: 'foo:qux', currentValue: '7.8.9' },
       ]);
+    });
+
+    it('handles 3 independent dependencies where some omit the version', () => {
+      const input = codeBlock`
+        someConfig(
+          'foo:bar:1.2.3',
+          'foo:baz',
+          'foo:qux:4.5.6'
+        )
+      `;
+
+      const { deps } = parseGradle(input);
+
+      expect(deps).toMatchObject([
+        { depName: 'foo:bar', currentValue: '1.2.3' },
+        { depName: 'foo:qux', currentValue: '4.5.6' },
+      ]);
+      expect(deps).toHaveLength(2);
+      for (const { managerData, currentValue } of deps) {
+        expect(
+          input.slice(managerData!.fileReplacePosition).indexOf(currentValue!),
+        ).toBe(0);
+      }
+    });
+
+    it('ignores 3 independent dependencies that all omit the version', () => {
+      const { deps } = parseGradle(
+        'someConfig("foo:bar", "foo:baz", "foo:qux")',
+      );
+
+      expect(deps).toBeEmpty();
     });
   });
 

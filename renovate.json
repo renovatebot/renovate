@@ -12,7 +12,7 @@
   "baseBranchPatterns": ["$default", "next"],
   "minimumReleaseAgePackageManagerSync": true,
   "toolSettings": {
-    "pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+    "minimumReleaseAgeExcludeSecurityUpdates": true
   },
   "vulnerabilityAlerts": {
     "minimumReleaseAge": "1 day"

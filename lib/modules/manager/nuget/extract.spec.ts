@@ -85,6 +85,53 @@ describe('modules/manager/nuget/extract', () => {
       expect(res?.lockFiles).toEqual(['packages.lock.json']);
     });
 
+    describe('central lock files via NuGetLockFilePath', () => {
+      const project = codeBlock`
+        <Project Sdk="Microsoft.NET.Sdk">
+          <ItemGroup>
+            <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+          </ItemGroup>
+        </Project>
+      `;
+      const lockFile = '_packageslockfiles/ProjectA.packages.lock.json';
+
+      beforeEach(() => {
+        vi.spyOn(fs, 'findLocalSiblingOrParent').mockResolvedValueOnce(
+          'Directory.Build.props',
+        );
+        vi.spyOn(fs, 'readLocalFile').mockImplementation((name) =>
+          Promise.resolve(
+            name === 'Directory.Build.props'
+              ? '<Project><PropertyGroup><NuGetLockFilePath>$(MSBuildThisFileDirectory)/_packageslockfiles/$(MSBuildProjectName).packages.lock.json</NuGetLockFilePath></PropertyGroup></Project>'
+              : project,
+          ),
+        );
+      });
+
+      it('detects the lock file at the configured location', async () => {
+        const localPathExists = vi
+          .spyOn(fs, 'localPathExists')
+          .mockResolvedValueOnce(true);
+        const res = await extractPackageFile(
+          project,
+          'src/ProjectA/ProjectA.csproj',
+          config,
+        );
+        expect(res?.lockFiles).toEqual([lockFile]);
+        expect(localPathExists).toHaveBeenCalledWith(lockFile);
+      });
+
+      it('skips the lock file when it does not exist yet', async () => {
+        vi.spyOn(fs, 'localPathExists').mockResolvedValueOnce(false);
+        const res = await extractPackageFile(
+          project,
+          'src/ProjectA/ProjectA.csproj',
+          config,
+        );
+        expect(res?.lockFiles).toBeUndefined();
+      });
+    });
+
     it('does not fail on package file without version', async () => {
       const packageFile = 'single-project-file/single.csproj';
       const sample = Fixtures.get(packageFile);
