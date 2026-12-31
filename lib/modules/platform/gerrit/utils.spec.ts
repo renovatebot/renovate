@@ -6,7 +6,6 @@ import type { BranchStatus } from '../../../types/index.ts';
 import { setBaseUrl } from '../../../util/http/gerrit.ts';
 import { hashBody } from '../pr-body.ts';
 import type {
-  GerritAccountInfo,
   GerritChange,
   GerritChangeMessageInfo,
   GerritLabelTypeInfo,
@@ -216,8 +215,9 @@ describe('modules/platform/gerrit/utils', () => {
         created: '2025-04-14 16:33:37.000000000',
         updated: '2025-04-14 16:40:00.000000000',
         hashtags: ['hashtag1', 'hashtag2'],
+        owner: { _account_id: 1, username: 'renovate' },
         reviewers: {
-          REVIEWER: [partial<GerritAccountInfo>({ username: 'username' })],
+          REVIEWER: [{ _account_id: 2, username: 'username' }],
         },
         current_revision: currentRevision,
         revisions: {
@@ -259,6 +259,35 @@ describe('modules/platform/gerrit/utils', () => {
         },
         sha: currentRevision,
       });
+    });
+
+    it('does not map the owner of a gerrit change to a Pr reviewer', () => {
+      const change = partial<GerritChange>({
+        _number: 123456,
+        status: 'NEW',
+        branch: 'main',
+        subject: 'Fix for',
+        owner: { _account_id: 1, username: 'renovate' },
+        reviewers: {
+          REVIEWER: [
+            { _account_id: 1, username: 'renovate' },
+            { _account_id: 2, username: 'username' },
+          ],
+        },
+        current_revision: currentRevision,
+        revisions: {
+          [currentRevision]: partial<GerritRevisionInfo>({
+            commit_with_footers:
+              'Some change\n\nRenovate-Branch: renovate/dependency-1.x\nChange-Id: ...',
+          }),
+        },
+        created: '2025-04-14 16:33:37.000000000',
+        updated: '2025-04-14 16:35:00.000000000',
+      });
+
+      expect(utils.mapGerritChangeToPr(change)?.reviewers).toEqual([
+        'username',
+      ]);
     });
 
     it('map a gerrit change without reviewers to Pr', () => {

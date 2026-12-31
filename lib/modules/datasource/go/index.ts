@@ -68,6 +68,7 @@ export class GoDatasource extends Datasource {
           'getReleases',
           config.packageName,
           constraintsFilteringKey,
+          ...(config.isGoPackagePath ? ['package-path'] : []),
         ),
         public: isPublicGoPackage(config.packageName),
         fallback: true,

@@ -94,7 +94,7 @@ export class BbsPrCache {
     ignorePrAuthor: boolean,
     author: string,
   ): Promise<BbsPr[]> {
-    const prCache = await BbsPrCache.init(
+    const prCache: BbsPrCache = await BbsPrCache.init(
       http,
       projectKey,
       repo,
@@ -117,7 +117,7 @@ export class BbsPrCache {
     author: string,
     item: BbsPr,
   ): Promise<void> {
-    const prCache = await BbsPrCache.init(
+    const prCache: BbsPrCache = await BbsPrCache.init(
       http,
       projectKey,
       repo,
@@ -125,6 +125,22 @@ export class BbsPrCache {
       author,
     );
     prCache.setPr(item);
+  }
+
+  private deletePr(prNo: number): void {
+    delete this.cache.items[prNo];
+    this.updateItems();
+  }
+
+  static deletePr(
+    projectKey: string,
+    repo: string,
+    ignorePrAuthor: boolean,
+    author: string,
+    prNo: number,
+  ): void {
+    // no sync needed to drop an entry
+    new BbsPrCache(projectKey, repo, ignorePrAuthor, author).deletePr(prNo);
   }
 
   private reconcile(rawItems: BbsRestPr[]): boolean {

@@ -87,7 +87,7 @@ export class GitlabPrCache {
     author: string | null,
     ignorePrAuthor: boolean,
   ): Promise<GitlabPr[]> {
-    const prCache = await GitlabPrCache.init(
+    const prCache: GitlabPrCache = await GitlabPrCache.init(
       http,
       repo,
       author,
@@ -109,7 +109,7 @@ export class GitlabPrCache {
     item: GitlabPr,
     ignorePrAuthor: boolean,
   ): Promise<void> {
-    const prCache = await GitlabPrCache.init(
+    const prCache: GitlabPrCache = await GitlabPrCache.init(
       http,
       repo,
       author,

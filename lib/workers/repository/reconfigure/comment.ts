@@ -6,6 +6,10 @@ import type { PackageFile } from '../../../modules/manager/types.ts';
 import { ensureComment } from '../../../modules/platform/comment.ts';
 import type { Pr } from '../../../modules/platform/index.ts';
 import { platform } from '../../../modules/platform/index.ts';
+import {
+  fitSections,
+  getBodyLength,
+} from '../../../modules/platform/utils/pr-body.ts';
 import type { BranchConfig } from '../../types.ts';
 import {
   getDepWarningsOnboardingPR,
@@ -33,7 +37,7 @@ const SECTION_ORDER = [
   'WARNINGS',
   'ERRORS',
 ] as const;
-// Once the body is summarised, "What to Expect" should render before "Detected Package Files".
+// Once the body is summarized, "What to Expect" should render before "Detected Package Files".
 const SUMMARY_SECTION_ORDER = [
   'PRLIST',
   'CONFIG',
@@ -97,46 +101,63 @@ export async function ensureReconfigurePrComment(
   const baseBranchDesc = getBaseBranchDesc(config);
   const prList = getExpectedPrList(config, branches);
 
-  let prBody = fillReconfigurePrCommentBody(
-    buildReconfigurePrCommentTemplate(SECTION_ORDER),
-    {
-      packageFiles: packageFilesDesc,
-      config: configDesc,
-      baseBranch: baseBranchDesc,
-      prList,
-      warnings,
-      errors,
-    },
-  );
+  let sectionOrder: readonly string[] = SECTION_ORDER;
+  let sections: ReconfigurePrCommentSections = {
+    packageFiles: packageFilesDesc,
+    config: configDesc,
+    baseBranch: baseBranchDesc,
+    prList,
+    warnings,
+    errors,
+  };
+  function render(prSections: ReconfigurePrCommentSections): string {
+    return fillReconfigurePrCommentBody(
+      buildReconfigurePrCommentTemplate(sectionOrder),
+      prSections,
+    );
+  }
 
-  if (prBody.length > platform.maxBodyLength()) {
+  const maxLength = platform.maxBodyLength();
+  function measure(prSections: ReconfigurePrCommentSections): number {
+    return getBodyLength(
+      render(prSections),
+      (body) => platform.massageMarkdown(body),
+      maxLength,
+    );
+  }
+
+  if (measure(sections) >= maxLength) {
     logger.debug(
       'Reconfigure PR body exceeds platform limit, switching to summary PR list and package files',
     );
-    const prListSummary = getExpectedPrListSummary(config, branches);
+    sections = {
+      ...sections,
+      prList: getExpectedPrListSummary(config, branches),
+    };
     if (packageFilesDesc) {
-      const packageFilesSummary = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
       // "What to Expect" should render before "Detected Package Files" in the summary view,
       // so rebuild from a template with that section order rather than reordering the rendered body.
-      prBody = fillReconfigurePrCommentBody(
-        buildReconfigurePrCommentTemplate(SUMMARY_SECTION_ORDER),
-        {
-          packageFiles: packageFilesSummary,
-          config: configDesc,
-          baseBranch: baseBranchDesc,
-          prList: prListSummary,
-          warnings,
-          errors,
-        },
-      );
-    } else {
-      prBody = prBody.replace(prList, prListSummary);
+      sectionOrder = SUMMARY_SECTION_ORDER;
+      sections.packageFiles = `### Detected Package Files\n\n${getPackageFilesSummary(packageFiles)}`;
     }
   }
 
-  logger.trace(`prBody:\n${prBody}`);
+  const fittedSections = fitSections(
+    sections,
+    ['warnings', 'prList'],
+    measure,
+    maxLength,
+  );
+  if (fittedSections !== sections) {
+    logger.debug(
+      'Reconfigure PR body still exceeds platform limit, truncating "What to Expect" and warnings',
+    );
+  }
+  const renderedBody = render(fittedSections);
 
-  prBody = platform.massageMarkdown(prBody);
+  logger.trace(`prBody:\n${renderedBody}`);
+
+  const prBody = platform.massageMarkdown(renderedBody);
 
   if (GlobalConfig.get('dryRun')) {
     logger.info('DRY-RUN: Would ensure comment');

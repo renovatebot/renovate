@@ -67,6 +67,66 @@ describe('workers/repository/update/branch/automerge', () => {
       );
     });
 
+    it.each`
+      reason                                     | message
+      ${'unrelated histories'}                   | ${'fatal: refusing to merge unrelated histories'}
+      ${'no fast-forward'}                       | ${'fatal: Not possible to fast-forward, aborting.'}
+      ${'push behind remote'}                    | ${'hint: Updates were rejected because the tip of your current branch is behind'}
+      ${'push after remote moved (fetch first)'} | ${'To https://example.com/org/repo.git\n!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone'}
+      ${'ref update raced on the server'}        | ${'To https://example.com/org/repo.git\n!\trefs/heads/main:refs/heads/main\t[remote rejected] (incorrect old value provided)\nDone'}
+      ${'ref update raced on git < 2.51'}        | ${"To https://example.com/org/repo.git\n!\trefs/heads/main:refs/heads/main\t[remote rejected] (failed to update ref)\nDone\nremote: error: cannot lock ref 'refs/heads/main': is at 3b7975165f but expected f2e84d085b"}
+    `(
+      'returns stale if the base branch moved: $reason',
+      async ({ message }) => {
+        config.automerge = true;
+        config.automergeType = 'branch';
+        config.baseBranch = 'main';
+        platform.getBranchStatus.mockResolvedValueOnce('green');
+        scm.mergeAndPush.mockRejectedValueOnce(new Error(message));
+
+        const res = await tryBranchAutomerge(config, null);
+
+        expect(res).toBe('stale');
+        expect(logger.logger.info).toHaveBeenCalledWith(
+          'Branch is not up to date - cannot automerge',
+        );
+      },
+    );
+
+    it('returns stale instead of falling back to the merge queue when the push lost a race', async () => {
+      config.automerge = true;
+      config.automergeType = 'branch';
+      config.baseBranch = 'main';
+      platform.getBranchStatus.mockResolvedValueOnce('green');
+      platform.isBranchMergeQueueEnabled.mockResolvedValueOnce(true);
+      scm.mergeAndPush.mockRejectedValueOnce(
+        new Error(
+          '!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)',
+        ),
+      );
+
+      const res = await tryBranchAutomerge(config, null);
+
+      expect(res).toBe('stale');
+      expect(platform.isBranchMergeQueueEnabled).not.toHaveBeenCalled();
+    });
+
+    it('returns failed if the server refuses the ref update for another reason', async () => {
+      config.automerge = true;
+      config.automergeType = 'branch';
+      config.baseBranch = 'main';
+      platform.getBranchStatus.mockResolvedValueOnce('green');
+      scm.mergeAndPush.mockRejectedValueOnce(
+        new Error(
+          '!\trefs/heads/main:refs/heads/main\t[remote rejected] (failed to update ref)\nremote: error: unable to write file',
+        ),
+      );
+
+      const res = await tryBranchAutomerge(config, null);
+
+      expect(res).toBe('failed');
+    });
+
     it('aborts if the push is rejected and the base branch has a merge queue', async () => {
       config.automerge = true;
       config.automergeType = 'branch';

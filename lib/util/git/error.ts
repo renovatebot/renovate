@@ -18,6 +18,7 @@ export function checkForPlatformFailure(err: Error): Error | null {
     'Could not write new index file',
     'Failed to connect to',
     'Connection timed out',
+    'SSL connection timeout',
     'malformed object name',
     'Could not resolve host',
     'early EOF',
@@ -117,7 +118,7 @@ export function handleCommitError(
     isRejected &&
     files?.some((file) => file.path?.startsWith('.github/workflows/'))
   ) {
-    logger.debug({ err }, 'commitFiles error');
+    logger.debug({ err }, 'Commit error');
     logger.info('Workflows update rejection - aborting branch.');
     return null;
   }

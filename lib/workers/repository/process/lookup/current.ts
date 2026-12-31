@@ -90,6 +90,27 @@ function getCurrentVersionFromReleases(
 }
 
 /**
+ * Check whether `value` is a release which is either a single version, or a
+ * plain version that is deprecated or has no range strategy (custom managers).
+ */
+function isExactRelease(
+  value: string,
+  versioningApi: VersioningApi,
+  rangeStrategy: string | null | undefined,
+  releases: Release[],
+): boolean {
+  const release = releases.find((r) => r.version === value);
+  if (!release) {
+    return false;
+  }
+  if (versioningApi.isSingleVersion(value)) {
+    return true;
+  }
+  const allowsPlainVersion = !!release.isDeprecated || !rangeStrategy;
+  return allowsPlainVersion && versioningApi.isVersion(value);
+}
+
+/**
  * Resolve the version `currentValue` is treated as being at, preferring
  * non-deprecated releases and falling back to all of them.
  */
@@ -106,8 +127,7 @@ export function resolveCurrentVersion(
     currentVersion = lockedVersion;
   } else if (
     compareValue &&
-    versioningApi.isSingleVersion(compareValue) &&
-    releases.some((release) => release.version === compareValue)
+    isExactRelease(compareValue, versioningApi, rangeStrategy, releases)
   ) {
     currentVersion = compareValue;
   }
