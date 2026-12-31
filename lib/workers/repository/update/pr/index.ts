@@ -6,7 +6,6 @@ import {
   isUndefined,
 } from '@sindresorhus/is';
 import { codeBlock } from 'common-tags';
-import { dequal } from 'dequal';
 import { GlobalConfig } from '../../../../config/global.ts';
 import type { RenovateConfig } from '../../../../config/types.ts';
 import {
@@ -196,7 +195,7 @@ export async function ensurePr(
   // The body hash excludes debug data, and some platforms strip it entirely.
   const debugData = existingPr?.bodyStruct?.debugData;
   const groupChanged =
-    debugData && !dequal(config.groupFingerprint, debugData.groupFingerprint);
+    !!debugData && debugData.groupFingerprint !== config.groupFingerprint;
   if (existingPr) {
     logger.debug('Found existing PR');
     if (existingPr.bodyStruct?.rebaseRequested) {

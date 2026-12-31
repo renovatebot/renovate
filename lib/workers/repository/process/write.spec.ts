@@ -390,23 +390,39 @@ describe('workers/repository/process/write', () => {
       expect(branch.commitFingerprint).toBe(commitFingerprint);
     });
 
-    it('keeps a group fingerprint even when only one upgrade remains', async () => {
-      const branch = partial<BranchConfig>({
-        branchName: 'renovate/group',
-        groupSlug: 'group',
-        upgrades: partial<BranchUpgradeConfig>([
-          { manager: 'npm', depName: 'a' },
-        ]),
-      });
-      scm.getBranchCommit.mockResolvedValueOnce(branchSha);
+    it.each`
+      groupSlug    | depNames      | expected
+      ${'group'}   | ${['a']}      | ${true}
+      ${undefined} | ${['a', 'b']} | ${true}
+      ${undefined} | ${['a']}      | ${false}
+    `(
+      'sets groupFingerprint=$expected for groupSlug=$groupSlug and deps=$depNames',
+      async ({
+        groupSlug,
+        depNames,
+        expected,
+      }: {
+        groupSlug: string | undefined;
+        depNames: string[];
+        expected: boolean;
+      }) => {
+        const branch = partial<BranchConfig>({
+          branchName: 'renovate/group',
+          groupSlug,
+          upgrades: partial<BranchUpgradeConfig>(
+            depNames.map((depName) => ({ manager: 'npm', depName })),
+          ),
+        });
 
-      await writeUpdates(config, [branch]);
+        await writeUpdates(config, [branch]);
 
-      expect(branch.groupFingerprint).toEqual({
-        sha: branchSha,
-        upgrades: fingerprint(generateCommitFingerprintConfig(branch)),
-      });
-    });
+        expect(branch.groupFingerprint).toBe(
+          expected
+            ? fingerprint(generateCommitFingerprintConfig(branch))
+            : undefined,
+        );
+      },
+    );
 
     it('creates new branchCache when cache is not enabled', async () => {
       const branches: BranchConfig[] = [

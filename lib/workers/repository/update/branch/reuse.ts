@@ -1,4 +1,3 @@
-import { dequal } from 'dequal';
 import { logger } from '../../../../logger/index.ts';
 import type { Pr } from '../../../../modules/platform/index.ts';
 import { platform } from '../../../../modules/platform/index.ts';
@@ -103,12 +102,11 @@ export function decideBranchReuse({
   }
 
   // Checking only the remaining upgrades cannot detect an update removed from a group.
+  const debugData = branchPr?.bodyStruct?.debugData;
   const groupChanged =
     config.cacheFingerprintMatch === 'no-fingerprint' &&
-    !dequal(
-      config.groupFingerprint,
-      branchPr?.bodyStruct?.debugData?.groupFingerprint,
-    );
+    !!debugData &&
+    debugData.groupFingerprint !== config.groupFingerprint;
   if (config.cacheFingerprintMatch === 'no-match' || groupChanged) {
     logger.debug(
       'Cannot verify existing branch fingerprint, rebuilding from base',

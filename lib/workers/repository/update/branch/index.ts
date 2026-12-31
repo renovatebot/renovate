@@ -558,9 +558,6 @@ export async function processBranch(
       // only update artifact status if branch was updated
       // also do before platform automerge reattempt
       if (commitSha) {
-        if (config.groupFingerprint) {
-          config.groupFingerprint.sha = commitSha;
-        }
         await setArtifactErrorStatus(config);
       }
 

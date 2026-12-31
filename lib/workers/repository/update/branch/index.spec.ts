@@ -1915,21 +1915,23 @@ describe('workers/repository/update/branch/index', () => {
     });
 
     it.each`
-      previous                                    | reuseBranch
-      ${{ sha: commitSha, upgrades: 'a,b,c' }}    | ${false}
-      ${{ sha: fakeSha('old'), upgrades: 'a,b' }} | ${false}
-      ${undefined}                                | ${false}
-      ${{ sha: commitSha, upgrades: 'a,b' }}      | ${true}
+      scenario                      | debugData                                          | hasPr    | reuseBranch
+      ${'group shrank'}             | ${partial<PrDebugData>({ groupFingerprint: 'c' })} | ${true}  | ${false}
+      ${'legacy PR has no hash'}    | ${partial<PrDebugData>({})}                        | ${true}  | ${false}
+      ${'group matches'}            | ${partial<PrDebugData>({ groupFingerprint: 'a' })} | ${true}  | ${true}
+      ${'platform strips metadata'} | ${undefined}                                       | ${true}  | ${true}
+      ${'no PR exists yet'}         | ${undefined}                                       | ${false} | ${true}
     `(
-      'reuses a group after cache loss only when both commit and upgrades match ($previous)',
-      async ({ previous, reuseBranch }) => {
-        const debugData = partial<PrDebugData>({ groupFingerprint: previous });
+      'sets reuseExistingBranch=$reuseBranch after cache loss when $scenario',
+      async ({ debugData, hasPr, reuseBranch }) => {
         scm.branchExists.mockResolvedValue(true);
         platform.getBranchPr.mockResolvedValue(
-          partial<Pr>({
-            state: 'open',
-            bodyStruct: { hash: 'hash', debugData },
-          }),
+          hasPr
+            ? partial<Pr>({
+                state: 'open',
+                bodyStruct: { hash: 'hash', debugData },
+              })
+            : null,
         );
         getUpdated.getUpdatedPackageFiles.mockResolvedValue(
           updatedPackageFiles,
@@ -1938,22 +1940,18 @@ describe('workers/repository/update/branch/index', () => {
           artifactErrors: [],
           updatedArtifacts: [],
         });
-        commit.commitFilesToBranch.mockResolvedValue(fakeSha('new'));
 
         await branchWorker.processBranch({
           ...config,
           reuseExistingBranch: true,
           cacheFingerprintMatch: 'no-fingerprint',
-          groupFingerprint: { sha: commitSha, upgrades: 'a,b' },
+          groupFingerprint: 'a',
         });
 
         expect(
           getUpdated.getUpdatedPackageFiles.mock.calls[0][0]
             .reuseExistingBranch,
         ).toBe(reuseBranch);
-        expect(prWorker.ensurePr.mock.calls[0][0].groupFingerprint?.sha).toBe(
-          fakeSha('new'),
-        );
       },
     );
 

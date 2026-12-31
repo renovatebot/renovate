@@ -130,6 +130,27 @@ describe('workers/repository/update/branch/handle-existing', () => {
       expect(comment.ensureComment).toHaveBeenCalledOnce();
     });
 
+    it.each`
+      check              | discardEdits
+      ${'rebase'}        | ${true}
+      ${'global-config'} | ${true}
+      ${'unpend'}        | ${false}
+    `(
+      'sets discardEdits=$discardEdits for dashboard check $check',
+      async ({ check, discardEdits }) => {
+        config.dependencyDashboardChecks = { [config.branchName]: check };
+
+        await handleModifiedPr(config, pr);
+
+        expect(comment.ensureCommentRemoval).toHaveBeenCalledTimes(
+          discardEdits ? 1 : 0,
+        );
+        expect(comment.ensureComment).toHaveBeenCalledTimes(
+          discardEdits ? 0 : 1,
+        );
+      },
+    );
+
     it('removes nothing in dry run mode when a rebase was requested', async () => {
       GlobalConfig.set({ dryRun: 'full' });
       config.rebaseRequested = true;

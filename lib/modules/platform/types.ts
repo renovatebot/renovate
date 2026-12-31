@@ -58,7 +58,7 @@ export interface PrDebugData {
   updatedInVer: string;
   targetBranch: string;
   labels?: string[];
-  groupFingerprint?: { sha?: string | null; upgrades: string };
+  groupFingerprint?: string;
 }
 
 export interface PrBodyStruct {
