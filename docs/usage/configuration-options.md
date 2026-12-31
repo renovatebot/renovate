@@ -5630,7 +5630,28 @@ To disable the vulnerability alerts feature, set `enabled=false` in a `vulnerabi
 !!! note
   If you want to raise only vulnerability fix PRs, you may use the `security:only-security-updates` preset.
 
-With the default `rangeStrategy=update-lockfile`, if the fixed version is outside the current range then Renovate bumps the range so that it includes the fixed version where the versioning can express that, for example `^3.2.4` → `^4.1.11`, and otherwise keeps the replaced range.
+With the default `rangeStrategy=update-lockfile`, the fixed version can be outside the current range.
+Renovate then replaces the range, as `rangeStrategy=replace` would.
+The result is the replaced range: for example, `^3.2.4` with a fix in `4.1.11` becomes `^4.0.0`.
+Renovate also bumps the current range and the replaced range, as `rangeStrategy=bump` would.
+It removes a repeated clause from a bumped range only when that does not change which versions the range allows, for example `>= 4.1.11, < 5, >= 4.1.11` becomes `>= 4.1.11, < 5`.
+It uses a bumped range only when it is narrower than the replaced range.
+That means the bumped range:
+
+- allows the fixed version
+- excludes at least one version older than the fix that the replaced range allows
+- allows no version that the replaced range excludes
+- keeps every version from the fix onwards that the replaced range allows
+- is not an exact pin, unless the replaced range is one
+
+Renovate checks this against the known releases, and against the next patch, minor and major versions after the fix and after the newest release.
+Where the versioning can tell if one range is inside another, Renovate also uses that to find exact pins and bumps that allow more than the replaced range.
+If both bumped ranges qualify, Renovate uses the one that allows fewer older versions, or the bumped replaced range on a tie.
+If neither qualifies, Renovate keeps the replaced range.
+If the versioning cannot replace the range, Renovate uses the bumped current range when it allows the fix and is not an exact pin.
+
+For example, `^3.2.4` becomes `^4.1.11`, and Composer `^2.0 || ^3.0` becomes `^4.1.11`.
+`3.x` keeps the replaced `4.x`, because its bump `4.1.11` is an exact pin.
 
 ### `vulnerabilityAlerts.vulnerabilityFixStrategy`
 

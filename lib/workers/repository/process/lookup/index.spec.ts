@@ -1169,6 +1169,51 @@ describe('workers/repository/process/lookup/index', () => {
       ]);
     });
 
+    it('replaces the x-range for vulnerabilityAlerts when a bump would pin the fix', async () => {
+      config.currentValue = '0.x';
+      config.lockedVersion = '0.9.0';
+      config.isVulnerabilityAlert = true;
+      config.vulnerabilityFixVersion = '1.0.1';
+      config.rangeStrategy = 'update-lockfile';
+      config.packageName = 'q';
+      config.datasource = NpmDatasource.id;
+      httpMock.scope(npmDefaultRegistryUrl).get('/q').reply(200, qJson);
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toMatchObject([
+        {
+          newValue: '1.x',
+          newVersion: '1.0.1',
+        },
+      ]);
+    });
+
+    it('bumps the range to the highest fix for vulnerabilityAlerts when vulnerabilityFixStrategy=highest', async () => {
+      config.currentValue = '^0.9.0';
+      config.lockedVersion = '0.9.0';
+      config.isVulnerabilityAlert = true;
+      config.vulnerabilityFixVersion = '1.0.1';
+      config.vulnerabilityFixStrategy = 'highest';
+      config.rangeStrategy = 'update-lockfile';
+      config.packageName = 'q';
+      config.datasource = NpmDatasource.id;
+      httpMock.scope(npmDefaultRegistryUrl).get('/q').reply(200, qJson);
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toMatchObject([
+        {
+          newValue: '^1.4.1',
+          newVersion: '1.4.1',
+        },
+      ]);
+    });
+
     it('replaces the range for out of range updates with update-lockfile', async () => {
       config.currentValue = '^0.9.0';
       config.lockedVersion = '0.9.0';
