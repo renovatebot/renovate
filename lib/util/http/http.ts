@@ -13,7 +13,6 @@ import { coerceArray } from '../array.ts';
 import * as memCache from '../cache/memory/index.ts';
 import { getEnv } from '../env.ts';
 import { hash } from '../hash.ts';
-import { acquireLock } from '../mutex.ts';
 import { coerceObject } from '../object.ts';
 import { type AsyncResult, Result } from '../result.ts';
 import { Toml } from '../schema-utils/index.ts';
@@ -28,6 +27,7 @@ import { applyHostGuard } from './host-guard.ts';
 import { applyHostRule, findMatchingRule } from './host-rules.ts';
 import { getQueue } from './queue.ts';
 import { getRetryAfter, wrapWithRetry } from './retry-after.ts';
+import { isNotModified } from './status.ts';
 import { getThrottle } from './throttle.ts';
 import type {
   GotOptions,
@@ -37,6 +37,10 @@ import type {
   HttpResponse,
   SafeJsonError,
 } from './types.ts';
+import {
+  type UrlReplacementResult,
+  applyUrlReplacements,
+} from './url-replacements.ts';
 import { copyResponse } from './util.ts';
 
 export interface InternalJsonUnsafeOptions<
@@ -64,6 +68,33 @@ export interface InternalHttpOptions extends HttpOptions {
   parseJson?: Options['parseJson'];
 }
 
+const inFlightRequests = new WeakMap<
+  HttpCacheProvider,
+  Map<string, Promise<HttpResponse<unknown>>>
+>();
+
+function getInFlightRequest(
+  cacheProvider: HttpCacheProvider,
+  requestKey: string,
+): Promise<HttpResponse<unknown>> | null {
+  return inFlightRequests.get(cacheProvider)?.get(requestKey) ?? null;
+}
+
+/**
+ * Registers a cache provider request as in flight until it settles.
+ */
+function setInFlightRequest(
+  cacheProvider: HttpCacheProvider,
+  requestKey: string,
+  request: Promise<HttpResponse<unknown>>,
+): Promise<HttpResponse<unknown>> {
+  const requests = inFlightRequests.get(cacheProvider) ?? new Map();
+  inFlightRequests.set(cacheProvider, requests);
+  const pending = request.finally(() => requests.delete(requestKey));
+  requests.set(requestKey, pending);
+  return pending;
+}
+
 export function applyDefaultHeaders(options: OptionsInit): void {
   const userAgentTemplate = GlobalConfig.get('userAgent');
   options.headers = {
@@ -82,7 +113,7 @@ export abstract class HttpBase<
     return undefined;
   }
 
-  protected hostType: string;
+  readonly hostType: string;
 
   constructor(hostType: string, options: HttpOptions = {}) {
     this.hostType = hostType;
@@ -117,9 +148,8 @@ export abstract class HttpBase<
   ): {
     options: InternalGotOptions & InternalHttpOptions;
     hostRule: CombinedHostRule;
+    fetchUrl: URL;
   } {
-    const url = resolvedUrl.toString();
-
     let options = merge<InternalGotOptions, InternalHttpOptions>(
       {
         ...this.options,
@@ -138,7 +168,20 @@ export abstract class HttpBase<
       options.readOnly = true;
     }
 
-    const hostRule = findMatchingRule(url, options);
+    // only read requests are rewritten
+    const replacement: UrlReplacementResult = ['head', 'get'].includes(
+      options.method.toLowerCase(),
+    )
+      ? applyUrlReplacements(resolvedUrl, options)
+      : { fetchUrl: resolvedUrl };
+    // everything below acts on the URL which is actually requested
+    const { fetchUrl } = replacement;
+    const url = fetchUrl.toString();
+    if (url !== resolvedUrl.toString()) {
+      options.context = { ...options.context, urlReplaced: true };
+    }
+
+    const hostRule = replacement.hostRule ?? findMatchingRule(url, options);
     options = applyHostRule(url, options, hostRule);
     if (options.enabled === false) {
       logger.debug(`Host is disabled - rejecting request. HostUrl: ${url}`);
@@ -148,7 +191,7 @@ export abstract class HttpBase<
 
     // enforced here so it runs before anything else - including cache lookups - can act on the URL, and for the stream path too
     const guard = applyHostGuard(
-      resolvedUrl,
+      fetchUrl,
       options.hostType,
       hostRule.internalHostGrant,
       options.responseBecomesConfig,
@@ -168,7 +211,7 @@ export abstract class HttpBase<
       ];
     }
 
-    return { options, hostRule };
+    return { options, hostRule, fetchUrl };
   }
 
   private async request(
@@ -197,7 +240,12 @@ export abstract class HttpBase<
 
     this.processOptions(resolvedUrl, httpOptions);
 
-    const { options, hostRule } = this.prepareOptions(resolvedUrl, httpOptions);
+    const { options, hostRule, fetchUrl } = this.prepareOptions(
+      resolvedUrl,
+      httpOptions,
+    );
+    // the request and its cache entries use `fetchHref`, logs and response handling use `url`
+    const fetchHref = fetchUrl.toString();
 
     const method = options.method.toLowerCase();
     const isReadMethod = ['head', 'get'].includes(method);
@@ -212,21 +260,33 @@ export abstract class HttpBase<
       cacheProvider = options.cacheProvider;
     }
 
+    const requestKey = isReadMethod
+      ? hash(
+          `got-${JSON.stringify({
+            url,
+            fetchHref,
+            headers: options.headers,
+            method,
+            responseType: options.responseType,
+            responseBecomesConfig: options.responseBecomesConfig,
+            throwHttpErrors: options.throwHttpErrors !== false,
+          })}`,
+        )
+      : '';
+
     const memCacheKey =
       !process.env.RENOVATE_X_DISABLE_HTTP_MEMCACHE &&
       !cacheProvider &&
       options.memCache !== false &&
       isReadMethod
-        ? hash(
-            `got-${JSON.stringify({
-              url,
-              headers: options.headers,
-              method,
-            })}`,
-          )
+        ? requestKey
         : null;
 
+    // each Http subclass runs its own handleResponse, so it doesn't join another's request
+    const inFlightKey = `${this.constructor.name}-${requestKey}`;
+
     let resPromise: Promise<HttpResponse<unknown>> | null = null;
+    let sharedResponse = false;
 
     // Cache GET requests unless memCache=false
     if (memCacheKey) {
@@ -236,53 +296,64 @@ export abstract class HttpBase<
       if (resPromise && !cacheProvider) {
         ObsoleteCacheHitLogger.write(url);
       }
+    } else if (cacheProvider) {
+      resPromise = getInFlightRequest(cacheProvider, inFlightKey);
+      sharedResponse = !!resPromise;
     }
 
     // v8 ignore else -- TODO: add test #40625
     if (!resPromise) {
-      if (cacheProvider) {
-        await cacheProvider.setCacheHeaders(method, url, options);
-      }
-
       const startTime = Date.now();
       const fetchTask: GotTask = () => {
         const queueMs = Date.now() - startTime;
-        return fetch(url, this._normalizeOptions(options), { queueMs });
+        return fetch(fetchHref, this._normalizeOptions(options), { queueMs });
       };
 
-      const throttle = getThrottle(url);
+      const throttle = getThrottle(fetchHref);
       const throttledTask = throttle
         ? () => throttle.add(fetchTask)
         : fetchTask;
 
-      const queue = getQueue(url);
+      const queue = getQueue(fetchHref);
       const queuedTask = queue ? () => queue.add(throttledTask) : throttledTask;
 
-      // cached responses don't hit the server, so they skip the throttle and queue
-      async function httpTask(): Promise<HttpResponse<unknown>> {
-        if (cacheProvider) {
-          const releaseLock = await acquireLock(
-            `${options.method} ${url}`,
-            'http-mutex',
-            timeout * 2,
-          );
-          try {
-            const cachedResponse = await cacheProvider.bypassServer<unknown>(
-              options.method,
-              url,
-            );
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-          } finally {
-            releaseLock();
-          }
-        }
-        return queuedTask();
+      const { maxRetryAfter = 60 } = hostRule;
+      function httpTask(): Promise<HttpResponse<unknown>> {
+        return wrapWithRetry(
+          queuedTask,
+          fetchHref,
+          getRetryAfter,
+          maxRetryAfter,
+        );
       }
 
-      const { maxRetryAfter = 60 } = hostRule;
-      resPromise = wrapWithRetry(httpTask, url, getRetryAfter, maxRetryAfter);
+      // cached responses don't hit the server, so they skip the throttle and queue
+      const cachedTask = async (
+        provider: HttpCacheProvider,
+      ): Promise<HttpResponse<unknown>> => {
+        let res = await provider.bypassServer<unknown>(
+          options.method,
+          fetchHref,
+        );
+        if (!res) {
+          await provider.setCacheHeaders(method, fetchHref, options);
+          res = await httpTask();
+        }
+        const resCopy = copyResponse(res, false);
+        resCopy.authorization = !!options?.headers?.authorization;
+        this.handleResponse(resolvedUrl, resCopy);
+        return await provider.wrapServerResponse(method, fetchHref, resCopy);
+      };
+
+      if (cacheProvider) {
+        resPromise = setInFlightRequest(
+          cacheProvider,
+          inFlightKey,
+          cachedTask(cacheProvider),
+        );
+      } else {
+        resPromise = httpTask();
+      }
 
       if (memCacheKey) {
         memCache.set(memCacheKey, resPromise);
@@ -291,15 +362,22 @@ export abstract class HttpBase<
 
     try {
       const res = await resPromise;
-      const deepCopyNeeded = !!memCacheKey && res.statusCode !== 304;
+
+      if (cacheProvider) {
+        if (!sharedResponse) {
+          return res;
+        }
+        // identical requests share one response, so each caller gets its own copy
+        const resCopy = copyResponse(res, true);
+        resCopy.authorization = res.authorization;
+        return resCopy;
+      }
+
+      const deepCopyNeeded = !!memCacheKey && !isNotModified(res);
       const resCopy = copyResponse(res, deepCopyNeeded);
       resCopy.authorization = !!options?.headers?.authorization;
 
       this.handleResponse(resolvedUrl, resCopy);
-
-      if (cacheProvider) {
-        return await cacheProvider.wrapServerResponse(method, url, resCopy);
-      }
 
       return resCopy;
     } catch (err) {
@@ -310,7 +388,7 @@ export abstract class HttpBase<
 
       const staleResponse = await cacheProvider?.bypassServer<
         string | Uint8Array
-      >(method, url, true);
+      >(method, fetchHref, true);
       if (staleResponse) {
         logger.debug(
           { err },
@@ -335,6 +413,7 @@ export abstract class HttpBase<
     return [
       'baseUrl',
       'cacheProvider',
+      'noUrlReplacements',
       'readOnly',
       'responseBecomesConfig',
     ] as (keyof HttpOptions)[];
@@ -718,15 +797,15 @@ export abstract class HttpBase<
   stream(url: string, options?: HttpOptions): NodeJS.ReadableStream {
     const resolvedUrl = this.resolveUrl(url, options);
 
-    const { options: combinedOptions } = this.prepareOptions(resolvedUrl, {
-      ...options,
-      method: 'get',
-    });
-
-    return stream(
-      resolvedUrl.toString(),
-      this._normalizeOptions(combinedOptions),
+    const { options: combinedOptions, fetchUrl } = this.prepareOptions(
+      resolvedUrl,
+      {
+        ...options,
+        method: 'get',
+      },
     );
+
+    return stream(fetchUrl.toString(), this._normalizeOptions(combinedOptions));
   }
 
   async getToml<Schema extends ZodType<any, any, any>>(

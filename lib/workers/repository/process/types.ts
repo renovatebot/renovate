@@ -12,6 +12,7 @@ export interface Vulnerability {
   fixedVersion: string | null;
   lastAffectedVersion?: string;
   datasource: string;
+  versioning?: string;
   vulnerability: Osv.Vulnerability;
   affected: Osv.Affected;
 }

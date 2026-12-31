@@ -1,3 +1,4 @@
+import { codeBlock } from 'common-tags';
 import upath from 'upath';
 import { Fixtures } from '~test/fixtures.ts';
 import { fs, git, logger, partial, scm } from '~test/util.ts';
@@ -308,6 +309,67 @@ describe('modules/manager/npm/post-update/index', () => {
       expect(written.packages['packages/app']).toBeDefined();
       expect(written.packages['node_modules/@vue-repro/app']).toBeDefined();
     });
+
+    it.each([
+      'packageManager',
+      'devEngines.packageManager',
+      'engines',
+      'volta',
+    ])(
+      'keeps transitive npm in the lock file for %s upgrades',
+      async (depType) => {
+        const lockFile = codeBlock`
+          {
+            "name": "npm-package-manager",
+            "version": "1.0.0",
+            "lockfileVersion": 3,
+            "requires": true,
+            "packages": {
+              "": {
+                "name": "npm-package-manager",
+                "version": "1.0.0",
+                "devDependencies": { "@semantic-release/npm": "13.0.0" }
+              },
+              "node_modules/@semantic-release/npm": {
+                "version": "13.0.0",
+                "dependencies": { "npm": "11.0.0" }
+              },
+              "node_modules/npm": { "version": "11.0.0" },
+              "node_modules/npm/node_modules/semver": { "version": "7.0.0" }
+            }
+          }
+        `;
+        git.getFile.mockResolvedValueOnce(lockFile);
+
+        await writeExistingFiles(
+          {
+            ...baseConfig,
+            upgrades: [
+              {
+                depName: 'npm',
+                depType,
+                currentVersion: '11.0.0',
+                newVersion: '11.1.0',
+                managerData: { npmLock: 'package-lock.json' },
+              },
+            ],
+          },
+          {
+            npm: [
+              {
+                packageFile: 'package.json',
+                managerData: { npmLock: 'package-lock.json' },
+              },
+            ],
+          },
+        );
+
+        expect(fs.writeLocalFile).toHaveBeenCalledExactlyOnceWith(
+          'package-lock.json',
+          lockFile,
+        );
+      },
+    );
 
     it('writes .npmrc files', async () => {
       await writeExistingFiles(updateConfig, {
@@ -884,6 +946,24 @@ describe('modules/manager/npm/post-update/index', () => {
       );
     });
 
+    it('adds the minimum release age notice', async () => {
+      spyNpm.mockResolvedValueOnce({
+        error: false,
+        lockFile: '{}',
+        minimumReleaseAgeNotice: 'some notice',
+      });
+      fs.readLocalFile.mockResolvedValue('');
+
+      const res = await getAdditionalFiles(
+        { ...updateConfig, reuseExistingBranch: true },
+        additionalFiles,
+      );
+
+      expect(res.artifactNotices).toEqual([
+        { file: 'package-lock.json', message: 'some notice' },
+      ]);
+    });
+
     it('adds artifact notice on beforeFallback', async () => {
       spyNpm.mockResolvedValueOnce({
         error: false,
@@ -1024,6 +1104,64 @@ describe('modules/manager/npm/post-update/index', () => {
       expect(fs.deleteLocalFile).toHaveBeenCalled();
     });
 
+    it('adds artifact notice on pnpm minimumReleaseAgeNotice', async () => {
+      spyPnpm.mockResolvedValueOnce({
+        error: false,
+        lockFile: 'some-contents:',
+        minimumReleaseAgeNotice: 'some notice',
+      });
+
+      const res = await getAdditionalFiles(
+        {
+          ...updateConfig,
+          reuseExistingBranch: true,
+          upgrades: [
+            {
+              isRemediation: true,
+              packageFile: 'packages/pnpm/package.json',
+            },
+          ],
+        },
+        additionalFiles,
+      );
+
+      expect(res.artifactNotices).toEqual([
+        { file: 'packages/pnpm/pnpm-lock.yaml', message: 'some notice' },
+      ]);
+    });
+
+    it('adds pnpm minimumReleaseAgeNotice to the artifact error', async () => {
+      spyPnpm.mockResolvedValueOnce({
+        error: true,
+        stdout: 'some-error',
+        minimumReleaseAgeNotice: 'some notice',
+      });
+
+      const res = await getAdditionalFiles(
+        {
+          ...updateConfig,
+          upgrades: [
+            {
+              isRemediation: true,
+              packageFile: 'packages/pnpm/package.json',
+            },
+          ],
+        },
+        additionalFiles,
+      );
+
+      expect(res).toStrictEqual({
+        artifactErrors: [
+          {
+            fileName: 'packages/pnpm/pnpm-lock.yaml',
+            stderr: 'some notice\n\nsome-error',
+          },
+        ],
+        artifactNotices: [],
+        updatedArtifacts: [],
+      });
+    });
+
     it('no npm files', async () => {
       await expect(getAdditionalFiles(baseConfig, {})).resolves.toStrictEqual({
         artifactErrors: [],
@@ -1109,6 +1247,24 @@ describe('modules/manager/npm/post-update/index', () => {
         artifactNotices: [],
         updatedArtifacts: [],
       });
+    });
+
+    it('lockfile maintenance branch does not exist', async () => {
+      scm.branchExists.mockResolvedValueOnce(false);
+      spyNpm.mockResolvedValueOnce({ error: false, lockFile: '{}' });
+      await getAdditionalFiles(
+        {
+          ...updateConfig,
+          reuseExistingBranch: true,
+          isLockFileMaintenance: true,
+        },
+        additionalFiles,
+      );
+      expect(scm.branchExists).toHaveBeenCalledOnce();
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Skipping lockFileMaintenance update',
+      );
+      expect(spyNpm).toHaveBeenCalled();
     });
 
     it('fails for npm', async () => {

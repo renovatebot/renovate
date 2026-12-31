@@ -18,7 +18,7 @@ import {
   UpdatePullRequestTitleCommand,
 } from '@aws-sdk/client-codecommit';
 import { mockClient } from 'aws-sdk-client-mock';
-import * as aws4 from 'aws4';
+import aws4 from 'aws4';
 import { git, logger } from '~test/util.ts';
 import {
   PLATFORM_BAD_CREDENTIALS,
@@ -334,7 +334,7 @@ describe('modules/platform/codecommit/index', () => {
     });
 
     it('checks if nullcheck works for list prs', async () => {
-      // This test expects a clean cache as we want to check the behaviour when an AWS call is made
+      // This test expects a clean cache as we want to check the behavior when an AWS call is made
       await reInitRepo(codeCommit);
 
       codeCommitClient.on(ListPullRequestsCommand).resolvesOnce({});
@@ -484,6 +484,54 @@ describe('modules/platform/codecommit/index', () => {
         title: 'someTitle',
       });
     });
+
+    it.each`
+      state       | number
+      ${'closed'} | ${2}
+      ${'open'}   | ${1}
+    `(
+      'only finds the $state pr when both exist',
+      async ({
+        state,
+        number,
+      }: {
+        state: 'open' | 'closed';
+        number: number;
+      }) => {
+        const pullRequestTargets = [
+          {
+            sourceReference: 'refs/heads/sourceBranch',
+            destinationReference: 'refs/heads/targetBranch',
+          },
+        ];
+        codeCommitClient
+          .on(ListPullRequestsCommand)
+          .resolvesOnce({ pullRequestIds: ['1', '2'] });
+        codeCommitClient
+          .on(GetPullRequestCommand)
+          .resolvesOnce({
+            pullRequest: {
+              title: 'someTitle',
+              pullRequestStatus: 'OPEN',
+              pullRequestTargets,
+            },
+          })
+          .resolvesOnce({
+            pullRequest: {
+              title: 'someTitle',
+              pullRequestStatus: 'CLOSED',
+              pullRequestTargets,
+            },
+          });
+
+        const res = await codeCommit.findPr({
+          branchName: 'sourceBranch',
+          state,
+        });
+
+        expect(res).toMatchObject({ state, number });
+      },
+    );
 
     it('returns empty list in case prs dont exist yet', async () => {
       const res = await codeCommit.findPr({
