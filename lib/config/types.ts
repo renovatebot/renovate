@@ -630,7 +630,22 @@ export interface PackageRule
   sourceDirectory?: string;
   vulnerabilitySeverity?: string;
   vulnerabilityFixVersion?: string;
-  vulnerabilityFixVersions?: string[];
+  vulnerabilityFixes?: VulnerabilityFix[];
+}
+
+export interface VulnerabilityAffectedRange {
+  introduced: string;
+  fixed?: string;
+  lastAffected?: string;
+}
+
+/**
+ * The lowest version that fixes an advisory, and the ranges at or above it
+ * that the advisory still affects.
+ */
+export interface VulnerabilityFix {
+  version: string;
+  affectedRanges: VulnerabilityAffectedRange[];
 }
 
 export interface ValidationMessage {

@@ -454,7 +454,7 @@ export async function lookupUpdates(
       if (
         config.isVulnerabilityAlert &&
         config.vulnerabilityFixStrategy !== 'highest' &&
-        isNonEmptyArray(config.vulnerabilityFixVersions)
+        isNonEmptyArray(config.vulnerabilityFixes)
       ) {
         fixFallbackCandidates = filterVersions(
           { ...config, allowedVersions: undefined },

@@ -3097,7 +3097,10 @@ describe('workers/repository/process/lookup/index', () => {
       config.internalChecksFilter = 'strict';
       config.isVulnerabilityAlert = true;
       config.allowedVersions = '>= 1.4.6';
-      config.vulnerabilityFixVersions = ['1.4.5', '1.4.6'];
+      config.vulnerabilityFixes = [
+        { version: '1.4.5', affectedRanges: [] },
+        { version: '1.4.6', affectedRanges: [] },
+      ];
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const lastMonth = new Date();
@@ -3146,7 +3149,7 @@ describe('workers/repository/process/lookup/index', () => {
       config.internalChecksFilter = 'strict';
       config.isVulnerabilityAlert = true;
       config.allowedVersions = '>= 1.4.6';
-      config.vulnerabilityFixVersions = ['1.4.6'];
+      config.vulnerabilityFixes = [{ version: '1.4.6', affectedRanges: [] }];
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const lastMonth = new Date();
