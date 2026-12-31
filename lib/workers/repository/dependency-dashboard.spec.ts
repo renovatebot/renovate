@@ -1696,7 +1696,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName3',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -1745,7 +1745,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName2',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
@@ -1780,7 +1780,7 @@ describe('workers/repository/dependency-dashboard', () => {
           branchName: 'branchName1',
         },
       ];
-      config.dependencyDashboard = true;
+      config.dependencyDashboard!.enabled = true;
       await dependencyDashboard.ensureDependencyDashboard(
         config,
         branches,
