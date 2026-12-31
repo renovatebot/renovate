@@ -20,10 +20,10 @@ You can override this default with your own `packageRules`, for example:
 
 Renovate supports the following file types for Terraform dependency tracking:
 
-- `\*.tf`
-- `\*.tf.json`
-- `\*.tofu`
-- `\*.tofu.json`
+- `*.tf`
+- `*.tf.json`
+- `*.tofu`
+- `*.tofu.json`
 
 ### Supported dependencies
 

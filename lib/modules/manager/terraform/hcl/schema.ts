@@ -1,5 +1,6 @@
 import { isArray, isPlainObject } from '@sindresorhus/is';
 import { z } from 'zod/v4';
+import { coerceArray, toArray } from '../../../../util/array.ts';
 import {
   LooseArray,
   LooseRecord,
@@ -69,6 +70,34 @@ function looseOneOrMany<T extends z.ZodType>(
   return z.union([LooseArray(schema), schema.transform((v) => [v])]);
 }
 
+/**
+ * Merges `[{ a: x }, { a: y }]` into `{ a: [x, y] }`, the JSON form HCL
+ * allows wherever an object of block labels is expected.
+ */
+function mergeLabels(value: unknown): unknown {
+  if (!isArray<Record<string, unknown>>(value, isPlainObject)) {
+    return value;
+  }
+  const merged = new Map<string, unknown[]>();
+  for (const [label, body] of value.flatMap((item) => Object.entries(item))) {
+    merged.set(label, [...coerceArray(merged.get(label)), ...toArray(body)]);
+  }
+  return Object.fromEntries(merged);
+}
+
+/**
+ * Parses one level of block labels, dropping invalid labels and falling
+ * back to `undefined` when the whole value is invalid.
+ */
+function labeledBlocks<T extends z.ZodType>(
+  schema: T,
+): z.ZodCatch<z.ZodOptional<z.ZodType<Record<string, z.infer<T>>>>> {
+  return z
+    .preprocess(mergeLabels, LooseRecord(z.string(), schema))
+    .optional()
+    .catch(undefined);
+}
+
 const TerraformRequiredProvider = z.object({
   source: z.string().optional(),
   version: z.string().optional(),
@@ -78,7 +107,7 @@ export type TerraformRequiredProvider = z.infer<
   typeof TerraformRequiredProvider
 >;
 
-const TerraformRequiredProviderBlock = z.record(
+const TerraformRequiredProviderBlock = LooseRecord(
   z.string(),
   z.union([TerraformRequiredProvider, z.string()]),
 );
@@ -88,8 +117,10 @@ export type TerraformRequiredProviderBlock = z.infer<
 >;
 
 const TerraformBlock = z.object({
-  required_providers: oneOrMany(TerraformRequiredProviderBlock).optional(),
-  required_version: z.string().optional(),
+  required_providers: looseOneOrMany(TerraformRequiredProviderBlock)
+    .optional()
+    .catch(undefined),
+  required_version: z.string().optional().catch(undefined),
 });
 
 export type TerraformBlock = z.infer<typeof TerraformBlock>;
@@ -146,10 +177,6 @@ const DockerServiceInstance = z
   .catchall(tfLiteral);
 
 const GenericResourceInstance = z.record(z.string(), tfLiteral);
-const GenericResource = LooseRecord(
-  z.string(),
-  looseOneOrMany(GenericResourceInstance),
-);
 
 const KubernetesInstance = tfLiteral.transform((orig) => {
   const n = normalize(orig);
@@ -158,84 +185,41 @@ const KubernetesInstance = tfLiteral.transform((orig) => {
 
 const TerraformResources = z
   .object({
-    helm_release: LooseRecord(
-      z.string(),
-      looseOneOrMany(TerraformHelmRelease),
-    ).optional(),
-    docker_container: LooseRecord(
-      z.string(),
-      looseOneOrMany(DockerSimpleInstance),
-    ).optional(),
-
-    docker_image: LooseRecord(
-      z.string(),
-      looseOneOrMany(DockerSimpleInstance),
-    ).optional(),
-
-    docker_service: LooseRecord(
-      z.string(),
-      looseOneOrMany(DockerServiceInstance),
-    ).optional(),
-    kubernetes_cron_job_v1: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_cron_job: LooseRecord(z.string(), KubernetesInstance).optional(),
-    kubernetes_daemon_set_v1: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_daemonset: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_deployment: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_deployment_v1: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_job: LooseRecord(z.string(), KubernetesInstance).optional(),
-    kubernetes_job_v1: LooseRecord(z.string(), KubernetesInstance).optional(),
-    kubernetes_pod: LooseRecord(z.string(), KubernetesInstance).optional(),
-    kubernetes_pod_v1: LooseRecord(z.string(), KubernetesInstance).optional(),
-    kubernetes_replication_controller: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_replication_controller_v1: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_stateful_set: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    kubernetes_stateful_set_v1: LooseRecord(
-      z.string(),
-      KubernetesInstance,
-    ).optional(),
-    tfe_workspace: LooseRecord(z.string(), TerraformWorkspaceArray).optional(),
+    helm_release: labeledBlocks(looseOneOrMany(TerraformHelmRelease)),
+    docker_container: labeledBlocks(looseOneOrMany(DockerSimpleInstance)),
+    docker_image: labeledBlocks(looseOneOrMany(DockerSimpleInstance)),
+    docker_service: labeledBlocks(looseOneOrMany(DockerServiceInstance)),
+    kubernetes_cron_job_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_cron_job: labeledBlocks(KubernetesInstance),
+    kubernetes_daemon_set_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_daemonset: labeledBlocks(KubernetesInstance),
+    kubernetes_deployment: labeledBlocks(KubernetesInstance),
+    kubernetes_deployment_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_job: labeledBlocks(KubernetesInstance),
+    kubernetes_job_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_pod: labeledBlocks(KubernetesInstance),
+    kubernetes_pod_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_replication_controller: labeledBlocks(KubernetesInstance),
+    kubernetes_replication_controller_v1: labeledBlocks(KubernetesInstance),
+    kubernetes_stateful_set: labeledBlocks(KubernetesInstance),
+    kubernetes_stateful_set_v1: labeledBlocks(KubernetesInstance),
+    tfe_workspace: labeledBlocks(TerraformWorkspaceArray),
   })
-  .catchall(GenericResource);
+  .catchall(labeledBlocks(looseOneOrMany(GenericResourceInstance)));
 
 export type TerraformResources = z.infer<typeof TerraformResources>;
 
+// Each top-level key falls back to `undefined` on its own, so one invalid
+// block type does not drop the whole file.
 export const TerraformDefinitionFile = z.object({
-  terraform: looseOneOrMany(TerraformBlock).optional(),
-
-  module: LooseRecord(z.string(), looseOneOrMany(TerraformModule)).optional(),
-
-  resource: TerraformResources.optional(),
-
-  data: z.record(z.string(), tfLiteral).optional(),
-
-  provider: LooseRecord(
-    z.string(),
-    looseOneOrMany(TerraformProvider),
-  ).optional(),
+  terraform: looseOneOrMany(TerraformBlock).optional().catch(undefined),
+  module: labeledBlocks(looseOneOrMany(TerraformModule)),
+  resource: z
+    .preprocess(mergeLabels, TerraformResources)
+    .optional()
+    .catch(undefined),
+  data: labeledBlocks(labeledBlocks(tfLiteral)),
+  provider: labeledBlocks(looseOneOrMany(TerraformProvider)),
 });
 
 export type TerraformDefinitionFile = z.infer<typeof TerraformDefinitionFile>;

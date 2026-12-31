@@ -8,7 +8,7 @@ export async function parseHCL(
   fileName: string,
 ): Promise<TerraformDefinitionFile | null> {
   try {
-    if (fileName.endsWith('.tf.json') || fileName.endsWith('.tofu.json')) {
+    if (fileName.endsWith('.json')) {
       return TerraformDefinitionFile.parse(parseJson(content, fileName));
     }
     return TerraformDefinitionFile.parse(await parse(fileName, content));
