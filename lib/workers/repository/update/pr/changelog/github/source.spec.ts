@@ -326,6 +326,41 @@ describe('workers/repository/update/pr/changelog/github/source', () => {
       });
     });
 
+    it.each`
+      currentVersion | newVersion  | chartTags
+      ${'1.0.0'}     | ${'1.0.1'}  | ${['chart-1.0.10']}
+      ${'v1.0.0'}    | ${'v1.0.1'} | ${['chart-1.0.0', 'chart-1.0.1']}
+    `(
+      'ignores $chartTags in compare url for $newVersion',
+      async ({ currentVersion, newVersion, chartTags }) => {
+        vi.spyOn(githubGraphql, 'queryTags').mockResolvedValue(
+          [...chartTags, 'v1.0.0', 'v1.0.1'].map((version) =>
+            partial<GithubTagItem>({ version }),
+          ),
+        );
+
+        await expect(
+          getChangeLogJSON({
+            ...upgrade,
+            packageName: 'ghcr.io/org/repo/chart',
+            versioning: 'docker',
+            currentVersion,
+            newVersion,
+            releases: [{ version: currentVersion }, { version: newVersion }],
+          }),
+        ).resolves.toMatchObject({
+          versions: [
+            {
+              version: newVersion,
+              compare: {
+                url: 'https://github.com/chalk/chalk/compare/v1.0.0...v1.0.1',
+              },
+            },
+          ],
+        });
+      },
+    );
+
     it('works with same version releases but different prefix', async () => {
       const githubTagsMock = vi.spyOn(githubGraphql, 'queryTags');
       githubTagsMock.mockResolvedValue(

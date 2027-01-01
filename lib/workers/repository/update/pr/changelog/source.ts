@@ -281,7 +281,7 @@ export abstract class ChangeLogSource {
     const names = [...getNamePatterns(packageName, depName), 'release'];
     const releaseRegexPrefix = `^(?:${names.join('|')})[@_-]v?`;
     const regex = regEx(releaseRegexPrefix, undefined, false);
-    const exactReleaseRegex = regEx(`${releaseRegexPrefix}${depNewVersion}`);
+    const exactReleaseRegex = regEx(`${releaseRegexPrefix}${depNewVersion}$`);
     const exactTagsList = tags.filter((tag) => {
       return exactReleaseRegex.test(tag);
     });
@@ -297,11 +297,14 @@ export abstract class ChangeLogSource {
     // Some versioning schemes (e.g. `github-actions`) treat a floating tag
     // like `v7` as equal to a precise one like `v7.0.0` via coercion, so more
     // than one tag can match the same release. Prefer the most precise tag
-    // (most dot-separated segments), else keep the first match found.
-    return candidates.reduce((mostPrecise, candidate) =>
-      tagPrecision(candidate) > tagPrecision(mostPrecise)
-        ? candidate
-        : mostPrecise,
+    // (most dot-separated segments), else the tag identical to the version, else
+    // the first match found.
+    return candidates.reduce(
+      (mostPrecise, candidate) =>
+        tagPrecision(candidate) > tagPrecision(mostPrecise)
+          ? candidate
+          : mostPrecise,
+      candidates.includes(depNewVersion) ? depNewVersion : candidates[0],
     );
   }
 
