@@ -24,7 +24,7 @@ import {
 } from '../../../../../util/url.ts';
 import type { BranchUpgradeConfig } from '../../../../types.ts';
 import { slugifyUrl } from './common.ts';
-import { addReleaseNotes } from './release-notes.ts';
+import { addReleaseNotes, getNamePatterns } from './release-notes.ts';
 import { getInRangeReleases } from './releases.ts';
 import type {
   ChangeLogError,
@@ -278,7 +278,8 @@ export abstract class ChangeLogSource {
     depNewVersion: string,
     tags: string[],
   ): string | undefined {
-    const releaseRegexPrefix = `^(?:${packageName}|${depName}|release)[@_-]v?`;
+    const names = [...getNamePatterns(packageName, depName), 'release'];
+    const releaseRegexPrefix = `^(?:${names.join('|')})[@_-]v?`;
     const regex = regEx(releaseRegexPrefix, undefined, false);
     const exactReleaseRegex = regEx(`${releaseRegexPrefix}${depNewVersion}`);
     const exactTagsList = tags.filter((tag) => {

@@ -296,6 +296,36 @@ describe('workers/repository/update/pr/changelog/github/source', () => {
       );
     });
 
+    it('prefers chart tags in compare url for host-qualified names', async () => {
+      vi.spyOn(githubGraphql, 'queryTags').mockResolvedValue(
+        partial<GithubTagItem>([
+          { version: 'v1.0.0' },
+          { version: 'chart-1.0.0' },
+          { version: 'v1.0.1' },
+          { version: 'chart-1.0.1' },
+        ]),
+      );
+
+      await expect(
+        getChangeLogJSON({
+          ...upgrade,
+          packageName: 'ghcr.io/org/repo/chart',
+          depName: 'ghcr.io/org/repo/chart',
+          newVersion: '1.0.1',
+          releases: [{ version: '1.0.0' }, { version: '1.0.1' }],
+        }),
+      ).resolves.toMatchObject({
+        versions: [
+          {
+            version: '1.0.1',
+            compare: {
+              url: 'https://github.com/chalk/chalk/compare/chart-1.0.0...chart-1.0.1',
+            },
+          },
+        ],
+      });
+    });
+
     it('works with same version releases but different prefix', async () => {
       const githubTagsMock = vi.spyOn(githubGraphql, 'queryTags');
       githubTagsMock.mockResolvedValue(

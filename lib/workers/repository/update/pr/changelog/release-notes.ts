@@ -256,7 +256,7 @@ function getExactReleaseMatch(
  * such as scoped npm packages, keep matching in full only, so their tag
  * prefixes stay as specific as they are today.
  */
-function getNamePatterns(
+export function getNamePatterns(
   packageName: string | undefined,
   depName: string | undefined,
 ): string[] {
