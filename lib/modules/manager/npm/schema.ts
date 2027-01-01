@@ -235,6 +235,12 @@ export const PackageLock = Json.pipe(
   return { lockedVersions, lockfileVersion };
 });
 
+export const PackageLockPackages = Json.pipe(
+  z.object({
+    packages: z.record(z.string(), z.unknown()).optional(),
+  }),
+);
+
 export const NpmrcCooldown = Ini.pipe(
   z.object({
     before: z.string().optional().catch(undefined),

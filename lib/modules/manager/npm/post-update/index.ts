@@ -19,6 +19,7 @@ import { getFile, getRepoStatus } from '../../../../util/git/index.ts';
 import type { FileChange } from '../../../../util/git/types.ts';
 import * as hostRules from '../../../../util/host-rules.ts';
 import { newlineRegex, regEx } from '../../../../util/regex.ts';
+import { uniqueStrings } from '../../../../util/string.ts';
 import { ensureTrailingSlash } from '../../../../util/url.ts';
 import { dump, parseSingleYaml } from '../../../../util/yaml.ts';
 import { NpmDatasource } from '../../../datasource/npm/index.ts';
@@ -457,7 +458,8 @@ async function getAdditionalFilesInner(
   const artifactErrors: ArtifactError[] = [];
   const artifactNotices: ArtifactNotice[] = [];
   const updatedArtifacts: FileChange[] = [];
-  if (!packageFiles.npm?.length) {
+  const npmPackageFiles = packageFiles.npm;
+  if (!npmPackageFiles?.length) {
     return { artifactErrors, artifactNotices, updatedArtifacts };
   }
   if (config.skipArtifactsUpdate) {
@@ -513,6 +515,15 @@ async function getAdditionalFilesInner(
         const upgrades = config.upgrades.filter(
           (upgrade) => upgrade.managerData?.npmLock === npmLock,
         );
+        const workspaceDirs = npmPackageFiles
+          .filter(
+            (p) =>
+              p.managerData?.npmLock === npmLock &&
+              isString(p.packageFile) &&
+              upath.dirname(p.packageFile) !== lockFileDir,
+          )
+          .map((p) => upath.dirname(p.packageFile!))
+          .filter(uniqueStrings);
         const res = await npm.generateLockFile(
           lockFileDir,
           env,
@@ -520,6 +531,7 @@ async function getAdditionalFilesInner(
           config,
           upgrades,
           npmrcContent,
+          workspaceDirs,
         );
         if (res.error) {
           /* v8 ignore next -- needs test */

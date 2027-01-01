@@ -27,6 +27,7 @@ import {
   readLocalFile,
   renameLocalFile,
 } from '../../../../util/fs/index.ts';
+import { Lazy } from '../../../../util/lazy.ts';
 import { minimatch } from '../../../../util/minimatch.ts';
 import {
   calculatePackageManagerMinimumReleaseAgeMs,
@@ -48,6 +49,7 @@ import { npmMinReleaseAgeExcludeRange } from '../minimum-release-age.ts';
 import {
   NpmrcCooldown as NpmrcCooldownSchema,
   PackageLock,
+  PackageLockPackages,
 } from '../schema.ts';
 import type { NpmManagerData } from '../types.ts';
 import { composeLockFile, parseLockFile } from '../utils.ts';
@@ -60,12 +62,88 @@ import {
   lazyLoadPackageJson,
 } from './utils.ts';
 
-async function getNpmConstraintFromPackageLock(
+const nodeModulesSegmentRegex = regEx(/\/node_modules(?:\/|$)/);
+
+function isSafeRelativeSubdir(dir: string): boolean {
+  return (
+    isNonEmptyString(dir) &&
+    dir !== '.' &&
+    dir !== '..' &&
+    !dir.startsWith('../') &&
+    !upath.isAbsolute(dir)
+  );
+}
+
+/**
+ * Returns the root and workspace `node_modules` paths for `lockFileDir` from `lockFileContents` and `workspaceDirs`.
+ */
+function getNodeModulesDirs(
   lockFileDir: string,
-  filename: string,
-): Promise<string | null> {
-  const packageLockFileName = upath.join(lockFileDir, filename);
-  const packageLockContents = await readLocalFile(packageLockFileName, 'utf8');
+  lockFileContents: string | null,
+  workspaceDirs: string[],
+): string[] {
+  const nodeModulesDirs = [upath.join(lockFileDir, 'node_modules')];
+  const parsedLockFile = Result.parse(
+    lockFileContents,
+    PackageLockPackages,
+  ).unwrapOrNull();
+
+  if (parsedLockFile?.packages) {
+    for (const key of Object.keys(parsedLockFile.packages)) {
+      if (!key || key === 'node_modules' || key.startsWith('node_modules/')) {
+        continue;
+      }
+      const [pkgDir] = key.split(nodeModulesSegmentRegex);
+      const normalizedDir = upath.normalizeSafe(pkgDir);
+      if (isSafeRelativeSubdir(normalizedDir)) {
+        nodeModulesDirs.push(
+          upath.join(lockFileDir, normalizedDir, 'node_modules'),
+        );
+      }
+    }
+  }
+
+  for (const workspaceDir of workspaceDirs) {
+    nodeModulesDirs.push(upath.join(workspaceDir, 'node_modules'));
+  }
+
+  return nodeModulesDirs.filter(uniqueStrings);
+}
+
+/**
+ * Removes leftover `node_modules` directories before npm lock file maintenance so `@npmcli/arborist` resolves from the registry instead of reading on-disk packages.
+ */
+async function removeNodeModulesForLockFileMaintenance(
+  lockFileDir: string,
+  lockFileContents: string | null,
+  workspaceDirs: string[],
+): Promise<void> {
+  const nodeModulesDirs = getNodeModulesDirs(
+    lockFileDir,
+    lockFileContents,
+    workspaceDirs,
+  );
+  for (const nodeModulesDir of nodeModulesDirs) {
+    if (await localPathExists(nodeModulesDir)) {
+      logger.debug(
+        `Removing ${nodeModulesDir} first due to lock file maintenance upgrade`,
+      );
+      try {
+        await deleteLocalFile(nodeModulesDir);
+      } catch (err) {
+        logger.debug(
+          { err, nodeModulesDir },
+          'Error removing `node_modules` for lock file maintenance',
+        );
+      }
+    }
+  }
+}
+
+function getNpmConstraintFromPackageLock(
+  packageLockFileName: string,
+  packageLockContents: string | null,
+): string | null {
   const packageLockJson = Result.parse(
     packageLockContents,
     PackageLock,
@@ -256,18 +334,25 @@ export async function generateLockFile(
   config: Partial<PostUpdateConfig<NpmManagerData>> = {},
   upgrades: Upgrade<NpmManagerData>[] = [],
   npmrcContent: string | null = null,
+  workspaceDirs: string[] = [],
 ): Promise<GenerateLockFileResult> {
   // TODO: don't assume package-lock.json is in the same directory
   const lockFileName = upath.join(lockFileDir, filename);
 
   logger.debug(`Spawning npm install to create ${lockFileDir}/${filename}`);
   const { skipInstalls, postUpdateOptions } = config;
+  const isLockFileMaintenance = upgrades.some(
+    (upgrade) => upgrade.isLockFileMaintenance,
+  );
 
   let lockFile: string | null = null;
   let beforeFallback = false;
   let minimumReleaseAgeNotice: string | undefined;
   try {
     const lazyPkgJson = lazyLoadPackageJson(lockFileDir);
+    const lazyLockFileContents = new Lazy(() =>
+      readLocalFile(lockFileName, 'utf8'),
+    );
     const npmToolConstraint: ToolConstraint = {
       toolName: 'npm',
       constraint:
@@ -277,9 +362,9 @@ export async function generateLockFile(
             await lazyPkgJson.getValue(),
           );
           if (isNullOrUndefined(npmVersion)) {
-            npmVersion = await getNpmConstraintFromPackageLock(
-              lockFileDir,
-              filename,
+            npmVersion = getNpmConstraintFromPackageLock(
+              lockFileName,
+              await lazyLockFileContents.getValue(),
             );
           }
           return npmVersion;
@@ -424,7 +509,7 @@ export async function generateLockFile(
     // Skipped if `npmInstallTwice` is configured, as that doubles all install
     // commands already.
     if (
-      upgrades.some((upgrade) => upgrade.isLockFileMaintenance) &&
+      isLockFileMaintenance &&
       !postUpdateOptions?.includes('npmInstallTwice')
     ) {
       commands.push(`npm install ${cmdOptions}${versionFlags}`.trim());
@@ -439,7 +524,8 @@ export async function generateLockFile(
       commands.push('npm dedupe');
     }
 
-    if (upgrades.find((upgrade) => upgrade.isLockFileMaintenance)) {
+    if (isLockFileMaintenance) {
+      const lockFileContents = await lazyLockFileContents.getValue();
       logger.debug(
         `Removing ${lockFileName} first due to lock file maintenance upgrade`,
       );
@@ -451,6 +537,11 @@ export async function generateLockFile(
           'Error removing `package-lock.json` for lock file maintenance',
         );
       }
+      await removeNodeModulesForLockFileMaintenance(
+        lockFileDir,
+        lockFileContents,
+        workspaceDirs,
+      );
     }
 
     if (postUpdateOptions?.includes('npmInstallTwice')) {
@@ -471,9 +562,7 @@ export async function generateLockFile(
     // Run the commands, retrying without --before on ETARGET if needed.
     // With minimumReleaseAgePackageManagerSync, lock file maintenance does not
     // retry, as it relies on --before to enforce the minimum release age.
-    const skipsBeforeRetry =
-      isSyncEnabled &&
-      upgrades.some((upgrade) => upgrade.isLockFileMaintenance);
+    const skipsBeforeRetry = isSyncEnabled && isLockFileMaintenance;
     await exec(commands, execOptions).catch(async (err) => {
       if (
         beforeFlag &&

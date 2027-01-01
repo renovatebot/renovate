@@ -431,6 +431,116 @@ describe('modules/manager/npm/post-update/npm', () => {
     ]);
   });
 
+  it('removes root and workspace node_modules during lock file maintenance', async () => {
+    const execSnapshots = mockExecAll();
+    const lockFileContents = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        '': {},
+        node_modules: {},
+        'node_modules/ms': { version: '2.1.2' },
+        'packages/a': {},
+        'packages/a/node_modules/ms': { version: '2.1.2' },
+        './packages/b': {},
+        'packages/c/node_modules': {},
+        '../outside': {},
+        '..': {},
+        '.': {},
+        '/abs/path': {},
+      },
+    });
+    fs.readLocalFile.mockResolvedValueOnce('{}');
+    fs.readLocalFile.mockResolvedValue(lockFileContents);
+    fs.localPathExists.mockImplementation((path) =>
+      Promise.resolve(
+        path === 'some-dir/node_modules' ||
+          path === 'some-dir/packages/a/node_modules' ||
+          path === 'some-dir/packages/d/node_modules',
+      ),
+    );
+
+    const res = await npmHelper.generateLockFile(
+      'some-dir',
+      {},
+      'package-lock.json',
+      {},
+      [{ isLockFileMaintenance: true }],
+      null,
+      ['some-dir/packages/a', 'some-dir/packages/d'],
+    );
+
+    expect(res.error).toBeFalse();
+    expect(fs.deleteLocalFile.mock.calls).toEqual([
+      ['some-dir/package-lock.json'],
+      ['some-dir/node_modules'],
+      ['some-dir/packages/a/node_modules'],
+      ['some-dir/packages/d/node_modules'],
+    ]);
+    expect(fs.localPathExists.mock.calls).toEqual([
+      ['some-dir/node_modules'],
+      ['some-dir/packages/a/node_modules'],
+      ['some-dir/packages/b/node_modules'],
+      ['some-dir/packages/c/node_modules'],
+      ['some-dir/packages/d/node_modules'],
+    ]);
+    expect(execSnapshots).toHaveLength(2);
+  });
+
+  it('continues lock file maintenance if removing node_modules fails', async () => {
+    const execSnapshots = mockExecAll();
+    fs.readLocalFile.mockResolvedValueOnce('{}');
+    fs.readLocalFile.mockResolvedValue(
+      JSON.stringify({ lockfileVersion: 1, dependencies: {} }),
+    );
+    fs.localPathExists.mockResolvedValueOnce(true);
+    fs.deleteLocalFile.mockImplementation((path) => {
+      if (path === 'some-dir/node_modules') {
+        return Promise.reject(new Error('EACCES'));
+      }
+      return Promise.resolve();
+    });
+
+    const res = await npmHelper.generateLockFile(
+      'some-dir',
+      {},
+      'package-lock.json',
+      {},
+      [{ isLockFileMaintenance: true }],
+    );
+
+    expect(res.error).toBeFalse();
+    expect(fs.deleteLocalFile.mock.calls).toEqual([
+      ['some-dir/package-lock.json'],
+      ['some-dir/node_modules'],
+    ]);
+    expect(execSnapshots).toHaveLength(2);
+  });
+
+  it('does not remove node_modules for non-lock file maintenance updates', async () => {
+    const execSnapshots = mockExecAll();
+    const lockFileContents = JSON.stringify({
+      lockfileVersion: 3,
+      packages: { '': {}, 'packages/a': {} },
+    });
+    fs.readLocalFile.mockResolvedValueOnce('{}');
+    fs.readLocalFile.mockResolvedValue(lockFileContents);
+    fs.localPathExists.mockResolvedValue(true);
+
+    const res = await npmHelper.generateLockFile(
+      'some-dir',
+      {},
+      'package-lock.json',
+      {},
+      [{ packageName: 'ms', newVersion: '2.1.3', isLockfileUpdate: false }],
+      null,
+      ['some-dir/packages/a'],
+    );
+
+    expect(res.error).toBeFalse();
+    expect(fs.deleteLocalFile).not.toHaveBeenCalled();
+    expect(execSnapshots).toHaveLength(1);
+  });
+
   it('does not run npm install four times for lock file maintenance with npmInstallTwice', async () => {
     const execSnapshots = mockExecAll();
     // package.json
@@ -473,7 +583,7 @@ describe('modules/manager/npm/post-update/npm', () => {
       { constraints: { npm: '6.0.0' } },
       [{ isLockFileMaintenance: true }],
     );
-    expect(fs.readLocalFile).toHaveBeenCalledTimes(1);
+    expect(fs.readLocalFile).toHaveBeenCalledTimes(2);
     expect(res.lockFile).toBe('package-lock-contents');
     expect(execSnapshots).toMatchObject([
       { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
@@ -514,7 +624,7 @@ describe('modules/manager/npm/post-update/npm', () => {
       { constraints: { npm: '6.0.0' } },
       [{ isLockFileMaintenance: true }],
     );
-    expect(fs.readLocalFile).toHaveBeenCalledTimes(1);
+    expect(fs.readLocalFile).toHaveBeenCalledTimes(2);
     expect(res.lockFile).toBe('package-lock-contents');
     expect(execSnapshots).toMatchObject([
       { cmd: 'install-tool node 16.16.0' },
