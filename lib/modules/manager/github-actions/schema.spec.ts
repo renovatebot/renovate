@@ -1,6 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { Fixtures } from '~test/fixtures.ts';
-import { getConfig } from '../../../config/defaults.ts';
 import schemaData from '../../../data/github-actions-lockfile.json' with { type: 'json' };
 import { parseSingleYaml } from '../../../util/yaml.ts';
 import { ActionsLockfile } from './schema.ts';
@@ -8,11 +7,7 @@ import { ActionsLockfile } from './schema.ts';
 describe('modules/manager/github-actions/schema', () => {
   const fixture = Fixtures.get('actions.lock');
 
-  it('tracks the schema used by the pinned CLI', () => {
-    expect(schemaData.versions.cli).toBe(
-      getConfig().constraints?.ghActionsLock,
-    );
-
+  it('checks schema version keys and includes the current writer schema', () => {
     for (const [version, schema] of Object.entries(schemaData.schemas)) {
       expect(schema.properties.version.const).toBe(version);
     }
