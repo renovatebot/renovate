@@ -27,11 +27,11 @@ function iterateChars(
 }
 
 function isSeparator(char: string): boolean {
-  return regEx(/^[-._+]$/i).test(char);
+  return char === '-' || char === '.' || char === '_' || char === '+';
 }
 
 function isDigit(char: string): boolean {
-  return regEx(/^\d$/).test(char);
+  return char >= '0' && char <= '9';
 }
 
 function isLetter(char: string): boolean {
