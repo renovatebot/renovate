@@ -17,6 +17,10 @@ void (async (): Promise<void> => {
   });
   await logger.init();
 
+  // turns a run that silently stops mid-repository into a failure
+  const { onBeforeExit } = await import('./workers/global/run-watchdog.ts');
+  process.on('beforeExit', onBeforeExit);
+
   (await import('./proxy.ts')).bootstrap();
 
   // prints and exits the process if --version or --help is passed
