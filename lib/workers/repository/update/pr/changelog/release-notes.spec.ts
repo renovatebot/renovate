@@ -471,7 +471,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       expect(packageCacheGetSpy).toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native::1.0.0:',
+        'react/react-native::unrelated-package:1.0.0:',
       );
     });
 
@@ -559,13 +559,13 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       expect(packageCacheSetSpy).toHaveBeenCalledExactlyOnceWith(
         'changelog-github-notes@v2',
-        'react/react-native::1.0.0:',
+        'react/react-native:::1.0.0:',
         { url: 'https://example.com/compare', notesSourceUrl: '' },
         55,
       );
     });
 
-    it('includes sourceDirectory and gitRef in cache key', async () => {
+    it('includes sourceDirectory, packageName and gitRef in cache key', async () => {
       const packageCacheGetSpy = vi.spyOn(packageCache, 'get');
       githubReleasesMock.mockResolvedValueOnce([
         {
@@ -600,7 +600,7 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
 
       expect(packageCacheGetSpy).toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native:packages/core:1.0.0:custom-a/1.0.0',
+        'react/react-native:packages/core:unrelated-package:1.0.0:custom-a/1.0.0',
       );
     });
 
@@ -820,11 +820,11 @@ describe('workers/repository/update/pr/changelog/release-notes', () => {
       });
       expect(packageCacheGetSpy).toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native::2.0.0:',
+        'react/react-native::react-native:2.0.0:',
       );
       expect(packageCacheGetSpy).not.toHaveBeenCalledWith(
         'changelog-github-notes@v2',
-        'react/react-native::1.0.0:',
+        'react/react-native::react-native:1.0.0:',
       );
     });
 

@@ -554,7 +554,7 @@ export async function addReleaseNotes(
         hasReleaseNotes: false,
       };
 
-      const { repository, type: projectType } = input.project;
+      const { packageName, repository, type: projectType } = input.project;
       const cacheNamespace: PackageCacheNamespace = `changelog-${projectType}-notes@v2`;
       const cacheKeyPrefix = source.getNotesCacheKey(input.project);
 
@@ -571,7 +571,12 @@ export async function addReleaseNotes(
           !shouldTruncateToPlatformLimit ||
           fetchedNotesLength < maxBodyLength
         ) {
-          const cacheKey = buildCacheKey(cacheKeyPrefix, v.version, v.gitRef);
+          const cacheKey = buildCacheKey(
+            cacheKeyPrefix,
+            packageName,
+            v.version,
+            v.gitRef,
+          );
           releaseNotes = await packageCache.get(cacheNamespace, cacheKey);
           if (!releaseNotes) {
             releaseNotes = await getReleaseNotesMd(input.project, v, source);
