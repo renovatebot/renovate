@@ -6,6 +6,32 @@ import { logger } from '../logger/index.ts';
 import { parseJson } from '../util/common.ts';
 import { regEx } from '../util/regex.ts';
 
+type KeyProblem = { type: 'empty' } | { type: 'duplicate'; key: string };
+
+const emptyKeyPrefix = 'Syntax error: empty string near ';
+const duplicateKeyPrefix = 'Syntax error: duplicated keys "';
+const duplicateKeySuffix = '" near ';
+// `json-dup-key-validator` ends its message with a context of exactly 10 characters
+const contextLength = 10;
+
+/**
+ * Returns the first empty or duplicated object key (decoded, in document order) of a syntactically valid JSON string.
+ */
+function findKeyProblem(jsonString: string): KeyProblem | undefined {
+  const message = jsonValidator.validate(jsonString, false);
+  if (message?.startsWith(emptyKeyPrefix)) {
+    return { type: 'empty' };
+  }
+  if (message?.startsWith(duplicateKeyPrefix)) {
+    const key = message.slice(
+      duplicateKeyPrefix.length,
+      message.length - duplicateKeySuffix.length - contextLength,
+    );
+    return { type: 'duplicate', key };
+  }
+  return undefined;
+}
+
 export function parseFileConfig(
   fileName: string,
   fileContents: string,
@@ -38,32 +64,28 @@ export function parseFileConfig(
       regEx(/,(?<trailing>\s*[}\]])/g),
       '$<trailing>',
     );
-    let allowDuplicateKeys = true;
-    let jsonValidationError = jsonValidator.validate(
-      jsonString,
-      allowDuplicateKeys,
-    );
-    if (jsonValidationError) {
-      const validationError = 'Invalid JSON (parsing failed)';
-      const validationMessage = jsonValidationError;
+    try {
+      JSON.parse(jsonString);
+    } catch (err) {
       return {
         success: false,
-        validationError,
-        validationMessage,
+        validationError: 'Invalid JSON (parsing failed)',
+        validationMessage: err.message,
       };
     }
-    allowDuplicateKeys = false;
-    jsonValidationError = jsonValidator.validate(
-      jsonString,
-      allowDuplicateKeys,
-    );
-    if (jsonValidationError) {
-      const validationError = 'Duplicate keys in JSON';
-      const validationMessage = JSON.stringify(jsonValidationError);
+    const keyProblem = findKeyProblem(jsonString);
+    if (keyProblem?.type === 'empty') {
       return {
         success: false,
-        validationError,
-        validationMessage,
+        validationError: 'Invalid JSON (parsing failed)',
+        validationMessage: 'Empty object keys are not supported',
+      };
+    }
+    if (keyProblem?.type === 'duplicate') {
+      return {
+        success: false,
+        validationError: 'Duplicate keys in JSON',
+        validationMessage: `Duplicate key: ${keyProblem.key}`,
       };
     }
     try {
