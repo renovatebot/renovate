@@ -2003,6 +2003,126 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
+    describe('cached Bazel branches after the base advances', () => {
+      beforeEach(async () => {
+        config.manager = 'bazel-module';
+        config.rebaseWhen = 'conflicted';
+        config.cacheFingerprintMatch = 'matched';
+        scm.branchExists.mockResolvedValue(true);
+        scm.isBranchBehindBase.mockResolvedValue(true);
+        scm.isBranchModified.mockResolvedValue(false);
+        platform.getBranchPr.mockResolvedValue(
+          partial<Pr>({
+            number: 5,
+            state: 'open',
+            targetBranch: config.baseBranch,
+          }),
+        );
+        const actual = await vi.importActual<typeof _reuse>('./reuse.ts');
+        reuse.shouldReuseExistingBranch.mockImplementation(
+          actual.shouldReuseExistingBranch,
+        );
+        npmPostExtract.getAdditionalFiles.mockResolvedValue({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+      });
+
+      it('reuses an unmodified branch that still merges cleanly', async () => {
+        scm.isBranchConflicted.mockResolvedValue(false);
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result).toMatchObject({
+          updatesVerified: false,
+          commitSha: null,
+        });
+        expect(scm.isBranchConflicted).toHaveBeenCalledExactlyOnceWith(
+          config.baseBranch,
+          config.branchName,
+        );
+        expect(getUpdated.getUpdatedPackageFiles).not.toHaveBeenCalled();
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+        expect(platform.ensureCommentRemoval).not.toHaveBeenCalled();
+      });
+
+      it.each`
+        description                       | artifactsRefreshed | artifactNotice | removedTopics
+        ${'removes stale comments'}       | ${true}            | ${false}       | ${['⚠️ Artifact update problem', 'ℹ️ Artifact update notice']}
+        ${'keeps a new notice'}           | ${true}            | ${true}        | ${['⚠️ Artifact update problem']}
+        ${'leaves comments after a skip'} | ${undefined}       | ${false}       | ${[]}
+      `(
+        '$description when rebasing without a lockfile change',
+        async ({ artifactsRefreshed, artifactNotice, removedTopics }) => {
+          scm.isBranchConflicted.mockResolvedValue(true);
+          const updatedFiles = {
+            ...updatedPackageFiles,
+            updatedPackageFiles: [
+              partial<FileChange>({ path: 'MODULE.bazel' }),
+            ],
+            artifactsRefreshed,
+            artifactNotices: artifactNotice
+              ? [
+                  {
+                    file: 'MODULE.bazel',
+                    message: 'Bazel selected a new version.',
+                  },
+                ]
+              : [],
+          };
+          getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(updatedFiles);
+
+          const result = await branchWorker.processBranch(config);
+
+          expect(result).toMatchObject({ updatesVerified: true, commitSha });
+          expect(
+            getUpdated.getUpdatedPackageFiles,
+          ).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+              cacheFingerprintMatch: 'matched',
+              isConflicted: true,
+              reuseExistingBranch: false,
+            }),
+          );
+          expect(commit.commitFilesToBranch).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+              forceCommit: true,
+              updatedArtifacts: [],
+            }),
+          );
+          expect(platform.ensureCommentRemoval.mock.calls).toEqual(
+            removedTopics.map((topic: string) => [
+              { type: 'by-topic', number: 5, topic },
+            ]),
+          );
+          const notices = artifactNotice
+            ? [
+                [
+                  {
+                    number: 5,
+                    topic: 'ℹ️ Artifact update notice',
+                    content:
+                      '##### File name: MODULE.bazel\n\nBazel selected a new version.',
+                  },
+                ],
+              ]
+            : [];
+          expect(platform.ensureComment.mock.calls).toEqual(notices);
+        },
+      );
+
+      it('leaves a branch with human commits untouched', async () => {
+        scm.isBranchModified.mockResolvedValue(true);
+
+        const result = await branchWorker.processBranch(config);
+
+        expect(result).toMatchObject({ result: 'pr-edited', prNo: 5 });
+        expect(getUpdated.getUpdatedPackageFiles).not.toHaveBeenCalled();
+        expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+        expect(platform.ensureCommentRemoval).not.toHaveBeenCalled();
+      });
+    });
+
     it('fetches changelogs for the "branch" stage', async () => {
       getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
         partial<PackageFilesResult>({

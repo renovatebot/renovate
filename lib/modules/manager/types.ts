@@ -408,6 +408,12 @@ export type UpdateArtifactsResult =
       artifactError?: ArtifactError;
     };
 
+export interface DirectDependencyChange {
+  depName: string;
+  currentValue: string;
+  newValue: string;
+}
+
 export interface UpdateArtifact<T = unknown> {
   packageFileName: string;
   updatedDeps: Upgrade<T>[];
@@ -415,6 +421,10 @@ export interface UpdateArtifact<T = unknown> {
   /** Updated lockfile content that is not yet present on disk. */
   newLockFileContent?: string;
   config: UpdateArtifactsConfig;
+  applyAdditionalUpdates?: (
+    content: string,
+    changes: DirectDependencyChange[],
+  ) => Promise<string | null>;
 }
 
 /**

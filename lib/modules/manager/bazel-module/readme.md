@@ -109,3 +109,8 @@ Requirements:
 If no `MODULE.bazel.lock` file is found, the lockfile update step is skipped.
 
 It will only run if the [`allowedUnsafeExecutions`](../../../self-hosted-configuration.md#allowedunsafeexecutions) global option includes `bazelModDeps`.
+
+If Bazel's strict direct dependency check fails during an ordinary `bazel_dep` version update in a single `MODULE.bazel`, Renovate checks the resolved module graph.
+If the graph requires higher versions for other direct dependencies, Renovate applies those versions and tries generating the lockfile once more, provided the changes can be applied in the same file and each version passes its dependency's update rules.
+Renovate skips the repair if any of those additional dependencies is configured to join a group.
+When the retry succeeds, Renovate adds a comment to the pull request listing the affected modules and their previous and selected versions.

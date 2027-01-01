@@ -1,8 +1,9 @@
 import { isArray } from '@sindresorhus/is';
 import { mockDeep } from 'vitest-mock-extended';
-import { git, logger } from '~test/util.ts';
+import { git, logger, scm } from '~test/util.ts';
 import { GitRefsDatasource } from '../../../../modules/datasource/git-refs/index.ts';
 import * as _batectWrapper from '../../../../modules/manager/batect-wrapper/index.ts';
+import * as _bazelModule from '../../../../modules/manager/bazel-module/index.ts';
 import * as _bundler from '../../../../modules/manager/bundler/index.ts';
 import * as _composer from '../../../../modules/manager/composer/index.ts';
 import * as _gitSubmodules from '../../../../modules/manager/git-submodules/index.ts';
@@ -20,7 +21,9 @@ import type {
   UpdateArtifact,
 } from '../../../../modules/manager/types.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
+import { applyAdditionalUpdates } from '../../../types.ts';
 import * as _autoReplace from './auto-replace.ts';
+import { bumpVersions } from './bump-versions.ts';
 import { getUpdatedPackageFiles } from './get-updated.ts';
 
 const bundler = vi.mocked(_bundler);
@@ -37,6 +40,7 @@ const pipCompile = vi.mocked(_pipCompile);
 const poetry = vi.mocked(_poetry);
 
 vi.mock('../../../../modules/manager/bundler/index.ts');
+vi.mock('../../../../modules/manager/bazel-module/index.ts');
 vi.mock('../../../../modules/manager/composer/index.ts');
 vi.mock('../../../../modules/manager/helmv3/index.ts');
 vi.mock('../../../../modules/manager/mise/index.ts');
@@ -84,6 +88,52 @@ describe('workers/repository/update/branch/get-updated', () => {
       } satisfies BranchConfig;
       npm.updateDependency = vi.fn();
       git.getFile.mockResolvedValueOnce('existing content');
+    });
+
+    it('uses the Bazel artifact repair as the input to a later version bump', async () => {
+      const packageFile = 'MODULE.bazel';
+      config.packageFile = packageFile;
+      config.upgrades = [
+        { manager: 'bazel-module', packageFile, branchName: config.branchName },
+      ];
+      config[applyAdditionalUpdates] = vi.fn();
+      config.bumpVersions = [
+        {
+          filePatterns: [packageFile],
+          matchStrings: ['version = "(?<version>1[.]0[.]0)"'],
+        },
+      ];
+      scm.getFileList.mockResolvedValue([packageFile]);
+      autoReplace.doAutoReplace.mockResolvedValueOnce(
+        'module(version = "1.0.0")\nbazel_dep(name = "rules_cc", version = "0.2.25")',
+      );
+      vi.mocked(_bazelModule.updateArtifacts).mockResolvedValueOnce([
+        {
+          file: {
+            type: 'addition',
+            path: packageFile,
+            contents:
+              'module(version = "1.0.0")\nbazel_dep(name = "rules_cc", version = "0.2.26")',
+          },
+        },
+        {
+          file: { type: 'addition', path: 'MODULE.bazel.lock', contents: '{}' },
+        },
+      ]);
+
+      const result = await getUpdatedPackageFiles(config);
+      const updatedConfig = { ...config, ...result };
+      await bumpVersions(updatedConfig);
+
+      expect(updatedConfig.updatedArtifacts).toEqual([
+        { type: 'addition', path: 'MODULE.bazel.lock', contents: '{}' },
+      ]);
+      expect(updatedConfig.updatedPackageFiles?.at(-1)).toEqual({
+        type: 'addition',
+        path: packageFile,
+        contents:
+          'module(version = "1.0.1")\nbazel_dep(name = "rules_cc", version = "0.2.26")',
+      });
     });
 
     it('handles autoreplace base updated', async () => {

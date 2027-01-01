@@ -16,6 +16,7 @@ import { getFile } from '../../../../util/git/index.ts';
 import type { FileAddition, FileChange } from '../../../../util/git/types.ts';
 import { coerceString } from '../../../../util/string.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
+import { applyAdditionalUpdates } from '../../../types.ts';
 import { normalizeDepNames } from '../../extract/manager-files.ts';
 import { doAutoReplace } from './auto-replace.ts';
 
@@ -25,6 +26,8 @@ export interface PackageFilesResult {
   updatedPackageFiles: FileChange[];
   updatedArtifacts: FileChange[];
   artifactNotices: ArtifactNotice[];
+  // Bazel can refresh an unchanged lockfile or return only a manifest repair.
+  artifactsRefreshed?: boolean;
 }
 
 async function getFileContent(
@@ -424,6 +427,7 @@ export async function getUpdatedPackageFiles(
   const updatedArtifacts: FileChange[] = [];
   const artifactErrors: ArtifactError[] = [];
   const artifactNotices: ArtifactNotice[] = [];
+  let artifactsRefreshed = false;
   if (isNonEmptyArray(updatedPackageFiles)) {
     logger.debug('updateArtifacts for updatedPackageFiles');
     const updatedPackageFileManagers = getManagersForPackageFiles(
@@ -438,6 +442,12 @@ export async function getUpdatedPackageFiles(
       sortPackageFiles(config, manager, packageFilesForManager);
       for (const packageFile of packageFilesForManager) {
         const updatedDeps = packageFileUpdatedDeps[packageFile.path];
+        const repair =
+          !reuseExistingBranch &&
+          manager === 'bazel-module' &&
+          packageFile.path === config.packageFile
+            ? config[applyAdditionalUpdates]
+            : undefined;
         const results = await managerUpdateArtifacts(manager, {
           packageFileName: packageFile.path,
           updatedDeps,
@@ -447,12 +457,20 @@ export async function getUpdatedPackageFiles(
             updatedDeps,
             updatedFileContents,
           ),
+          ...(repair && { applyAdditionalUpdates: repair }),
           config: patchConfigForArtifactsUpdate(
             config,
             manager,
             packageFile.path,
           ),
         });
+        if (
+          repair &&
+          results !== null &&
+          !results.some((result) => result.artifactError)
+        ) {
+          artifactsRefreshed = true;
+        }
         if (manager === 'mise') {
           const removedLockFiles = removeUnrefreshedLockfileOnlyChanges(
             updatedPackageFiles,
@@ -475,6 +493,7 @@ export async function getUpdatedPackageFiles(
           updatedArtifacts,
           artifactErrors,
           artifactNotices,
+          repair ? packageFile : undefined,
         );
         if (isNonEmptyArray(results)) {
           await checkForPendingVersions(
@@ -595,6 +614,7 @@ export async function getUpdatedPackageFiles(
     updatedArtifacts,
     artifactErrors,
     artifactNotices,
+    ...(artifactsRefreshed && { artifactsRefreshed }),
   };
 }
 
@@ -607,6 +627,7 @@ function patchConfigForArtifactsUpdate(
   // drop any lockFiles that happen to be defined on the branch config
   const updatedConfig = { ...config };
   delete updatedConfig.lockFiles;
+  delete updatedConfig[applyAdditionalUpdates];
   if (isNonEmptyArray(updatedConfig.packageFiles?.[manager])) {
     const managerPackageFiles: PackageFile[] =
       updatedConfig.packageFiles?.[manager];
@@ -645,6 +666,7 @@ function processUpdateArtifactResults(
   updatedArtifacts: FileChange[],
   artifactErrors: ArtifactError[],
   artifactNotices: ArtifactNotice[],
+  updatedPackageFile?: FileAddition,
 ): void {
   if (isNonEmptyArray(results)) {
     // several updateArtifacts() calls can return the same file, keep only the latest call's
@@ -652,7 +674,9 @@ function processUpdateArtifactResults(
     const seenPaths = new Set<string>();
     for (const res of results) {
       const { file, notice, artifactError } = res;
-      if (file) {
+      if (file?.type === 'addition' && file.path === updatedPackageFile?.path) {
+        updatedPackageFile.contents = file.contents;
+      } else if (file) {
         const existingIndex = seenPaths.has(file.path)
           ? -1
           : updatedArtifacts.findIndex(
