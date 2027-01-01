@@ -212,7 +212,6 @@
     "emojibase": "17.0.0",
     "emojibase-regex": "17.0.0",
     "execa": "10.2.1",
-    "find-packages": "10.0.4",
     "find-up": "8.0.0",
     "fs-extra": "11.4.1",
     "git-url-parse": "16.1.1",

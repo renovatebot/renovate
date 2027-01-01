@@ -1,5 +1,4 @@
 import { isArray, isNonEmptyArray, isString } from '@sindresorhus/is';
-import { findPackages } from 'find-packages';
 import upath from 'upath';
 import { GlobalConfig } from '../../../config/global.ts';
 import { logger } from '../../../logger/index.ts';
@@ -7,6 +6,7 @@ import { parseJson } from '../../../util/common.ts';
 import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
 import { ensureLocalPath } from '../../../util/fs/util.ts';
 import { extractPackageJson } from '../npm/extract/common/package-file.ts';
+import { findWorkspacePackageDirs } from '../npm/extract/pnpm.ts';
 import type { NpmPackage } from '../npm/extract/types.ts';
 import type { PackageFile } from '../types.ts';
 import type { DenoManagerData } from './types.ts';
@@ -60,22 +60,18 @@ export async function detectNodeCompatWorkspaces({
     filters = managerData?.workspaces;
   }
 
-  // findPackages() matches every package.json below the directory when it is given no patterns
+  // findWorkspacePackageDirs() matches every package.json below the directory when it is given no patterns
   if (!filters) {
     return { packagePaths: [] };
   }
 
   const localDir = GlobalConfig.get('localDir');
-  const packages = await findPackages(
+  const packageDirs = await findWorkspacePackageDirs(
     upath.dirname(ensureLocalPath(packageFile)),
-    {
-      patterns: filters,
-      // Match the ignores used in @pnpm/find-workspace-packages
-      ignore: ['**/node_modules/**', '**/bower_components/**'],
-    },
+    filters,
   );
-  const packagePaths = packages.map((pkg) => {
-    const pkgPath = upath.join(pkg.dir, 'package.json');
+  const packagePaths = packageDirs.map((dir) => {
+    const pkgPath = upath.join(dir, 'package.json');
     return upath.relative(localDir, pkgPath);
   });
 

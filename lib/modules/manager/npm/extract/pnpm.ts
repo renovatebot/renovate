@@ -8,7 +8,7 @@ import {
   isPlainObject,
   isString,
 } from '@sindresorhus/is';
-import { findPackages } from 'find-packages';
+import { glob } from 'glob';
 import upath from 'upath';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -101,6 +101,59 @@ export async function findPnpmWorkspace(
   };
 }
 
+const workspaceManifestNames = [
+  'package.json',
+  'package.json5',
+  'package.yaml',
+];
+
+// Match the ignores used in @pnpm/find-workspace-packages
+const workspaceIgnorePatterns = [
+  '**/node_modules/**',
+  '**/bower_components/**',
+];
+
+function compareDirs(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  return a > b ? 1 : 0;
+}
+
+/**
+ * Finds the directories of the workspace packages below `root`.
+ *
+ * Every pattern selects directories containing a `package.json`,
+ * `package.json5` or `package.yaml`, and a leading `!` excludes them again.
+ * Without patterns, every directory below `root` is searched. Symlinked
+ * directories are followed.
+ */
+export async function findWorkspacePackageDirs(
+  root: string,
+  patterns: string[] = ['.', '**'],
+): Promise<string[]> {
+  const include: string[] = [];
+  const ignore = [...workspaceIgnorePatterns];
+  for (const pattern of patterns) {
+    const negated = pattern.startsWith('!');
+    const base = negated ? pattern.slice(1) : pattern;
+    for (const manifestName of workspaceManifestNames) {
+      const separator = base.endsWith('/') ? '' : '/';
+      const manifestPattern = `${base}${separator}${manifestName}`;
+      (negated ? ignore : include).push(
+        manifestPattern.startsWith('./')
+          ? manifestPattern.slice(2)
+          : manifestPattern,
+      );
+    }
+  }
+
+  const matches = await glob(include, { cwd: root, ignore, follow: true });
+  return matches
+    .map((match) => upath.dirname(upath.join(root, match)))
+    .sort(compareDirs);
+}
+
 export async function detectPnpmWorkspaces(
   packageFiles: Partial<PackageFile<NpmManagerData>>[],
 ): Promise<void> {
@@ -133,16 +186,12 @@ export async function detectPnpmWorkspaces(
       const filters = await extractPnpmFilters(workspaceYamlPath);
       // TODO: types (#22198)
       const localDir = GlobalConfig.get('localDir');
-      const packages = await findPackages(
+      const packageDirs = await findWorkspacePackageDirs(
         upath.dirname(upath.join(localDir, workspaceYamlPath)),
-        {
-          patterns: filters,
-          // Match the ignores used in @pnpm/find-workspace-packages
-          ignore: ['**/node_modules/**', '**/bower_components/**'],
-        },
+        filters,
       );
-      const packagePaths = packages.map((pkg) =>
-        upath.join(pkg.dir, 'package.json'),
+      const packagePaths = packageDirs.map((dir) =>
+        upath.join(dir, 'package.json'),
       );
       packagePathCache.set(workspaceYamlPath, packagePaths);
     }
