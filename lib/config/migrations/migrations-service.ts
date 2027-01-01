@@ -19,6 +19,7 @@ import { ConstraintsMigration } from './custom/constraints-migration.ts';
 import { CustomManagersMigration } from './custom/custom-managers-migration.ts';
 import { DatasourceMigration } from './custom/datasource-migration.ts';
 import { DepTypesMigration } from './custom/dep-types-migration.ts';
+import { DependencyDashboardMigration } from './custom/dependency-dashboard-migration.ts';
 import { DryRunMigration } from './custom/dry-run-migration.ts';
 import { EnabledManagersMigration } from './custom/enabled-managers-migration.ts';
 import { ExtendsMigration } from './custom/extends-migration.ts';
@@ -55,6 +56,7 @@ import { SeparateMajorReleasesMigration } from './custom/separate-major-release-
 import { SeparateMultipleMajorMigration } from './custom/separate-multiple-major-migration.ts';
 import { StabilityDaysMigration } from './custom/stability-days-migration.ts';
 import { SuppressNotificationsMigration } from './custom/suppress-notifications-migration.ts';
+import { ToolSettingsMigration } from './custom/tool-settings-migration.ts';
 import { TrustLevelMigration } from './custom/trust-level-migration.ts';
 import { UnpublishSafeMigration } from './custom/unpublish-safe-migration.ts';
 import { UpdateLockFilesMigration } from './custom/update-lock-files-migration.ts';
@@ -71,6 +73,7 @@ export class MigrationsService {
     'allowCommandTemplating',
     'allowPostUpgradeCommandTemplating',
     'deepExtract',
+    'dnsCache',
     'gitFs',
     'groupBranchName',
     'groupCommitMessage',
@@ -153,6 +156,7 @@ export class MigrationsService {
     SeparateMajorReleasesMigration,
     SeparateMultipleMajorMigration,
     SuppressNotificationsMigration,
+    ToolSettingsMigration,
     TrustLevelMigration,
     UnpublishSafeMigration,
     UpgradeInRangeMigration,
@@ -175,6 +179,7 @@ export class MigrationsService {
     FileMatchMigration,
     UpdateLockFilesMigration,
     ConstraintsMigration,
+    DependencyDashboardMigration,
   ];
 
   static run(

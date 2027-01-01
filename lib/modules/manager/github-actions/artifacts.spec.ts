@@ -15,7 +15,7 @@ import { updateActionsLockfile } from './artifacts.ts';
 
 vi.mock('../../../util/fs/index.ts');
 
-const actionsLockVersion = 'v0.4.1';
+const actionsLockVersion = 'v0.5.1';
 
 const actionsLock = Fixtures.get('actions.lock');
 const packageFileName = '.github/workflows/ci.yml';

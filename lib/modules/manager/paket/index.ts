@@ -1,15 +1,18 @@
 import type { Category } from '../../../constants/index.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
 import * as paketVersioning from '../../versioning/paket/index.ts';
+import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { updateArtifacts } from './artifacts.ts';
 export { extractPackageFile } from './extract.ts';
 export { getRangeStrategy } from './range.ts';
 export { updateLockedDependency } from './update-locked.ts';
 
-export const supportsLockFileMaintenance = true;
-export const lockFileNames = ['paket.lock'];
-export const lockFileMaintenanceIsDelegatedToPackageManager = true;
+export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
+  fileNames: ['paket.lock'],
+  delegatedToPackageManager: true,
+  extractListsLockFiles: true,
+};
 
 export const url = 'https://fsprojects.github.io/Paket/';
 export const categories: Category[] = ['dotnet'];

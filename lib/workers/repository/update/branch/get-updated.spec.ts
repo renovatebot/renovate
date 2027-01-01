@@ -561,6 +561,137 @@ describe('workers/repository/update/branch/get-updated', () => {
       ]);
     });
 
+    it('keeps a deletion followed by an addition of the same path', async () => {
+      config.upgrades.push({
+        packageFile: 'go.mod',
+        manager: 'gomod',
+        branchName: 'foo/bar',
+      });
+      gomod.updateDependency.mockReturnValue('some new content');
+      gomod.updateArtifacts.mockResolvedValueOnce([
+        { file: { type: 'deletion', path: 'bin/tool' } },
+        {
+          file: {
+            type: 'addition',
+            path: 'bin/tool',
+            contents: '.tool-2.0.0.pkg',
+            isSymlink: true,
+          },
+        },
+      ]);
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedArtifacts).toEqual([
+        { type: 'deletion', path: 'bin/tool' },
+        {
+          type: 'addition',
+          path: 'bin/tool',
+          contents: '.tool-2.0.0.pkg',
+          isSymlink: true,
+        },
+      ]);
+    });
+
+    it('keeps a deletion and re-addition after an earlier addition of the same path', async () => {
+      config.upgrades.push(
+        {
+          packageFile: 'app/go.mod',
+          manager: 'gomod',
+          branchName: 'foo/bar',
+        },
+        {
+          packageFile: 'lib/go.mod',
+          manager: 'gomod',
+          branchName: 'foo/bar',
+        },
+      );
+      gomod.updateDependency.mockReturnValue('some new content');
+      gomod.updateArtifacts
+        .mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'bin/tool',
+              contents: '.tool-1.0.0.pkg',
+              isSymlink: true,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([
+          { file: { type: 'deletion', path: 'bin/tool' } },
+          {
+            file: {
+              type: 'addition',
+              path: 'bin/tool',
+              contents: '.tool-2.0.0.pkg',
+              isSymlink: true,
+            },
+          },
+        ]);
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedArtifacts).toEqual([
+        { type: 'deletion', path: 'bin/tool' },
+        {
+          type: 'addition',
+          path: 'bin/tool',
+          contents: '.tool-2.0.0.pkg',
+          isSymlink: true,
+        },
+      ]);
+    });
+
+    it('replaces an earlier deletion and re-addition with a later addition of the same path', async () => {
+      config.upgrades.push(
+        {
+          packageFile: 'app/go.mod',
+          manager: 'gomod',
+          branchName: 'foo/bar',
+        },
+        {
+          packageFile: 'lib/go.mod',
+          manager: 'gomod',
+          branchName: 'foo/bar',
+        },
+      );
+      gomod.updateDependency.mockReturnValue('some new content');
+      gomod.updateArtifacts
+        .mockResolvedValueOnce([
+          { file: { type: 'deletion', path: 'bin/tool' } },
+          {
+            file: {
+              type: 'addition',
+              path: 'bin/tool',
+              contents: '.tool-1.0.0.pkg',
+              isSymlink: true,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'bin/tool',
+              contents: '.tool-2.0.0.pkg',
+              isSymlink: true,
+            },
+          },
+        ]);
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedArtifacts).toEqual([
+        {
+          type: 'addition',
+          path: 'bin/tool',
+          contents: '.tool-2.0.0.pkg',
+          isSymlink: true,
+        },
+      ]);
+    });
+
     it('handles lockFileMaintenance', async () => {
       config.upgrades.push({
         manager: 'composer',
@@ -661,6 +792,32 @@ describe('workers/repository/update/branch/get-updated', () => {
           }),
         }),
       );
+    });
+
+    it('uses updated contents for lockFileMaintenance of an updated package file', async () => {
+      config.upgrades.push(
+        {
+          manager: 'npm',
+          packageFile: 'package.json',
+          branchName: '',
+        },
+        {
+          manager: 'npm',
+          updateType: 'lockFileMaintenance',
+          packageFile: 'package.json',
+          branchName: '',
+        } satisfies BranchUpgradeConfig,
+      );
+      npm.updateDependency.mockReturnValue('updated content');
+      npm.updateArtifacts.mockResolvedValue(null);
+      await getUpdatedPackageFiles(config);
+      expect(npm.updateArtifacts).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          packageFileName: 'package.json',
+          newPackageFileContent: 'updated content',
+        }),
+      );
+      expect(git.getFile).toHaveBeenCalledTimes(1);
     });
 
     it('for lockFileMaintenance passes proper lockFiles', async () => {
@@ -1029,6 +1186,167 @@ describe('workers/repository/update/branch/get-updated', () => {
           },
         ],
       });
+    });
+
+    describe('lock file update without updateLockedDependency on reuse', () => {
+      beforeEach(() => {
+        config.reuseExistingBranch = true;
+        git.getFile.mockResolvedValue('existing content');
+      });
+
+      it('rebases and updates artifacts once', async () => {
+        config.upgrades.push({
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
+          branchName: '',
+          depName: 'requests',
+          isLockfileUpdate: true,
+        });
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          },
+        ]);
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: false,
+          updatedArtifacts: [
+            {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          ],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'requirements.in',
+              contents: 'existing content',
+            },
+          ],
+        });
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
+      });
+
+      it('rebases once for a lock file update after an unchanged upgrade', async () => {
+        config.upgrades.push(
+          {
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
+            branchName: '',
+            depName: 'django',
+          },
+          {
+            packageFile: 'requirements.in',
+            lockFile: 'requirements.txt',
+            manager: 'pip-compile',
+            branchName: '',
+            depName: 'requests',
+            isLockfileUpdate: true,
+          },
+        );
+        autoReplace.doAutoReplace
+          .mockResolvedValueOnce('existing content')
+          .mockResolvedValueOnce('new content');
+        pipCompile.updateArtifacts.mockResolvedValueOnce([
+          {
+            file: {
+              type: 'addition',
+              path: 'requirements.txt',
+              contents: 'new lock',
+            },
+          },
+        ]);
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toMatchObject({
+          reuseExistingBranch: false,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'requirements.in',
+              contents: 'new content',
+            },
+          ],
+        });
+        expect(pipCompile.updateArtifacts).toHaveBeenCalledOnce();
+      });
+
+      it('keeps the branch when the manager has no updateArtifacts', async () => {
+        config.upgrades.push({
+          packageFile: 'index.html',
+          manager: 'html',
+          branchName: '',
+          isLockfileUpdate: true,
+        });
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: true,
+          updatedArtifacts: [],
+          updatedPackageFiles: [],
+        });
+      });
+
+      it('keeps the branch when skipArtifactsUpdate is set', async () => {
+        config.skipArtifactsUpdate = true;
+        config.upgrades.push({
+          packageFile: 'requirements.in',
+          lockFile: 'requirements.txt',
+          manager: 'pip-compile',
+          branchName: '',
+          isLockfileUpdate: true,
+        });
+
+        const res = await getUpdatedPackageFiles(config);
+
+        expect(res).toEqual({
+          artifactErrors: [],
+          artifactNotices: [],
+          reuseExistingBranch: true,
+          updatedArtifacts: [],
+          updatedPackageFiles: [],
+        });
+        expect(pipCompile.updateArtifacts).not.toHaveBeenCalled();
+      });
+
+      it.each(['already-updated', 'unsupported'] as const)(
+        'keeps the branch for updateLockedDependency status %s',
+        async (status) => {
+          config.upgrades.push({
+            packageFile: 'package.json',
+            lockFile: 'package-lock.json',
+            manager: 'npm',
+            branchName: '',
+            isLockfileUpdate: true,
+          });
+          npm.updateLockedDependency.mockResolvedValueOnce({ status });
+
+          const res = await getUpdatedPackageFiles(config);
+
+          expect(res).toEqual({
+            artifactErrors: [],
+            artifactNotices: [],
+            reuseExistingBranch: true,
+            updatedArtifacts: [],
+            updatedPackageFiles: [],
+          });
+        },
+      );
     });
 
     it('does not update artifacts when skipArtifactsUpdate=true', async () => {
