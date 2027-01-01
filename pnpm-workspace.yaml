@@ -23,7 +23,7 @@ catalog:
 overrides:
   esbuild: 'catalog:'
   katex@>=0.11.0 <0.18.2: 0.19.2
-  re2js@>=2.2.0 <2.8.7: 2.13.0
+  re2js@>=2.2.0 <2.8.7: 2.13.1
   vite: 'catalog:'
 
 ignoredOptionalDependencies:
