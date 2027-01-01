@@ -354,12 +354,12 @@ export async function lookupUpdates(
         }
       }
 
-      if (
-        config.currentDigest
-          ? couldApplyMinimumReleaseAgeToDigest(config, 'digest')
-          : shouldPinDigests(config) &&
-            couldApplyMinimumReleaseAgeToDigest(config, 'pinDigest')
-      ) {
+      const couldAgeCheckDigest = config.currentDigest
+        ? couldApplyMinimumReleaseAgeToDigest(config, 'digest')
+        : shouldPinDigests(config) &&
+          couldApplyMinimumReleaseAgeToDigest(config, 'pinDigest');
+      // a datasource without digests never gets a digest update, so it has nothing to age-check
+      if (couldAgeCheckDigest && supportsDigests(config.datasource)) {
         const newestMatchingVersion = getNewestMatchingVersion(
           compareValue,
           versioningApi,
