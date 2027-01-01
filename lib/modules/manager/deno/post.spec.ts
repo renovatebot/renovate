@@ -1,5 +1,6 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { codeBlock } from 'common-tags';
-import { findPackages } from 'find-packages';
+import tmp from 'tmp-promise';
 import { fs, partial } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type { PackageDependency } from '../types.ts';
@@ -13,10 +14,6 @@ import {
 import type { DenoManagerData } from './types.ts';
 
 vi.mock('../../../util/fs/index.ts');
-// used in detectNodeCompatWorkspaces()
-vi.mock('find-packages', () => ({
-  findPackages: vi.fn(),
-}));
 
 describe('modules/manager/deno/post', () => {
   describe('getDenoLock()', () => {
@@ -222,18 +219,20 @@ describe('modules/manager/deno/post', () => {
   });
 
   describe('collectPackageJsonAsWorkspaceMember()', () => {
-    beforeAll(() => {
-      GlobalConfig.set({ localDir: '' });
+    let localDir: tmp.DirectoryResult;
+
+    beforeAll(async () => {
+      localDir = await tmp.dir({ unsafeCleanup: true });
+      GlobalConfig.set({ localDir: localDir.path });
+      await mkdir(`${localDir.path}/node`);
+      await writeFile(`${localDir.path}/node/package.json`, '{}');
+    });
+
+    afterAll(async () => {
+      await localDir.cleanup();
     });
 
     it('should collect package.json files as deno workspace members', async () => {
-      vi.mocked(findPackages).mockResolvedValue([
-        {
-          dir: 'node',
-          manifest: {},
-          writeProjectManifest: Promise.resolve,
-        },
-      ]);
       fs.readLocalFile.mockResolvedValueOnce(codeBlock`
             {
               "dependencies": {
@@ -286,13 +285,6 @@ describe('modules/manager/deno/post', () => {
 
     it('should handle when extractDenoCompatiblePackageJson returns null', async () => {
       vi.spyOn(compat, 'detectNodeCompatWorkspaces').mockRestore();
-      vi.mocked(findPackages).mockResolvedValue([
-        {
-          dir: 'node',
-          manifest: {},
-          writeProjectManifest: Promise.resolve,
-        },
-      ]);
       fs.readLocalFile.mockResolvedValueOnce(null);
       const packageFiles = [
         {
