@@ -4,6 +4,7 @@ import {
   REPOSITORY_FORKED,
 } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
+import { initForkRepo } from '../../../modules/platform/fork-mode.ts';
 import type {
   RepoParams,
   RepoResult,
@@ -93,7 +94,15 @@ async function validateIncludeForks(config: RenovateConfig): Promise<void> {
 async function getPlatformConfig(
   config: RepoParams,
 ): Promise<WorkerPlatformConfig> {
-  const platformConfig = await platform.initRepo(config);
+  let platformConfig: RepoResult;
+  if (config.forkToken && platform.forkMode) {
+    platformConfig = await initForkRepo(platform.forkMode, {
+      ...config,
+      forkToken: config.forkToken,
+    });
+  } else {
+    platformConfig = await platform.initRepo(config);
+  }
   return {
     ...config,
     ...platformConfig,

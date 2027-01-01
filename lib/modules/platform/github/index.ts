@@ -21,7 +21,6 @@ import {
   REPOSITORY_DISABLED,
   REPOSITORY_EMPTY,
   REPOSITORY_FORKED,
-  REPOSITORY_FORK_MISSING,
   REPOSITORY_FORK_MODE_FORKED,
   REPOSITORY_NOT_FOUND,
   REPOSITORY_RENAMED,
@@ -78,7 +77,10 @@ import type {
   EnsureIssueConfig,
   EnsureIssueResult,
   FindPRConfig,
+  ForkRepo,
+  LoadedRepo,
   MergePRConfig,
+  PlatformForkMode,
   PlatformParams,
   PlatformPrOptions,
   PlatformResult,
@@ -518,43 +520,10 @@ export async function listForks(
   }
 }
 
-export async function findFork(
+async function createFork(
   token: string,
   repository: string,
-  forkOrg?: string,
-): Promise<GhRestRepo | null> {
-  const forks = await listForks(token, repository);
-  if (forkOrg) {
-    logger.debug(`Searching for forked repo in forkOrg (${forkOrg})`);
-    const forkedRepo = forks.find((repo) => repo.owner.login === forkOrg);
-    if (forkedRepo) {
-      logger.debug(`Found repo in forkOrg: ${forkedRepo.full_name}`);
-      return forkedRepo;
-    }
-    logger.debug(`No repo found in forkOrg`);
-  }
-  logger.debug(`Searching for forked repo in user account`);
-  try {
-    const { username } = await getUserDetails(
-      platformConfig.host.apiUrl.href,
-      token,
-    );
-    const forkedRepo = forks.find((repo) => repo.owner.login === username);
-    if (forkedRepo) {
-      logger.debug(`Found repo in user account: ${forkedRepo.full_name}`);
-      return forkedRepo;
-    }
-  } catch {
-    throw new Error(REPOSITORY_CANNOT_FORK);
-  }
-  logger.debug(`No repo found in user account`);
-  return null;
-}
-
-export async function createFork(
-  token: string,
-  repository: string,
-  forkOrg?: string,
+  { forkOrg, name }: { forkOrg?: string; name: string },
 ): Promise<GhRestRepo> {
   let forkedRepo: GhRestRepo | undefined;
   try {
@@ -563,7 +532,7 @@ export async function createFork(
         token,
         body: {
           organization: forkOrg ?? undefined,
-          name: config.parentRepo!.replace('/', '-_-'),
+          name,
           default_branch_only: true, // no baseBranchPatterns support yet
         },
       })
@@ -580,17 +549,104 @@ export async function createFork(
   return forkedRepo;
 }
 
+function toForkRepo(repo: GhRestRepo): ForkRepo {
+  return {
+    fullName: repo.full_name,
+    owner: repo.owner?.login,
+    defaultBranch: repo.default_branch,
+    sshUrl: repo.ssh_url ?? undefined,
+  };
+}
+
+async function setForkDefaultBranch(
+  token: string,
+  fork: ForkRepo,
+  branch: string,
+  sha: string,
+): Promise<void> {
+  const body = {
+    ref: `refs/heads/${branch}`,
+    sha,
+  };
+  logger.debug(
+    {
+      defaultBranch: branch,
+      forkDefaultBranch: fork.defaultBranch,
+      body,
+    },
+    'Fork has different default branch to parent, attempting to create branch',
+  );
+  try {
+    await githubApi.postJson(`repos/${fork.fullName}/git/refs`, {
+      body,
+      token,
+    });
+    logger.debug('Created new default branch in fork');
+  } catch (err) /* v8 ignore next -- fork default-branch creation failures are not mocked in specs */ {
+    if (err.response?.body?.message === 'Reference already exists') {
+      logger.debug(`Branch ${branch} already exists in the fork`);
+    } else {
+      logger.warn(
+        { err, body: err.response?.body },
+        'Could not create parent defaultBranch in fork',
+      );
+    }
+  }
+  logger.debug(`Setting ${branch} as default branch for ${fork.fullName}`);
+  try {
+    await githubApi.patchJson(`repos/${fork.fullName}`, {
+      body: {
+        name: fork.fullName.split('/')[1],
+        default_branch: branch,
+      },
+      token,
+    });
+    logger.debug('Successfully changed default branch for fork');
+  } catch (err) /* v8 ignore next -- defensive: fork default-branch update failures are logged and swallowed, not simulated in specs */ {
+    logger.warn({ err }, 'Could not set default branch');
+  }
+}
+
+export const forkMode: PlatformForkMode = {
+  loadRepo,
+  async initForkGit(params, repo, fork) {
+    config.forkOrg = params.forkOrg;
+    config.forkToken = params.forkToken;
+    config.parentRepo = params.repository;
+    config.repository = fork.fullName;
+    return initGitRepo(params, repo, {
+      token: coerceToNull(params.forkToken),
+      sshUrl: fork.sshUrl ?? null,
+    });
+  },
+  async listForks(token, repository) {
+    return (await listForks(token, repository)).map(toForkRepo);
+  },
+  async getTokenOwner(token) {
+    const { username } = await getUserDetails(
+      platformConfig.host.apiUrl.href,
+      token,
+    );
+    return username;
+  },
+  async createFork(token, repository, options) {
+    return toForkRepo(await createFork(token, repository, options));
+  },
+  setForkDefaultBranch,
+};
+
 // Initialize GitHub by getting base branch and SHA
-export async function initRepo({
+export async function initRepo(params: RepoParams): Promise<RepoResult> {
+  const repo = await loadRepo(params);
+  return initGitRepo(params, repo);
+}
+
+async function loadRepo({
   repository,
-  forkCreation,
-  forkOrg,
-  forkToken,
-  gitUrl,
   renovateUsername,
   cloneSubmodules,
   cloneSubmodulesFilter,
-}: RepoParams): Promise<RepoResult> {
+}: RepoParams): Promise<LoadedRepo> {
   logger.debug(`initRepo("${repository}")`);
   // config is used by the platform api itself, not necessary for the app layer to know
   config = {
@@ -600,15 +656,9 @@ export async function initRepo({
     ignorePrAuthor: GlobalConfig.get('ignorePrAuthor'),
     mergeQueueEnabled: {},
   } as any;
-  const opts = hostRules.find({
-    hostType: 'github',
-    url: platformConfig.host.apiUrl.href,
-    readOnly: true,
-  });
   config.renovateUsername = renovateUsername;
   [config.repositoryOwner, config.repositoryName] = repository.split('/');
   let repo: GhRepo | undefined;
-  let forkSshUrl: string | null = null;
   try {
     let infoQuery = repoInfoQuery;
 
@@ -744,89 +794,31 @@ export async function initRepo({
   // This shouldn't be necessary, but occasional strange errors happened until it was added
   config.prList = null;
 
-  if (forkToken) {
-    logger.debug('Renovate is in fork mode');
-    if (repo.isFork) {
-      logger.debug(
-        `Forked repos cannot be processed when running with a forkToken, so this repo will be skipped`,
-      );
-      logger.debug(
-        `Parent repo for this forked repo is ${repo.parent?.nameWithOwner}`,
-      );
-      throw new Error(REPOSITORY_FORKED);
-    }
-    config.forkOrg = forkOrg;
-    config.forkToken = forkToken;
-    // save parent name then delete
-    config.parentRepo = config.repository;
-    config.repository = null;
-    let forkedRepo = await findFork(forkToken, repository, forkOrg);
-    if (forkedRepo) {
-      config.repository = forkedRepo.full_name;
-      forkSshUrl = forkedRepo.ssh_url;
-      const forkDefaultBranch = forkedRepo.default_branch;
-      if (forkDefaultBranch !== config.defaultBranch) {
-        const body = {
-          ref: `refs/heads/${config.defaultBranch}`,
-          sha: repo.defaultBranchRef.target.oid,
-        };
-        logger.debug(
-          {
-            defaultBranch: config.defaultBranch,
-            forkDefaultBranch,
-            body,
-          },
-          'Fork has different default branch to parent, attempting to create branch',
-        );
-        try {
-          await githubApi.postJson(`repos/${config.repository}/git/refs`, {
-            body,
-            token: forkToken,
-          });
-          logger.debug('Created new default branch in fork');
-        } catch (err) /* v8 ignore next -- fork default-branch creation failures are not mocked in specs */ {
-          if (err.response?.body?.message === 'Reference already exists') {
-            logger.debug(
-              `Branch ${config.defaultBranch} already exists in the fork`,
-            );
-          } else {
-            logger.warn(
-              { err, body: err.response?.body },
-              'Could not create parent defaultBranch in fork',
-            );
-          }
-        }
-        logger.debug(
-          `Setting ${config.defaultBranch} as default branch for ${config.repository}`,
-        );
-        try {
-          await githubApi.patchJson(`repos/${config.repository}`, {
-            body: {
-              name: config.repository.split('/')[1],
-              default_branch: config.defaultBranch,
-            },
-            token: forkToken,
-          });
-          logger.debug('Successfully changed default branch for fork');
-        } catch (err) /* v8 ignore next -- defensive: fork default-branch update failures are logged and swallowed, not simulated in specs */ {
-          logger.warn({ err }, 'Could not set default branch');
-        }
-      }
-    } else if (forkCreation) {
-      logger.debug('Forked repo is not found - attempting to create it');
-      forkedRepo = await createFork(forkToken, repository, forkOrg);
-      config.repository = forkedRepo.full_name;
-      forkSshUrl = forkedRepo.ssh_url;
-    } else {
-      logger.debug('Forked repo is not found and forkCreation is disabled');
-      throw new Error(REPOSITORY_FORK_MISSING);
-    }
-  }
+  return {
+    defaultBranch: config.defaultBranch,
+    isFork: repo.isFork === true,
+    repoFingerprint: repoFingerprint(repo.id, platformConfig.host.apiUrl.href),
+    defaultBranchSha: repo.defaultBranchRef.target?.oid,
+    parentRepo: repo.parent?.nameWithOwner,
+    sshUrl: repo.sshUrl ?? undefined,
+  };
+}
+
+async function initGitRepo(
+  { gitUrl, forkCreation }: RepoParams,
+  repo: LoadedRepo,
+  fork?: { token: string | null; sshUrl: string | null },
+): Promise<RepoResult> {
+  const opts = hostRules.find({
+    hostType: 'github',
+    url: platformConfig.host.apiUrl.href,
+    readOnly: true,
+  });
 
   let authToken: string | null;
-  if (forkToken) {
+  if (fork) {
     logger.debug('Using forkToken for git init');
-    authToken = coerceToNull(config.forkToken);
+    authToken = fork.token;
   } /* v8 ignore next -- token-type detection depends on opts.token shapes not varied in specs */ else {
     const tokenType = opts.token?.startsWith('x-access-token:')
       ? 'app'
@@ -834,7 +826,8 @@ export async function initRepo({
     logger.debug(`Using ${tokenType} token for git init`);
     authToken = opts.token ?? null;
   }
-  const workingSshUrl = forkToken ? forkSshUrl : repo.sshUrl;
+  const repoSshUrl = repo.sshUrl ?? null;
+  const workingSshUrl = fork ? fork.sshUrl : repoSshUrl;
   const url = getRepoUrl(
     config.repository!,
     gitUrl,
@@ -847,7 +840,7 @@ export async function initRepo({
     upstreamUrl = getRepoUrl(
       config.parentRepo,
       gitUrl,
-      repo.sshUrl,
+      repoSshUrl,
       platformConfig.host.apiUrl,
       authToken,
     );
@@ -857,12 +850,11 @@ export async function initRepo({
     url,
     upstreamUrl,
   });
-  const repoConfig: RepoResult = {
-    defaultBranch: config.defaultBranch,
-    isFork: repo.isFork === true,
-    repoFingerprint: repoFingerprint(repo.id, platformConfig.host.apiUrl.href),
+  return {
+    defaultBranch: repo.defaultBranch,
+    isFork: repo.isFork,
+    repoFingerprint: repo.repoFingerprint,
   };
-  return repoConfig;
 }
 
 async function checkRulesetsForForceRebase(
