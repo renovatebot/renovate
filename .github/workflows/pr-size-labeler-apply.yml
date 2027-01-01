@@ -60,7 +60,7 @@ jobs:
 
       - name: Label PR based on size
         if: steps.pr.outputs.number
-        uses: cbrgm/pr-size-labeler-action@f5c8c510e089e72b67eb2bf04995ba45b546d7e4 # v1.4.2
+        uses: cbrgm/pr-size-labeler-action@0fc6f727f778abcaf265196b4dbde59541eb625c # v1.4.3
         with:
           github_token: ${{ github.token }} # Pass the GitHub token for authentication
           github_repository: ${{ github.repository }} # Pass the repository name
