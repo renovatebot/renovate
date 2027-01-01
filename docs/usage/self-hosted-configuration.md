@@ -525,6 +525,24 @@ The above configuration approach will mean the values are redacted in logs like 
          "customEnvVariables": {"SECRET_TOKEN": "{{ secrets.SECRET_TOKEN }}"},
 ```
 
+You can also use these variables, and the [other environment variables which are available to templates](./templates.md#environment-variables), in the `hostRules` of your global configuration:
+
+```js
+{
+  customEnvVariables: {
+    EXAMPLE_USER: 'some-user',
+  },
+  hostRules: [
+    {
+      matchHost: 'example.com',
+      username: '{{ env.EXAMPLE_USER }}',
+    },
+  ],
+}
+```
+
+This does not apply to `hostRules` in repository configuration or presets, where `{{ env.EXAMPLE_USER }}` is not replaced.
+
 ## `deleteAdditionalConfigFile`
 
 If set to `true` Renovate tries to delete the additional self-hosted config file after reading it.

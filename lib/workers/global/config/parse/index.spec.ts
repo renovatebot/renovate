@@ -319,6 +319,38 @@ describe('workers/global/config/parse/index', () => {
       });
     });
 
+    it('applies env to global hostRules only', async () => {
+      fileConfigParser.getConfig.mockResolvedValue({
+        secrets: { SECRET_TOKEN: 'secret_token' },
+        customEnvVariables: {
+          EXAMPLE_USER: 'some-user',
+          EXAMPLE_TOKEN: '{{ secrets.SECRET_TOKEN }}',
+        },
+        hostRules: [
+          {
+            matchHost: 'example.com',
+            username: '{{ env.EXAMPLE_USER }}',
+            password: '{{ env.EXAMPLE_TOKEN }}',
+          },
+        ],
+        prHeader: '{{ env.EXAMPLE_USER }}',
+      });
+      const parsedConfig = await configParser.parseConfigs(
+        defaultEnv,
+        defaultArgv,
+      );
+      expect(parsedConfig).toMatchObject({
+        hostRules: [
+          {
+            matchHost: 'example.com',
+            username: 'some-user',
+            password: 'secret_token',
+          },
+        ],
+        prHeader: '{{ env.EXAMPLE_USER }}',
+      });
+    });
+
     it('overrides file config with additional file config', async () => {
       const additionalConfigPath = upath.join(
         import.meta.dirname,
@@ -554,6 +586,35 @@ describe('workers/global/config/parse/index', () => {
           },
           'Combined config',
         );
+      });
+
+      it('authenticates with the administrator `hostRules`, with env applied', async () => {
+        fileConfigParser.getConfig.mockResolvedValue({
+          globalExtends: [presetUrl],
+          hostRules: [
+            {
+              matchHost: presetHost,
+              allowInternal: true,
+              token: '{{ env.PRESET_TOKEN }}',
+            },
+          ],
+          customEnvVariables: { PRESET_TOKEN: '{{ secrets.PRESET_TOKEN }}' },
+          secrets: { PRESET_TOKEN: 'abc' },
+        });
+        httpMock
+          .scope(presetHost, { reqheaders: { authorization: 'Bearer abc' } })
+          .get('/preset.json')
+          .reply(200, { repositories: ['g/r1'] });
+
+        const parsedConfig = await configParser.parseConfigs(
+          defaultEnv,
+          defaultArgv,
+        );
+
+        expect(parsedConfig.repositories).toEqual(['g/r1']);
+        expect(parsedConfig.hostRules).toEqual([
+          { matchHost: presetHost, allowInternal: true, token: 'abc' },
+        ]);
       });
 
       it('does not use `hostRules` whose secrets are not available yet', async () => {

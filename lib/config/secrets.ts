@@ -1,4 +1,7 @@
 import { isPlainObject } from '@sindresorhus/is';
+import type { HostRule } from '../types/host-rules.ts';
+import { coerceArray } from '../util/array.ts';
+import { getChildProcessEnv } from '../util/exec/env.ts';
 import type { InterpolatorOptions } from '../util/interpolator.ts';
 import {
   replaceInterpolatedValuesInObject,
@@ -16,8 +19,12 @@ const variableTemplateRegex = regEx(
   `{{ *variables\\.(${namePattern}) *}}`,
   'g',
 );
+const envTemplateRegex = regEx(`{{ *env\\.(${namePattern}) *}}`, 'g');
 
-export const options: Record<'secrets' | 'variables', InterpolatorOptions> = {
+export const options: Record<
+  'secrets' | 'variables' | 'env',
+  InterpolatorOptions
+> = {
   secrets: {
     name: 'secrets',
     nameRegex,
@@ -27,6 +34,11 @@ export const options: Record<'secrets' | 'variables', InterpolatorOptions> = {
     name: 'variables',
     nameRegex,
     templateRegex: variableTemplateRegex,
+  },
+  env: {
+    name: 'env',
+    nameRegex,
+    templateRegex: envTemplateRegex,
   },
 };
 
@@ -88,5 +100,31 @@ export function applySecretsAndVariablesToConfig(
     coerceObject(secrets),
     options.secrets,
     deleteSecrets,
+  );
+}
+
+/**
+ * Applies `{{ env.X }}` to the administrator's own `hostRules`, using the same environment variables as templates.
+ *
+ * This must only be used on the global config, as otherwise a repository could read the administrator's `customEnvVariables`.
+ *
+ * It needs to be called before `applySecretsAndVariablesToConfig()`, so that secrets and variables referenced by `customEnvVariables` are resolved as well.
+ */
+export function applyEnvToGlobalHostRules(
+  hostRules: HostRule[],
+  globalConfig: AllConfig,
+): HostRule[] {
+  const env = {
+    ...(globalConfig.exposeAllEnv ? process.env : getChildProcessEnv()),
+    ...globalConfig.customEnvVariables,
+  } as Record<string, string>;
+
+  return coerceArray(
+    replaceInterpolatedValuesInObject(
+      { hostRules: [...hostRules] },
+      env,
+      options.env,
+      false,
+    ).hostRules,
   );
 }
