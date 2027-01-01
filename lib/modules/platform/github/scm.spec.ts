@@ -120,6 +120,42 @@ describe('modules/platform/github/scm', () => {
       expect(github.pushCommitFiles).not.toHaveBeenCalled();
     });
 
+    it('platformCommit = auto, github app and fork mode => delegate to git', async () => {
+      github.isForkMode.mockReturnValueOnce(true);
+
+      const res = await githubScm.commitAndPush({
+        ...commitObj,
+        platformCommit: 'auto',
+      });
+
+      expect(res).toBe(fakeSha('commit'));
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        { ...commitObj, platformCommit: 'auto' },
+        commitResult,
+      );
+      expect(github.pushCommitFiles).not.toHaveBeenCalled();
+      expect(logger.logger.once.warn).not.toHaveBeenCalled();
+    });
+
+    it('platformCommit = enabled and fork mode => delegate to git and warn', async () => {
+      github.isForkMode.mockReturnValueOnce(true);
+
+      const res = await githubScm.commitAndPush({
+        ...commitObj,
+        platformCommit: 'enabled',
+      });
+
+      expect(res).toBe(fakeSha('commit'));
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        { ...commitObj, platformCommit: 'enabled' },
+        commitResult,
+      );
+      expect(github.pushCommitFiles).not.toHaveBeenCalled();
+      expect(logger.logger.once.warn).toHaveBeenCalledExactlyOnceWith(
+        'platformCommit is not supported with forkToken, committing with git instead',
+      );
+    });
+
     it('platformCommit = auto and is a github app => delegate to github', async () => {
       github.isGHApp.mockReturnValueOnce(true);
 
