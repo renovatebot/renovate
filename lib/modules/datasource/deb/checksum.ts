@@ -3,6 +3,17 @@ import { hashStream } from '../../../util/hash.ts';
 import { newlineRegex, regEx } from '../../../util/regex.ts';
 
 /**
+ * A downloaded package index does not match the checksum in the InRelease file,
+ * for example because the repository is being republished.
+ */
+export class ChecksumValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChecksumValidationError';
+  }
+}
+
+/**
  * Parses the SHA256 checksum for a specified package path from the InRelease content.
  *
  * @param inReleaseContent - content of the InRelease file
