@@ -44,10 +44,11 @@ export class NodeVersionDatasource extends Datasource {
       NodeReleases,
     );
     result.releases.push(
-      ...body.map(({ version, date, lts }) => ({
+      ...body.map(({ version, date, lts, security }) => ({
         version,
         releaseTimestamp: asTimestamp(date),
         isStable: lts !== false,
+        ...(security && { isSecurityRelease: true }),
       })),
     );
 
