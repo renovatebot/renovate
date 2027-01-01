@@ -1,22 +1,40 @@
+import { promisify } from 'node:util';
+import { gunzip } from 'node:zlib';
 import { isTruthy } from '@sindresorhus/is';
+import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { isValidLocalPath, readLocalFile } from '../../../util/fs/index.ts';
 import { HttpError } from '../../../util/http/index.ts';
 import { isNotFound } from '../../../util/http/status.ts';
 import { Json } from '../../../util/schema-utils/index.ts';
-import { joinUrlParts } from '../../../util/url.ts';
+import { asTimestamp } from '../../../util/timestamp.ts';
+import { joinUrlParts, trimTrailingSlash } from '../../../util/url.ts';
 import { BzlmodVersion } from '../../versioning/bazel-module/bzlmod-version.ts';
 import { id as bazelVersioningId } from '../../versioning/bazel-module/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
+import { Registry } from './bcr/registry.ts';
 import { BazelModuleMetadata } from './schema.ts';
+
+const gunzipAsync = promisify(gunzip);
+
+/** Commit dates of BCR module versions, keyed by module name and version. */
+type BcrCommitDates = Record<string, Record<string, string>>;
 
 export class BazelDatasource extends Datasource {
   static readonly id = 'bazel';
 
   static readonly bazelCentralRepoUrl =
     'https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/main';
+
+  static readonly bcrRegistryDumpUrl =
+    'https://registry.bazel.build/registry.pb.gz';
+
+  private static readonly bcrRegistryUrls = new Set([
+    BazelDatasource.bazelCentralRepoUrl,
+    'https://bcr.bazel.build',
+  ]);
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
     return [BazelDatasource.bazelCentralRepoUrl];
@@ -26,6 +44,10 @@ export class BazelDatasource extends Datasource {
     return true;
   }
   override readonly defaultVersioning = bazelVersioningId;
+
+  override readonly releaseTimestampSupport = true;
+  override readonly releaseTimestampNote =
+    'The release timestamp is only available for the Bazel Central Registry. It is the time at which the version was added to the registry, as listed in `https://registry.bazel.build/registry.pb.gz`.';
 
   static packageMetadataPath(packageName: string): string {
     return `/modules/${packageName}/metadata.json`;
@@ -83,7 +105,63 @@ export class BazelDatasource extends Datasource {
       this.handleGenericErrors(err);
     }
 
-    return result.releases.length ? result : null;
+    if (!result.releases.length) {
+      return null;
+    }
+
+    if (BazelDatasource.bcrRegistryUrls.has(trimTrailingSlash(registryUrl!))) {
+      await this.addBcrReleaseTimestamps(packageName, result.releases);
+    }
+
+    return result;
+  }
+
+  private getBcrCommitDates(): Promise<BcrCommitDates> {
+    return this.cached(
+      {
+        namespace: 'datasource-bazel:bcr-commit-dates',
+        key: BazelDatasource.bcrRegistryDumpUrl,
+        fallback: true,
+      },
+      async () => {
+        const { body } = await this.http.getBuffer(
+          BazelDatasource.bcrRegistryDumpUrl,
+        );
+        const registry = Registry.decode(await gunzipAsync(body));
+        const commitDates: BcrCommitDates = {};
+        for (const { name, versions } of registry.modules) {
+          const dates: Record<string, string> = {};
+          for (const { version, commit } of versions) {
+            dates[version] = commit?.date ?? '';
+          }
+          commitDates[name] = dates;
+        }
+        return commitDates;
+      },
+    );
+  }
+
+  private async addBcrReleaseTimestamps(
+    packageName: string,
+    releases: Release[],
+  ): Promise<void> {
+    let commitDates: Record<string, string> | undefined;
+    try {
+      commitDates = (await this.getBcrCommitDates())[packageName];
+    } catch (err) {
+      logger.debug(
+        { err },
+        'bazel: failed to fetch release timestamps from the Bazel Central Registry',
+      );
+      return;
+    }
+
+    for (const release of releases) {
+      const releaseTimestamp = asTimestamp(commitDates?.[release.version]);
+      if (releaseTimestamp) {
+        release.releaseTimestamp = releaseTimestamp;
+      }
+    }
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {

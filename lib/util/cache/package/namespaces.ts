@@ -32,6 +32,7 @@ export const packageCacheNamespaces = [
   'datasource-azure-pipelines-tasks',
   'datasource-azure-tags',
   'datasource-bazel',
+  'datasource-bazel:bcr-commit-dates',
   'datasource-bitbucket-tags',
   'datasource-bitbucket-server-tags',
   'datasource-bitrise',
