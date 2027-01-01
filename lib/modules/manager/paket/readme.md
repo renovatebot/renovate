@@ -7,10 +7,10 @@ Extracts dependencies from files:
 
 The `source` entries of each group are used as registry URLs for the dependencies of that group.
 
-The versions of the tools used to update `paket.lock` are extracted from:
+The versions of the tools used to update each `paket.lock` are read from:
 
 - Paket: the closest `dotnet-tools.json` manifest which lists `paket`
-- .NET SDK: `sdk.version` of the closest `global.json`, only if the Paket version was found too
+- .NET SDK: `sdk.version` of the closest `global.json`, only if the Paket version is known too
 
 Use `constraints` to override them.
 The `version` line of `paket.dependencies` is ignored, because only the former Paket bootstrapper reads it.

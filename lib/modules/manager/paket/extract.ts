@@ -1,8 +1,6 @@
 import { logger } from '../../../logger/index.ts';
-import type { ConstraintName } from '../../../util/exec/types.ts';
 import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
-import { findDotnetToolVersion, findGlobalJson } from '../nuget/util.ts';
 import type {
   ExtractConfig,
   PackageDependency,
@@ -62,19 +60,6 @@ function convertToPackageDependency(
   return dep;
 }
 
-async function extractToolConstraints(
-  packageFile: string,
-): Promise<Partial<Record<ConstraintName, string>> | null> {
-  const paket = await findDotnetToolVersion(packageFile, 'paket');
-  if (!paket) {
-    // the latest Paket might not support the SDK of `global.json`, so do not restrict only the SDK
-    return null;
-  }
-
-  const dotnet = (await findGlobalJson(packageFile))?.sdk?.version;
-  return dotnet ? { paket, dotnet } : { paket };
-}
-
 export async function extractPackageFile(
   content: string,
   packageFile: string,
@@ -103,11 +88,6 @@ export async function extractPackageFile(
   const res: PackageFileContent = { deps };
   if (lockFileContent) {
     res.lockFiles = [lockFileName];
-  }
-
-  const extractedConstraints = await extractToolConstraints(packageFile);
-  if (extractedConstraints) {
-    res.extractedConstraints = extractedConstraints;
   }
   return res;
 }

@@ -1,7 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { fs } from '~test/util.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
-import * as nugetUtil from '../nuget/util.ts';
 import type { ExtractConfig } from '../types.ts';
 import { extractPackageFile } from './extract.ts';
 
@@ -11,7 +10,6 @@ describe('modules/manager/paket/extract', () => {
   const packageFileName = '/app/test/paket.dependencies';
 
   beforeEach(() => {
-    vi.spyOn(nugetUtil, 'findDotnetToolVersion').mockResolvedValue(null);
     fs.getSiblingFileName.mockImplementation(
       (fileName: string, siblingName: string) => {
         if (fileName !== packageFileName) {
@@ -345,32 +343,5 @@ describe('modules/manager/paket/extract', () => {
         lockFiles: [lockFileName],
       });
     });
-
-    it.each`
-      toolVersion | sdkVersion   | expected
-      ${'9.0.2'}  | ${undefined} | ${{ paket: '9.0.2' }}
-      ${'9.0.2'}  | ${'8.0.100'} | ${{ paket: '9.0.2', dotnet: '8.0.100' }}
-      ${null}     | ${'8.0.100'} | ${undefined}
-      ${null}     | ${undefined} | ${undefined}
-    `(
-      'extracts constraints $expected for Paket $toolVersion and SDK $sdkVersion',
-      async ({ toolVersion, sdkVersion, expected }) => {
-        fs.readLocalFile.mockResolvedValue(lockFileContent);
-        vi.spyOn(nugetUtil, 'findDotnetToolVersion').mockResolvedValue(
-          toolVersion,
-        );
-        vi.spyOn(nugetUtil, 'findGlobalJson').mockResolvedValue({
-          sdk: { version: sdkVersion },
-        });
-
-        const result = await extractPackageFile(
-          packageFileContent,
-          packageFileName,
-          config,
-        );
-
-        expect(result?.extractedConstraints).toEqual(expected);
-      },
-    );
   });
 });

@@ -1,5 +1,6 @@
 import { fs } from '~test/util.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
+import * as nugetUtil from '../nuget/util.ts';
 import type { UpdateArtifact } from '../types.ts';
 import { updateArtifacts } from './artifacts.ts';
 import * as tool from './tool.ts';
@@ -11,6 +12,8 @@ describe('modules/manager/paket/artifacts', () => {
   const packageFileName = '/app/test/paket.dependencies';
 
   beforeEach(() => {
+    vi.spyOn(nugetUtil, 'findDotnetToolVersion').mockResolvedValue(null);
+    vi.spyOn(nugetUtil, 'findGlobalJson').mockResolvedValue(null);
     fs.getSiblingFileName.mockImplementation(
       (fileName: string, siblingName: string) => {
         if (fileName !== packageFileName) {
@@ -290,27 +293,79 @@ describe('modules/manager/paket/artifacts', () => {
       ]);
     });
 
-    it('uses configured and extracted tool constraints', async () => {
+    it.each`
+      configured   | toolVersion | sdkVersion   | paket        | dotnet
+      ${undefined} | ${'9.0.2'}  | ${undefined} | ${'9.0.2'}   | ${undefined}
+      ${undefined} | ${'9.0.2'}  | ${'8.0.100'} | ${'9.0.2'}   | ${'8.0.100'}
+      ${undefined} | ${null}     | ${'8.0.100'} | ${undefined} | ${undefined}
+      ${'10.0.0'}  | ${'9.0.2'}  | ${'8.0.100'} | ${'10.0.0'}  | ${'8.0.100'}
+      ${'10.0.0'}  | ${null}     | ${'8.0.100'} | ${'10.0.0'}  | ${'8.0.100'}
+    `(
+      'uses Paket $paket and SDK $dotnet for configured Paket $configured, manifest $toolVersion and global.json $sdkVersion',
+      async ({ configured, toolVersion, sdkVersion, paket, dotnet }) => {
+        const toolSpy = vi.spyOn(tool, 'runPaketUpdate');
+        toolSpy.mockResolvedValue();
+        mockLockFileChangedByTool(toolSpy, 'New fake lock file content');
+        vi.spyOn(nugetUtil, 'findDotnetToolVersion').mockResolvedValue(
+          toolVersion,
+        );
+        vi.spyOn(nugetUtil, 'findGlobalJson').mockResolvedValue({
+          sdk: { version: sdkVersion },
+        });
+
+        await updateArtifacts({
+          ...updateArtifact,
+          config: { constraints: { paket: configured } },
+        });
+
+        expect(toolSpy).toHaveBeenCalledExactlyOnceWith(
+          lockFileName,
+          [{ packageName: 'xunit', version: '2.9.3', group: 'Main' }],
+          [
+            { toolName: 'dotnet', constraint: dotnet },
+            { toolName: 'paket', constraint: paket },
+          ],
+        );
+      },
+    );
+
+    it('uses the tool versions of the directory of each package file', async () => {
       const toolSpy = vi.spyOn(tool, 'runPaketUpdate');
       toolSpy.mockResolvedValue();
-      mockLockFileChangedByTool(toolSpy, 'New fake lock file content');
-
-      await updateArtifacts({
-        ...updateArtifact,
-        config: {
-          constraints: { paket: '9.0.2' },
-          extractedConstraints: { dotnet: '8.0.100', paket: '8.0.0' },
-        },
-      });
-
-      expect(toolSpy).toHaveBeenCalledExactlyOnceWith(
-        lockFileName,
-        [{ packageName: 'xunit', version: '2.9.3', group: 'Main' }],
-        [
-          { toolName: 'dotnet', constraint: '8.0.100' },
-          { toolName: 'paket', constraint: '9.0.2' },
-        ],
+      fs.getSiblingFileName.mockImplementation((fileName: string) =>
+        fileName.replace('paket.dependencies', 'paket.lock'),
       );
+      fs.readLocalFile.mockResolvedValue('Old fake lock file content');
+      vi.spyOn(nugetUtil, 'findDotnetToolVersion').mockImplementation(
+        (fileName: string) =>
+          Promise.resolve(fileName.startsWith('a/') ? '9.0.2' : '8.0.3'),
+      );
+
+      for (const directory of ['a', 'b']) {
+        await updateArtifacts({
+          ...updateArtifact,
+          packageFileName: `${directory}/paket.dependencies`,
+        });
+      }
+
+      expect(toolSpy.mock.calls).toEqual([
+        [
+          'a/paket.lock',
+          expect.anything(),
+          [
+            { toolName: 'dotnet', constraint: undefined },
+            { toolName: 'paket', constraint: '9.0.2' },
+          ],
+        ],
+        [
+          'b/paket.lock',
+          expect.anything(),
+          [
+            { toolName: 'dotnet', constraint: undefined },
+            { toolName: 'paket', constraint: '8.0.3' },
+          ],
+        ],
+      ]);
     });
 
     it('rethrow temporary error', async () => {
