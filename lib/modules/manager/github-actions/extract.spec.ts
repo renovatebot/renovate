@@ -1,6 +1,6 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
-import { fs } from '~test/util.ts';
+import { fakeSha, fs } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import * as yaml from '../../../util/yaml.ts';
@@ -633,6 +633,36 @@ describe('modules/manager/github-actions/extract', () => {
       ]);
       expect(res!.deps[14]).not.toHaveProperty('skipReason');
     });
+
+    it.each([
+      ['', 'setup_nightly'],
+      ['"', 'setup-nightly'],
+      ["'", 'toolchain/nightly@v1'],
+    ])(
+      'extracts the %j-quoted action once for anchor %s',
+      async (quote, anchor) => {
+        const digest = fakeSha('rust-toolchain');
+        const reference = `${quote}dtolnay/rust-toolchain@${digest}${quote} # v1`;
+        const workflow = codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: &${anchor} ${reference}
+                - uses: *${anchor}
+        `;
+
+        const result = await extractPackageFile(workflow, 'workflow.yml');
+
+        expect(result?.deps).toMatchObject([
+          {
+            depName: 'dtolnay/rust-toolchain',
+            currentValue: 'v1',
+            currentDigest: digest,
+            replaceString: reference,
+          },
+        ]);
+      },
+    );
 
     it('extracts non-semver ref automatically', async () => {
       const res = await extractPackageFile(
