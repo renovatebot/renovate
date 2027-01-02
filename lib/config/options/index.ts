@@ -2850,6 +2850,16 @@ const options: Readonly<RenovateOptions>[] = [
     experimentalIssues: [20542],
   },
   {
+    name: 'osvVulnerabilityAlertsGoToolchain',
+    scopes: ['repo'],
+    description:
+      'Use additional `osv.dev` vulnerability alerts for Go toolchain advisories. `osvVulnerabilityAlerts` already checks Go standard library advisories for Go toolchain dependencies.',
+    type: 'boolean',
+    default: false,
+    experimental: true,
+    experimentalIssues: [46962],
+  },
+  {
     name: 'pruneBranchAfterAutomerge',
     scopes: sharedScopes,
     description: 'Set to `true` to enable branch pruning after automerging.',

@@ -41,6 +41,16 @@ import type {
 
 const { fromVector } = aeCvss;
 
+function isGoToolchainDependency(
+  dep: PackageDependency,
+  ecosystem: Ecosystem | undefined,
+): boolean {
+  const packageName = dep.packageName ?? dep.depName;
+  return (
+    ecosystem === 'Go' && packageName === 'go' && dep.depType === 'toolchain'
+  );
+}
+
 export class Vulnerabilities {
   private static osvOffline: Promise<OsvOffline> | undefined;
 
@@ -191,58 +201,77 @@ export class Vulnerabilities {
     packageFileConfig: RenovateConfig & PackageFile,
     dep: PackageDependency,
   ): Promise<DependencyVulnerabilities | null> {
-    const ecosystem = Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
+    const packageName = dep.packageName ?? dep.depName!;
+    const datasourceEcosystem =
+      Vulnerabilities.datasourceEcosystemMap[dep.datasource!];
+    const isGoToolchain = isGoToolchainDependency(dep, datasourceEcosystem);
+    const isGoToolchainAdvisoryEnabled =
+      isGoToolchain &&
+      dep.datasource === 'golang-version' &&
+      packageFileConfig.osvVulnerabilityAlertsGoToolchain;
+    const ecosystem = datasourceEcosystem;
     if (!ecosystem) {
       logger.trace(`Cannot map datasource ${dep.datasource!} to OSV ecosystem`);
       return null;
     }
 
-    const packageName = dep.packageName!;
-    let osvPackageName = packageName;
+    let osvPackageNames = [packageName];
     let depType: string | undefined;
-    if (ecosystem === 'PyPI') {
-      // https://peps.python.org/pep-0503/#normalized-names
-      osvPackageName = osvPackageName
-        .toLowerCase()
-        .replace(regEx(/[_.-]+/g), '-');
-    } else if (ecosystem === 'Go' && packageName === 'go') {
-      if (dep.depType !== 'toolchain') {
-        // The `go` directive is source compatibility, not the build toolchain, so we skip it
-        return null;
-      }
-      osvPackageName = 'stdlib';
+    if (isGoToolchain) {
+      osvPackageNames = isGoToolchainAdvisoryEnabled
+        ? ['stdlib', 'toolchain']
+        : ['stdlib'];
       depType = dep.depType;
+    } else if (ecosystem === 'PyPI') {
+      // https://peps.python.org/pep-0503/#normalized-names
+      osvPackageNames = [
+        packageName.toLowerCase().replace(regEx(/[_.-]+/g), '-'),
+      ];
+    } else if (ecosystem === 'Go' && packageName === 'go') {
+      // The `go` directive is source compatibility, not the build toolchain.
+      return null;
     } else if (dep.datasource === GradleVersionDatasource.id) {
       // Advisories for the Gradle distribution are recorded against its core artifact on Maven Central
-      osvPackageName = 'org.gradle:gradle-core';
+      osvPackageNames = ['org.gradle:gradle-core'];
     }
 
     try {
-      const osvVulnerabilities = await instrument(
-        'get OSV vulnerabilities',
-        () => this.osvOffline.getVulnerabilities(ecosystem, osvPackageName),
-        {
-          attributes: {
-            osvPackageName,
-            ecosystem,
-          },
-        },
-      );
-      if (
-        isNullOrUndefined(osvVulnerabilities) ||
-        isEmptyArray(osvVulnerabilities)
-      ) {
+      const osvVulnerabilities = (
+        await Promise.all(
+          osvPackageNames.map(async (osvPackageName) => {
+            const results = await instrument(
+              'get OSV vulnerabilities',
+              () =>
+                this.osvOffline.getVulnerabilities(ecosystem, osvPackageName),
+              {
+                attributes: {
+                  osvPackageName,
+                  ecosystem,
+                },
+              },
+            );
+            return coerceArray(results).map((vulnerability) => ({
+              osvPackageName,
+              vulnerability,
+            }));
+          }),
+        )
+      ).flat();
+      if (isEmptyArray(osvVulnerabilities)) {
         logger.trace(
           `No vulnerabilities found in OSV database for ${packageName}`,
         );
         return null;
       }
 
-      const depVersion =
+      const rawDepVersion =
         dep.lockedVersion ?? dep.currentVersion ?? dep.currentValue!;
-
       const versioning = dep.versioning ?? getDefaultVersioning(dep.datasource);
       const versioningApi = getVersioning(versioning);
+      const depVersion =
+        isGoToolchain && regEx(/^go\d/).test(rawDepVersion)
+          ? rawDepVersion.slice(2)
+          : rawDepVersion;
 
       if (!versioningApi.isVersion(depVersion)) {
         logger.debug(
@@ -252,7 +281,10 @@ export class Vulnerabilities {
       }
 
       const vulnerabilities: Vulnerability[] = [];
-      for (const osvVulnerability of osvVulnerabilities) {
+      for (const {
+        osvPackageName,
+        vulnerability: osvVulnerability,
+      } of osvVulnerabilities) {
         if (osvVulnerability.withdrawn) {
           logger.trace(
             `Skipping withdrawn vulnerability ${osvVulnerability.id}`,
@@ -293,18 +325,25 @@ export class Vulnerabilities {
             versioningApi,
           );
 
-          vulnerabilities.push({
-            packageName,
-            osvPackageName,
-            vulnerability: osvVulnerability,
-            affected,
-            depType,
-            depVersion,
-            versioning: dep.versioning,
-            fixedVersion,
-            datasource: dep.datasource!,
-            packageFileConfig,
-          });
+          const isDuplicate = vulnerabilities.some(
+            (vulnerability) =>
+              vulnerability.vulnerability.id === osvVulnerability.id &&
+              vulnerability.fixedVersion === fixedVersion,
+          );
+          if (!isDuplicate) {
+            vulnerabilities.push({
+              packageName,
+              osvPackageName,
+              vulnerability: osvVulnerability,
+              affected,
+              depType,
+              depVersion: rawDepVersion,
+              versioning: dep.versioning,
+              fixedVersion,
+              datasource: dep.datasource!,
+              packageFileConfig,
+            });
+          }
         }
       }
 

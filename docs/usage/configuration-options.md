@@ -3235,6 +3235,7 @@ Renovate only queries the OSV database for dependencies that use one of these da
 
 - [`crate`](./modules/datasource/crate/index.md)
 - [`go`](./modules/datasource/go/index.md)
+- [`golang-version`](./modules/datasource/golang-version/index.md)
 - [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)
 - [`hex`](./modules/datasource/hex/index.md)
@@ -3273,6 +3274,12 @@ If you currently have a dependency that is using a malicious version, Renovate w
 If Renovate finds a dependency update available, and that dependency update is found to be malicious, Renovate will skip **any updates to the dependency**, marking it with `skipReason: malicious-update-proposed`, and report this via a warning log.
 
 <!-- markdownlint-enable MD001 -->
+
+## `osvVulnerabilityAlertsGoToolchain`
+
+Set `osvVulnerabilityAlertsGoToolchain` to `true` to check additional Go `toolchain` advisories from OSV for `golang-version` dependencies with `depType: toolchain`. This option is disabled by default and requires `osvVulnerabilityAlerts` to be enabled.
+
+`osvVulnerabilityAlerts` already checks Go standard library (`stdlib`) advisories for Go toolchain dependencies.
 
 ## `overrideDescription`
 
