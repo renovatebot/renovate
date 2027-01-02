@@ -1389,6 +1389,37 @@ describe('modules/platform/gitea/index', () => {
 
       await expect(gitea.getPr(42)).rejects.toThrow(TEMPORARY_ERROR);
     });
+    it('should return null if pull request was deleted', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/pulls')
+        .query({ state: 'all', sort: 'recentupdate', limit: 100 })
+        .reply(200, [])
+        .get('/repos/some/repo/pulls/42')
+        .reply(404);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      const res = await gitea.getPr(42);
+
+      expect(res).toBeNull();
+    });
+
+    it('should rethrow other errors when fetching pull request', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/pulls')
+        .query({ state: 'all', sort: 'recentupdate', limit: 100 })
+        .reply(200, [])
+        .get('/repos/some/repo/pulls/42')
+        .reply(500);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(gitea.getPr(42)).rejects.toThrow(
+        'status code 500 (Internal Server Error)',
+      );
+    });
   });
 
   describe('findPr', () => {
@@ -2043,6 +2074,47 @@ describe('modules/platform/gitea/index', () => {
   });
 
   describe('updatePr', () => {
+    it('should remove deleted pull request from cache', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/pulls')
+        .query({ state: 'all', sort: 'recentupdate', limit: 100 })
+        .reply(200, mockPRs)
+        .patch('/repos/some/repo/pulls/1', { title: 'New Title' })
+        .reply(404);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(
+        gitea.updatePr({ number: 1, prTitle: 'New Title' }),
+      ).rejects.toThrow('status code 404 (Not Found)');
+
+      const prs = await gitea.getPrList();
+      expect(prs.map((pr) => pr.number)).not.toContain(1);
+      await expect(
+        gitea.findPr({ branchName: 'some-head-branch' }),
+      ).resolves.toBeNull();
+    });
+
+    it('should keep pull request in cache on other update errors', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/pulls')
+        .query({ state: 'all', sort: 'recentupdate', limit: 100 })
+        .reply(200, mockPRs)
+        .patch('/repos/some/repo/pulls/1', { title: 'New Title' })
+        .reply(500);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(
+        gitea.updatePr({ number: 1, prTitle: 'New Title' }),
+      ).rejects.toThrow('status code 500 (Internal Server Error)');
+
+      const prs = await gitea.getPrList();
+      expect(prs.map((pr) => pr.number)).toContain(1);
+    });
+
     it('should update pull request with title', async () => {
       const pr = mockPRs.find((pr) => pr.number === 1);
       const scope = httpMock

@@ -79,6 +79,11 @@ class RepoPrCache {
     this.updateItems();
   }
 
+  removePr(number: number): void {
+    delete this.cache.items[number];
+    this.updateItems();
+  }
+
   private reconcile(rawItems: (PR | null)[]): boolean {
     const { items } = this.cache;
     let { updated_at } = this.cache;
@@ -224,5 +229,14 @@ export class GiteaPrCache {
   async setPr(item: Pr): Promise<void> {
     const repoCache = await this.open();
     repoCache.setPr(item);
+  }
+
+  /**
+   * Drop a PR which no longer exists on the server (e.g. deleted by an admin).
+   * The incremental sync only fetches updated PRs, so it never removes them.
+   */
+  async removePr(number: number): Promise<void> {
+    const repoCache = await this.open();
+    repoCache.removePr(number);
   }
 }
