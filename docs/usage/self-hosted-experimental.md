@@ -71,8 +71,7 @@ Default value: `5` (attempts results in max. 13.75 seconds timeout).
 
 !!! note
   Earlier versions of Renovate used the misspelled name `RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPS`.
-  Renovate still reads the old name if the new name is not set, but logs a warning.
-  The old name will be removed in a future major release.
+  Renovate no longer reads the old name, so use `RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS` instead.
 
 ## `RENOVATE_X_GITLAB_BRANCH_STATUS_CHECK_ATTEMPTS`
 
