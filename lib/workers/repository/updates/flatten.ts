@@ -16,8 +16,11 @@ import { regEx } from '../../../util/regex.ts';
 import * as template from '../../../util/template/index.ts';
 import { parseUrl, withoutUrlCredentials } from '../../../util/url.ts';
 import type { BranchUpgradeConfig } from '../../types.ts';
-import { replacementAlreadyExists } from '../common.ts';
 import { hasVulnerabilityAlertsRules } from '../extract/vulnerability-alerts.ts';
+import {
+  findFileWithReplacement,
+  getCatalogReferenceUpgrades,
+} from '../pnpm-catalog.ts';
 import { generateBranchName } from './branch-name.ts';
 
 function upper(str: string): string {
@@ -166,18 +169,31 @@ export async function flattenUpdates(
           delete depConfig.deps;
           depConfig.depIndex = depIndex; // used for autoreplace
           for (const update of dep.updates!) {
-            if (
-              update.updateType === 'replacement' &&
-              update.newName &&
-              replacementAlreadyExists(packageFile.deps, dep, update.newName)
-            ) {
-              logger.debug(
-                { fileName: packageFile.packageFile },
-                `Skipping replacement of ${dep.depName} with ${update.newName}: replacement already exists in ${packageFile.packageFile}`,
-              );
-              continue;
-            }
             let updateConfig = mergeChildConfig(depConfig, update);
+            if (update.updateType === 'replacement' && update.newName) {
+              const existingFile = findFileWithReplacement(
+                dep,
+                update.newName,
+                packageFile,
+                packageFiles,
+              );
+              if (existingFile) {
+                logger.debug(
+                  { fileName: packageFile.packageFile },
+                  `Skipping replacement of ${dep.depName} with ${update.newName}: replacement already exists in ${existingFile}`,
+                );
+                continue;
+              }
+              const catalogReferences = getCatalogReferenceUpgrades(
+                dep,
+                update.newName,
+                packageFile,
+                packageFiles,
+              );
+              if (catalogReferences.length) {
+                updateConfig.catalogReferences = catalogReferences;
+              }
+            }
             delete updateConfig.updates;
             if (updateConfig.updateType) {
               // @ts-expect-error -- not easily typed

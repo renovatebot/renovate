@@ -505,6 +505,26 @@ describe('workers/repository/process/write', () => {
       );
     });
 
+    it('changes fingerprint when a catalog reference is added', () => {
+      const branch = partial<BranchConfig>({
+        upgrades: [partial<BranchUpgradeConfig>({ manager: 'npm' })],
+      });
+      const branchWithReference = partial<BranchConfig>({
+        upgrades: [
+          partial<BranchUpgradeConfig>({
+            manager: 'npm',
+            catalogReferences: [
+              { packageFile: 'package.json', depName: 'foo', newName: 'bar' },
+            ],
+          }),
+        ],
+      });
+
+      expect(fingerprint(generateCommitFingerprintConfig(branch))).not.toBe(
+        fingerprint(generateCommitFingerprintConfig(branchWithReference)),
+      );
+    });
+
     it('changes fingerprint when postUpgradeTasks installTools change', () => {
       const branchWithoutTools = partial<BranchConfig>({
         upgrades: [

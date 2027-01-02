@@ -32,6 +32,12 @@ import type {
 
 export type ReleaseWithNotes = Release & Partial<ChangeLogRelease>;
 
+/** An upgrade which renames a `catalog:` reference to a pnpm catalog entry */
+export type CatalogReferenceUpgrade = Pick<
+  BranchUpgradeConfig,
+  'depName' | 'depType' | 'managerData' | 'newName' | 'newValue' | 'packageFile'
+>;
+
 export interface BranchUpgradeConfig
   extends
     Merge<RenovateConfig, PackageDependency>,
@@ -44,6 +50,8 @@ export interface BranchUpgradeConfig
   autoReplaceStringTemplate?: string;
   baseDeps?: PackageDependency[];
   branchName: string;
+  /** The references to the pnpm catalog entry which this upgrade renames */
+  catalogReferences?: CatalogReferenceUpgrade[];
   commitBody?: string;
   commitMessage?: string;
   commitMessageExtra?: string;
@@ -292,6 +300,7 @@ export interface SelectAllConfig extends RenovateConfig {
 
 export interface UpgradeFingerprintConfig {
   autoReplaceStringTemplate?: string;
+  catalogReferences?: CatalogReferenceUpgrade[];
   currentDigest?: string;
   currentValue?: string;
   currentVersion?: string;

@@ -4,6 +4,7 @@ import { CST, isCollection, isPair, isScalar, parseDocument } from 'yaml';
 import { logger } from '../../../../../logger/index.ts';
 import type { UpdateDependencyConfig } from '../../../types.ts';
 import { pnpmWorkspaceOverrides } from '../../dep-types.ts';
+import { getReferencedCatalog } from '../../extract/common/catalogs.ts';
 import { PnpmWorkspaceFile } from '../../schema.ts';
 import { getNewGitValue, getNewNpmAliasValue } from './common.ts';
 
@@ -67,7 +68,11 @@ export function updatePnpmWorkspaceDependency({
     oldVersion = parsedContents.overrides?.[depName!];
   }
 
-  if (oldVersion === newValue) {
+  // A catalog entry and its references have to get the new name even if the value stays the same
+  const isPlainOverride =
+    depType === pnpmWorkspaceOverrides && !getReferencedCatalog(newValue);
+  const newName = isPlainOverride ? undefined : upgrade.newName;
+  if (oldVersion === newValue && (newName ?? depName) === depName) {
     logger.trace('Version is already updated');
     return fileContent;
   }
@@ -95,7 +100,7 @@ export function updatePnpmWorkspaceDependency({
   );
 
   const modifiedDocument = changeDependencyIn(document, path, {
-    newValue,
+    newValue: oldVersion === newValue ? undefined : newValue,
     newName: upgrade.newName,
   });
 
@@ -143,7 +148,6 @@ function changeDependencyIn(
     CST.setScalarValue(relevantNode.srcToken.key, newName);
   }
 
-  // v8 ignore else -- TODO: add test #40625
   if (newValue) {
     // We only support scalar values when substituting. This explicitly avoids
     // substituting aliases, since those can be resolved from a shared location,

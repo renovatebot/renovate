@@ -95,6 +95,8 @@ export interface NpmManagerData extends NpmLockFiles {
   yarnZeroInstall?: boolean;
   workspaces?: NpmPackage['workspaces'];
   workspacesPackages?: string[] | string;
+  /** the `pnpm-workspace.yaml` whose catalogs the package file can reference */
+  pnpmWorkspaceFile?: string;
   devEnginesIndex?: number;
   npmrcFileName?: string | null;
   repoNpmrc?: SanitizedRepoNpmrc;

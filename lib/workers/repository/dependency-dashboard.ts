@@ -17,10 +17,11 @@ import { regEx } from '../../util/regex.ts';
 import { coerceString } from '../../util/string.ts';
 import * as template from '../../util/template/index.ts';
 import type { BranchConfig, SelectAllConfig } from '../types.ts';
-import { extractRepoProblems, replacementAlreadyExists } from './common.ts';
+import { extractRepoProblems } from './common.ts';
 import type { ConfigMigrationResult } from './config-migration/index.ts';
 import { getDepWarningsDashboard } from './errors-warnings.ts';
 import { PackageFiles } from './package-files.ts';
+import { findFileWithReplacement } from './pnpm-catalog.ts';
 import type { Vulnerability } from './process/types.ts';
 import { Vulnerabilities } from './process/vulnerabilities.ts';
 import type {
@@ -452,10 +453,11 @@ export async function ensureDependencyDashboard(
             hasAnyReplacement &&
             !(
               replacementUpdate.newName &&
-              replacementAlreadyExists(
-                fileName.deps,
+              findFileWithReplacement(
                 dep,
                 replacementUpdate.newName,
+                fileName,
+                packageFiles,
               )
             );
           const deprecationOrReplacement =

@@ -22,6 +22,20 @@ const catalogPrefixes: Record<CatalogManager, string> = {
 function getCatalogDepType(name: string, npmManager: CatalogManager): string {
   return `${catalogPrefixes[npmManager]}.${name}`;
 }
+
+/**
+ * Returns the name of the catalog which a `catalog:` value references.
+ */
+export function getReferencedCatalog(
+  value: string | null | undefined,
+): string | undefined {
+  const protocol = 'catalog:';
+  if (!value?.startsWith(protocol)) {
+    return undefined;
+  }
+  return value.slice(protocol.length).trim() || 'default';
+}
+
 export function extractCatalogDeps(
   catalogs: Catalog[],
   npmManager: CatalogManager = 'pnpm',

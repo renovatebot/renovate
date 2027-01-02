@@ -2192,6 +2192,54 @@ None detected
           );
         });
 
+        it('shows the replacement of a pnpm catalog entry as unavailable when a referencing package has the target', async () => {
+          const packageFiles: Record<string, PackageFile[]> = {
+            npm: [
+              {
+                packageFile: 'pnpm-workspace.yaml',
+                deps: [
+                  {
+                    depType: 'pnpm.catalog.default',
+                    depName: 'foo',
+                    packageName: 'foo',
+                    updates: [
+                      {
+                        updateType: 'replacement',
+                        newName: 'bar',
+                        newValue: '2.0.0',
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                packageFile: 'package.json',
+                managerData: { pnpmWorkspaceFile: 'pnpm-workspace.yaml' },
+                deps: [
+                  {
+                    depType: 'dependencies',
+                    depName: 'foo',
+                    currentValue: 'catalog:',
+                  },
+                  { depType: 'dependencies', depName: 'bar' },
+                ],
+              },
+            ],
+          };
+          PackageFiles.add('main', packageFiles);
+
+          await dependencyDashboard.ensureDependencyDashboard(
+            config,
+            [],
+            packageFiles,
+            { result: 'no-migration' },
+          );
+
+          expect(platform.ensureIssue.mock.calls[0][0].body).toInclude(
+            '| npm | `foo` | ![Unavailable]',
+          );
+        });
+
         it('handles missing version/digest values correctly', async () => {
           const branches: BranchConfig[] = [];
           const packageFilesWithMissingVersions = {
