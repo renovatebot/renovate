@@ -19,12 +19,19 @@ const RollForward = z.enum([
 ]);
 export type RollForward = z.infer<typeof RollForward>;
 
+const GlobalJsonContent = z
+  .string()
+  .transform((content) =>
+    content.startsWith('\uFEFF') ? content.slice(1) : content,
+  )
+  .pipe(Jsonc);
+
 /**
  * global.json schema
  *
  * https://learn.microsoft.com/en-us/dotnet/core/tools/global-json#allowprerelease
  */
-export const GlobalJson = Jsonc.pipe(
+export const GlobalJson = GlobalJsonContent.pipe(
   z.object({
     /**
      * Specifies information about the .NET SDK to select.
