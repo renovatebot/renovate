@@ -113,6 +113,14 @@ export interface BranchUpgradeConfig
    * Package managers apply a minimum release age to every package they resolve, so Renovate passes them this value instead of a `minimumReleaseAge` from `packageRules`.
    */
   minimumReleaseAgeRepository?: string | null;
+  /**
+   * The `npmrc` of the repository and manager config, which Bun's lockfile install uses with the `.npmrc` beside its lockfile.
+   *
+   * It is not the `npmrc` resolved for the package file the branch took its config from, and an `npmrc` a package rule, update type, `lockFileMaintenance` or `group` sets does not change it: Bun installs every dependency of the lockfile at once.
+   */
+  configuredNpmrc?: string;
+  /** The `npmrcMerge` of the repository and manager config, which decides whether Bun's lockfile install combines `configuredNpmrc` with the `.npmrc` beside its lockfile. */
+  configuredNpmrcMerge?: boolean;
   sourceDirectory?: string;
   sourceRepoSlug?: string;
 

@@ -140,6 +140,8 @@ export async function flattenUpdates(
       ) as never;
       packageFileConfig.minimumReleaseAgeRepository =
         managerConfig.minimumReleaseAge;
+      packageFileConfig.configuredNpmrc = managerConfig.npmrc;
+      packageFileConfig.configuredNpmrcMerge = managerConfig.npmrcMerge;
       const packagePath = packageFile.packageFile?.split('/');
       // `split` always yields at least one element, so there is always a file
       // name to drop here

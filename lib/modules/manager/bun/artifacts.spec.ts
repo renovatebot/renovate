@@ -116,6 +116,227 @@ describe('modules/manager/bun/artifacts', () => {
         });
       });
 
+      it('writes configured npmrc for the bun artifact command', async () => {
+        updateArtifact.packageFileName = 'package.json';
+        const configuredNpmrc = 'registry=https://registry.example.com/';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lockb'], configuredNpmrc },
+        ];
+        const oldLock = Buffer.from('old');
+        fs.readLocalFile.mockResolvedValueOnce(oldLock as never);
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        const newLock = Buffer.from('new');
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          'registry=https://registry.example.com/\n',
+        );
+      });
+
+      it('decodes a literal \\n in the configured npmrc', async () => {
+        const configuredNpmrc =
+          'save-exact=true\\n@scope:registry=https://registry.example.com/';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lockb'], configuredNpmrc },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          'save-exact=true\n@scope:registry=https://registry.example.com/\n',
+        );
+      });
+
+      it('writes a workspace npmrc beside the root lockfile', async () => {
+        updateArtifact.packageFileName = 'packages/workspace-a/package.json';
+        const configuredNpmrc = '@scope:registry=https://registry.example.com/';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lockb'], configuredNpmrc },
+        ];
+        const oldLock = Buffer.from('old');
+        fs.readLocalFile.mockResolvedValueOnce(oldLock as never);
+        // no .npmrc in the lockfile directory
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        const newLock = Buffer.from('new');
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          '@scope:registry=https://registry.example.com/\n',
+        );
+      });
+
+      it('updates a nested lockfile without writing an .npmrc when none is configured', async () => {
+        const lockFile = 'app/bun.lockb';
+        const newLock = Buffer.from('new');
+        updateArtifact.packageFileName = 'app/package.json';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: [lockFile] },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await expect(updateArtifacts(updateArtifact)).resolves.toEqual([
+          { file: { path: lockFile, type: 'addition', contents: newLock } },
+        ]);
+        expect(fs.writeLocalFile).not.toHaveBeenCalledWith(
+          'app/.npmrc',
+          expect.anything(),
+        );
+      });
+
+      it('writes the configured npmrc instead of the npmrc resolved for a package file', async () => {
+        updateArtifact.packageFileName = 'packages/app/package.json';
+        // resolved during extraction from packages/app/.npmrc and copied onto the branch
+        Object.assign(updateArtifact.config, {
+          npmrc: '@scope:registry=https://workspace.example.com/',
+        });
+        const configuredNpmrc = '@scope:registry=https://registry.example.com/';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lock'], configuredNpmrc },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        // original .npmrc in the lockfile directory
+        fs.readLocalFile.mockResolvedValueOnce(
+          '@scope:registry=https://root.example.com/',
+        );
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          '@scope:registry=https://registry.example.com/\n',
+        );
+        expect(fs.writeLocalFile).not.toHaveBeenCalledWith(
+          '.npmrc',
+          expect.stringContaining('workspace.example.com'),
+        );
+      });
+
+      it('writes the configured npmrc beside a nested lockfile without an .npmrc', async () => {
+        const lockFile = 'app/bun.lockb';
+        updateArtifact.packageFileName = 'app/package.json';
+        const configuredNpmrc = '@scope:registry=https://registry.example.com/';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: [lockFile], configuredNpmrc },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        // no .npmrc in the lockfile directory
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          'app/.npmrc',
+          '@scope:registry=https://registry.example.com/\n',
+        );
+      });
+
+      it('merges configured npmrc with repo .npmrc when npmrcMerge=true', async () => {
+        updateArtifact.packageFileName = 'packages/workspace-a/package.json';
+        const configuredNpmrc = '@scope:registry=https://registry.example.com/';
+        const npmrcMerge = true;
+        updateArtifact.updatedDeps = [
+          {
+            manager: 'bun',
+            lockFiles: ['bun.lockb'],
+            configuredNpmrc,
+            configuredNpmrcMerge: npmrcMerge,
+          },
+        ];
+        const oldLock = Buffer.from('old');
+        fs.readLocalFile.mockResolvedValueOnce(oldLock as never);
+        // original .npmrc in the lockfile directory
+        fs.readLocalFile.mockResolvedValueOnce(
+          'registry=https://repo.example.com/',
+        );
+        const newLock = Buffer.from('new');
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledTimes(3);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          '@scope:registry=https://registry.example.com/\nregistry=https://repo.example.com/\n',
+        );
+        // original .npmrc is restored afterwards
+        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
+          3,
+          '.npmrc',
+          'registry=https://repo.example.com/',
+        );
+      });
+
+      it('restores a repository .npmrc when every setting was filtered out', async () => {
+        const originalNpmrc = 'package-lock=false';
+        updateArtifact.packageFileName = 'package.json';
+        updateArtifact.updatedDeps = [
+          { manager: 'bun', lockFiles: ['bun.lockb'] },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(originalNpmrc);
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith('.npmrc', '\n');
+        expect(fs.writeLocalFile).toHaveBeenLastCalledWith(
+          '.npmrc',
+          originalNpmrc,
+        );
+      });
+
+      it('ignores repo .npmrc when npmrcMerge=false', async () => {
+        updateArtifact.packageFileName = 'packages/workspace-a/package.json';
+        const configuredNpmrc = '@scope:registry=https://registry.example.com/';
+        const npmrcMerge = false;
+        updateArtifact.updatedDeps = [
+          {
+            manager: 'bun',
+            lockFiles: ['bun.lockb'],
+            configuredNpmrc,
+            configuredNpmrcMerge: npmrcMerge,
+          },
+        ];
+        const oldLock = Buffer.from('old');
+        fs.readLocalFile.mockResolvedValueOnce(oldLock as never);
+        // original .npmrc in the lockfile directory
+        fs.readLocalFile.mockResolvedValueOnce(
+          'registry=https://repo.example.com/',
+        );
+        const newLock = Buffer.from('new');
+        fs.readLocalFile.mockResolvedValueOnce(newLock as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledTimes(3);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          '@scope:registry=https://registry.example.com/\n',
+        );
+        // original .npmrc is restored afterwards
+        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
+          3,
+          '.npmrc',
+          'registry=https://repo.example.com/',
+        );
+      });
+
       it('supports lockFileMaintenance', async () => {
         updateArtifact.updatedDeps = [
           { manager: 'bun', lockFiles: ['bun.lockb'] },
@@ -158,6 +379,39 @@ describe('modules/manager/bun/artifacts', () => {
         ]);
       });
 
+      it('takes the configured npmrc of the bun upgrade of a grouped branch', async () => {
+        updateArtifact.packageFileName = 'package.json';
+        updateArtifact.config.lockFiles = ['bun.lockb'];
+        updateArtifact.config.isLockFileMaintenance = true;
+        // the branch config came from an npm upgrade of the group
+        Object.assign(updateArtifact.config, {
+          npmrc: 'registry=https://npm.example.com/',
+        });
+        updateArtifact.config.upgrades = [
+          {
+            manager: 'npm',
+            packageFile: 'other/package.json',
+            configuredNpmrc: 'registry=https://npm.example.com/',
+          },
+          {
+            manager: 'bun',
+            packageFile: 'package.json',
+            lockFiles: ['bun.lockb'],
+            configuredNpmrc: 'registry=https://bun.example.com/',
+          },
+        ];
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('old') as never);
+        fs.readLocalFile.mockResolvedValueOnce(null);
+        fs.readLocalFile.mockResolvedValueOnce(Buffer.from('new') as never);
+
+        await updateArtifacts(updateArtifact);
+
+        expect(fs.writeLocalFile).toHaveBeenCalledWith(
+          '.npmrc',
+          'registry=https://bun.example.com/\n',
+        );
+      });
+
       it('handles temporary error', async () => {
         const execError = new ExecError(TEMPORARY_ERROR, {
           cmd: '',
@@ -165,14 +419,23 @@ describe('modules/manager/bun/artifacts', () => {
           stderr: '',
           options: {},
         });
+        updateArtifact.packageFileName = 'package.json';
+        const configuredNpmrc = 'registry=https://registry.example.com/';
         updateArtifact.updatedDeps = [
-          { manager: 'bun', lockFiles: ['bun.lockb'] },
+          { manager: 'bun', lockFiles: ['bun.lockb'], configuredNpmrc },
         ];
         const oldLock = Buffer.from('old');
         fs.readLocalFile.mockResolvedValueOnce(oldLock as never);
+        fs.readLocalFile.mockResolvedValueOnce('# dummy');
         exec.mockRejectedValueOnce(execError);
         await expect(updateArtifacts(updateArtifact)).rejects.toThrow(
           TEMPORARY_ERROR,
+        );
+        expect(fs.writeLocalFile).toHaveBeenCalledTimes(3);
+        expect(fs.writeLocalFile).toHaveBeenNthCalledWith(
+          3,
+          '.npmrc',
+          '# dummy',
         );
       });
 

@@ -56,7 +56,7 @@ function hasEnvironmentVariableReference(line: NpmrcSettingLine): boolean {
   );
 }
 
-function sanitizeRepoNpmrc(
+export function sanitizeRepoNpmrc(
   repoNpmrc: string,
   npmrcFileName: string,
 ): SanitizedRepoNpmrc {

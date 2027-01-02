@@ -10,6 +10,7 @@ export const redactedFields = [
   'githubAppKey',
   'npmToken',
   'npmrc',
+  'configuredNpmrc',
   'privateKey',
   'privateKeyOld',
   'gitPrivateKey',
