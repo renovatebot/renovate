@@ -400,7 +400,7 @@ describe('workers/repository/process/lookup/filter-checks', () => {
       digest: true,
       pinDigest: true,
       pin: false,
-      replacement: false,
+      replacement: true,
       lockFileMaintenance: false,
       lockfileUpdate: false,
       rollback: false,

@@ -600,7 +600,7 @@ Depending on your manager, datasource and the given package(s), it may be that s
 | `lockfileUpdate`      | ❌                            |                                                                                                           |
 | `rollback`            | ❌                            |                                                                                                           |
 | `bump`                | ❌                            |                                                                                                           |
-| `replacement`         | ❌                            | [Not yet supported](https://github.com/renovatebot/renovate/issues/39400)                                 |
+| `replacement`         | 🟡                            | Depends on the Manager, Datasource, and package(s). [See below for more info](#replacement-updates).      |
 
 You can validate which update types may have release timestamps by following something similar to how [verify if the registry you are using](#which-registries-support-release-timestamps).
 
@@ -684,6 +684,39 @@ This decouples "how fresh must a release be before I trust it enough to upgrade 
 ```
 
 These are functionally identical options.
+
+#### `replacement` updates
+
+A `replacement` update replaces a dependency with another package, another version, or both.
+The replacement comes from [`replacementName`](../configuration-options.md#packagerulesreplacementname) and [`replacementVersion`](../configuration-options.md#packagerulesreplacementversion), or from the datasource.
+
+For instance:
+
+```diff
+-    "framer-motion": "12.23.24",
++    "motion": "12.23.24",
+```
+
+When `minimumReleaseAge` applies to a `replacement` update, Renovate looks up the replacement package, and ages the update against the release timestamp of the newest version which matches the new value.
+In the example above, that is version `12.23.24` of `motion`.
+For a range like `^12.23.24`, that is the newest release of `motion` which satisfies the range, as your package manager can install that version.
+
+The same caveats as for other updates apply if Renovate finds no release timestamp, for example because the replacement package does not exist, has no matching version, or its registry does not return release timestamps.
+With the default `minimumReleaseAgeBehaviour=timestamp-required`, the update is held indefinitely.
+Configure `minimumReleaseAgeBehaviour=timestamp-optional` to raise it without an age check instead.
+
+To raise `replacement` updates without waiting, turn off `minimumReleaseAge` for them with [`packageRules`](../configuration-options.md#packagerules) and [`matchUpdateTypes`](../configuration-options.md#packagerulesmatchupdatetypes):
+
+```json
+{
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["replacement"],
+      "minimumReleaseAge": null
+    }
+  ]
+}
+```
 
 #### `lockFileMaintenance` updates
 
