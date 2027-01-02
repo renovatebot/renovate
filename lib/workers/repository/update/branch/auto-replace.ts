@@ -375,7 +375,10 @@ export async function doAutoReplace(
     let newContent = existingContent;
     let nameReplaced = !newName;
     let valueReplaced = !newValue;
-    let digestReplaced = !newDigest;
+    // without a current digest there is nothing to replace here; the
+    // separate pin update adds the digest
+    const replacesDigest = isString(newDigest) && isString(currentDigest);
+    let digestReplaced = !replacesDigest;
     let startIndex = searchIndex;
     // Iterate through the rest of the file
     for (; searchIndex < newContent.length; searchIndex += 1) {
@@ -399,7 +402,7 @@ export async function doAutoReplace(
             newContent = existingContent;
             nameReplaced = !newName;
             valueReplaced = !newValue;
-            digestReplaced = !newDigest;
+            digestReplaced = !replacesDigest;
             continue;
           }
           // replace with newName
@@ -427,7 +430,7 @@ export async function doAutoReplace(
             newContent = existingContent;
             nameReplaced = !newName;
             valueReplaced = !newValue;
-            digestReplaced = !newDigest;
+            digestReplaced = !replacesDigest;
             continue;
           }
           // Now test if the result matches
@@ -441,8 +444,8 @@ export async function doAutoReplace(
           valueReplaced = true;
           searchIndex += newValue.length - 1;
         } else if (
-          newDigest &&
-          matchAt(newContent, searchIndex, currentDigest!)
+          replacesDigest &&
+          matchAt(newContent, searchIndex, currentDigest)
         ) {
           logger.debug(
             { packageFile, currentDigest },
@@ -460,14 +463,14 @@ export async function doAutoReplace(
             newContent = existingContent;
             nameReplaced = !newName;
             valueReplaced = !newValue;
-            digestReplaced = !newDigest;
+            digestReplaced = !replacesDigest;
             continue;
           }
           // Now test if the result matches
           newContent = replaceAt(
             newContent,
             searchIndex,
-            currentDigest!,
+            currentDigest,
             newDigest,
           );
           await writeLocalFile(upgrade.packageFile!, newContent);
@@ -489,7 +492,7 @@ export async function doAutoReplace(
           newContent = existingContent;
           nameReplaced = !newName;
           valueReplaced = !newValue;
-          digestReplaced = !newDigest;
+          digestReplaced = !replacesDigest;
         }
       } else if (matchAt(newContent, searchIndex, replaceString!)) {
         logger.debug(
