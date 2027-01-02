@@ -761,6 +761,193 @@ describe('modules/manager/gradle/artifacts', () => {
       ]);
     });
 
+    it('uses the verification metadata next to the wrapper in use', async () => {
+      const execSnapshots = mockExecAll();
+      fs.findUpLocal.mockResolvedValue('sub/gradlew');
+      scm.getFileList.mockResolvedValue([
+        'gradle/verification-metadata.xml',
+        'sub/gradlew',
+        'sub/build.gradle',
+        'sub/gradle/wrapper/gradle-wrapper.properties',
+        'sub/gradle/verification-metadata.xml',
+      ]);
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: [
+            'sub/build.gradle',
+            'sub/gradle/verification-metadata.xml',
+          ],
+        }),
+      );
+      fs.readLocalFile.mockImplementation(
+        (fileName: string): Promise<string> => {
+          let content = '';
+          if (fileName === 'gradle/verification-metadata.xml') {
+            content = '<verify-signatures>true</verify-signatures>';
+          } else if (fileName === 'sub/gradle/verification-metadata.xml') {
+            content = '<sha512 value="hash" origin="test data"/>';
+          }
+          return Promise.resolve(content);
+        },
+      );
+
+      const res = await updateArtifacts({
+        packageFileName: 'sub/build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res).toEqual([
+        {
+          file: {
+            type: 'addition',
+            path: 'sub/gradle/verification-metadata.xml',
+            contents: '<sha512 value="hash" origin="test data"/>',
+          },
+        },
+      ]);
+      expect(execSnapshots).toMatchObject([
+        {
+          cmd: './gradlew -Dorg.gradle.jvmargs="-Xms512m -Xmx512m" --console=plain --dependency-verification lenient -q --write-verification-metadata sha512 dependencies',
+          options: { cwd: '/tmp/github/some/repo/sub' },
+        },
+      ]);
+    });
+
+    it('skips if only another build has verification metadata', async () => {
+      const execSnapshots = mockExecAll();
+      fs.findUpLocal.mockResolvedValue('sub/gradlew');
+      scm.getFileList.mockResolvedValue([
+        'gradle/verification-metadata.xml',
+        'sub/gradlew',
+        'sub/build.gradle',
+      ]);
+
+      const res = await updateArtifacts({
+        packageFileName: 'sub/build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res).toBeNull();
+      expect(execSnapshots).toEqual([]);
+    });
+
+    it('only updates lockfiles of the build the wrapper belongs to', async () => {
+      const execSnapshots = mockExecAll();
+      fs.findUpLocal.mockResolvedValue('sub/gradlew');
+      scm.getFileList.mockResolvedValue([
+        'gradle.lockfile',
+        'sub/gradlew',
+        'sub/build.gradle',
+        'sub/gradle.lockfile',
+      ]);
+      git.getFiles.mockResolvedValue({
+        'sub/gradle.lockfile': 'Current sub lockfile',
+      });
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: ['sub/build.gradle', 'sub/gradle.lockfile'],
+        }),
+      );
+      fs.readLocalFile.mockImplementation((fileName: string): Promise<string> =>
+        Promise.resolve(
+          fileName === 'sub/gradle.lockfile' ? 'New sub lockfile' : '',
+        ),
+      );
+
+      const res = await updateArtifacts({
+        packageFileName: 'sub/build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res).toEqual([
+        {
+          file: {
+            type: 'addition',
+            path: 'sub/gradle.lockfile',
+            contents: 'New sub lockfile',
+          },
+        },
+      ]);
+      expect(fs.readLocalFile).not.toHaveBeenCalledWith(
+        'gradle.lockfile',
+        'utf8',
+      );
+      expect(execSnapshots).toHaveLength(2);
+    });
+
+    it('ignores lockfiles of nested builds with their own wrapper', async () => {
+      const execSnapshots = mockExecAll();
+      fs.findUpLocal.mockResolvedValue('gradlew');
+      scm.getFileList.mockResolvedValue([
+        'gradlew',
+        'build.gradle',
+        'gradle.lockfile',
+        'included/gradle.lockfile',
+        'nested/gradlew',
+        'nested/gradle.lockfile',
+        'nested/deeper/gradle.lockfile',
+      ]);
+      git.getFiles.mockResolvedValue({
+        'gradle.lockfile': 'Current gradle.lockfile',
+        'included/gradle.lockfile': 'Current included/gradle.lockfile',
+      });
+      git.getRepoStatus.mockResolvedValue(
+        partial<StatusResult>({
+          modified: [
+            'build.gradle',
+            'gradle.lockfile',
+            'included/gradle.lockfile',
+            'nested/gradle.lockfile',
+            'nested/deeper/gradle.lockfile',
+          ],
+        }),
+      );
+      fs.readLocalFile.mockImplementation((fileName: string): Promise<string> =>
+        Promise.resolve(
+          fileName.endsWith('.lockfile') ? `New ${fileName}` : '',
+        ),
+      );
+
+      const res = await updateArtifacts({
+        packageFileName: 'build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res?.map((r) => (r.file as { path: string }).path)).toEqual([
+        'gradle.lockfile',
+        'included/gradle.lockfile',
+      ]);
+      expect(execSnapshots).toHaveLength(2);
+    });
+
+    it('skips if only another build has lockfiles', async () => {
+      const execSnapshots = mockExecAll();
+      fs.findUpLocal.mockResolvedValue('sub/gradlew');
+      scm.getFileList.mockResolvedValue([
+        'gradle.lockfile',
+        'sub/gradlew',
+        'sub/build.gradle',
+      ]);
+
+      const res = await updateArtifacts({
+        packageFileName: 'sub/build.gradle',
+        updatedDeps: [{ depName: 'org.junit.jupiter:junit-jupiter-api' }],
+        newPackageFileContent: '',
+        config: {},
+      });
+
+      expect(res).toBeNull();
+      expect(execSnapshots).toEqual([]);
+    });
+
     it('aborts verification metadata updates if allowedUnsafeExecutions does not include `gradleWrapper`', async () => {
       GlobalConfig.set({
         ...adminConfig,
