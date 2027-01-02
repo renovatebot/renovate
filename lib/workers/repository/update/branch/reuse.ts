@@ -230,7 +230,7 @@ async function determineRebaseWhenValue(
       // rebasing when behind the base branch is unnecessary
       newValue = 'conflicted';
       reason = 'base branch has a merge queue';
-    } else if (result.automerge === true) {
+    } else if (result.automerge === true && !result.artifactTargetsChanged) {
       reason = 'automerge=true';
     } else if (result.rebaseWhen === 'automerging') {
       newValue = 'never';

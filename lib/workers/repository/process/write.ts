@@ -82,12 +82,12 @@ export function compareCacheFingerprint(
 export async function syncBranchState(
   branchName: string,
   baseBranch: string,
+  cache = getCache(),
 ): Promise<BranchCache> {
   logger.debug('syncBranchState()');
   const branchSha = await scm.getBranchCommit(branchName);
   const baseBranchSha = await scm.getBranchCommit(baseBranch);
 
-  const cache = getCache();
   cache.branches ??= [];
   const { branches: cachedBranches } = cache;
   let branchState = cachedBranches.find((br) => br.branchName === branchName);
@@ -182,6 +182,15 @@ export async function writeUpdates(
   const commitsThisHourCount = await getCommitsHourlyCount(branches);
   setCount('HourlyCommits', commitsThisHourCount);
 
+  // setBranchCache saves even skipped branches and those after an automerge.
+  const cache = getCache();
+  const cached = new Map(cache.branches?.map((b) => [b.branchName, b]));
+  for (const branch of branches) {
+    const previous = cached.get(branch.branchName);
+    branch.artifactTargetsChanged = previous?.artifactTargetsChanged;
+    branch.artifactTargetFingerprint = previous?.artifactTargetFingerprint;
+  }
+
   const branchesToProcess = branches.filter((branch) => {
     if (branch.skippedForLookupFailure) {
       logger.debug(
@@ -204,7 +213,11 @@ export async function writeUpdates(
         }
         addMeta(meta);
         const branchExisted = await scm.branchExists(branchName);
-        const branchState = await syncBranchState(branchName, baseBranch);
+        const branchState = await syncBranchState(
+          branchName,
+          baseBranch,
+          cache,
+        );
 
         const managers = [
           ...new Set(
@@ -226,9 +239,14 @@ export async function writeUpdates(
         branch.prBlockedBy = res?.prBlockedBy;
         branch.prNo = res?.prNo;
         branch.result = res?.result;
-        branch.commitFingerprint = res?.updatesVerified
-          ? commitFingerprint
-          : branchState.commitFingerprint;
+        // A push followed by a failed checkout invalidates the old lookup.
+        if (res?.updatesVerified) {
+          branch.commitFingerprint = commitFingerprint;
+        } else {
+          branch.commitFingerprint = res?.commitSha
+            ? undefined
+            : branchState.commitFingerprint;
+        }
 
         if (res?.commitSha) {
           // Get the commit timestamp for the new commit
