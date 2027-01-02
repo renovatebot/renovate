@@ -315,6 +315,175 @@ describe('modules/manager/deno/artifacts', () => {
     ]);
   });
 
+  describe('in-range npm updates', () => {
+    const update: UpdateArtifact<DenoManagerData> = {
+      config: {},
+      packageFileName: 'package.json',
+      newPackageFileContent: '{"dependencies":{"picocolors":"^1.0.0"}}',
+      updatedDeps: [
+        {
+          lockFiles: ['deno.lock'],
+          datasource: 'npm',
+          depName: 'picocolors',
+          currentValue: '^1.0.0',
+          newVersion: '1.1.0',
+          isLockfileUpdate: true,
+        },
+      ],
+    };
+
+    function lock(specifiers: Record<string, string>): string {
+      return JSON.stringify({ version: '5', specifiers });
+    }
+
+    it.each([
+      '2.9.2',
+      '^2.9.0',
+      '>=2.0.0 <3.0.0',
+      '2.9.2 || 2.9.3',
+      '2.9.3-rc.1',
+      '*',
+      'not-a-range',
+    ])('uses plain install for Deno constraint %s', async (deno) => {
+      const before = Buffer.from(lock({ 'npm:picocolors@1': '1.0.0' }));
+      fs.readLocalFile
+        .mockResolvedValueOnce(before as never)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(before as never);
+      const commands = mockExecAll();
+
+      const result = await updateArtifacts({
+        ...update,
+        config: { constraints: { deno } },
+      });
+
+      expect(commands).toMatchObject([{ cmd: 'deno install --frozen=false' }]);
+      expect(fs.writeLocalFile).not.toHaveBeenCalledWith(
+        'deno.lock',
+        expect.anything(),
+      );
+      expect(result).toBeNull();
+    });
+
+    it.each(['2.9.3', '^2.9.3', '>=2.9.3 <3.0.0', 'latest'])(
+      'updates the lock for supported Deno constraint %s',
+      async (deno) => {
+        const before = Buffer.from(lock({ 'npm:picocolors@1': '1.0.0' }));
+        const resolved = lock({ 'npm:picocolors@1': '1.1.0' });
+        const generated = lock({
+          'npm:picocolors@1': '1.1.0',
+          'npm:picocolors@1.1.0': '1.1.0',
+        });
+        fs.readLocalFile
+          .mockResolvedValueOnce(before as never)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(generated)
+          .mockResolvedValueOnce(Buffer.from(resolved) as never);
+        const commands = mockExecAll();
+
+        const result = await updateArtifacts({
+          ...update,
+          config: { constraints: { deno } },
+        });
+
+        expect(commands).toMatchObject([
+          {
+            cmd: 'deno install --frozen=false --no-save --lockfile-only npm:picocolors@1.1.0',
+          },
+        ]);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith('deno.lock', resolved);
+        expect(result).toEqual([
+          {
+            file: {
+              path: 'deno.lock',
+              type: 'addition',
+              contents: Buffer.from(resolved),
+            },
+          },
+        ]);
+      },
+    );
+
+    it('updates the original range and removes only newly added exact roots', async () => {
+      const existing = { 'npm:@scope/pkg@2.1.1': '2.1.1' };
+      const before = lock({
+        ...existing,
+        'npm:picocolors@1': '1.0.0',
+        'npm:@scope/pkg@2.1': '2.1.0',
+      });
+      const resolved = {
+        ...existing,
+        'npm:picocolors@1': '1.1.0',
+        'npm:@scope/pkg@2.1': '2.1.1_peer@1.2.3',
+      };
+      const generated = lock({ ...resolved, 'npm:picocolors@1.1.0': '1.1.0' });
+      fs.readLocalFile
+        .mockResolvedValueOnce(Buffer.from(before) as never)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(generated)
+        .mockResolvedValueOnce(Buffer.from(lock(resolved)) as never);
+      const commands = mockExecAll();
+
+      const result = await updateArtifacts({
+        ...update,
+        newPackageFileContent:
+          '{"dependencies":{"picocolors":"^1.0.0","@scope/pkg":"~2.1.0"}}',
+        updatedDeps: [
+          ...update.updatedDeps,
+          {
+            ...update.updatedDeps[0],
+            depName: '@scope/pkg',
+            currentValue: '~2.1.0',
+            newVersion: '2.1.1',
+          },
+          { datasource: 'npm', depName: 'other', newVersion: '3.0.0' },
+        ],
+      });
+
+      expect(commands).toMatchObject([
+        {
+          cmd: 'deno install --frozen=false --no-save --lockfile-only npm:picocolors@1.1.0 npm:@scope/pkg@2.1.1',
+        },
+      ]);
+      expect(fs.writeLocalFile).toHaveBeenCalledWith(
+        'deno.lock',
+        lock(resolved),
+      );
+      expect(result).toEqual([
+        {
+          file: {
+            path: 'deno.lock',
+            type: 'addition',
+            contents: Buffer.from(lock(resolved)),
+          },
+        },
+      ]);
+    });
+
+    it.each([
+      null,
+      lock({ 'npm:picocolors@1': '1.0.0', 'npm:picocolors@1.1.0': '1.1.0' }),
+      lock({ 'npm:picocolors@1': '1.1.1', 'npm:picocolors@1.1.0': '1.1.0' }),
+    ])(
+      'restores the original lock if the requested version was not resolved (%s)',
+      async (generated) => {
+        const before = Buffer.from(lock({ 'npm:picocolors@1': '1.0.0' }));
+        fs.readLocalFile
+          .mockResolvedValueOnce(before as never)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(generated);
+        mockExecAll();
+
+        const result = await updateArtifacts(update);
+
+        expect(result).toMatchObject([
+          { artifactError: { fileName: 'deno.lock' } },
+        ]);
+        expect(fs.writeLocalFile).toHaveBeenCalledWith('deno.lock', before);
+      },
+    );
+  });
+
   describe('private registries', () => {
     it('should add private registries to deno install command allow-import option', async () => {
       const updateArtifact: UpdateArtifact<DenoManagerData> = {
