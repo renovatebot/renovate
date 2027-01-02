@@ -314,4 +314,28 @@ describe('workers/repository/update/branch/execute-post-update-options', () => {
     expect(tidy.executeGoModTidy).toHaveBeenCalled();
     expect(result).toBeNull();
   });
+
+  it('does not trigger Go tidy when a non-Go upgrade has no package file', async () => {
+    await expect(
+      executePostUpdateOptions(
+        baseConfig({
+          manager: 'npm',
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              manager: 'npm',
+            }),
+          ],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'package.json',
+              contents: '{}',
+            },
+          ],
+        }),
+      ),
+    ).resolves.toBeNull();
+
+    expect(tidy.executeGoModTidy).not.toHaveBeenCalled();
+  });
 });

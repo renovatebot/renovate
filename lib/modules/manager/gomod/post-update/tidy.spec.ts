@@ -744,4 +744,47 @@ describe('modules/manager/gomod/post-update/tidy', () => {
       'go mod tidy',
     ]);
   });
+
+  it('uses the module vendor directory when no vendor directory exists', async () => {
+    const execSnapshots = mockExecAll();
+
+    fs.findLocalSiblingOrParent.mockResolvedValue(null);
+
+    git.getRepoStatus.mockResolvedValueOnce(
+      partial<StatusResult>({
+        modified: ['shared/go.sum', 'shared/vendor/modules.txt'],
+        not_added: ['shared/vendor/new/pkg.go'],
+      }),
+    );
+
+    fs.readLocalFile.mockImplementation((fileName) => {
+      if (fileName.endsWith('.sum')) {
+        return Promise.resolve(`Updated ${fileName}`);
+      }
+      if (fileName.endsWith('.mod')) {
+        return Promise.resolve(goModContent);
+      }
+      return Promise.resolve(null);
+    });
+
+    const result = await tidy.executeGoModTidy(
+      baseConfig({
+        postUpdateOptions: ['gomodTidy', 'gomodVendor'],
+      }),
+    );
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go mod tidy',
+      'go mod tidy',
+      'go mod vendor',
+    ]);
+
+    expect(result.updatedArtifacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'shared/vendor/new/pkg.go',
+        }),
+      ]),
+    );
+  });
 });
