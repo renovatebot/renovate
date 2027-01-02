@@ -1,7 +1,7 @@
 import { logger } from '../../../logger/index.ts';
 import { ExternalHostError } from '../../../types/errors/external-host-error.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
-import { HttpError } from '../../../util/http/index.ts';
+import { isNotFound } from '../../../util/http/status.ts';
 import * as p from '../../../util/promises.ts';
 import { regEx } from '../../../util/regex.ts';
 import { getQueryString, joinUrlParts } from '../../../util/url.ts';
@@ -361,7 +361,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
         );
         return body;
       } catch (err) {
-        if (!(err instanceof HttpError) || err.response?.statusCode !== 404) {
+        if (!isNotFound(err)) {
           throw err;
         }
       }
@@ -413,6 +413,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
     return this.cached(
       {
         key: buildCacheKey('getProviderPackages', repository, version),
+        public: true,
       },
       () => this.fetchProviderPackages(repository, version),
     );
@@ -475,6 +476,7 @@ export class TerraformProviderDatasource extends TerraformDatasource {
           backendLookUpName,
           version,
         ),
+        public: true,
       },
       () => this.fetchReleaseBackendIndex(backendLookUpName, version),
     );

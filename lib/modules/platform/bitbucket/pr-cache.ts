@@ -72,7 +72,11 @@ export class BitbucketPrCache {
     repo: string,
     author: string | null,
   ): Promise<Pr[]> {
-    const prCache = await BitbucketPrCache.init(http, repo, author);
+    const prCache: BitbucketPrCache = await BitbucketPrCache.init(
+      http,
+      repo,
+      author,
+    );
     return prCache.getPrs();
   }
 
@@ -88,7 +92,11 @@ export class BitbucketPrCache {
     author: string | null,
     item: Pr,
   ): Promise<void> {
-    const prCache = await BitbucketPrCache.init(http, repo, author);
+    const prCache: BitbucketPrCache = await BitbucketPrCache.init(
+      http,
+      repo,
+      author,
+    );
     prCache.setPr(item);
   }
 

@@ -18,10 +18,17 @@ import { buildCacheKey } from '../../util/cache/package/key.ts';
 import type { PackageCacheNamespace } from '../../util/cache/package/types.ts';
 import { clone } from '../../util/clone.ts';
 import { filterMap } from '../../util/filter-map.ts';
+import { detachUrlCredentials } from '../../util/host-rules.ts';
+import {
+  isForbidden,
+  isNotFound,
+  isUnauthorized,
+} from '../../util/http/status.ts';
+import { getRegistryUrlReplacements } from '../../util/http/url-replacements.ts';
 import { AsyncResult, Result } from '../../util/result.ts';
 import { DatasourceCacheStats } from '../../util/stats.ts';
 import { safeStringify } from '../../util/stringify.ts';
-import { trimTrailingSlash } from '../../util/url.ts';
+import { trimTrailingSlash, withoutUrlCredentials } from '../../util/url.ts';
 import * as versioning from '../versioning/index.ts';
 import datasources from './api.ts';
 import {
@@ -30,9 +37,10 @@ import {
   applyVersionCompatibility,
   filterValidVersions,
   getDatasourceFor,
+  getDatasourceHostType,
   sortAndRemoveDuplicates,
 } from './common.ts';
-import { addMetaData } from './metadata.ts';
+import { addMetaData, stripMetadataUrlCredentials } from './metadata.ts';
 import { setNpmrc } from './npm/index.ts';
 import { resolveRegistryUrl } from './npm/npmrc.ts';
 import type {
@@ -71,6 +79,7 @@ function toGetReleasesConfig(
     constraints,
     constraintsVersioning,
     constraintsFiltering,
+    isGoPackagePath,
   } = config;
   return {
     customDatasources,
@@ -81,15 +90,16 @@ function toGetReleasesConfig(
     constraints,
     constraintsVersioning,
     constraintsFiltering,
+    isGoPackagePath,
   };
 }
 
 // TODO: fix error Type
 function logError(datasource: string, packageName: string, err: any): void {
-  const { statusCode, code: errCode, url } = err;
-  if (statusCode === 404) {
+  const { code: errCode, url } = err;
+  if (isNotFound(err)) {
     logger.debug({ datasource, packageName, url }, 'Datasource 404');
-  } else if (statusCode === 401 || statusCode === 403) {
+  } else if (isUnauthorized(err) || isForbidden(err)) {
     logger.debug({ datasource, packageName, url }, 'Datasource unauthorized');
   } else if (errCode) {
     logger.debug(
@@ -101,13 +111,35 @@ function logError(datasource: string, packageName: string, err: any): void {
   }
 }
 
+/**
+ * Returns the releases cache key of a registry, which starts with the mirror URLs when `urlReplacements` rewrite requests to the registry.
+ */
+function getRegistryReleasesCacheKey(
+  datasource: DatasourceApi,
+  registryUrl: string,
+  packageName: string,
+): string {
+  const mirrorUrls = getRegistryUrlReplacements(
+    registryUrl,
+    getDatasourceHostType(datasource.id),
+  );
+  if (mirrorUrls.length) {
+    return buildCacheKey('mirror', ...mirrorUrls, registryUrl, packageName);
+  }
+  return buildCacheKey(registryUrl, packageName);
+}
+
 async function getRegistryReleases(
   datasource: DatasourceApi,
   config: GetPkgReleasesConfig,
   registryUrl: string,
 ): Promise<ReleaseResult | null> {
   const cacheNamespace: PackageCacheNamespace = `datasource-releases-${datasource.id}`;
-  const cacheKey = buildCacheKey(registryUrl, config.packageName);
+  const cacheKey = getRegistryReleasesCacheKey(
+    datasource,
+    registryUrl,
+    config.packageName,
+  );
 
   const cacheEnabled = !!datasource.caching; // tells if `isPrivate` flag is supported in datasource result
   const cacheForced = GlobalConfig.get('cachePrivatePackages'); // tells if caching is forced via admin config
@@ -146,6 +178,9 @@ async function getRegistryReleases(
   if (!res) {
     return null;
   }
+
+  // for the cached and the returned result alike
+  stripMetadataUrlCredentials(res);
 
   let cache = false;
   if (cacheForced) {
@@ -338,8 +373,29 @@ async function mergeRegistries(
   return combinedRes;
 }
 
-function massageRegistryUrls(registryUrls: string[]): string[] {
-  return registryUrls.filter(isTruthy).map(trimTrailingSlash);
+function massageRegistryUrls(
+  datasource: DatasourceApi,
+  registryUrls: string[],
+): string[] {
+  const hostTypes = [getDatasourceHostType(datasource.id)].filter(isTruthy);
+  return (
+    registryUrls
+      .filter(isTruthy)
+      // the custom datasource detaches the credentials of a URL template from the URL it compiles, which is the one it requests
+      .map((url) =>
+        isCustomUrlTemplate(hostTypes, url)
+          ? url
+          : detachUrlCredentials(url, hostTypes),
+      )
+      .map(trimTrailingSlash)
+  );
+}
+
+/**
+ * Whether `url` requested with `hostTypes` is a URL template of the custom datasource, such as `https://host/{{packageName}}/versions.json`.
+ */
+function isCustomUrlTemplate(hostTypes: string[], url: string): boolean {
+  return hostTypes.includes('custom') && url.includes('{{');
 }
 
 function resolveRegistryUrls(
@@ -361,12 +417,19 @@ function resolveRegistryUrls(
       isNonEmptyArray(defaultRegistryUrls) ||
       isNonEmptyArray(additionalRegistryUrls)
     ) {
+      // the URLs may carry credentials, which are not logged
       logger.warn(
         {
           datasource: datasource.id,
-          registryUrls,
-          defaultRegistryUrls,
-          additionalRegistryUrls,
+          registryUrls: registryUrls
+            ?.filter(isTruthy)
+            .map(withoutUrlCredentials),
+          defaultRegistryUrls: defaultRegistryUrls
+            ?.filter(isTruthy)
+            .map(withoutUrlCredentials),
+          additionalRegistryUrls: additionalRegistryUrls
+            ?.filter(isTruthy)
+            .map(withoutUrlCredentials),
         },
         'Custom registries are not allowed for this datasource and will be ignored',
       );
@@ -375,7 +438,7 @@ function resolveRegistryUrls(
   }
   const customUrls = registryUrls?.filter(isTruthy);
   if (isNonEmptyArray(customUrls)) {
-    return massageRegistryUrls(customUrls);
+    return massageRegistryUrls(datasource, customUrls);
   }
   const defaultUrls = isNonEmptyArray(defaultRegistryUrls)
     ? defaultRegistryUrls
@@ -383,7 +446,7 @@ function resolveRegistryUrls(
   if (!isNonEmptyArray(defaultUrls)) {
     return [];
   }
-  return massageRegistryUrls([
+  return massageRegistryUrls(datasource, [
     ...defaultUrls,
     ...coerceArray(additionalRegistryUrls),
   ]);
@@ -477,6 +540,8 @@ async function fetchReleases(
     return null;
   }
   addMetaData(dep, datasourceName, config.packageName);
+  // also for the results of a lookup without registry URL, which do not pass `getRegistryReleases()`
+  stripMetadataUrlCredentials(dep);
   dep = { ...dep, ...applyReplacements(config) };
   return dep;
 }
@@ -491,6 +556,7 @@ function fetchCachedReleases(
     datasource,
     packageName,
     config.registryStrategy,
+    ...(config.isGoPackagePath ? ['go-package-path'] : []),
     safeStringify([
       registryUrls,
       config.defaultRegistryUrls,

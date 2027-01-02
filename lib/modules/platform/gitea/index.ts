@@ -16,6 +16,7 @@ import { parseJson } from '../../../util/common.ts';
 import { getEnv } from '../../../util/env.ts';
 import * as git from '../../../util/git/index.ts';
 import { GiteaHttp, setBaseUrl } from '../../../util/http/gitea.ts';
+import { isConflict, isNotFound } from '../../../util/http/status.ts';
 import { map } from '../../../util/promises.ts';
 import { sanitize } from '../../../util/sanitize.ts';
 import { ensureTrailingSlash, joinUrlParts } from '../../../util/url.ts';
@@ -40,7 +41,7 @@ import type {
   SortMethod,
   UpdatePrConfig,
 } from '../types.ts';
-import { repoFingerprint } from '../util.ts';
+import { findPrInList, repoFingerprint } from '../util.ts';
 import { smartTruncate } from '../utils/pr-body.ts';
 import { getRepoFile } from './files.ts';
 import * as helper from './gitea-helper.ts';
@@ -99,15 +100,14 @@ function toRenovateIssue(data: Issue): Issue {
   };
 }
 
-function matchesState(actual: string, expected: string): boolean {
-  if (expected === 'all') {
-    return true;
-  }
-  if (expected.startsWith('!')) {
-    return actual !== expected.substring(1);
-  }
-
-  return actual === expected;
+function haveLabelsChanged(
+  labels: number[],
+  existingLabelIds: number[],
+): boolean {
+  return (
+    labels.length !== existingLabelIds.length ||
+    labels.some((labelId) => !existingLabelIds.includes(labelId))
+  );
 }
 
 function findCommentByTopic(
@@ -477,7 +477,7 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
           branchName,
         );
       } catch (err) {
-        if (err.statusCode === 404) {
+        if (isNotFound(err)) {
           logger.debug(
             'Received 404 when checking branch status, assuming branch deletion',
           );
@@ -571,12 +571,10 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         return toRenovatePR(pr, null);
       }
       const prList = await platform.getPrList();
-      const pr = prList.find(
-        (p) =>
-          p.sourceRepo === config.repository &&
-          p.sourceBranch === branchName &&
-          matchesState(p.state, state) &&
-          (!title || p.title === title),
+      const pr = findPrInList(
+        prList,
+        { branchName, prTitle: title, state },
+        (p) => p.sourceRepo === config.repository,
       );
 
       if (pr) {
@@ -604,11 +602,12 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
 
       logger.debug(`Creating pull request: ${title} (${head} => ${base})`);
       try {
-        const labels = Array.isArray(labelNames)
-          ? await map(labelNames, (name) =>
-              lookupLabelByName(http, config, name),
-            )
-          : [];
+        let labels: (number | null)[] = [];
+        if (Array.isArray(labelNames)) {
+          labels = await map(labelNames, (name) =>
+            lookupLabelByName(http, config, name),
+          );
+        }
         const gpr = await helper.createPR(http, config.repository, {
           base,
           head,
@@ -660,7 +659,7 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
         // the most recent versions of the platform, the PR gets automatically closed when that happens, but older versions
         // do not handle this properly and keep the PR open. As pushing a branch with the same name resurrects the PR, this
         // would cause a HTTP 409 conflict error, which we hereby gracefully handle.
-        if (err.statusCode === 409) {
+        if (isConflict(err)) {
           logger.warn(
             { prTitle: title, sourceBranch },
             'Attempting to gracefully recover from 409 Conflict response in createPr()',
@@ -835,13 +834,14 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
           issues = issueList.filter((i) => i.title === reuseTitle);
         }
 
-        const labels = Array.isArray(labelNames)
-          ? (
-              await Promise.all(
-                labelNames.map((name) => lookupLabelByName(http, config, name)),
-              )
-            ).filter(isNumber)
-          : undefined;
+        let labels: number[] | undefined;
+        if (Array.isArray(labelNames)) {
+          labels = (
+            await Promise.all(
+              labelNames.map((name) => lookupLabelByName(http, config, name)),
+            )
+          ).filter(isNumber);
+        }
 
         // Update any matching issues which currently exist
         if (issues.length) {
@@ -906,12 +906,7 @@ export function createPlatform(options: GiteaPlatformOptions): GiteaPlatform {
             const existingLabelIds = coerceArray(existingIssue.labels).map(
               (label) => label.id,
             );
-            if (
-              labels &&
-              (labels.length !== existingLabelIds.length ||
-                labels.filter((labelId) => !existingLabelIds.includes(labelId))
-                  .length !== 0)
-            ) {
+            if (labels && haveLabelsChanged(labels, existingLabelIds)) {
               await helper.updateIssueLabels(
                 http,
                 config.repository,

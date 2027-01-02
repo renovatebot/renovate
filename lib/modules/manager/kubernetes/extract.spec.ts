@@ -95,6 +95,50 @@ describe('modules/manager/kubernetes/extract', () => {
       ]);
     });
 
+    it.each`
+      indicator
+      ${'>-'}
+      ${'>'}
+      ${'|'}
+      ${'|-'}
+      ${'>2-'}
+      ${'>- # comment'}
+    `(
+      'extracts an image written as a block scalar ($indicator)',
+      ({ indicator }: { indicator: string }) => {
+        const content = codeBlock`
+          apiVersion: apps/v1
+          kind: Deployment
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - image: ${indicator}
+                      legitgames/apm-agent-java:1.44.0
+                containers:
+                  - name: app
+                    image: nginx:1.27.0
+        `;
+        expect(
+          extractPackageFile(content, 'file.yaml', {})?.deps,
+        ).toMatchObject([
+          { depName: 'legitgames/apm-agent-java', currentValue: '1.44.0' },
+          { depName: 'nginx', currentValue: '1.27.0' },
+        ]);
+      },
+    );
+
+    it('ignores a block scalar image that is not followed by an image', () => {
+      const content = codeBlock`
+        apiVersion: v1
+        kind: Pod
+        spec:
+          containers:
+            - image: >-
+      `;
+      expect(extractPackageFile(content, 'file.yaml', {})).toBeNull();
+    });
+
     it('extracts image tag when it contains underscores', () => {
       const res = extractPackageFile(underscoreTagFile, 'file.yaml', {});
       expect(res?.deps).toStrictEqual([
