@@ -95,12 +95,33 @@ function getPinnedValue(newVersion: string): string {
   return `=${newVersion}`;
 }
 
+// Cargo has no OR operator, so a widened caret requirement is written as an explicit span
+function widenWithoutOr(
+  currentValue: string,
+  newVersion: string,
+): string | null {
+  const caret = regEx(/^\s*\^?\s*(?<version>\d+(?:\.\d+){0,2})\s*$/).exec(
+    currentValue,
+  );
+  if (!caret?.groups) {
+    return null;
+  }
+  const major = npm.getMajor(newVersion)!;
+  const minor = npm.getMinor(newVersion)!;
+  const patch = npm.getPatch(newVersion)!;
+  let upper = `${major + 1}.0.0`;
+  if (major === 0) {
+    upper = minor === 0 ? `0.0.${patch + 1}` : `0.${minor + 1}.0`;
+  }
+  return `>=${caret.groups.version}, <${upper}`;
+}
+
 function getNewValue({
   currentValue,
   rangeStrategy,
   currentVersion,
   newVersion,
-}: NewValueConfig): string {
+}: NewValueConfig): string | null {
   if (!currentValue || currentValue === '*') {
     return currentValue;
   }
@@ -125,6 +146,9 @@ function getNewValue({
     currentVersion,
     newVersion,
   });
+  if (newSemver?.includes('||')) {
+    return widenWithoutOr(currentValue, newVersion);
+  }
   let newCargo = newSemver
     ? npm2cargo(newSemver)
     : /* istanbul ignore next: should never happen */ null;
