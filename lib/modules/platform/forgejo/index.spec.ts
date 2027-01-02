@@ -3063,6 +3063,22 @@ describe('modules/platform/forgejo/index', () => {
     });
   });
 
+  describe('extractRulesFromCodeOwnersLines', () => {
+    it('resolves teams of the repository organization', async () => {
+      const scope = httpMock.scope('https://code.forgejo.org/api/v1');
+      await initFakeRepo(scope);
+
+      const [rule, globRule] = forgejo.extractRulesFromCodeOwnersLines!([
+        '.*\\.go @some/devs @other/devs @alice',
+        'cmd/*.go @alice',
+      ]);
+
+      expect(rule.usernames).toEqual(['team:devs', '@alice']);
+      expect(rule.match('cmd/main.go')).toBeTrue();
+      expect(globRule.match('cmd/main.go')).toBeFalse();
+    });
+  });
+
   describe('massageMarkdown', () => {
     it('replaces pr links', () => {
       const body =

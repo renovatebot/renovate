@@ -95,6 +95,8 @@ export async function codeOwnersForPr(pr: Pr): Promise<string[]> {
       '.github/CODEOWNERS',
       '.gitlab/CODEOWNERS',
       'docs/CODEOWNERS',
+      '.gitea/CODEOWNERS',
+      '.forgejo/CODEOWNERS',
     ]) {
       codeOwnersFile = await readLocalFile(path, 'utf8');
       if (!isNullOrUndefined(codeOwnersFile)) {

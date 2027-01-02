@@ -41,6 +41,7 @@ export const {
   ensureCommentRemoval,
   ensureIssue,
   ensureIssueClosing,
+  extractRulesFromCodeOwnersLines,
   findIssue,
   findPr,
   getBranchPr,

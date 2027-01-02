@@ -50,7 +50,11 @@ export async function addParticipants(
   let assignees = coerceArray(config.assignees);
   logger.debug(`addParticipants(pr=${pr?.number})`);
   if (config.assigneesFromCodeOwners) {
-    assignees = await addCodeOwners(config, assignees, pr);
+    // Teams can't be assigned, and a single `team:` entry fails the whole request
+    const codeOwners = (await addCodeOwners(config, [], pr)).filter(
+      (owner) => !owner.startsWith('team:'),
+    );
+    assignees = [...new Set(assignees.concat(codeOwners))];
   }
   if (assignees.length > 0) {
     try {
