@@ -7,6 +7,7 @@ const kubernetesConfigMapFile = Fixtures.get('configmap.yaml');
 const kubernetesArraySyntaxFile = Fixtures.get('array-syntax.yaml');
 const underscoreTagFile = Fixtures.get('underscore-tag.yaml');
 const kubernetesRegistryAlias = Fixtures.get('kubernetes.registry-alias.yaml');
+const kubernetesVariableFile = Fixtures.get('kubernetes.variable.yaml');
 const otherYamlFile = Fixtures.get('gitlab-ci.yaml');
 
 describe('modules/manager/kubernetes/extract', () => {
@@ -258,6 +259,58 @@ kind: ConfigMap
             depName: 'busybox',
             packageName: 'busybox',
             replaceString: 'busybox',
+          },
+        ],
+      });
+    });
+
+    it('does not extract images with variables if no registry alias exists', () => {
+      const res = extractPackageFile(kubernetesVariableFile, 'file.yaml', {});
+      expect(res).toEqual({
+        deps: [
+          {
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest:
+              'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+            datasource: 'docker',
+            depName: 'node',
+            packageName: 'node',
+            replaceString:
+              'node@sha256:0000000000000000000000000000000000000000000000000000000000000000',
+          },
+        ],
+      });
+    });
+
+    it('extracts images with variables in registry if corresponding registry alias exists', () => {
+      const res = extractPackageFile(kubernetesVariableFile, 'file.yaml', {
+        registryAliases: {
+          '${CONTAINER_REGISTRY}/quayio': 'quay.io',
+        },
+      });
+      expect(res).toEqual({
+        deps: [
+          {
+            autoReplaceStringTemplate:
+              '${CONTAINER_REGISTRY}/quayio/node:{{#if newValue}}{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest: undefined,
+            currentValue: '0.0.1',
+            datasource: 'docker',
+            depName: '${CONTAINER_REGISTRY}/quayio/node',
+            packageName: 'quay.io/node',
+            replaceString: '${CONTAINER_REGISTRY}/quayio/node:0.0.1',
+          },
+          {
+            autoReplaceStringTemplate:
+              '{{depName}}{{#if newValue}}:{{newValue}}{{/if}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+            currentDigest:
+              'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+            datasource: 'docker',
+            depName: 'node',
+            packageName: 'node',
+            replaceString:
+              'node@sha256:0000000000000000000000000000000000000000000000000000000000000000',
           },
         ],
       });
