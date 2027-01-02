@@ -117,10 +117,10 @@ export class MavenDatasource extends Datasource {
       .unwrapOr({});
   }
 
-  async getReleases({
-    packageName,
-    registryUrl,
-  }: GetReleasesConfig): Promise<ReleaseResult | null> {
+  async getReleases(
+    { packageName, registryUrl }: GetReleasesConfig,
+    alternateArtifactId?: string,
+  ): Promise<ReleaseResult | null> {
     /* v8 ignore next -- should never happen */
     if (!registryUrl) {
       return null;
@@ -164,6 +164,7 @@ export class MavenDatasource extends Datasource {
         dependency,
         repoUrl,
         latestSuitableVersion,
+        { alternateArtifactId },
       );
     }
 

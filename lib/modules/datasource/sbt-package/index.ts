@@ -18,7 +18,11 @@ import * as ivyVersioning from '../../versioning/ivy/index.ts';
 import { compare } from '../../versioning/maven/compare.ts';
 import { MAVEN_REPO } from '../maven/common.ts';
 import { MavenDatasource } from '../maven/index.ts';
-import { downloadHttpProtocol } from '../maven/util.ts';
+import {
+  downloadHttpProtocol,
+  getDependencyParts,
+  getMavenUrl,
+} from '../maven/util.ts';
 import type {
   GetReleasesConfig,
   PostprocessReleaseConfig,
@@ -386,21 +390,34 @@ export class SbtPackageDatasource extends MavenDatasource {
       return null;
     }
 
+    const dependency = getDependencyParts(packageName);
+    const scalaArtifact = regEx(
+      /^(?<artifact>.+)_\d+(?:\.\d+)*(?:-[\w.-]+)?$/,
+    ).exec(dependency.name ?? '');
+    if (scalaArtifact?.groups) {
+      const mavenReleases = await super.getReleases(
+        config,
+        scalaArtifact.groups.artifact,
+      );
+      if (mavenReleases) {
+        const packageUrl = getMavenUrl(dependency, registryUrl, '');
+        await packageCache.set(
+          'datasource-sbt-package',
+          getPackageUrlsCacheKey(registryUrl, packageName),
+          [packageUrl.href],
+          30 * 24 * 60,
+        );
+        return {
+          ...mavenReleases,
+          dependencyUrl: trimTrailingSlash(new URL('..', packageUrl).href),
+        };
+      }
+
+      return this.getSbtReleases(registryUrl, packageName);
+    }
+
     const sbtReleases = await this.getSbtReleases(registryUrl, packageName);
-    if (sbtReleases) {
-      return sbtReleases;
-    }
-
-    logger.debug(
-      `Sbt: no versions discovered for ${packageName} listing organization root package folder, fallback to maven datasource for version discovery`,
-    );
-    const mavenReleaseResult = await super.getReleases(config);
-    if (mavenReleaseResult) {
-      return mavenReleaseResult;
-    }
-
-    logger.debug(`Sbt: no versions found for "${packageName}"`);
-    return null;
+    return sbtReleases ?? super.getReleases(config);
   }
 
   private async _postprocessRelease(
