@@ -6,11 +6,13 @@ import { type RenovateConfig, logger, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import type { PackageRuleInputConfig } from '../../../config/types.ts';
+import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
 import { MavenDatasource } from '../../../modules/datasource/maven/index.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import { applyPackageRules } from '../../../util/package-rules/index.ts';
 import { Result } from '../../../util/result.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
+import { getDashboardMarkdownVulnerabilities } from '../dependency-dashboard.ts';
 import * as lookup from './lookup/index.ts';
 import type { LookupUpdateConfig } from './lookup/types.ts';
 import { Vulnerabilities } from './vulnerabilities.ts';
@@ -137,6 +139,194 @@ describe('workers/repository/process/vulnerabilities', () => {
     beforeEach(() => {
       config = getConfig();
       config.packageRules = [];
+    });
+
+    const tmpFixVersionVulnerabilities: Osv.Vulnerability[] = [
+      {
+        id: 'GHSA-ph9p-34f9-6g65',
+        modified: '',
+        affected: [
+          {
+            ranges: [
+              {
+                type: 'SEMVER',
+                events: [{ introduced: '0' }, { fixed: '0.2.6' }],
+              },
+            ],
+            package: { name: 'tmp', ecosystem: 'npm' },
+          },
+        ],
+      },
+      {
+        id: 'GHSA-7c78-jf6q-g5cm',
+        modified: '',
+        affected: [
+          {
+            ranges: [
+              {
+                type: 'SEMVER',
+                events: [{ introduced: '0.2.6' }, { fixed: '0.2.7' }],
+              },
+            ],
+            package: { name: 'tmp', ecosystem: 'npm' },
+          },
+        ],
+      },
+      {
+        id: 'GHSA-aaaa-bbbb-cccc',
+        modified: '',
+        affected: [
+          {
+            ranges: [
+              {
+                type: 'SEMVER',
+                events: [{ introduced: '0.2.7' }],
+              },
+            ],
+            package: { name: 'tmp', ecosystem: 'npm' },
+          },
+        ],
+      },
+    ];
+
+    function tmpPackageFiles(): Record<string, PackageFile[]> {
+      return {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'tmp',
+                packageName: 'tmp',
+                currentValue: '0.0.28',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+    }
+
+    it('leaves out advisories affecting only the proposed fixed version', async () => {
+      const packageFiles = tmpPackageFiles();
+      getVulnerabilitiesMock.mockResolvedValue(tmpFixVersionVulnerabilities);
+
+      const vulnerabilityList = await vulnerabilities.fetchVulnerabilities(
+        config,
+        packageFiles,
+      );
+
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('the version proposed to fix'),
+      );
+      expect(vulnerabilityList).toHaveLength(1);
+      expect(vulnerabilityList).toMatchObject([
+        {
+          packageName: 'tmp',
+          depVersion: '0.0.28',
+          fixedVersion: '>= 0.2.6',
+          vulnerability: { id: 'GHSA-ph9p-34f9-6g65' },
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-7c78-jf6q-g5cm affects tmp 0.2.6, the version proposed to fix tmp 0.0.28',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-aaaa-bbbb-cccc affects tmp 0.2.7, the version proposed to fix tmp 0.0.28',
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.6',
+        },
+        {
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.7',
+        },
+      ]);
+    });
+
+    it('leaves advisories affecting only the proposed fixed version off the Dependency Dashboard', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce(
+        tmpFixVersionVulnerabilities,
+      );
+
+      const result = await getDashboardMarkdownVulnerabilities(
+        {
+          ...config,
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
+          osvVulnerabilityAlerts: true,
+        },
+        tmpPackageFiles(),
+      );
+
+      expect(result).toContain('> `1`/`1` CVEs have Renovate fixes.');
+      expect(result).toContain(
+        '- [GHSA-ph9p-34f9-6g65](https://osv.dev/vulnerability/GHSA-ph9p-34f9-6g65) (fixed in >= 0.2.6)',
+      );
+      expect(result).not.toContain('GHSA-7c78-jf6q-g5cm');
+      expect(result).not.toContain('GHSA-aaaa-bbbb-cccc');
+    });
+
+    it('lists an unfixed advisory once on the Dependency Dashboard when it also affects the proposed fixed version', async () => {
+      getVulnerabilitiesMock.mockResolvedValue([
+        npmAdvisory('GHSA-nofx-nofx-nofx', [
+          npmAffected([{ introduced: '0' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-fixd-fixd', [
+          npmAffected([{ introduced: '0' }, { fixed: '2.0.0' }]),
+        ]),
+      ]);
+      const packageFiles = npmPackageFiles('1.0.0');
+
+      const result = await getDashboardMarkdownVulnerabilities(
+        {
+          ...config,
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'unresolved',
+          },
+          osvVulnerabilityAlerts: true,
+        },
+        packageFiles,
+      );
+
+      expect(result).toContain('> `1`/`2` CVEs have Renovate fixes.');
+      expect(
+        result.split(
+          '- [GHSA-nofx-nofx-nofx](https://osv.dev/vulnerability/GHSA-nofx-nofx-nofx)\n',
+        ),
+      ).toHaveLength(2);
+      expect(result).not.toContain('GHSA-fixd-fixd-fixd');
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-nofx-nofx-nofx affects some-pkg 2.0.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchPackageNames: ['some-pkg'],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 2.0.0',
+        },
+      ]);
     });
 
     it('return list of Vulnerabilities', async () => {
@@ -2441,6 +2631,1245 @@ describe('workers/repository/process/vulnerabilities', () => {
       ]);
     });
 
+    it('raises the fix past advisories affecting the fixed version', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'tmp',
+                packageName: 'tmp',
+                currentValue: '0.0.28',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          id: 'GHSA-52f5-9888-hmc6',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '0.2.4' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+        {
+          id: 'GHSA-ph9p-34f9-6g65',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '0.2.6' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+        {
+          id: 'GHSA-aaaa-bbbb-cccc',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0.2.6' }, { fixed: '0.2.8' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+        {
+          id: 'GHSA-7c78-jf6q-g5cm',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0.2.6' }, { fixed: '0.2.7' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+        {
+          id: 'GHSA-wwww-dddd-rrrr',
+          modified: '',
+          withdrawn: '2026-01-01T00:00:00Z',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0.2.6' }, { fixed: '0.2.9' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(4);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.4',
+          isVulnerabilityAlert: true,
+        },
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.6',
+          isVulnerabilityAlert: true,
+        },
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.7',
+          isVulnerabilityAlert: true,
+        },
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.8',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-7c78-jf6q-g5cm affects tmp 0.2.6, the version proposed to fix tmp 0.0.28',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-aaaa-bbbb-cccc affects tmp 0.2.6, the version proposed to fix tmp 0.0.28',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Vulnerability GHSA-wwww-dddd-rrrr affects tmp 0.2.6, the version proposed to fix tmp 0.0.28',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('Stopped following the fix'),
+      );
+    });
+
+    it('keeps the fix when the advisory affecting it has no fixed version', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'tmp',
+                packageName: 'tmp',
+                currentValue: '0.0.28',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          id: 'GHSA-ph9p-34f9-6g65',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '0.2.6' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+        {
+          id: 'GHSA-aaaa-bbbb-cccc',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0.2.6' }],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(1);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['tmp'],
+          matchCurrentVersion: '/^\\x30\\.0\\.28$/',
+          allowedVersions: '>= 0.2.6',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-aaaa-bbbb-cccc affects tmp 0.2.6, the version proposed to fix tmp 0.0.28',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('Stopped following the fix'),
+      );
+    });
+
+    it('stops following the fix after ten steps', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'tmp',
+                packageName: 'tmp',
+                currentValue: '1.0.0',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      const chain: Osv.Vulnerability[] = [];
+      for (let major = 1; major <= 12; major += 1) {
+        chain.push({
+          id: `GHSA-chain-${major}`,
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [
+                    { introduced: `${major}.0.0` },
+                    { fixed: `${major + 1}.0.0` },
+                  ],
+                },
+              ],
+              package: { name: 'tmp', ecosystem: 'npm' },
+            },
+          ],
+        });
+      }
+      getVulnerabilitiesMock.mockResolvedValueOnce(chain);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(11);
+      expect(config.packageRules?.[10]).toMatchObject({
+        matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+        allowedVersions: '>= 12.0.0',
+      });
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-chain-11 affects tmp 11.0.0, the version proposed to fix tmp 1.0.0',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Vulnerability GHSA-chain-12 affects tmp 12.0.0, the version proposed to fix tmp 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for tmp 1.0.0 at 12.0.0, after 10 steps',
+      );
+    });
+
+    it('lists an advisory once when it affects the fixed version again', async () => {
+      const packageFiles = npmPackageFiles('1.4.0');
+      getVulnerabilitiesMock.mockResolvedValue([
+        npmAdvisory('GHSA-twor-ange-sone', [
+          npmAffected(
+            [{ introduced: '0' }, { fixed: '1.5.5' }],
+            [{ introduced: '2.0.0' }, { fixed: '2.0.3' }],
+          ),
+        ]),
+        npmAdvisory('GHSA-high-erfi-xone', [
+          npmAffected([{ introduced: '0' }, { fixed: '2.0.1' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-twor-ange-sone affects some-pkg 2.0.1, the version proposed to fix some-pkg 1.4.0',
+      );
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['some-pkg'],
+          matchCurrentVersion: '/^\\x31\\.4\\.0$/',
+          allowedVersions: '>= 1.5.5',
+          isVulnerabilityAlert: true,
+          prBodyNotes: [expect.stringContaining('GHSA-twor-ange-sone')],
+        },
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['some-pkg'],
+          matchCurrentVersion: '/^\\x31\\.4\\.0$/',
+          allowedVersions: '>= 2.0.1',
+          isVulnerabilityAlert: true,
+          prBodyNotes: [expect.stringContaining('GHSA-high-erfi-xone')],
+        },
+        {
+          matchDatasources: ['npm'],
+          matchPackageNames: ['some-pkg'],
+          matchCurrentVersion: '/^\\x31\\.4\\.0$/',
+          allowedVersions: '>= 2.0.3',
+          isVulnerabilityAlert: true,
+        },
+      ]);
+      expect(config.packageRules?.[2]).not.toHaveProperty('prBodyNotes');
+
+      const dep = await applyNpmPackageRules(config, '1.4.0');
+      expect(dep.allowedVersions).toBe('>= 2.0.3');
+      expect(dep.prBodyNotes).toEqual([
+        expect.stringContaining('GHSA-twor-ange-sone'),
+        expect.stringContaining('GHSA-high-erfi-xone'),
+      ]);
+
+      const vulnerabilityList = await vulnerabilities.fetchVulnerabilities(
+        config,
+        packageFiles,
+      );
+      expect(vulnerabilityList).toHaveLength(2);
+      expect(vulnerabilityList).toMatchObject([
+        {
+          fixedVersion: '>= 1.5.5',
+          vulnerability: { id: 'GHSA-twor-ange-sone' },
+        },
+        {
+          fixedVersion: '>= 2.0.1',
+          vulnerability: { id: 'GHSA-high-erfi-xone' },
+        },
+      ]);
+    });
+
+    it('lists an advisory once when two of its entries affect the fixed version', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-inst-alle-dvul', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-twoe-ntri-esvl', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+          npmAffected([{ introduced: '1.0.5' }, { fixed: '1.3.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-alle-dvul')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-twoe-ntri-esvl')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.3.0',
+        },
+      ]);
+      expect(config.packageRules?.[2]).not.toHaveProperty('prBodyNotes');
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.3.0');
+      expect(dep.prBodyNotes).toEqual([
+        expect.stringContaining('GHSA-inst-alle-dvul'),
+        expect.stringContaining('GHSA-twoe-ntri-esvl'),
+      ]);
+    });
+
+    it('lists an advisory once when it affects a later fixed version again', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-inst-alle-dvul', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-agai-nlat-erst', [
+          npmAffected(
+            [{ introduced: '1.1.0' }, { fixed: '1.2.0' }],
+            [{ introduced: '1.3.0' }, { fixed: '1.4.0' }],
+          ),
+        ]),
+        npmAdvisory('GHSA-mids-tepv-ulnr', [
+          npmAffected([{ introduced: '1.2.0' }, { fixed: '1.3.1' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-agai-nlat-erst affects some-pkg 1.1.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-mids-tepv-ulnr affects some-pkg 1.2.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-agai-nlat-erst affects some-pkg 1.3.1, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(config.packageRules).toHaveLength(4);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-alle-dvul')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-agai-nlat-erst')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.3.1',
+          prBodyNotes: [expect.stringContaining('GHSA-mids-tepv-ulnr')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.4.0',
+        },
+      ]);
+      expect(config.packageRules?.[3]).not.toHaveProperty('prBodyNotes');
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.4.0');
+      expect(dep.prBodyNotes).toEqual([
+        expect.stringContaining('GHSA-inst-alle-dvul'),
+        expect.stringContaining('GHSA-agai-nlat-erst'),
+        expect.stringContaining('GHSA-mids-tepv-ulnr'),
+      ]);
+    });
+
+    it('lists an advisory found again at the fixed version when it has no fix for the installed version', async () => {
+      const packageFiles = npmPackageFiles('1.0.0');
+      getVulnerabilitiesMock.mockResolvedValue([
+        npmAdvisory('GHSA-late-rfix-only', [
+          {
+            package: { name: 'some-pkg', ecosystem: 'npm' },
+            versions: ['1.0.0'],
+          },
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+        npmAdvisory('GHSA-inst-alle-dvul', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'No fixed version available for vulnerability GHSA-late-rfix-only in some-pkg 1.0.0',
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-alle-dvul')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-late-rfix-only')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.2.0');
+      expect(dep.prBodyNotes).toEqual([
+        expect.stringContaining('GHSA-inst-alle-dvul'),
+        expect.stringContaining('GHSA-late-rfix-only'),
+      ]);
+
+      const vulnerabilityList = await vulnerabilities.fetchVulnerabilities(
+        config,
+        packageFiles,
+      );
+      expect(vulnerabilityList).toHaveLength(2);
+      expect(vulnerabilityList).toMatchObject([
+        { fixedVersion: null, vulnerability: { id: 'GHSA-late-rfix-only' } },
+        {
+          fixedVersion: '>= 1.1.0',
+          vulnerability: { id: 'GHSA-inst-alle-dvul' },
+        },
+      ]);
+    });
+
+    it('keeps the notes of an advisory affecting the installed version through two entries', async () => {
+      const packageFiles = npmPackageFiles('1.0.0');
+      getVulnerabilitiesMock.mockResolvedValue([
+        npmAdvisory('GHSA-thre-eent-ries', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+          npmAffected([{ introduced: '0' }, { fixed: '1.2.0' }]),
+          npmAffected([{ introduced: '1.2.0' }, { fixed: '1.3.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-thre-eent-ries')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-thre-eent-ries')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.3.0',
+        },
+      ]);
+      expect(config.packageRules?.[2]).not.toHaveProperty('prBodyNotes');
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.3.0');
+      expect(dep.prBodyNotes).toHaveLength(2);
+
+      const vulnerabilityList = await vulnerabilities.fetchVulnerabilities(
+        config,
+        packageFiles,
+      );
+      expect(vulnerabilityList).toMatchObject([
+        { fixedVersion: '>= 1.1.0' },
+        { fixedVersion: '>= 1.2.0' },
+      ]);
+    });
+
+    it('keeps the installed version rules of a dependency when a rule for an advisory affecting its fix throws', async () => {
+      getVulnerabilitiesMock.mockImplementation((_ecosystem, packageName) => {
+        const advisories = twoStepAdvisories(packageName);
+        if (packageName === 'some-pkg') {
+          advisories[1].details = 1 as unknown as string;
+        }
+        return Promise.resolve(advisories);
+      });
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        twoNpmPackageFiles(),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-fixv-some-pkg affects some-pkg 1.1.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(TypeError), packageName: 'some-pkg' },
+        'Error following the fix version of vulnerabilities for package',
+      );
+      expect(logger.logger.warn).toHaveBeenCalledOnce();
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchPackageNames: ['some-pkg'],
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-some-pkg')],
+        },
+        {
+          matchPackageNames: ['other-pkg'],
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-other-pkg')],
+        },
+        {
+          matchPackageNames: ['other-pkg'],
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-fixv-other-pkg')],
+        },
+      ]);
+    });
+
+    it('does not follow the fix when a last affected version of the installed version is above it', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-fixd-onet-enen', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-onef-ourr', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.4.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-ones-ixxx', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.6.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-onef-ivee', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.5.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixv-ersi-onnn', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for some-pkg 1.0.0 at 1.1.0, as the fix must be above 1.6.0',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('the version proposed to fix'),
+      );
+      expect(config.packageRules).toHaveLength(4);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-fixd-onet-enen')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.4.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-onef-ourr')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.5.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-onef-ivee')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.6.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-ones-ixxx')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('> 1.6.0');
+      expect(dep.prBodyNotes).toHaveLength(4);
+    });
+
+    it('does not follow the fix when a last affected version of the installed version equals it', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-fixd-onet-enen', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-onet-enen', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixv-ersi-onnn', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for some-pkg 1.0.0 at 1.1.0, as the fix must be above 1.1.0',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('the version proposed to fix'),
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.1.0',
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('> 1.1.0');
+    });
+
+    it('does not follow the fix when a last affected version of the installed version equals it and is listed first', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-last-onet-enen', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-onet-enen', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixv-ersi-onnn', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for some-pkg 1.0.0 at 1.1.0, as the fix must be above 1.1.0',
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-fixd-onet-enen')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-onet-enen')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('> 1.1.0');
+    });
+
+    it('stops following the fix when a last affected version listed first equals the next fix', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-inst-alle-dvul', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-tiei-nfix', [
+          npmAffected([{ introduced: '1.1.0' }, { last_affected: '1.2.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-tiei-nfix', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for some-pkg 1.0.0 at 1.2.0, as the fix must be above 1.2.0',
+      );
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-alle-dvul')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-fixd-tiei-nfix')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-tiei-nfix')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('> 1.2.0');
+      expect(dep.prBodyNotes).toHaveLength(3);
+    });
+
+    it('stops following the fix at a step whose advisory gives a last affected version above the next fix', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-inst-alle-dvul', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-midc-hain', [
+          npmAffected([{ introduced: '1.1.0' }, { last_affected: '1.3.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-midc-hain', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+        npmAdvisory('GHSA-notl-iste-dnnn', [
+          npmAffected([{ introduced: '1.2.0' }, { fixed: '1.2.5' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-last-midc-hain affects some-pkg 1.1.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-fixd-midc-hain affects some-pkg 1.1.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for some-pkg 1.0.0 at 1.2.0, as the fix must be above 1.3.0',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        'Vulnerability GHSA-notl-iste-dnnn affects some-pkg 1.2.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.1.0',
+          prBodyNotes: [expect.stringContaining('GHSA-inst-alle-dvul')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-fixd-midc-hain')],
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.3.0',
+          prBodyNotes: [expect.stringContaining('GHSA-last-midc-hain')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('> 1.3.0');
+      expect(dep.prBodyNotes).toEqual([
+        expect.stringContaining('GHSA-inst-alle-dvul'),
+        expect.stringContaining('GHSA-fixd-midc-hain'),
+        expect.stringContaining('GHSA-last-midc-hain'),
+      ]);
+    });
+
+    it('keeps following the fix past last affected versions below it', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        npmAdvisory('GHSA-fixd-onet-hree', [
+          npmAffected([{ introduced: '0' }, { fixed: '1.3.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-belo-wfix', [
+          npmAffected([{ introduced: '0' }, { last_affected: '1.1.0' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-onef-ourr', [
+          npmAffected([{ introduced: '1.3.0' }, { fixed: '1.4.0' }]),
+        ]),
+        npmAdvisory('GHSA-last-belo-wnex', [
+          npmAffected([{ introduced: '1.2.0' }, { last_affected: '1.3.5' }]),
+        ]),
+        npmAdvisory('GHSA-fixd-onef-ivee', [
+          npmAffected([{ introduced: '1.4.0' }, { fixed: '1.5.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-fixd-onef-ourr affects some-pkg 1.3.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-last-belo-wnex affects some-pkg 1.3.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-fixd-onef-ivee affects some-pkg 1.4.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(logger.logger.debug).not.toHaveBeenCalledWith(
+        expect.stringContaining('Stopped following the fix'),
+      );
+      expect(config.packageRules).toHaveLength(5);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.1.0',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.3.0',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.3.5',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.4.0',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '>= 1.5.0',
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.5.0');
+    });
+
+    it('sorts maven package rules by version', async () => {
+      const packageName = 'org.example:some-pkg';
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        ecosystemAdvisory('GHSA-mvnf-ixte-nnnn', 'Maven', packageName, [
+          { introduced: '0' },
+          { fixed: '10.0.1' },
+        ]),
+        ecosystemAdvisory('GHSA-mvnl-asta-ffct', 'Maven', packageName, [
+          { introduced: '0' },
+          { last_affected: '1.0.5' },
+        ]),
+        ecosystemAdvisory('GHSA-mvnf-ixni-neee', 'Maven', packageName, [
+          { introduced: '0' },
+          { fixed: '9.5.0' },
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        dependencyPackageFiles('maven', packageName, '1.0.0'),
+      );
+
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['maven'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '(1.0.5,)',
+        },
+        {
+          matchDatasources: ['maven'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[9.5.0,)',
+        },
+        {
+          matchDatasources: ['maven'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[10.0.1,)',
+        },
+      ]);
+
+      const dep = await applyDependencyPackageRules(
+        config,
+        'maven',
+        packageName,
+        '1.0.0',
+      );
+      expect(dep.allowedVersions).toBe('[10.0.1,)');
+    });
+
+    it('sorts nuget package rules by version', async () => {
+      const packageName = 'Some.Pkg';
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        ecosystemAdvisory('GHSA-nugf-ixtw-oooo', 'NuGet', packageName, [
+          { introduced: '0' },
+          { fixed: '2.0.0' },
+        ]),
+        ecosystemAdvisory('GHSA-nugf-ixon-efve', 'NuGet', packageName, [
+          { introduced: '0' },
+          { fixed: '1.5.0' },
+        ]),
+        ecosystemAdvisory('GHSA-nugl-asto-nese', 'NuGet', packageName, [
+          { introduced: '0' },
+          { last_affected: '1.7.0' },
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        dependencyPackageFiles('nuget', packageName, '1.0.0'),
+      );
+
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['nuget'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[1.5.0,)',
+        },
+        {
+          matchDatasources: ['nuget'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '> 1.7.0',
+        },
+        {
+          matchDatasources: ['nuget'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[2.0.0,)',
+        },
+      ]);
+
+      const dep = await applyDependencyPackageRules(
+        config,
+        'nuget',
+        packageName,
+        '1.0.0',
+      );
+      expect(dep.allowedVersions).toBe('[2.0.0,)');
+    });
+
+    it('raises the maven fix past an advisory affecting the fixed version', async () => {
+      const packageName = 'org.example:some-pkg';
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        ecosystemAdvisory('GHSA-mvni-nsta-lled', 'Maven', packageName, [
+          { introduced: '0' },
+          { fixed: '9.5.0' },
+        ]),
+        ecosystemAdvisory('GHSA-mvnf-ixve-rsio', 'Maven', packageName, [
+          { introduced: '9.5.0' },
+          { fixed: '10.0.1' },
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        dependencyPackageFiles('maven', packageName, '9.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-mvnf-ixve-rsio affects org.example:some-pkg 9.5.0, the version proposed to fix org.example:some-pkg 9.0.0',
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchDatasources: ['maven'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x39\\.0\\.0$/',
+          allowedVersions: '[9.5.0,)',
+          prBodyNotes: [expect.stringContaining('GHSA-mvni-nsta-lled')],
+        },
+        {
+          matchDatasources: ['maven'],
+          matchPackageNames: [packageName],
+          matchCurrentVersion: '/^\\x39\\.0\\.0$/',
+          allowedVersions: '[10.0.1,)',
+          prBodyNotes: [expect.stringContaining('GHSA-mvnf-ixve-rsio')],
+        },
+      ]);
+
+      const dep = await applyDependencyPackageRules(
+        config,
+        'maven',
+        packageName,
+        '9.0.0',
+      );
+      expect(dep.allowedVersions).toBe('[10.0.1,)');
+      expect(dep.prBodyNotes).toHaveLength(2);
+    });
+
+    it('stops following the maven fix when a last affected version listed first equals the next fix', async () => {
+      const packageName = 'org.example:some-pkg';
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        ecosystemAdvisory('GHSA-inst-alle-dvul', 'Maven', packageName, [
+          { introduced: '0' },
+          { fixed: '1.1.0' },
+        ]),
+        ecosystemAdvisory('GHSA-last-tiei-nfix', 'Maven', packageName, [
+          { introduced: '1.1.0' },
+          { last_affected: '1.2.0' },
+        ]),
+        ecosystemAdvisory('GHSA-fixd-tiei-nfix', 'Maven', packageName, [
+          { introduced: '1.1.0' },
+          { fixed: '1.2.0' },
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        dependencyPackageFiles('maven', packageName, '1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Stopped following the fix for org.example:some-pkg 1.0.0 at 1.2.0, as the fix must be above 1.2.0',
+      );
+      expect(config.packageRules).toHaveLength(3);
+      expect(config.packageRules).toMatchObject([
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[1.1.0,)',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '[1.2.0,)',
+        },
+        {
+          matchCurrentVersion: '/^\\x31\\.0\\.0$/',
+          allowedVersions: '(1.2.0,)',
+        },
+      ]);
+
+      const dep = await applyDependencyPackageRules(
+        config,
+        'maven',
+        packageName,
+        '1.0.0',
+      );
+      expect(dep.allowedVersions).toBe('(1.2.0,)');
+    });
+
+    it('keeps the severity of the installed version when a more severe advisory affects its fix', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          ...npmAdvisory('GHSA-lows-ever-ityy', [
+            npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+          ]),
+          database_specific: { severity: 'LOW' },
+        },
+        {
+          ...npmAdvisory('GHSA-crit-ical-fixv', [
+            npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+          ]),
+          database_specific: { severity: 'CRITICAL' },
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          allowedVersions: '>= 1.1.0',
+          vulnerabilitySeverity: 'LOW',
+          prBodyNotes: [expect.stringContaining('GHSA-lows-ever-ityy')],
+        },
+        {
+          allowedVersions: '>= 1.2.0',
+          prBodyNotes: [expect.stringContaining('GHSA-crit-ical-fixv')],
+        },
+      ]);
+      expect(config.packageRules?.[1]).not.toHaveProperty(
+        'vulnerabilitySeverity',
+      );
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.2.0');
+      expect(dep.vulnerabilitySeverity).toBe('LOW');
+    });
+
+    it('keeps the severity of the installed version when an advisory affecting its fix has none', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          ...npmAdvisory('GHSA-high-inst-alld', [
+            npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+          ]),
+          database_specific: { severity: 'HIGH' },
+        },
+        npmAdvisory('GHSA-nose-veri-tyfx', [
+          npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+        ]),
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        { allowedVersions: '>= 1.1.0', vulnerabilitySeverity: 'HIGH' },
+        { allowedVersions: '>= 1.2.0' },
+      ]);
+      expect(config.packageRules?.[1]).not.toHaveProperty(
+        'vulnerabilitySeverity',
+      );
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.2.0');
+      expect(dep.vulnerabilitySeverity).toBe('HIGH');
+    });
+
+    it('raises the severity to that of an advisory affecting the installed version without a fix there', async () => {
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          ...npmAdvisory('GHSA-crit-late-rfix', [
+            {
+              package: { name: 'some-pkg', ecosystem: 'npm' },
+              versions: ['1.0.0'],
+            },
+            npmAffected([{ introduced: '1.1.0' }, { fixed: '1.2.0' }]),
+          ]),
+          database_specific: { severity: 'CRITICAL' },
+        },
+        {
+          ...npmAdvisory('GHSA-lows-ever-ityy', [
+            npmAffected([{ introduced: '0' }, { fixed: '1.1.0' }]),
+          ]),
+          database_specific: { severity: 'LOW' },
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        npmPackageFiles('1.0.0'),
+      );
+
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        'Vulnerability GHSA-crit-late-rfix affects some-pkg 1.1.0, the version proposed to fix some-pkg 1.0.0',
+      );
+      expect(config.packageRules).toHaveLength(2);
+      expect(config.packageRules).toMatchObject([
+        {
+          allowedVersions: '>= 1.1.0',
+          vulnerabilitySeverity: 'LOW',
+          prBodyNotes: [expect.stringContaining('GHSA-lows-ever-ityy')],
+        },
+        {
+          allowedVersions: '>= 1.2.0',
+          vulnerabilitySeverity: 'CRITICAL',
+          prBodyNotes: [expect.stringContaining('GHSA-crit-late-rfix')],
+        },
+      ]);
+
+      const dep = await applyNpmPackageRules(config, '1.0.0');
+      expect(dep.allowedVersions).toBe('>= 1.2.0');
+      expect(dep.vulnerabilitySeverity).toBe('CRITICAL');
+    });
+
     it('returns packageRules for Hackage', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         hackage: [
@@ -3226,4 +4655,125 @@ describe('workers/repository/process/vulnerabilities', () => {
 function resetOsv() {
   // @ts-expect-error - reset the cached OSV client to avoid state leak between tests
   Vulnerabilities.osvOffline = undefined;
+}
+
+function npmPackageFiles(currentValue: string): Record<string, PackageFile[]> {
+  return dependencyPackageFiles('npm', 'some-pkg', currentValue);
+}
+
+function dependencyPackageFiles(
+  datasource: string,
+  packageName: string,
+  currentValue: string,
+): Record<string, PackageFile[]> {
+  return {
+    [datasource]: [
+      {
+        deps: [
+          {
+            depName: packageName,
+            packageName,
+            currentValue,
+            datasource,
+          },
+        ],
+        packageFile: 'some-file',
+      },
+    ],
+  };
+}
+
+function npmAdvisory(id: string, affected: Osv.Affected[]): Osv.Vulnerability {
+  return { id, modified: '', affected };
+}
+
+function npmAffected(...ranges: Osv.Event[][]): Osv.Affected {
+  return npmPackageAffected('some-pkg', ...ranges);
+}
+
+function npmPackageAffected(
+  name: string,
+  ...ranges: Osv.Event[][]
+): Osv.Affected {
+  return {
+    package: { name, ecosystem: 'npm' },
+    ranges: ranges.map((events) => ({ type: 'SEMVER' as const, events })),
+  };
+}
+
+function ecosystemAdvisory(
+  id: string,
+  ecosystem: string,
+  name: string,
+  ...ranges: Osv.Event[][]
+): Osv.Vulnerability {
+  return {
+    id,
+    modified: '',
+    affected: [
+      {
+        package: { name, ecosystem },
+        ranges: ranges.map((events) => ({
+          type: 'ECOSYSTEM' as const,
+          events,
+        })),
+      },
+    ],
+  };
+}
+
+function twoNpmPackageFiles(): Record<string, PackageFile[]> {
+  return {
+    npm: [
+      {
+        deps: ['some-pkg', 'other-pkg'].map((packageName) => ({
+          depName: packageName,
+          packageName,
+          currentValue: '1.0.0',
+          datasource: 'npm',
+        })),
+        packageFile: 'some-file',
+      },
+    ],
+  };
+}
+
+function twoStepAdvisories(packageName: string): Osv.Vulnerability[] {
+  return [
+    npmAdvisory(`GHSA-inst-${packageName}`, [
+      npmPackageAffected(packageName, [
+        { introduced: '0' },
+        { fixed: '1.1.0' },
+      ]),
+    ]),
+    npmAdvisory(`GHSA-fixv-${packageName}`, [
+      npmPackageAffected(packageName, [
+        { introduced: '1.1.0' },
+        { fixed: '1.2.0' },
+      ]),
+    ]),
+  ];
+}
+
+function applyNpmPackageRules(
+  config: RenovateConfig,
+  currentValue: string,
+): Promise<PackageRuleInputConfig & { allowedVersions?: string }> {
+  return applyDependencyPackageRules(config, 'npm', 'some-pkg', currentValue);
+}
+
+function applyDependencyPackageRules(
+  config: RenovateConfig,
+  datasource: string,
+  packageName: string,
+  currentValue: string,
+): Promise<PackageRuleInputConfig & { allowedVersions?: string }> {
+  return applyPackageRules({
+    packageRules: config.packageRules,
+    depName: packageName,
+    packageName,
+    datasource,
+    currentValue,
+    versioning: getDefaultVersioning(datasource),
+  });
 }

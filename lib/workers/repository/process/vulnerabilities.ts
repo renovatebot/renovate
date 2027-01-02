@@ -35,11 +35,16 @@ import {
 } from '../../../util/vulnerability/utils.ts';
 import type {
   DependencyVulnerabilities,
+  FixFloor,
+  HighestFixFloors,
   SeverityDetails,
   Vulnerability,
+  VulnerabilityPackageRule,
 } from './types.ts';
 
 const { fromVector } = aeCvss;
+
+const maxFixVersionSteps = 10;
 
 export class Vulnerabilities {
   private static osvOffline: Promise<OsvOffline> | undefined;
@@ -104,20 +109,60 @@ export class Vulnerabilities {
 
     config.packageRules ??= [];
     for (const {
+      packageName,
       vulnerabilities,
+      osvVulnerabilities,
+      ecosystem,
       versioningApi,
     } of dependencyVulnerabilities) {
-      const groupPackageRules: PackageRule[] = [];
+      const groupPackageRules: VulnerabilityPackageRule[] = [];
+      const installedIds = new Set(
+        vulnerabilities.map(({ vulnerability }) => vulnerability.id),
+      );
+      const listedIds = new Set<string>();
       for (const vulnerability of vulnerabilities) {
-        const rule = this.vulnerabilityToPackageRules(vulnerability);
+        const rule = this.vulnerabilityToPackageRules(vulnerability, {
+          prBodyNotes: true,
+          severity: true,
+        });
         if (isNullOrUndefined(rule)) {
           continue;
         }
+        listedIds.add(vulnerability.vulnerability.id);
         groupPackageRules.push(rule);
       }
-      this.sortByFixedVersion(groupPackageRules, versioningApi);
+      try {
+        const fixVersionPackageRules: VulnerabilityPackageRule[] = [];
+        const fixVersionVulnerabilities = this.followFixVersion(
+          osvVulnerabilities,
+          vulnerabilities,
+          ecosystem,
+          versioningApi,
+        );
+        for (const vulnerability of fixVersionVulnerabilities) {
+          const { id } = vulnerability.vulnerability;
+          const rule = this.vulnerabilityToPackageRules(vulnerability, {
+            prBodyNotes: !listedIds.has(id),
+            severity: installedIds.has(id),
+          });
+          if (isNullOrUndefined(rule)) {
+            continue;
+          }
+          listedIds.add(id);
+          fixVersionPackageRules.push(rule);
+        }
+        groupPackageRules.push(...fixVersionPackageRules);
+      } catch (err) {
+        logger.warn(
+          { err, packageName },
+          'Error following the fix version of vulnerabilities for package',
+        );
+      }
+      this.sortByFixFloor(groupPackageRules, versioningApi);
 
-      config.packageRules.push(...groupPackageRules);
+      config.packageRules.push(
+        ...groupPackageRules.map(({ packageRule }) => packageRule),
+      );
     }
   }
 
@@ -286,7 +331,7 @@ export class Vulnerabilities {
           logger.debug(
             `Vulnerability ${osvVulnerability.id} affects ${packageName} ${depVersion}`,
           );
-          const fixedVersion = this.getFixedVersion(
+          const fixFloor = this.getFixFloor(
             ecosystem,
             depVersion,
             affected,
@@ -301,14 +346,21 @@ export class Vulnerabilities {
             depType,
             depVersion,
             versioning: dep.versioning,
-            fixedVersion,
+            fixedVersion: fixFloor?.constraint ?? null,
+            fixFloor,
             datasource: dep.datasource!,
             packageFileConfig,
           });
         }
       }
 
-      return { vulnerabilities, versioningApi };
+      return {
+        packageName,
+        vulnerabilities,
+        osvVulnerabilities,
+        ecosystem,
+        versioningApi,
+      };
     } catch (err) {
       logger.warn(
         { err, packageName },
@@ -390,20 +442,15 @@ export class Vulnerabilities {
     }
   }
 
-  private sortByFixedVersion(
-    packageRules: PackageRule[],
+  private sortByFixFloor(
+    packageRules: VulnerabilityPackageRule[],
     versioningApi: VersioningApi,
   ): void {
-    const versionsCleaned: Record<string, string> = {};
-    for (const rule of packageRules) {
-      const version = rule.allowedVersions!;
-      versionsCleaned[version] = version.replace(regEx(/[(),=> ]+/g), '');
-    }
-    packageRules.sort((a, b) =>
-      versioningApi.sortVersions(
-        versionsCleaned[a.allowedVersions!],
-        versionsCleaned[b.allowedVersions!],
-      ),
+    packageRules.sort(
+      (a, b) =>
+        versioningApi.sortVersions(a.fixFloor.version, b.fixFloor.version) ||
+        (a.fixFloor.isLastAffected ? 1 : 0) -
+          (b.fixFloor.isLastAffected ? 1 : 0),
     );
   }
 
@@ -526,12 +573,131 @@ export class Vulnerabilities {
     );
   }
 
-  private getFixedVersion(
+  /**
+   * Returns the advisories that affect the proposed fix version, then those
+   * that affect the fix version proposed past them, up to `maxFixVersionSteps`.
+   */
+  private followFixVersion(
+    osvVulnerabilities: Osv.Vulnerability[],
+    vulnerabilities: Vulnerability[],
+    ecosystem: Ecosystem,
+    versioningApi: VersioningApi,
+  ): Vulnerability[] {
+    const fixVersionVulnerabilities: Vulnerability[] = [];
+    if (isEmptyArray(vulnerabilities)) {
+      return fixVersionVulnerabilities;
+    }
+    const {
+      packageName,
+      osvPackageName,
+      depType,
+      depVersion,
+      versioning,
+      datasource,
+      packageFileConfig,
+    } = vulnerabilities[0];
+
+    let floors = this.highestFixFloors(vulnerabilities, versioningApi);
+    for (let step = 0; floors.fixed && step < maxFixVersionSteps; step += 1) {
+      const fixVersion = floors.fixed;
+      if (
+        floors.lastAffected &&
+        this.isVersionGtOrEq(floors.lastAffected, fixVersion, versioningApi)
+      ) {
+        logger.debug(
+          `Stopped following the fix for ${packageName} ${depVersion} at ${fixVersion}, as the fix must be above ${floors.lastAffected}`,
+        );
+        return fixVersionVulnerabilities;
+      }
+      const affecting: Vulnerability[] = [];
+      for (const osvVulnerability of osvVulnerabilities) {
+        if (osvVulnerability.withdrawn) {
+          continue;
+        }
+        for (const affected of coerceArray(osvVulnerability.affected)) {
+          if (
+            !this.isPackageVulnerable(
+              ecosystem,
+              osvPackageName,
+              fixVersion,
+              affected,
+              versioningApi,
+            )
+          ) {
+            continue;
+          }
+
+          logger.debug(
+            `Vulnerability ${osvVulnerability.id} affects ${packageName} ${fixVersion}, the version proposed to fix ${packageName} ${depVersion}`,
+          );
+          const fixFloor = this.getFixFloor(
+            ecosystem,
+            fixVersion,
+            affected,
+            versioningApi,
+          );
+          affecting.push({
+            packageName,
+            osvPackageName,
+            vulnerability: osvVulnerability,
+            affected,
+            depType,
+            depVersion,
+            versioning,
+            fixedVersion: fixFloor?.constraint ?? null,
+            fixFloor,
+            datasource,
+            packageFileConfig,
+          });
+        }
+      }
+      if (isEmptyArray(affecting)) {
+        return fixVersionVulnerabilities;
+      }
+      fixVersionVulnerabilities.push(...affecting);
+      floors = this.highestFixFloors(affecting, versioningApi);
+    }
+    if (floors.fixed) {
+      logger.debug(
+        `Stopped following the fix for ${packageName} ${depVersion} at ${floors.fixed}, after ${maxFixVersionSteps} steps`,
+      );
+    }
+    return fixVersionVulnerabilities;
+  }
+
+  private highestFixFloors(
+    vulnerabilities: Vulnerability[],
+    versioningApi: VersioningApi,
+  ): HighestFixFloors {
+    let fixed: string | null = null;
+    let lastAffected: string | null = null;
+    for (const { fixFloor } of vulnerabilities) {
+      if (!fixFloor) {
+        continue;
+      }
+      if (fixFloor.isLastAffected) {
+        if (
+          !lastAffected ||
+          this.isVersionGt(fixFloor.version, lastAffected, versioningApi)
+        ) {
+          lastAffected = fixFloor.version;
+        }
+      } else if (
+        !fixed ||
+        this.isVersionGt(fixFloor.version, fixed, versioningApi)
+      ) {
+        fixed = fixFloor.version;
+      }
+    }
+    return { fixed, lastAffected };
+  }
+
+  private getFixFloor(
     ecosystem: Ecosystem,
     depVersion: string,
     affected: Osv.Affected,
     versioningApi: VersioningApi,
-  ): string | null {
+  ): FixFloor | null {
     const fixedVersions: string[] = [];
     const lastAffectedVersions: string[] = [];
 
@@ -560,7 +726,11 @@ export class Vulnerabilities {
       this.isVersionGt(version, depVersion, versioningApi),
     );
     if (fixedVersion) {
-      return this.getFixedVersionByEcosystem(fixedVersion, ecosystem);
+      return {
+        version: fixedVersion,
+        isLastAffected: false,
+        constraint: this.getFixedVersionByEcosystem(fixedVersion, ecosystem),
+      };
     }
 
     lastAffectedVersions.sort((a, b) => versioningApi.sortVersions(a, b));
@@ -568,7 +738,11 @@ export class Vulnerabilities {
       this.isVersionGtOrEq(version, depVersion, versioningApi),
     );
     if (lastAffected) {
-      return this.getLastAffectedByEcosystem(lastAffected, ecosystem);
+      return {
+        version: lastAffected,
+        isLastAffected: true,
+        constraint: this.getLastAffectedByEcosystem(lastAffected, ecosystem),
+      };
     }
 
     return null;
@@ -623,19 +797,22 @@ export class Vulnerabilities {
     );
   }
 
-  private vulnerabilityToPackageRules(vul: Vulnerability): PackageRule | null {
+  private vulnerabilityToPackageRules(
+    vul: Vulnerability,
+    { prBodyNotes, severity }: { prBodyNotes: boolean; severity: boolean },
+  ): VulnerabilityPackageRule | null {
     const {
       vulnerability,
       affected,
       packageName,
       depType,
       depVersion,
-      fixedVersion,
+      fixFloor,
       datasource,
       versioning: depVersioning,
       packageFileConfig,
     } = vul;
-    if (isNullOrUndefined(fixedVersion)) {
+    if (isNullOrUndefined(fixFloor)) {
       logger.debug(
         `No fixed version available for vulnerability ${vulnerability.id} in ${packageName} ${depVersion}`,
       );
@@ -651,7 +828,7 @@ export class Vulnerabilities {
         versioning,
       },
 
-      `Setting allowed version ${fixedVersion} to fix vulnerability ${vulnerability.id} in ${packageName} ${depVersion}`,
+      `Setting allowed version ${fixFloor.constraint} to fix vulnerability ${vulnerability.id} in ${packageName} ${depVersion}`,
     );
 
     const severityDetails = this.extractSeverityDetails(
@@ -659,20 +836,25 @@ export class Vulnerabilities {
       affected,
     );
 
-    return {
+    const packageRule: PackageRule = {
       matchDatasources: [datasource],
       matchPackageNames: [packageName],
       ...(depType ? { matchDepTypes: [depType] } : {}),
       matchCurrentVersion: `/^${RegExp.escape(depVersion)}$/`,
       versioning,
-      allowedVersions: fixedVersion,
+      allowedVersions: fixFloor.constraint,
       isVulnerabilityAlert: true,
-      vulnerabilitySeverity: severityDetails.severityLevel,
-      prBodyNotes: this.generatePrBodyNotes(vulnerability, affected),
+      ...(severity
+        ? { vulnerabilitySeverity: severityDetails.severityLevel }
+        : {}),
+      ...(prBodyNotes
+        ? { prBodyNotes: this.generatePrBodyNotes(vulnerability, affected) }
+        : {}),
       force: {
         ...packageFileConfig.vulnerabilityAlerts,
       },
     };
+    return { fixFloor, packageRule };
   }
 
   static evaluateCvssVector(vector: string): [string, string] {
