@@ -77,6 +77,13 @@ describe('modules/versioning/deb/index', () => {
     ${'1.4-1'}                | ${'1.4-2'}                | ${false}
     ${'0:1.4'}                | ${'a:1.4'}                | ${false}
     ${'a:1.4'}                | ${'0:1.4'}                | ${false}
+    ${'1.2.3'}                | ${'1.2.3-1'}              | ${false}
+    ${'1.2.3'}                | ${'1.2.3-0'}              | ${true}
+    ${'2.0b'}                 | ${'2.0b2'}                | ${false}
+    ${'2.0b'}                 | ${'2.0b0'}                | ${true}
+    ${'1.0-1ubuntu'}          | ${'1.0-1ubuntu1'}         | ${false}
+    ${'1.01'}                 | ${'1.1'}                  | ${true}
+    ${'1.1'}                  | ${'1.01'}                 | ${true}
   `('equals("$a", "$b") === $expected', ({ a, b, expected }) => {
     expect(deb.equals(a, b)).toBe(expected);
   });
@@ -121,6 +128,15 @@ describe('modules/versioning/deb/index', () => {
     ${'ab'}              | ${'a0'}              | ${true}
     ${'10'}              | ${'1.'}              | ${true}
     ${'10'}              | ${'1a'}              | ${true}
+    ${'1.2.3-1'}         | ${'1.2.3'}           | ${true}
+    ${'1.2.3'}           | ${'1.2.3-1'}         | ${false}
+    ${'2.0b2'}           | ${'2.0b'}            | ${true}
+    ${'1.0-1ubuntu1'}    | ${'1.0-1ubuntu'}     | ${true}
+    ${'1.0a1'}           | ${'1.0a'}            | ${true}
+    ${'1.0a'}            | ${'1.0a1'}           | ${false}
+    ${'1.0a0b'}          | ${'1.0a'}            | ${true}
+    ${'1.1.3'}           | ${'1.01.2'}          | ${true}
+    ${'1.01.2'}          | ${'1.1.3'}           | ${false}
   `('isGreaterThan("$a", "$b") === $expected', ({ a, b, expected }) => {
     expect(deb.isGreaterThan(a, b)).toBe(expected);
   });
