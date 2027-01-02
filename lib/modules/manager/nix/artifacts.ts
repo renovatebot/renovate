@@ -3,26 +3,55 @@ import { quote } from 'shlex';
 import { logger } from '../../../logger/index.ts';
 import { findGithubToken } from '../../../util/check-token.ts';
 import { getEnv } from '../../../util/env.ts';
-import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions, ExtraEnv } from '../../../util/exec/types.ts';
-import { readLocalFile } from '../../../util/fs/index.ts';
+import {
+  ensureCacheDir,
+  getSiblingFileName,
+  readLocalFile,
+  writeLocalFile,
+} from '../../../util/fs/index.ts';
+import { withGitEnvironment } from '../../../util/git/exec.ts';
 import { getRepoStatus } from '../../../util/git/index.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import { regEx } from '../../../util/regex.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import { resolveToolConstraint } from '../util.ts';
 
+const gitExec = withGitEnvironment();
+
 export async function updateArtifacts({
   packageFileName,
   config,
   updatedDeps,
+  newPackageFileContent,
 }: UpdateArtifact): Promise<UpdateArtifactsResult[] | null> {
-  const lockFileName = packageFileName.replace(regEx(/\.nix$/), '.lock');
-  const existingLockFileContent = await readLocalFile(lockFileName, 'utf8');
+  const lockFileName = getSiblingFileName(packageFileName, 'flake.lock');
+  const existingLockFileContent = await readLocalFile(lockFileName);
+
+  logger.trace({ packageFileName, updatedDeps }, 'nix.updateArtifacts');
+
   if (!existingLockFileContent) {
     logger.debug('No flake.lock found');
     return null;
   }
+
+  let updateCommand = 'flake update';
+  if (!config.isLockFileMaintenance) {
+    const inputs = updatedDeps
+      .map(({ depName }) => depName)
+      .filter(isNonEmptyStringAndNotWhitespace)
+      .map((depName) => quote(depName))
+      .join(' ');
+    if (!inputs) {
+      logger.debug('No flake inputs to update');
+      return null;
+    }
+    updateCommand += ` ${inputs}`;
+  }
+
+  // Nix reads flake.nix from the working tree, while Renovate keeps package
+  // file updates in memory until artifact generation has finished.
+  await writeLocalFile(packageFileName, newPackageFileContent);
 
   let cmd = `nix --extra-experimental-features 'nix-command flakes' `;
 
@@ -35,7 +64,7 @@ export async function updateArtifacts({
 
   // Not argv: /proc/<pid>/cmdline is world-readable. In nix config whitespace
   // truncates a value and `#` opens a comment, so refuse rather than mangle.
-  const extraEnv: ExtraEnv = {};
+  const env: ExtraEnv = {};
   if (token) {
     if (regEx(/[\s#]/).test(token)) {
       logger.warn(
@@ -43,7 +72,7 @@ export async function updateArtifacts({
       );
     } else {
       // Ours last: for a repeated host nix keeps the first value, so theirs wins.
-      extraEnv.NIX_CONFIG = [
+      env.NIX_CONFIG = [
         getEnv().NIX_CONFIG,
         `extra-access-tokens = github.com=${token}`,
       ]
@@ -52,22 +81,15 @@ export async function updateArtifacts({
     }
   }
 
-  if (config.isLockFileMaintenance) {
-    cmd += 'flake update';
-  } else {
-    const inputs = updatedDeps
-      .map(({ depName }) => depName)
-      .filter(isNonEmptyStringAndNotWhitespace)
-      .map((depName) => quote(depName))
-      .join(' ');
-    cmd += `flake update ${inputs}`;
-  }
+  cmd += updateCommand;
   const execOptions: ExecOptions = {
     cwdFile: packageFileName,
-    // extraEnv forwards it into the Docker sidecar but is only the lowest
-    // precedence layer; env forces it past an ambient NIX_CONFIG.
-    extraEnv,
-    env: extraEnv,
+    // Forward NIX_CONFIG into the sidecar and override any ambient value.
+    extraEnv: {
+      ...env,
+      NIX_CACHE_HOME: await ensureCacheDir('nix'),
+    },
+    env,
     toolConstraints: [
       {
         toolName: 'nix',
@@ -78,7 +100,7 @@ export async function updateArtifacts({
   };
 
   try {
-    await exec(cmd, execOptions);
+    await gitExec(cmd, execOptions);
 
     const status = await getRepoStatus();
     if (!status.modified.includes(lockFileName)) {
