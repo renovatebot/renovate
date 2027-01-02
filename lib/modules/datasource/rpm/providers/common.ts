@@ -4,7 +4,7 @@ import upath from 'upath';
 import { logger } from '../../../../logger/index.ts';
 import { createDecompressStream } from '../../../../util/compress.ts';
 import * as fs from '../../../../util/fs/index.ts';
-import { toSha256 } from '../../../../util/hash.ts';
+import { hashStream, toSha256 } from '../../../../util/hash.ts';
 import type { Http, HttpOptions } from '../../../../util/http/index.ts';
 import { isNotModified } from '../../../../util/http/status.ts';
 import { acquireLock } from '../../../../util/mutex.ts';
@@ -139,6 +139,7 @@ export async function getCachedDecompressedFile(
   http: Http,
   url: string,
   extension: 'xml',
+  sha256?: string,
 ): Promise<string> {
   const releaseLock = await acquireLock(
     `decompressed-file:${url}:${extension}`,
@@ -148,8 +149,15 @@ export async function getCachedDecompressedFile(
   try {
     const cacheDir = await fs.ensureCacheDir(cacheSubDir);
     const urlHash = toSha256(url);
-    const decompressedFile = upath.join(cacheDir, `${urlHash}.${extension}`);
+    // Older cache files have not been checked against the manifest.
+    const filename = sha256
+      ? `${urlHash}.verified.${extension}`
+      : `${urlHash}.${extension}`;
+    const decompressedFile = upath.join(cacheDir, filename);
     let lastTimestamp = await getFileCreationTime(decompressedFile);
+    if (sha256 && lastTimestamp) {
+      return decompressedFile;
+    }
 
     const compressedFile = upath.join(
       cacheDir,
@@ -163,6 +171,16 @@ export async function getCachedDecompressedFile(
         http,
         lastTimestamp,
       );
+
+      if (sha256) {
+        const actual = await hashStream(
+          fs.createCacheReadStream(compressedFile),
+          'sha256',
+        );
+        if (actual !== sha256) {
+          throw new Error(`SHA-256 checksum mismatch for ${url}`);
+        }
+      }
 
       if (wasUpdated || !lastTimestamp) {
         try {

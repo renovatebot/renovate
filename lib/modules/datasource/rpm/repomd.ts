@@ -1,3 +1,4 @@
+import upath from 'upath';
 import { XmlDocument } from 'xmldoc';
 import { logger } from '../../../logger/index.ts';
 import type { Http } from '../../../util/http/index.ts';
@@ -5,11 +6,13 @@ import { regEx } from '../../../util/regex.ts';
 import { joinUrlParts } from '../../../util/url.ts';
 import { datasource, repomdXmlFileName } from './common.ts';
 
-function getPrimaryRepodataUrl(
+import type { PrimaryMetadata } from './types.ts';
+
+function getPrimaryMetadata(
   xml: XmlDocument,
   registryUrl: string,
   repomdUrl: string,
-): string {
+): PrimaryMetadata {
   const primaryData = xml.childWithAttribute('type', 'primary');
 
   if (!primaryData) {
@@ -33,13 +36,23 @@ function getPrimaryRepodataUrl(
     '/',
   );
 
-  return joinUrlParts(registryUrlWithoutRepodata, href);
+  const url = joinUrlParts(registryUrlWithoutRepodata, href);
+  const checksum = primaryData.childNamed('checksum');
+  const filename = upath.basename(href.split(regEx(/[?#]/), 1)[0]);
+  if (
+    checksum?.attr.type === 'sha256' &&
+    regEx(/^[a-f0-9]{64}$/).test(checksum.val) &&
+    filename.startsWith(`${checksum.val}-`)
+  ) {
+    return { url, sha256: checksum.val };
+  }
+  return { url };
 }
 
-export async function fetchPrimaryUrl(
+export async function fetchPrimaryMetadata(
   http: Http,
   registryUrl: string,
-): Promise<string> {
+): Promise<PrimaryMetadata> {
   const repomdUrl = joinUrlParts(registryUrl, repomdXmlFileName);
   const response = await http.getText(repomdUrl.toString());
   const repomdBody = response.body.trimStart();
@@ -55,7 +68,7 @@ export async function fetchPrimaryUrl(
   const xml = new XmlDocument(repomdBody);
 
   try {
-    return getPrimaryRepodataUrl(xml, registryUrl, repomdUrl.toString());
+    return getPrimaryMetadata(xml, registryUrl, repomdUrl.toString());
   } catch (err) {
     if (
       err instanceof Error &&
