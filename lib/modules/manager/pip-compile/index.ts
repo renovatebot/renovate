@@ -7,7 +7,7 @@ export { updateArtifacts } from './artifacts.ts';
 export { extractAllPackageFiles, extractPackageFile } from './extract.ts';
 
 export const lockFileMaintenanceSupport: LockFileMaintenanceSupport = {
-  fileNames: ['requirements.txt'],
+  fileNames: ['requirements.txt', 'pylock.toml'],
   delegatedToPackageManager: true,
   extractListsLockFiles: true,
 };
