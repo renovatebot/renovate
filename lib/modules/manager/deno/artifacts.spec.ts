@@ -4,6 +4,7 @@ import { mockExecAll } from '~test/exec-util.ts';
 import { fs } from '~test/util.ts';
 import { GlobalConfig } from '../../../config/global.ts';
 import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
+import { setCustomEnv } from '../../../util/env.ts';
 import { ExecError } from '../../../util/exec/exec-error.ts';
 import * as hostRules from '../../../util/host-rules.ts';
 import type { UpdateArtifact } from '../types.ts';
@@ -157,6 +158,248 @@ describe('modules/manager/deno/artifacts', () => {
         { cmd: 'install-tool deno 2.4.5' },
         { cmd: 'deno install --frozen=false' },
       ]);
+    });
+
+    describe('minimumReleaseAge', () => {
+      const install = 'deno install --frozen=false';
+      const upgrade = {
+        manager: 'deno',
+        datasource: 'npm',
+        lockFiles: ['deno.lock'],
+        minimumReleaseAgePackageManagerSync: true,
+        minimumReleaseAgeRepository: '90 seconds',
+        minimumReleaseAge: '90 seconds',
+      };
+      const artifact: UpdateArtifact<DenoManagerData> = {
+        config: {},
+        newPackageFileContent: '{}',
+        packageFileName: 'sub/deno.json',
+        updatedDeps: [upgrade],
+      };
+
+      afterEach(() => setCustomEnv({}));
+
+      async function run(
+        input = artifact,
+        stdout = 'deno 2.5.5 (stable, release)\nv8 14.0.365.5',
+        files: Record<string, string> = {},
+      ): Promise<string[]> {
+        const contents: Record<string, string> = {
+          'deno.lock': 'old',
+          [input.packageFileName]: input.newPackageFileContent,
+          ...files,
+        };
+        fs.readLocalFile.mockImplementation((path) =>
+          Promise.resolve(contents[path] ?? null),
+        );
+        const commands = mockExecAll({ stdout, stderr: '' });
+
+        await updateArtifacts(input);
+
+        return commands.map(({ cmd }) => cmd);
+      }
+
+      it.each`
+        stdout                   | expected
+        ${'deno 2.5.4'}          | ${install}
+        ${'unknown'}             | ${install}
+        ${'deno 2.5.5 (stable)'} | ${`${install} --minimum-dependency-age=2`}
+        ${'deno 2.9.0'}          | ${`${install} --minimum-dependency-age=1440`}
+      `(
+        'checks the actual version ($stdout) and rounds up to minutes',
+        async ({ stdout, expected }) => {
+          const commands = await run(artifact, stdout);
+
+          expect(commands).toEqual(['deno --version', expected]);
+        },
+      );
+
+      it.each(['0 days', '-1 hour', 'invalid'])(
+        'skips the version check for %s',
+        async (minimumReleaseAge) => {
+          const commands = await run({
+            ...artifact,
+            updatedDeps: [
+              { ...upgrade, minimumReleaseAgeRepository: minimumReleaseAge },
+            ],
+          });
+
+          expect(commands).toEqual([install]);
+        },
+      );
+
+      it('uses the update age without package manager sync', async () => {
+        const commands = await run({
+          ...artifact,
+          config: {
+            minimumReleaseAge: '1 day',
+            minimumReleaseAgePackageManager: '7 days',
+          },
+          updatedDeps: [{ lockFiles: ['deno.lock'] }],
+        });
+
+        expect(commands).toEqual([
+          'deno --version',
+          `${install} --minimum-dependency-age=1440`,
+        ]);
+      });
+
+      it.each(['npm', 'jsr'])(
+        'honors a shorter package rule for %s',
+        async (datasource) => {
+          const commands = await run({
+            ...artifact,
+            updatedDeps: [
+              { ...upgrade, datasource, minimumReleaseAge: '45 seconds' },
+            ],
+          });
+
+          expect(commands).toEqual([
+            'deno --version',
+            `${install} --minimum-dependency-age=1`,
+          ]);
+        },
+      );
+
+      it('leaves a package rule exemption of zero to Deno', async () => {
+        const commands = await run({
+          ...artifact,
+          updatedDeps: [{ ...upgrade, minimumReleaseAge: null }],
+        });
+
+        expect(commands).toEqual([install]);
+      });
+
+      it('uses the synchronized minimum age for lock file maintenance', async () => {
+        const commands = await run(
+          {
+            ...artifact,
+            config: {
+              isLockFileMaintenance: true,
+              lockFiles: ['deno.lock'],
+              minimumReleaseAge: '2 days',
+              minimumReleaseAgePackageManagerSync: true,
+              minimumReleaseAgePackageManager: '3 days',
+            },
+            updatedDeps: [],
+          },
+          'deno 2.9.0',
+        );
+
+        expect(commands).toEqual([
+          'deno --version',
+          `${install} --minimum-dependency-age=4320`,
+        ]);
+      });
+
+      it.each([true, false])(
+        'skips security updates when sync is %s',
+        async (minimumReleaseAgePackageManagerSync) => {
+          const commands = await run({
+            ...artifact,
+            config: { minimumReleaseAge: '3 days' },
+            updatedDeps: [
+              {
+                ...upgrade,
+                minimumReleaseAgePackageManagerSync,
+                isVulnerabilityAlert: true,
+              },
+            ],
+          });
+
+          expect(commands).toEqual([install]);
+        },
+      );
+
+      it.each`
+        file               | content
+        ${'sub/deno.json'} | ${'{"minimumDependencyAge": 720}'}
+        ${'deno.jsonc'}    | ${'{ /* workspace */ "minimumDependencyAge": { "age": "P7D" } }'}
+        ${'deno.json'}     | ${'invalid'}
+      `(
+        'defers to a stronger or unknown policy in $file',
+        async ({ file, content }) => {
+          const commands = await run(artifact, undefined, { [file]: content });
+
+          expect(commands).toEqual(['deno --version', install]);
+        },
+      );
+
+      it.each`
+        stdout          | npmrc                                     | expected
+        ${'deno 2.7.0'} | ${'min-release-age=7'}                    | ${`${install} --minimum-dependency-age=2`}
+        ${'deno 2.8.0'} | ${'min-release-age=7'}                    | ${install}
+        ${'deno 2.8.0'} | ${'registry=https://registry.npmjs.org/'} | ${`${install} --minimum-dependency-age=2`}
+      `(
+        'checks .npmrc support in $stdout with $npmrc',
+        async ({ stdout, npmrc, expected }) => {
+          const commands = await run(artifact, stdout, { '.npmrc': npmrc });
+
+          expect(commands).toEqual(['deno --version', expected]);
+        },
+      );
+
+      it('raises a smaller numeric age from deno.json', async () => {
+        const commands = await run({
+          ...artifact,
+          newPackageFileContent: '{"minimumDependencyAge": 1}',
+        });
+
+        expect(commands).toEqual([
+          'deno --version',
+          `${install} --minimum-dependency-age=2`,
+        ]);
+      });
+
+      it.each`
+        content                            | expected
+        ${'{}'}                            | ${`${install} --minimum-dependency-age=1440`}
+        ${'{"minimumDependencyAge": 0}'}   | ${`${install} --minimum-dependency-age=180`}
+        ${'{"minimumDependencyAge": 60}'}  | ${`${install} --minimum-dependency-age=180`}
+        ${'{"minimumDependencyAge": 720}'} | ${install}
+      `(
+        'applies the Deno 2.9 default only when no age is set in $content',
+        async ({ content, expected }) => {
+          const commands = await run(
+            {
+              ...artifact,
+              config: { minimumReleaseAge: '3 hours' },
+              updatedDeps: [{ lockFiles: ['deno.lock'] }],
+              newPackageFileContent: content,
+            },
+            'deno 2.9.0',
+          );
+
+          expect(commands).toEqual(['deno --version', expected]);
+        },
+      );
+
+      it('respects the Deno config that refers to an import map', async () => {
+        const commands = await run(
+          {
+            ...artifact,
+            packageFileName: 'maps/import_map.json',
+            updatedDeps: [
+              {
+                ...upgrade,
+                managerData: { importMapReferrer: 'sub/deno.json' },
+              },
+            ],
+          },
+          undefined,
+          { 'sub/deno.json': '{"minimumDependencyAge": 720}' },
+        );
+
+        expect(commands).toEqual(['deno --version', install]);
+      });
+
+      it('does not override an age in the environment', async () => {
+        setCustomEnv({ NPM_CONFIG_MIN_RELEASE_AGE: '3' });
+
+        const commands = await run(artifact, 'deno 2.9.0');
+
+        expect(commands).toEqual(['deno --version', install]);
+      });
     });
 
     it('handles temporary error', async () => {

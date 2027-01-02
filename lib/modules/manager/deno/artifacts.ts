@@ -16,6 +16,7 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
+import { getMinimumDependencyAgeArg } from './minimum-release-age.ts';
 import type { DenoManagerData } from './types.ts';
 
 export async function updateArtifacts(
@@ -133,7 +134,14 @@ export async function updateArtifacts(
             contents: newPackageFileContent,
           },
           deleteLockFile: isLockFileMaintenance,
-          run: () => exec(command, execOptions),
+          run: async () => {
+            const ageArg = await getMinimumDependencyAgeArg(
+              updateArtifact,
+              cwdFile,
+              execOptions,
+            );
+            return exec(`${command}${ageArg}`, execOptions);
+          },
         });
       },
     );
