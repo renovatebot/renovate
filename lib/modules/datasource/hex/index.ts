@@ -10,6 +10,7 @@ import * as hexVersioning from '../../versioning/hex/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { HexRelease } from './schema.ts';
+import { checkSignatureCount, verifyHexpmPackage } from './signing.ts';
 import { Package } from './v2/package.ts';
 import { Signed } from './v2/signed.ts';
 
@@ -19,15 +20,6 @@ const defaultHexRepositoryName = 'hexpm';
 const defaultHexRepositoryHostname = parseUrl(
   defaultHexRepositoryUrl,
 )?.hostname;
-const defaultHexPublicKey = `-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApqREcFDt5vV21JVe2QNB
-Edvzk6w36aNFhVGWN5toNJRjRJ6m4hIuG4KaXtDWVLjnvct6MYMfqhC79HAGwyF+
-IqR6Q6a5bbFSsImgBJwz1oadoVKD6ZNetAuCIK84cjMrEFRkELtEIPNHblCzUkkM
-3rS9+DPlnfG8hBvGi6tvQIuZmXGCxF/73hU0/MyGhbmEjIKRtG6b0sJYKelRLTPW
-XgK7s5pESgiwf2YC/2MGDXjAJfpfCd0RpLdvd4eRiXtVlE9qO9bND94E7PgQ/xqZ
-J1i2xWFndWa6nfFnRxZmCStCOZWYYPlaxr+FZceFbpMwzTNs4g3d4tLNUcbKAIH4
-0wIDAQAB
------END PUBLIC KEY-----`;
 const gunzipAsync = promisify(gunzip);
 
 interface ParsedPackageName {
@@ -159,13 +151,43 @@ export class HexDatasource extends Datasource {
       `/${organizationUrlPrefix}packages/${hexPackageName}`,
     );
 
-    const { body } = await this.http.getBuffer(url);
+    const hexpm = parseUrl(registryUrl)?.origin === defaultHexRepositoryUrl;
+    const { body, headers } = await this.http.getBuffer(
+      url,
+      hexpm ? { memCache: false } : {},
+    );
     const decompressed = await gunzipAsync(body);
+    if (hexpm) {
+      checkSignatureCount(decompressed, 3);
+    }
     const signed = Signed.decode(decompressed);
 
-    const publicKey = await this.getPublicKey(registryUrl);
-    if (publicKey && !isSignedPayloadValid(signed, publicKey, packageName)) {
-      return null;
+    if (hexpm) {
+      const options = { noAuth: true, memCache: false };
+      const [intermediate, signing] = await Promise.all([
+        this.http.getBuffer(
+          `${defaultHexRepositoryUrl}/keys/intermediate`,
+          options,
+        ),
+        this.http.getBuffer(`${defaultHexRepositoryUrl}/keys/signing`, options),
+      ]);
+      const freshness = headers['x-hex-freshness'];
+      if (
+        !(await verifyHexpmPackage(
+          signed,
+          Array.isArray(freshness) ? freshness.join(',') : (freshness ?? ''),
+          intermediate.body,
+          signing.body,
+        ))
+      ) {
+        logger.warn({ packageName }, 'hex: untrusted registry response');
+        return null;
+      }
+    } else {
+      const publicKey = await this.getPublicKey(registryUrl);
+      if (publicKey && !isSignedPayloadValid(signed, publicKey, packageName)) {
+        return null;
+      }
     }
 
     const pkg = Package.decode(signed.payload);
@@ -210,10 +232,6 @@ export class HexDatasource extends Datasource {
   }
 
   private async getPublicKey(registryUrl: string): Promise<string | null> {
-    if (registryUrl === defaultHexRepositoryUrl) {
-      return defaultHexPublicKey;
-    }
-
     const url = joinUrlParts(registryUrl, '/public_key');
 
     try {
@@ -264,6 +282,10 @@ export class HexDatasource extends Datasource {
   }
 
   getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+    // A cached result has neither a freshness proof nor its key lists.
+    if (parseUrl(config.registryUrl)?.origin === defaultHexRepositoryUrl) {
+      return this._getReleases(config);
+    }
     const isDefault = HexDatasource.isDefaultRegistry(config.registryUrl);
     const registryUrl = isDefault ? defaultRegistryUrl : config.registryUrl;
 
