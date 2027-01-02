@@ -17,7 +17,7 @@ export interface FilterConfig {
   followTag?: string;
   ignoreDeprecated?: boolean;
   ignoreUnstable?: boolean;
-  maxMajorIncrement?: number;
+  maxMajorIncrement?: number | null;
   respectLatest?: boolean;
   updatePinnedDependencies?: boolean;
   versioning?: string;
