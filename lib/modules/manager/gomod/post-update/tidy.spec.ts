@@ -219,9 +219,10 @@ describe('modules/manager/gomod/post-update/tidy', () => {
     );
 
     expect(packageTree.getGoModulesInTidyOrder).not.toHaveBeenCalled();
-    expect(execSnapshots).toEqual(
-      expect.arrayContaining([expect.objectContaining({ cmd: 'go mod tidy' })]),
-    );
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go mod tidy',
+      'go mod tidy',
+    ]);
   });
 
   it('does not run tidy for a major update unless import paths are updated', async () => {
@@ -617,5 +618,130 @@ describe('modules/manager/gomod/post-update/tidy', () => {
     await expect(tidy.executeGoModTidy(baseConfig())).rejects.toThrow(
       TEMPORARY_ERROR,
     );
+  });
+
+  it('runs go mod vendor after go mod tidy when vendor/modules.txt exists', async () => {
+    const execSnapshots = mockExecAll();
+    fs.findLocalSiblingOrParent.mockImplementation((_path, target) =>
+      Promise.resolve(target === 'vendor' ? 'shared/vendor' : null),
+    );
+    git.getRepoStatus.mockResolvedValueOnce(
+      partial<StatusResult>({
+        modified: ['shared/go.sum', 'shared/vendor/modules.txt'],
+        not_added: ['shared/vendor/new/pkg.go'],
+        deleted: ['shared/vendor/old/pkg.go'],
+      }),
+    );
+    fs.readLocalFile.mockImplementation((fileName) => {
+      if (fileName === 'shared/vendor/modules.txt') {
+        return Promise.resolve('modules.txt content');
+      }
+      if (fileName.endsWith('.sum')) {
+        return Promise.resolve(`Updated ${fileName}`);
+      }
+      if (fileName.endsWith('.mod')) {
+        return Promise.resolve(goModContent);
+      }
+      return Promise.resolve(null);
+    });
+
+    const result = await tidy.executeGoModTidy(baseConfig());
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go mod tidy',
+      'go mod tidy',
+      'go mod vendor',
+    ]);
+    expect(result.updatedArtifacts).toEqual([
+      {
+        type: 'addition',
+        path: 'shared/go.sum',
+        contents: 'Updated shared/go.sum',
+      },
+      {
+        type: 'addition',
+        path: 'shared/vendor/modules.txt',
+        contents: 'modules.txt content',
+      },
+      {
+        type: 'addition',
+        path: 'shared/vendor/new/pkg.go',
+        contents: null,
+      },
+      {
+        type: 'deletion',
+        path: 'shared/vendor/old/pkg.go',
+      },
+    ]);
+  });
+
+  it('runs go work vendor and go work sync after go mod tidy in a Go workspace', async () => {
+    const execSnapshots = mockExecAll();
+    fs.findLocalSiblingOrParent.mockImplementation((_path, target) =>
+      Promise.resolve(target === 'go.work' ? 'go.work' : null),
+    );
+    git.getRepoStatus.mockResolvedValueOnce(
+      partial<StatusResult>({
+        modified: ['shared/go.sum', 'go.work.sum'],
+        not_added: ['vendor/modules.txt'],
+      }),
+    );
+    fs.readLocalFile.mockImplementation((fileName) => {
+      if (fileName === 'vendor/modules.txt') {
+        return Promise.resolve('workspace modules.txt');
+      }
+      if (fileName.endsWith('.sum')) {
+        return Promise.resolve(`Updated ${fileName}`);
+      }
+      if (fileName.endsWith('.mod')) {
+        return Promise.resolve(goModContent);
+      }
+      return Promise.resolve(null);
+    });
+
+    const result = await tidy.executeGoModTidy(
+      baseConfig({ postUpdateOptions: ['gomodTidy', 'gomodVendor'] }),
+    );
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go mod tidy',
+      'go mod tidy',
+      'go work vendor',
+      'go work sync',
+    ]);
+    expect(result.updatedArtifacts).toEqual([
+      {
+        type: 'addition',
+        path: 'shared/go.sum',
+        contents: 'Updated shared/go.sum',
+      },
+      {
+        type: 'addition',
+        path: 'go.work.sum',
+        contents: 'Updated go.work.sum',
+      },
+      {
+        type: 'addition',
+        path: 'vendor/modules.txt',
+        contents: 'workspace modules.txt',
+      },
+    ]);
+  });
+
+  it('skips vendoring after tidy when gomodSkipVendor is configured', async () => {
+    const execSnapshots = mockExecAll();
+    fs.findLocalSiblingOrParent.mockImplementation((_path, target) =>
+      Promise.resolve(target === 'vendor' ? 'shared/vendor' : null),
+    );
+    mockChangedFiles(['shared/go.sum']);
+
+    await tidy.executeGoModTidy(
+      baseConfig({ postUpdateOptions: ['gomodTidy', 'gomodSkipVendor'] }),
+    );
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go mod tidy',
+      'go mod tidy',
+    ]);
   });
 });

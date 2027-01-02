@@ -181,12 +181,47 @@ async function runTidy(
   await gitExec(commands, execOptions);
 }
 
+async function addVendorCommands(
+  goModFile: string,
+  goModDir: string,
+  modFileFlag: string,
+  options: string[],
+  filesToCollect: Set<string>,
+  vendorDirsToCollect: Set<string>,
+  commands: string[],
+): Promise<void> {
+  const vendorDir = await findLocalSiblingOrParent(goModFile, 'vendor');
+  const vendorModulesFileName = upath.join(vendorDir ?? '', 'modules.txt');
+  let useVendor = options.includes('gomodVendor');
+  if (!useVendor && !options.includes('gomodSkipVendor') && vendorDir) {
+    useVendor = (await readLocalFile(vendorModulesFileName)) !== null;
+  }
+
+  if (!useVendor) {
+    return;
+  }
+
+  const goWorkFile = await findLocalSiblingOrParent(goModFile, 'go.work');
+  if (goWorkFile) {
+    const goWorkDir = upath.dirname(goWorkFile);
+    filesToCollect.add(upath.join(goWorkDir, 'go.work.sum'));
+    vendorDirsToCollect.add(vendorDir ?? upath.join(goWorkDir, 'vendor'));
+    logger.debug('using go work vendor');
+    commands.push('go work vendor', 'go work sync');
+  } else {
+    vendorDirsToCollect.add(vendorDir ?? upath.join(goModDir, 'vendor'));
+    logger.debug('using go mod vendor');
+    commands.push(`go mod vendor${modFileFlag}`);
+  }
+}
+
 export async function executeGoModTidy(
   config: BranchConfig,
 ): Promise<GoModTidyExecutionResult> {
   const updatedArtifacts: FileChange[] = [];
   const artifactErrors: ArtifactError[] = [];
   const filesToCollect = new Set<string>();
+  const vendorDirsToCollect = new Set<string>();
 
   const options = coerceArray(config.postUpdateOptions);
 
@@ -272,6 +307,16 @@ export async function executeGoModTidy(
         );
       }
 
+      await addVendorCommands(
+        goModFile,
+        goModDir,
+        modFileFlag,
+        options,
+        filesToCollect,
+        vendorDirsToCollect,
+        commands,
+      );
+
       await runTidy(goModFile, config, commands);
     } catch (err) {
       if (err.message === TEMPORARY_ERROR) {
@@ -287,11 +332,14 @@ export async function executeGoModTidy(
     }
   }
 
-  if (filesToCollect.size > 0) {
+  if (filesToCollect.size > 0 || vendorDirsToCollect.size > 0) {
     const status = await getRepoStatus();
+    const vendorDirs = [...vendorDirsToCollect];
 
     const changes = await collectFileChanges(status, {
-      filter: (file) => filesToCollect.has(file),
+      filter: (file) =>
+        filesToCollect.has(file) ||
+        vendorDirs.some((dir) => file.startsWith(dir)),
     });
 
     updatedArtifacts.push(...changes);

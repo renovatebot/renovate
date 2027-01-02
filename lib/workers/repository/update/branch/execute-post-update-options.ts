@@ -1,4 +1,5 @@
 import { isNonEmptyArray, isString } from '@sindresorhus/is';
+import upath from 'upath';
 
 import { logger } from '../../../../logger/index.ts';
 import { executeGoModTidy } from '../../../../modules/manager/gomod/post-update/tidy.ts';
@@ -57,13 +58,20 @@ function mergeFileChanges(
   return result;
 }
 
+function isGoFilePath(filePath: string): boolean {
+  const baseName = upath.basename(filePath);
+  return (
+    baseName === 'go.mod' ||
+    baseName === 'go.sum' ||
+    baseName === 'go.work' ||
+    baseName === 'go.work.sum' ||
+    filePath.endsWith('.mod')
+  );
+}
+
 export default async function executePostUpdateOptions(
   config: BranchConfig,
 ): Promise<PostUpdateOptionsExecutionResult | null> {
-  if (config.manager !== 'gomod') {
-    return null;
-  }
-
   const hasChangedFiles =
     isNonEmptyArray(config.updatedPackageFiles) ||
     isNonEmptyArray(config.updatedArtifacts);
@@ -91,18 +99,40 @@ export default async function executePostUpdateOptions(
     return null;
   }
 
-  logger.debug({ options }, 'Executing post-update options');
-
   const updatedFiles = [
     ...coerceArray(config.updatedPackageFiles),
     ...coerceArray(config.updatedArtifacts),
   ];
+
+  const hasGoUpgrade = coerceArray(config.upgrades).some(
+    (upgrade) =>
+      upgrade.manager === 'gomod' ||
+      (upgrade.packageFile ? isGoFilePath(upgrade.packageFile) : false),
+  );
+  const hasGoFileChange = updatedFiles.some((file) => isGoFilePath(file.path));
+  const hasGoModuleChanges =
+    config.manager === 'gomod' || hasGoUpgrade || hasGoFileChange;
+
+  if (!hasGoModuleChanges) {
+    logger.debug(
+      'No applicable Go module changes, skipping post-update options',
+    );
+    return null;
+  }
+
+  logger.debug({ options }, 'Executing post-update options');
 
   await writeUpdatedFiles(updatedFiles);
 
   const result = await executeGoModTidy(config);
 
   if (!result) {
+    return null;
+  }
+
+  const hasResultChanges =
+    result.updatedArtifacts.length > 0 || result.artifactErrors.length > 0;
+  if (!hasResultChanges) {
     return null;
   }
 

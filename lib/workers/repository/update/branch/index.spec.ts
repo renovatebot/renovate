@@ -3938,6 +3938,69 @@ describe('workers/repository/update/branch/index', () => {
       );
     });
 
+    it('includes Go tidy artifacts for grouped branches where config.manager is not gomod', async () => {
+      const packageJson: FileChange = {
+        type: 'addition',
+        path: 'package.json',
+        contents: '{}',
+      };
+      const goMod: FileChange = {
+        type: 'addition',
+        path: 'go.mod',
+        contents: 'module example.com/test',
+      };
+      const goSum: FileChange = {
+        type: 'addition',
+        path: 'go.sum',
+        contents: 'tidied checksum data',
+      };
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [packageJson, goMod],
+          updatedArtifacts: [],
+          artifactErrors: [],
+          artifactNotices: [],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [],
+      });
+      executePostUpdateOptions.default.mockResolvedValueOnce({
+        updatedArtifacts: [goSum],
+        artifactErrors: [],
+      });
+
+      await branchWorker.processBranch({
+        ...config,
+        manager: 'npm',
+        postUpdateOptions: ['gomodTidy'],
+        upgrades: partial<BranchUpgradeConfig>([
+          {
+            manager: 'npm',
+            packageFile: 'package.json',
+            depName: 'lodash',
+          },
+          {
+            manager: 'gomod',
+            packageFile: 'go.mod',
+            depName: 'github.com/pkg/errors',
+          },
+        ]),
+      });
+
+      expect(executePostUpdateOptions.default).toHaveBeenCalledWith(
+        expect.objectContaining({
+          manager: 'npm',
+          postUpdateOptions: ['gomodTidy'],
+          updatedPackageFiles: [packageJson, goMod],
+        }),
+      );
+      expect(commit.commitFilesToBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedArtifacts: [goSum] }),
+      );
+    });
+
     it('Dependency Dashboard All Pending approval', async () => {
       vi.spyOn(getUpdated, 'getUpdatedPackageFiles').mockResolvedValueOnce(
         partial<PackageFilesResult>({

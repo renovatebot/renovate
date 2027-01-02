@@ -35,7 +35,6 @@ import {
   resolveToolConstraint,
 } from '../util.ts';
 import { getExtraDepsNotice } from './artifacts-extra.ts';
-import { getGoModulesInTidyOrder } from './package-tree.ts';
 
 const { major, valid } = semver;
 const gitExec = withGitEnvironment(['go']);
@@ -279,9 +278,10 @@ export async function updateArtifacts({
     execCommands.push(`${cmd} ${args}`);
 
     // Update import paths on major updates
+    const isGoMajorUpdate = config.updateType === 'major';
     const isImportPathUpdateRequired =
       config.postUpdateOptions?.includes('gomodUpdateImportPaths') &&
-      config.updateType === 'major';
+      isGoMajorUpdate;
 
     if (isImportPathUpdateRequired) {
       const updateImportCmds = await getUpdateImportPathCmds(
@@ -295,41 +295,23 @@ export async function updateArtifacts({
       }
     }
 
+    // When post-update tidy will run for this module, vendoring is deferred
+    // until after tidy completes in executeGoModTidy() so vendor/ stays in
+    // sync without executing vendor commands twice.
     const mustSkipGoModTidy =
-      !config.postUpdateOptions?.includes('gomodUpdateImportPaths') &&
-      config.updateType === 'major';
-    if (mustSkipGoModTidy) {
-      logger.debug('go mod tidy command skipped');
-    }
-
-    let tidyOpts = '';
-    if (config.postUpdateOptions?.includes('gomodTidy1.17')) {
-      tidyOpts += ' -compat=1.17';
-    }
-    if (config.postUpdateOptions?.includes('gomodTidyE')) {
-      tidyOpts += ' -e';
-    }
-
-    // dependent modules can only be tidied once the updated module is settled
-    const isGoModTidyAllRequired =
-      config.postUpdateOptions?.includes('gomodTidyAll') === true;
-    const isMajorImportPathUpdate =
-      config.updateType === 'major' && isImportPathUpdateRequired;
+      isGoMajorUpdate &&
+      !config.postUpdateOptions?.includes('gomodUpdateImportPaths');
     const isTidyEnabled =
       config.postUpdateOptions?.includes('gomodTidy') === true ||
       config.postUpdateOptions?.includes('gomodTidy1.17') === true ||
       config.postUpdateOptions?.includes('gomodTidyE') === true ||
-      isGoModTidyAllRequired ||
-      isMajorImportPathUpdate;
-    const isGoModTidyRequired = !mustSkipGoModTidy && isTidyEnabled;
-    if (isGoModTidyRequired) {
-      args = `mod tidy${modFileFlag}${tidyOpts}`;
-      logger.debug('go mod tidy command included');
-      execCommands.push(`${cmd} ${args}`);
-    }
+      config.postUpdateOptions?.includes('gomodTidyAll') === true ||
+      isImportPathUpdateRequired === true;
+    const isTidyDeferred = !mustSkipGoModTidy && isTidyEnabled;
+    const shouldRunVendor = useVendor && !isTidyDeferred;
 
     let goWorkSumFileName = upath.join(goModDir, 'go.work.sum');
-    if (useVendor) {
+    if (shouldRunVendor) {
       // If we find a go.work, then use go workspace vendoring.
       const goWorkFile = await findLocalSiblingOrParent(
         goModFileName,
@@ -354,33 +336,6 @@ export async function updateArtifacts({
         logger.debug('using go mod vendor');
         execCommands.push(`${cmd} ${args}`);
       }
-
-      if (isGoModTidyRequired) {
-        args = `mod tidy${modFileFlag}${tidyOpts}`;
-        logger.debug('go mod tidy command included');
-        execCommands.push(`${cmd} ${args}`);
-      }
-    }
-
-    // We tidy one more time as a solution for #6795
-    if (isGoModTidyRequired) {
-      args = `mod tidy${modFileFlag}${tidyOpts}`;
-      logger.debug('go mod tidy command included');
-      execCommands.push(`${cmd} ${args}`);
-    }
-
-    let dependentModules: string[] = [];
-    if (isGoModTidyAllRequired) {
-      try {
-        dependentModules = await getGoModulesInTidyOrder(goModFileName);
-        for (const dependent of dependentModules) {
-          const dir = upath.relative(goModDir, upath.dirname(dependent));
-          execCommands.push(`${cmd} -C ${quote(dir)} mod tidy${tidyOpts}`);
-        }
-        logger.debug({ dependentModules }, 'go mod tidy commands included');
-      } catch (err) {
-        logger.warn({ err }, 'Failed to find dependent Go modules');
-      }
     }
 
     if (useGoGenerate) {
@@ -397,16 +352,11 @@ export async function updateArtifacts({
     await gitExec(execCommands, execOptions);
 
     const status = await getRepoStatus();
-    const dependentFiles = dependentModules.flatMap((f) => [
-      f,
-      f.replace(regEx(/\.mod$/), '.sum'),
-    ]);
 
     if (
       !status.modified.includes(sumFileName) &&
       !status.modified.includes(goModFileName) &&
-      !status.modified.includes(goWorkSumFileName) &&
-      !dependentFiles.some((f) => status.modified.includes(f))
+      !status.modified.includes(goWorkSumFileName)
     ) {
       return null;
     }
@@ -424,13 +374,6 @@ export async function updateArtifacts({
       );
     }
 
-    for (const f of dependentFiles) {
-      if (status.modified.includes(f)) {
-        logger.trace(`Returning updated ${f}`);
-        res.push(fileAddition(f, await readLocalFile(f)));
-      }
-    }
-
     // Include all the .go file import changes
     if (isImportPathUpdateRequired) {
       logger.debug('Returning updated go source files for import path changes');
@@ -443,7 +386,7 @@ export async function updateArtifacts({
 
     const alreadyAdded = new Set<string>();
     const alreadyDeleted = new Set<string>();
-    if (useVendor) {
+    if (shouldRunVendor) {
       const vendorChanges = await collectFileChanges(status, {
         filter: (f) => !!vendorDir && f.startsWith(vendorDir),
       });

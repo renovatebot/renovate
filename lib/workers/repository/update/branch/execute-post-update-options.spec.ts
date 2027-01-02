@@ -1,7 +1,7 @@
 import { fs, partial } from '~test/util.ts';
 import * as _tidy from '../../../../modules/manager/gomod/post-update/tidy.ts';
 import type { FileChange } from '../../../../util/git/types.ts';
-import type { BranchConfig } from '../../../types.ts';
+import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
 import executePostUpdateOptions from './execute-post-update-options.ts';
 
 vi.mock('../../../../modules/manager/gomod/post-update/tidy.ts');
@@ -49,11 +49,62 @@ describe('workers/repository/update/branch/execute-post-update-options', () => {
     expect(tidy.executeGoModTidy).not.toHaveBeenCalled();
   });
 
-  it('returns null for a non-Go manager', async () => {
+  it('executes Go tidy when config.manager is another manager but the branch has a Go module upgrade', async () => {
+    const goMod: FileChange = {
+      type: 'addition',
+      path: 'go.mod',
+      contents: 'module example.com/test',
+    };
+    const tidiedSum: FileChange = {
+      type: 'addition',
+      path: 'go.sum',
+      contents: 'tidied sum',
+    };
+
+    fs.localPathIsFile.mockResolvedValue(true);
+    tidy.executeGoModTidy.mockResolvedValueOnce({
+      updatedArtifacts: [tidiedSum],
+      artifactErrors: [],
+    });
+
+    const result = await executePostUpdateOptions(
+      baseConfig({
+        manager: 'npm',
+        upgrades: [
+          partial<BranchUpgradeConfig>({
+            manager: 'npm',
+            packageFile: 'package.json',
+          }),
+          partial<BranchUpgradeConfig>({
+            manager: 'gomod',
+            packageFile: 'go.mod',
+          }),
+        ],
+        updatedPackageFiles: [
+          { type: 'addition', path: 'package.json', contents: '{}' },
+          goMod,
+        ],
+      }),
+    );
+
+    expect(tidy.executeGoModTidy).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({
+      updatedArtifacts: [tidiedSum],
+      artifactErrors: [],
+    });
+  });
+
+  it('returns null for a non-Go branch without applicable Go module changes', async () => {
     await expect(
       executePostUpdateOptions(
         baseConfig({
           manager: 'npm',
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              manager: 'npm',
+              packageFile: 'package.json',
+            }),
+          ],
           updatedPackageFiles: [
             { type: 'addition', path: 'package.json', contents: '{}' },
           ],
@@ -62,6 +113,52 @@ describe('workers/repository/update/branch/execute-post-update-options', () => {
     ).resolves.toBeNull();
 
     expect(tidy.executeGoModTidy).not.toHaveBeenCalled();
+  });
+
+  it('does not trigger Go tidy when an unrelated manager modifies a .go source file', async () => {
+    await expect(
+      executePostUpdateOptions(
+        baseConfig({
+          manager: 'custom.regex',
+          upgrades: [
+            partial<BranchUpgradeConfig>({
+              manager: 'custom.regex',
+              packageFile: 'cmd/main.go',
+            }),
+          ],
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'cmd/main.go',
+              contents: 'package main',
+            },
+          ],
+        }),
+      ),
+    ).resolves.toBeNull();
+
+    expect(tidy.executeGoModTidy).not.toHaveBeenCalled();
+  });
+
+  it('returns null when Go tidy produces no updated artifacts or errors', async () => {
+    const packageFile: FileChange = {
+      type: 'addition',
+      path: 'go.mod',
+      contents: 'module example.com/test',
+    };
+    fs.localPathIsFile.mockResolvedValue(true);
+    tidy.executeGoModTidy.mockResolvedValueOnce({
+      updatedArtifacts: [],
+      artifactErrors: [],
+    });
+
+    await expect(
+      executePostUpdateOptions(
+        baseConfig({ updatedPackageFiles: [packageFile] }),
+      ),
+    ).resolves.toBeNull();
+
+    expect(tidy.executeGoModTidy).toHaveBeenCalledTimes(1);
   });
 
   it('writes updated files before running Go tidy and merges the result', async () => {
