@@ -5,6 +5,7 @@ import { logger } from '../../../logger/index.ts';
 import { localPathExists } from '../../../util/fs/index.ts';
 import { coerceObject } from '../../../util/object.ts';
 import { regEx } from '../../../util/regex.ts';
+import { DotnetVersionDatasource } from '../../datasource/dotnet-version/index.ts';
 import { NugetDatasource } from '../../datasource/nuget/index.ts';
 import * as semver from '../../versioning/semver/index.ts';
 import { getDep } from '../dockerfile/extract.ts';
@@ -37,9 +38,55 @@ const elemNames = new Set([
   'GlobalPackageReference',
 ]);
 
-function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
+const propertyGroupContainers = new Set([
+  'Choose',
+  'When',
+  'Otherwise',
+  'Target',
+]);
+
+function extractRuntimeVersions(
+  element: XmlElement,
+  deps: PackageDependency[],
+  packageVersions: ReadonlySet<XmlElement>,
+): void {
+  for (const child of element.children.filter(isXmlElement)) {
+    if (child.name === 'PropertyGroup') {
+      for (const property of child.children.filter(isXmlElement)) {
+        if (
+          property.name.toLowerCase() !== 'runtimeframeworkversion' ||
+          packageVersions.has(property)
+        ) {
+          continue;
+        }
+        // The runtime host reads this value verbatim, including whitespace.
+        const currentValue = property.val;
+        if (
+          currentValue === currentValue.trim() &&
+          !currentValue.startsWith('v') &&
+          semver.isVersion(currentValue)
+        ) {
+          deps.push({
+            datasource: DotnetVersionDatasource.id,
+            depName: 'dotnet-runtime',
+            depType: 'dotnet-runtime',
+            versioning: semver.id,
+            currentValue,
+          });
+        }
+      }
+    } else if (propertyGroupContainers.has(child.name)) {
+      extractRuntimeVersions(child, deps, packageVersions);
+    }
+  }
+}
+
+function extractDepsFromXml(
+  xmlNode: XmlDocument,
+  packageVersions: Set<XmlElement>,
+): NugetPackageDependency[] {
   const results: NugetPackageDependency[] = [];
-  const vars = new Map<string, string>();
+  const vars = new Map<string, XmlElement>();
   const todo: XmlElement[] = [xmlNode];
   while (todo.length) {
     const child = todo.pop()!;
@@ -82,9 +129,10 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
         ?.trim()
         ?.replace(regEx(/^\$\((?<key>\w+)\)$/), (match, key) => {
           sharedVariableName = key;
-          const val = vars.get(key);
-          if (val) {
-            return val;
+          const property = vars.get(key);
+          if (property?.val) {
+            packageVersions.add(property);
+            return property.val;
           }
           return match;
         });
@@ -142,9 +190,9 @@ function extractDepsFromXml(xmlNode: XmlDocument): NugetPackageDependency[] {
         if (propertyGroup) {
           for (const propChild of propertyGroup.children) {
             if (isXmlElement(propChild)) {
-              const { name, val } = propChild;
+              const { name } = propChild;
               if (!['Version', 'TargetFramework'].includes(name)) {
-                vars.set(name, val);
+                vars.set(name, propChild);
               }
             }
           }
@@ -228,9 +276,14 @@ export async function extractPackageFile(
   let packageFileVersion: string | undefined;
   try {
     const parsedXml = new XmlDocument(content);
-    deps = extractDepsFromXml(parsedXml).map((dep) =>
+    // A package and the runtime must not both update the same property.
+    const packageVersions = new Set<XmlElement>();
+    deps = extractDepsFromXml(parsedXml, packageVersions).map((dep) =>
       applyRegistries(dep, registries),
     );
+    if (parsedXml.name === 'Project') {
+      extractRuntimeVersions(parsedXml, deps, packageVersions);
+    }
     packageFileVersion = findVersion(parsedXml)?.val;
   } catch (err) {
     logger.debug({ err, packageFile }, `Failed to parse XML`);
