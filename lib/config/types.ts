@@ -141,6 +141,7 @@ export interface RenovateSharedConfig {
   prBodyHeadingDefinitions?: Record<string, string>;
   prBodyNotes?: string[];
   prCreation?: 'immediate' | 'not-pending' | 'status-success' | 'approval';
+  prCreationComment?: string;
   prFooter?: string;
   prHeader?: string;
   prPriority?: number;

@@ -637,6 +637,17 @@ export async function ensurePr(
         });
       }
     }
+    if (pr && config.prCreationComment) {
+      if (GlobalConfig.get('dryRun')) {
+        logger.info(`DRY-RUN: Would add creation comment to PR #${pr.number}`);
+      } else {
+        await ensureComment({
+          number: pr.number,
+          topic: null,
+          content: config.prCreationComment,
+        });
+      }
+    }
     // Skip assign and review if automerging PR
     if (pr) {
       let skipParticipants = false;
