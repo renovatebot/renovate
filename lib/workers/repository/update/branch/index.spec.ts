@@ -1067,6 +1067,318 @@ describe('workers/repository/update/branch/index', () => {
       );
     });
 
+    describe('lock file maintenance autoclose', () => {
+      beforeEach(() => {
+        config.updateType = 'lockFileMaintenance';
+        config.branchName = 'renovate/lock-file-maintenance';
+        config.pruneStaleBranches = true;
+        scm.branchExists.mockResolvedValue(true);
+        scm.isBranchModified.mockResolvedValue(false);
+        reuse.shouldReuseExistingBranch.mockImplementation((c) =>
+          Promise.resolve({ ...c, reuseExistingBranch: false }),
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValue({
+          ...updatedPackageFiles,
+          reuseExistingBranch: false,
+        });
+        npmPostExtract.getAdditionalFiles.mockResolvedValue({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+        commit.commitFilesToBranch.mockResolvedValue(null);
+      });
+
+      it('autocloses open PR and deletes branch when regeneration has nothing to commit', async () => {
+        const pr = partial<Pr>({
+          number: 42,
+          title: 'chore(deps): lock file maintenance',
+          state: 'open',
+        });
+        platform.getBranchPr.mockResolvedValueOnce(pr);
+        platform.getPr.mockResolvedValueOnce(pr);
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: false,
+          prNo: undefined,
+          result: 'no-work',
+        });
+
+        expect(platform.getPr).toHaveBeenCalledWith(42, true);
+        expect(platform.updatePr).toHaveBeenCalledWith({
+          number: 42,
+          prTitle: 'chore(deps): lock file maintenance - autoclosed',
+          state: 'closed',
+        });
+        expect(scm.deleteBranch).toHaveBeenCalledWith(
+          'renovate/lock-file-maintenance',
+        );
+        expect(prWorker.ensurePr).not.toHaveBeenCalled();
+      });
+
+      it('skips autoclosing when PR refresh fails', async () => {
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+        platform.getPr.mockResolvedValueOnce(null);
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: true,
+          prNo: 42,
+          result: 'no-work',
+        });
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+      });
+
+      it('does not duplicate - autoclosed suffix when PR title already has it', async () => {
+        const pr = partial<Pr>({
+          number: 42,
+          title: 'chore(deps): lock file maintenance - autoclosed',
+          state: 'open',
+        });
+        platform.getBranchPr.mockResolvedValueOnce(pr);
+        platform.getPr.mockResolvedValueOnce(pr);
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: false,
+          prNo: undefined,
+          result: 'no-work',
+        });
+
+        expect(platform.updatePr).toHaveBeenCalledWith({
+          number: 42,
+          prTitle: 'chore(deps): lock file maintenance - autoclosed',
+          state: 'closed',
+        });
+      });
+
+      it('deletes stale branch without a PR when regeneration has nothing to commit', async () => {
+        platform.getBranchPr.mockResolvedValueOnce(null);
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: false,
+          prNo: undefined,
+          result: 'no-work',
+        });
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).toHaveBeenCalledWith(
+          'renovate/lock-file-maintenance',
+        );
+        expect(prWorker.ensurePr).not.toHaveBeenCalled();
+      });
+
+      it('logs dry-run without closing PR when dryRun is enabled', async () => {
+        GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: true,
+          prNo: 42,
+          result: 'no-work',
+        });
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledWith(
+          { prNo: 42, prTitle: 'chore(deps): lock file maintenance' },
+          'DRY-RUN: Would autoclose PR',
+        );
+      });
+
+      it('logs dry-run without deleting orphan branch when dryRun is enabled', async () => {
+        GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+        platform.getBranchPr.mockResolvedValueOnce(null);
+
+        await expect(branchWorker.processBranch(config)).resolves.toEqual({
+          branchExists: true,
+          prNo: undefined,
+          result: 'no-work',
+        });
+
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(logger.info).toHaveBeenCalledWith(
+          'DRY-RUN: Would delete orphan branch renovate/lock-file-maintenance',
+        );
+      });
+
+      it('does not autoclose in dry-run when there are updated artifacts to commit', async () => {
+        GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          reuseExistingBranch: false,
+          updatedArtifacts: [
+            { type: 'addition', path: 'pnpm-lock.yaml', contents: 'updated' },
+          ],
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose in dry-run when there are updated package files to commit', async () => {
+        GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          reuseExistingBranch: false,
+          updatedPackageFiles: [
+            { type: 'addition', path: 'package.json', contents: '{}' },
+          ],
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose when existing branch is reused', async () => {
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+        reuse.shouldReuseExistingBranch.mockImplementationOnce((c) =>
+          Promise.resolve({ ...c, reuseExistingBranch: true }),
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          reuseExistingBranch: true,
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose when artifact errors occurred', async () => {
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
+          ...updatedPackageFiles,
+          reuseExistingBranch: false,
+          artifactErrors: [
+            partial<ArtifactError>({
+              fileName: 'pnpm-lock.yaml',
+              stderr: 'ERR_PNPM_LOCKFILE_ERROR',
+            }),
+          ],
+        });
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose when skipArtifactsUpdate is true', async () => {
+        config.skipArtifactsUpdate = true;
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose when branch is modified', async () => {
+        scm.isBranchModified.mockResolvedValueOnce(true);
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'rebase! chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose when pruneStaleBranches is false', async () => {
+        config.pruneStaleBranches = false;
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): lock file maintenance',
+            state: 'open',
+          }),
+        );
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+
+      it('does not autoclose non-lockFileMaintenance branches', async () => {
+        config.updateType = 'minor';
+        platform.getBranchPr.mockResolvedValueOnce(
+          partial<Pr>({
+            number: 42,
+            title: 'chore(deps): update dependency foo',
+            state: 'open',
+          }),
+        );
+
+        await branchWorker.processBranch(config);
+
+        expect(platform.updatePr).not.toHaveBeenCalled();
+        expect(scm.deleteBranch).not.toHaveBeenCalled();
+        expect(prWorker.ensurePr).toHaveBeenCalled();
+      });
+    });
+
     it('returns if pending checks', async () => {
       getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce({
         ...updatedPackageFiles,
