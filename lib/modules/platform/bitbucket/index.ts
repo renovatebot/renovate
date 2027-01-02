@@ -354,7 +354,7 @@ export async function findPr({
     // PR might have been created by anyone, so don't use the cached Renovate PR list
     const prs = (
       await bitbucketHttp.getJsonUnchecked<PagedResult<PrResponse>>(
-        `/2.0/repositories/${config.repository}/pullrequests?q=source.branch.name="${branchName}"&state=open`,
+        `/2.0/repositories/${config.repository}/pullrequests?q=source.branch.name="${branchName}"&state=open&fields=${utils.prListFieldsFilter}`,
         { cacheProvider: memCacheProvider },
       )
     ).body.values;
@@ -409,7 +409,7 @@ export async function findPr({
 export async function getPr(prNo: number): Promise<Pr | null> {
   const pr = (
     await bitbucketHttp.getJsonUnchecked<PrResponse>(
-      `/2.0/repositories/${config.repository}/pullrequests/${prNo}`,
+      `/2.0/repositories/${config.repository}/pullrequests/${prNo}?fields=${utils.prFieldsFilter}`,
       { cacheProvider: aggressiveRepoCacheProvider },
     )
   ).body;
@@ -445,7 +445,7 @@ async function getBranchCommit(
       await bitbucketHttp.getJsonUnchecked<BranchResponse>(
         `/2.0/repositories/${config.repository}/refs/branches/${escapeHash(
           branchName,
-        )}`,
+        )}?fields=${utils.branchFieldsFilter}`,
         { cacheProvider: aggressiveRepoCacheProvider },
       )
     ).body;
@@ -480,7 +480,7 @@ async function getStatus(
   }
   return (
     await bitbucketHttp.getJsonUnchecked<PagedResult<BitbucketStatus>>(
-      `/2.0/repositories/${config.repository}/commit/${sha!}/statuses`,
+      `/2.0/repositories/${config.repository}/commit/${sha!}/statuses?fields=${utils.statusesFieldsFilter}`,
       opts,
     )
   ).body.values;
@@ -912,7 +912,7 @@ export async function createPr({
   if (platformPrOptions?.bbUseDefaultReviewers) {
     const reviewersResponse = (
       await bitbucketHttp.getJsonUnchecked<PagedResult<EffectiveReviewer>>(
-        `/2.0/repositories/${config.repository}/effective-default-reviewers`,
+        `/2.0/repositories/${config.repository}/effective-default-reviewers?fields=${utils.effectiveReviewersFieldsFilter}`,
         {
           paginate: true,
           cacheProvider: aggressiveRepoCacheProvider,
@@ -1002,7 +1002,7 @@ async function autoResolvePrTasks(pr: Pr): Promise<void> {
   try {
     const unResolvedTasks = (
       await bitbucketHttp.getJson(
-        `/2.0/repositories/${config.repository}/pullrequests/${pr.number}/tasks`,
+        `/2.0/repositories/${config.repository}/pullrequests/${pr.number}/tasks?fields=${utils.tasksFieldsFilter}`,
         { paginate: true, pagelen: 100 },
         UnresolvedPrTasks,
       )
@@ -1052,7 +1052,7 @@ export async function updatePr({
   // Updating a PR in Bitbucket will clear the reviewers if reviewers is not present
   const pr = (
     await bitbucketHttp.getJsonUnchecked<PrResponse>(
-      `/2.0/repositories/${config.repository}/pullrequests/${prNo}`,
+      `/2.0/repositories/${config.repository}/pullrequests/${prNo}?fields=${utils.prFieldsFilter}`,
     )
   ).body;
 
