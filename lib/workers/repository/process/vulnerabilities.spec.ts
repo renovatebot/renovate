@@ -938,6 +938,99 @@ describe('workers/repository/process/vulnerabilities', () => {
       config.packageRules = [];
     });
 
+    it.each([
+      [null, ['CRITICAL', 'HIGH', 'LOW', 'MODERATE', 'UNKNOWN']],
+      [[], []],
+      [['medium'], ['MODERATE']],
+      [
+        ['high', 'critical'],
+        ['CRITICAL', 'HIGH'],
+      ],
+      [
+        ['high', 'critical', 'unknown'],
+        ['CRITICAL', 'HIGH', 'UNKNOWN'],
+      ],
+    ] as const)(
+      'creates OSV rules for allowed severities %j',
+      async (severities, expected) => {
+        config.osvVulnerabilitySeverities = severities && [...severities];
+        const packageFiles: Record<string, PackageFile[]> = {
+          npm: [
+            {
+              deps: [
+                {
+                  depName: 'lodash',
+                  packageName: 'lodash',
+                  currentValue: '4.17.10',
+                  datasource: 'npm',
+                },
+              ],
+              packageFile: 'package.json',
+            },
+          ],
+        };
+        getVulnerabilitiesMock.mockResolvedValueOnce([
+          lodashVulnerability,
+          ...['moderate', 'critical'].map((severity) => ({
+            ...lodashVulnerability,
+            id: `GHSA-${severity}`,
+            database_specific: { severity },
+          })),
+          {
+            ...lodashVulnerability,
+            id: 'GHSA-high',
+            severity: [
+              {
+                type: 'CVSS_V4',
+                score:
+                  'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H',
+              },
+            ],
+            affected: [
+              {
+                ...lodashVulnerability.affected![0],
+                severity: [
+                  {
+                    type: 'CVSS_V3',
+                    score: 'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            ...lodashVulnerability,
+            id: 'GHSA-low',
+            affected: [
+              {
+                ...lodashVulnerability.affected![0],
+                severity: [
+                  {
+                    type: 'CVSS_V3',
+                    score: 'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H',
+                  },
+                  {
+                    type: 'CVSS_V4',
+                    score:
+                      'CVSS:4.0/AV:L/AC:H/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N',
+                  },
+                ],
+              },
+            ],
+          },
+        ]);
+
+        await vulnerabilities.appendVulnerabilityPackageRules(
+          config,
+          packageFiles,
+        );
+
+        expect(
+          config.packageRules?.map((rule) => rule.vulnerabilitySeverity).sort(),
+        ).toEqual(expected);
+      },
+    );
+
     it('unsupported datasource', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         dockerfile: [
