@@ -32,6 +32,7 @@ import { id as pep440VersioningId } from '../../../../modules/versioning/pep440/
 import { id as poetryVersioningId } from '../../../../modules/versioning/poetry/index.ts';
 import { id as rezVersioningId } from '../../../../modules/versioning/rez/index.ts';
 import { id as semverVersioningId } from '../../../../modules/versioning/semver/index.ts';
+import { id as semverCoercedVersioningId } from '../../../../modules/versioning/semver-coerced/index.ts';
 import type { HostRule } from '../../../../types/index.ts';
 import * as memCache from '../../../../util/cache/memory/index.ts';
 import * as McApi from '../../../../util/merge-confidence/index.ts';
@@ -2990,6 +2991,101 @@ describe('workers/repository/process/lookup/index', () => {
           hasAttestation: undefined,
         },
       ]);
+    });
+
+    it('keeps a bare current value bare when the locked version is bare', async () => {
+      config.currentValue = '2.7.1';
+      config.lockedVersion = '2.7.1';
+      config.manager = 'mise';
+      config.rangeStrategy = 'update-lockfile';
+      config.packageName = 'jdx/jactionlint';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverCoercedVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v2.7.1' }, { version: 'v2.7.2' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toEqual([
+        {
+          bucket: 'non-major',
+          isBreaking: false,
+          newMajor: 2,
+          newMinor: 7,
+          newPatch: 2,
+          newValue: '2.7.2',
+          newVersion: 'v2.7.2',
+          updateType: 'patch',
+          hasAttestation: undefined,
+        },
+      ]);
+    });
+
+    it('follows a tag style change with a lock file', async () => {
+      config.currentValue = 'v0.4.10';
+      config.lockedVersion = '0.4.10';
+      config.packageName = 'astral-sh/ruff';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverCoercedVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v0.4.10' }, { version: '0.5.0' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: '0.5.0',
+        newVersion: '0.5.0',
+      });
+    });
+
+    it('keeps a bare current value bare for semver with a lock file', async () => {
+      config.currentValue = '2.7.1';
+      config.lockedVersion = '2.7.1';
+      config.packageName = 'jdx/jactionlint';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v2.7.1' }, { version: 'v2.7.2' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: '2.7.2',
+        newVersion: 'v2.7.2',
+      });
+    });
+
+    it('falls back to the locked version when no release matches a pinned value', async () => {
+      config.currentValue = '9.9.9';
+      config.lockedVersion = '9.9.9';
+      config.rangeStrategy = 'pin';
+      config.packageName = 'jdx/jactionlint';
+      config.datasource = GithubReleasesDatasource.id;
+      config.versioning = semverCoercedVersioningId;
+      getGithubReleases.mockResolvedValueOnce({
+        releases: [{ version: 'v9.9.10' }],
+      });
+
+      const { updates } = await Result.wrap(
+        lookup.lookupUpdates(config),
+      ).unwrapOrThrow();
+
+      expect(updates).toHaveLength(1);
+      expect(updates[0]).toMatchObject({
+        newValue: 'v9.9.10',
+        newVersion: 'v9.9.10',
+      });
     });
 
     it('should allow unstable versions in same major for node', async () => {

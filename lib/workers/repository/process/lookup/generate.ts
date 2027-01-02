@@ -75,17 +75,21 @@ export async function generateUpdate(
   update.newMajor = versioningApi.getMajor(newVersion)!;
   update.newMinor = versioningApi.getMinor(newVersion)!;
   update.newPatch = versioningApi.getPatch(newVersion)!;
-  if (!update.updateType && !currentVersion) {
+  // `getNewValue` receives the release-resolved version for pinned values to
+  // preserve the published prefix style, while update classification describes
+  // the upgrade from the locked version when one exists.
+  const updateFromVersion = config.lockedVersion ?? currentVersion;
+  if (!update.updateType && !updateFromVersion) {
     logger.debug({ update }, 'Update has no currentVersion');
     update.newValue = currentValue!;
     return update;
   }
   update.updateType =
     update.updateType ??
-    classifyRelease(versioningApi, currentVersion, newVersion);
+    classifyRelease(versioningApi, updateFromVersion, newVersion);
   if (versioningApi.isBreaking) {
     // This versioning scheme has breaking awareness
-    update.isBreaking = versioningApi.isBreaking(currentVersion, newVersion);
+    update.isBreaking = versioningApi.isBreaking(updateFromVersion, newVersion);
   } else {
     // This versioning scheme does not have breaking awareness - assume only major updates are breaking
     // Updates from, or to, unstable releases should be treated as breaking too.
@@ -97,7 +101,7 @@ export async function generateUpdate(
     update.mergeConfidenceLevel = await getMergeConfidenceLevel(
       datasource,
       packageName,
-      currentVersion,
+      updateFromVersion,
       newVersion,
       update.updateType,
     );

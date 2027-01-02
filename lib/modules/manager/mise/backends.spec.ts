@@ -417,6 +417,14 @@ describe('modules/manager/mise/backends', () => {
       });
     });
 
+    it('should not set extractVersion if the version has a leading upper case V', () => {
+      expect(createUbiToolConfig('cli/cli', 'V2.64.0', {})).toStrictEqual({
+        packageName: 'cli/cli',
+        datasource: 'github-releases',
+        currentValue: 'V2.64.0',
+      });
+    });
+
     it('should ignore options unless tag_regex is provided', () => {
       expect(
         // oxlint-disable-next-line renovate/prefer-partial-in-specs -- deliberately passes an unrecognized option to verify it is ignored

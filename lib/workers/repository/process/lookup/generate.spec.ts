@@ -85,6 +85,51 @@ describe('workers/repository/process/lookup/generate', () => {
       expect(res.newValue).toBe('^1.0.0');
     });
 
+    it('passes the resolved current version to getNewValue', async () => {
+      const coercedVersioning = allVersioning.get('semver-coerced');
+      const lockedConfig: LookupUpdateConfig = {
+        ...config,
+        currentValue: '2.7.1',
+        lockedVersion: '2.7.1',
+        versioning: 'semver-coerced',
+      };
+
+      const res = await generateUpdate(
+        lockedConfig,
+        '2.7.1',
+        coercedVersioning,
+        'replace',
+        'v2.7.1',
+        'non-major',
+        { version: 'v2.7.2' },
+        new Set(['v2.7.1', 'v2.7.2']),
+      );
+
+      expect(res.newValue).toBe('2.7.2');
+      expect(res.updateType).toBe('patch');
+    });
+
+    it('classifies the update from the locked version when present', async () => {
+      const lockedConfig: LookupUpdateConfig = {
+        ...config,
+        currentValue: '^1.1.0',
+        lockedVersion: '1.1.9',
+      };
+
+      const res = await generateUpdate(
+        lockedConfig,
+        '^1.1.0',
+        versioning,
+        'replace',
+        '1.2.0',
+        'non-major',
+        { version: '1.2.1' },
+        new Set(['1.1.9', '1.2.0', '1.2.1']),
+      );
+
+      expect(res.updateType).toBe('minor');
+    });
+
     it('returns early when there is no current version', async () => {
       const res = await generateUpdate(
         config,
