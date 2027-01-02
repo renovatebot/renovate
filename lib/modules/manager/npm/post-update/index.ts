@@ -6,6 +6,7 @@ import {
 } from '@sindresorhus/is';
 import deepmerge from 'deepmerge';
 import upath from 'upath';
+import { GlobalConfig } from '../../../../config/global.ts';
 import { logger } from '../../../../logger/index.ts';
 import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
 import { getEnv } from '../../../../util/env.ts';
@@ -38,6 +39,8 @@ import {
   YARN_GLOBAL_DIR,
 } from '../constants.ts';
 import { isTool } from '../dep-types.ts';
+import { PNPM_CATALOG_DEPENDENCY } from '../extract/common/catalogs.ts';
+import { getPnpmWorkspacePackagePaths } from '../extract/pnpm.ts';
 import { getZeroInstallPaths } from '../extract/yarn.ts';
 import type { NpmManagerData } from '../types.ts';
 import {
@@ -448,6 +451,51 @@ export async function updateYarnBinary(
   return existingYarnrcYmlContent && yarnrcYml;
 }
 
+// A catalog update can regenerate a workspace member's own lockfile in the
+// same pnpm install. Only collect lockfiles from members using these entries.
+async function getPnpmCatalogMemberLocks(
+  rootLock: string,
+  upgrades: Upgrade[],
+  packageFiles: NonNullable<AdditionalPackageFiles['npm']>,
+): Promise<string[]> {
+  const entries = new Set(
+    upgrades
+      .filter((upgrade) =>
+        upgrade.depType?.startsWith(`${PNPM_CATALOG_DEPENDENCY}.`),
+      )
+      .map((upgrade) => `${upgrade.depType}:${upgrade.depName}`),
+  );
+  if (!entries.size) {
+    return [];
+  }
+  const candidates = new Map<string, string>();
+  for (const file of packageFiles) {
+    const lock = file.managerData?.pnpmLockFile;
+    if (!lock || lock === rootLock || !file.packageFile) {
+      continue;
+    }
+    const usesEntry = file.deps?.some((dep) => {
+      if (!dep.currentValue?.startsWith('catalog:')) {
+        return false;
+      }
+      const name = dep.currentValue.slice('catalog:'.length) || 'default';
+      return entries.has(`${PNPM_CATALOG_DEPENDENCY}.${name}:${dep.depName}`);
+    });
+    if (usesEntry) {
+      candidates.set(
+        upath.join(GlobalConfig.get('localDir'), file.packageFile),
+        lock,
+      );
+    }
+  }
+  if (!candidates.size) {
+    return [];
+  }
+  const workspaceFile = getSiblingFileName(rootLock, 'pnpm-workspace.yaml');
+  const members = await getPnpmWorkspacePackagePaths(workspaceFile);
+  return getDirs(members.map((path) => candidates.get(path)));
+}
+
 async function getAdditionalFilesInner(
   config: PostUpdateConfig<NpmManagerData>,
   packageFiles: AdditionalPackageFiles,
@@ -457,7 +505,8 @@ async function getAdditionalFilesInner(
   const artifactErrors: ArtifactError[] = [];
   const artifactNotices: ArtifactNotice[] = [];
   const updatedArtifacts: FileChange[] = [];
-  if (!packageFiles.npm?.length) {
+  const npmFiles = packageFiles.npm;
+  if (!npmFiles?.length) {
     return { artifactErrors, artifactNotices, updatedArtifacts };
   }
   if (config.skipArtifactsUpdate) {
@@ -687,6 +736,7 @@ async function getAdditionalFilesInner(
     }
   }
 
+  const pnpmLocks = new Map<string, string | null | undefined>();
   for (const pnpmLockFile of dirs.pnpmLockFileDirs) {
     const lockFileDir = upath.dirname(pnpmLockFile);
     await withNpmrcHostRules(
@@ -743,24 +793,34 @@ async function getAdditionalFilesInner(
               : stderr,
           });
         } else {
-          const existingContent = await getFile(
+          pnpmLocks.set(pnpmLockFile, res.lockFile);
+          const members = await getPnpmCatalogMemberLocks(
             pnpmLockFile,
-            config.reuseExistingBranch ? config.branchName : config.baseBranch,
+            upgrades,
+            npmFiles,
           );
-          if (res.lockFile === existingContent) {
-            logger.debug("pnpm-lock.yaml hasn't changed");
-          } else {
-            logger.debug('pnpm-lock.yaml needs updating');
-            updatedArtifacts.push({
-              type: 'addition',
-              path: pnpmLockFile,
-              // TODO: can be undefined? (#22198)
-              contents: res.lockFile!,
-            });
+          for (const path of members) {
+            const contents = await readLocalFile(path, 'utf8');
+            if (isString(contents)) {
+              pnpmLocks.set(path, contents);
+            }
           }
         }
       },
     );
+  }
+
+  const ref = config.reuseExistingBranch
+    ? config.branchName
+    : config.baseBranch;
+  for (const [path, contents] of pnpmLocks) {
+    if (contents === (await getFile(path, ref))) {
+      logger.debug(`${path} hasn't changed`);
+      continue;
+    }
+    logger.debug(`${path} needs updating`);
+    // TODO: can be undefined? (#22198)
+    updatedArtifacts.push({ type: 'addition', path, contents: contents! });
   }
 
   return { artifactErrors, artifactNotices, updatedArtifacts };

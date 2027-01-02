@@ -101,6 +101,23 @@ export async function findPnpmWorkspace(
   };
 }
 
+export async function getPnpmWorkspacePackagePaths(
+  workspaceYamlPath: string,
+): Promise<string[]> {
+  const filters = await extractPnpmFilters(workspaceYamlPath);
+  // TODO: types (#22198)
+  const localDir = GlobalConfig.get('localDir');
+  const packages = await findPackages(
+    upath.dirname(upath.join(localDir, workspaceYamlPath)),
+    {
+      patterns: filters,
+      // Match the ignores used in @pnpm/find-workspace-packages
+      ignore: ['**/node_modules/**', '**/bower_components/**'],
+    },
+  );
+  return packages.map((pkg) => upath.join(pkg.dir, 'package.json'));
+}
+
 export async function detectPnpmWorkspaces(
   packageFiles: Partial<PackageFile<NpmManagerData>>[],
 ): Promise<void> {
@@ -130,20 +147,8 @@ export async function detectPnpmWorkspaces(
 
     // check if package matches workspace filter
     if (!packagePathCache.has(workspaceYamlPath)) {
-      const filters = await extractPnpmFilters(workspaceYamlPath);
-      // TODO: types (#22198)
-      const localDir = GlobalConfig.get('localDir');
-      const packages = await findPackages(
-        upath.dirname(upath.join(localDir, workspaceYamlPath)),
-        {
-          patterns: filters,
-          // Match the ignores used in @pnpm/find-workspace-packages
-          ignore: ['**/node_modules/**', '**/bower_components/**'],
-        },
-      );
-      const packagePaths = packages.map((pkg) =>
-        upath.join(pkg.dir, 'package.json'),
-      );
+      const packagePaths =
+        await getPnpmWorkspacePackagePaths(workspaceYamlPath);
       packagePathCache.set(workspaceYamlPath, packagePaths);
     }
     const packagePaths = packagePathCache.get(workspaceYamlPath);
