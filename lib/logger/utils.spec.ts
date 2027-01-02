@@ -41,6 +41,7 @@ describe('logger/utils', () => {
       normal: 'value',
       token: '{{ secrets.MY_SECRET }}',
       password: '{{secrets.ANOTHER_SECRET}}',
+      username: '{{ secrets.USERNAME_SECRET }}',
       content: '{{ secrets.CONTENT_SECRET }}',
       npmToken: '{{ secrets.NPM_TOKEN }}',
       forkToken: 'some-token',
@@ -53,6 +54,7 @@ describe('logger/utils', () => {
       normal: 'value',
       token: '{{ secrets.MY_SECRET }}',
       password: '{{secrets.ANOTHER_SECRET}}',
+      username: '{{ secrets.USERNAME_SECRET }}',
       content: '[content]',
       npmToken: '{{ secrets.NPM_TOKEN }}',
       forkToken: '***********',
@@ -62,6 +64,16 @@ describe('logger/utils', () => {
       },
     };
     expect(sanitizeValue(input)).toEqual(expected);
+  });
+
+  it('redacts the username of a host rule', () => {
+    const input = {
+      hostRules: [{ matchHost: 'example.com', username: 'bob' }],
+    };
+
+    expect(sanitizeValue(input)).toEqual({
+      hostRules: [{ matchHost: 'example.com', username: '***********' }],
+    });
   });
 
   describe('prepareError', () => {
