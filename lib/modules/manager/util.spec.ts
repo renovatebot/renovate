@@ -386,6 +386,31 @@ describe('modules/manager/util', () => {
     ]);
   });
 
+  it.each`
+    timedOut     | stdout                      | stderr                      | metadata
+    ${true}      | ${'Resolving dependencies'} | ${'Command timed out'}      | ${{ timedOut: true }}
+    ${false}     | ${'Resolving dependencies'} | ${'Resolving dependencies'} | ${{}}
+    ${undefined} | ${undefined}                | ${'Command timed out'}      | ${{}}
+  `(
+    'preserves artifact timeout metadata and message when timedOut=$timedOut',
+    ({ timedOut, stdout, stderr, metadata }) => {
+      const err = Object.assign(new Error('Command timed out'), {
+        timedOut,
+        stdout,
+      });
+
+      expect(artifactErrorResult('foo.lock', err)).toEqual([
+        {
+          artifactError: {
+            fileName: 'foo.lock',
+            stderr,
+            ...metadata,
+          },
+        },
+      ]);
+    },
+  );
+
   describe('updateLockFile', () => {
     it('writes the package file, deletes the lock file and returns the update', async () => {
       fs.readLocalFile.mockResolvedValueOnce('new content');
