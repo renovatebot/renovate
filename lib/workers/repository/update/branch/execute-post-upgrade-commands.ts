@@ -20,10 +20,10 @@ import {
   outputCacheFile,
   privateCacheDir,
   readLocalFile,
-  statLocalFile,
   writeLocalFile,
 } from '../../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../../util/git/exec.ts';
+import { detectExecutable } from '../../../../util/git/file-changes.ts';
 import {
   getRepoStatus,
   isFileModeEnabled,
@@ -41,29 +41,7 @@ export interface PostUpgradeCommandsExecutionResult {
   artifactErrors: ArtifactError[];
 }
 
-const ownerExecutePermission = 0o100;
 const gitExec = withGitEnvironment();
-
-async function detectExecutable(
-  relativePath: string,
-  canReadFileMode: boolean,
-): Promise<true | undefined> {
-  if (!canReadFileMode) {
-    return undefined;
-  }
-
-  const fileStats = await statLocalFile(relativePath);
-  if (!fileStats?.isFile()) {
-    return undefined;
-  }
-
-  if ((fileStats.mode & ownerExecutePermission) === 0) {
-    return undefined;
-  }
-
-  // Git derives its executable flag from the owner's execute permission.
-  return true;
-}
 
 export async function postUpgradeCommandsExecutor(
   filteredUpgradeCommands: BranchUpgradeConfig[],

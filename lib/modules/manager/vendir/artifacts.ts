@@ -7,8 +7,11 @@ import {
   writeLocalFile,
 } from '../../../util/fs/index.ts';
 import { withGitEnvironment } from '../../../util/git/exec.ts';
-import { collectFileChanges } from '../../../util/git/file-changes.ts';
-import { getRepoStatus } from '../../../util/git/index.ts';
+import {
+  collectFileChanges,
+  detectExecutable,
+} from '../../../util/git/file-changes.ts';
+import { getRepoStatus, isFileModeEnabled } from '../../../util/git/index.ts';
 import type { UpdateArtifact, UpdateArtifactsResult } from '../types.ts';
 import {
   artifactErrorResult,
@@ -71,9 +74,13 @@ export async function updateArtifacts({
     logger.debug("Adding Sync'd files to git");
     const status = await getRepoStatus();
     if (status) {
-      fileChanges.push(
-        ...fileChangesToArtifactResults(await collectFileChanges(status)),
-      );
+      const canReadFileMode = await isFileModeEnabled();
+      const changes = await collectFileChanges(status, {
+        additionMetadata: async (f) => ({
+          isExecutable: await detectExecutable(f, canReadFileMode),
+        }),
+      });
+      fileChanges.push(...fileChangesToArtifactResults(changes));
     } else {
       logger.error('Failed to get git status');
     }
