@@ -1,7 +1,7 @@
 import { logger } from '../../../logger/index.ts';
 import type { Nullish } from '../../../types/index.ts';
 import { trimLeadingSlash } from '../../../util/url.ts';
-import type { JavaVendor, PackageConfig } from './types.ts';
+import type { JavaVendor, MiseJavaVendor, PackageConfig } from './types.ts';
 
 // Api page size limit 50
 export const pageSize = 50;
@@ -15,10 +15,10 @@ export function parsePackage(packageName: string): PackageConfig {
   const pathname = trimLeadingSlash(u.pathname);
   const vendor = getVendor(pathname);
   const useSystem = u.searchParams.get('system') === 'true';
-  const useGraalvmDefaults = vendor === 'oracle-graalvm' && !useSystem;
+  const useMiseJavaDefaults = isMiseJavaVendor(vendor) && !useSystem;
   let architecture: Nullish<string> = u.searchParams.get('architecture');
   let os: Nullish<string> = u.searchParams.get('os');
-  if (useGraalvmDefaults) {
+  if (useMiseJavaDefaults) {
     architecture ??= 'x86_64';
     os ??= 'linux';
   } else {
@@ -34,9 +34,17 @@ export function parsePackage(packageName: string): PackageConfig {
   };
 }
 
-function getVendor(name: string): JavaVendor {
+export function isMiseJavaVendor(vendor: JavaVendor): vendor is MiseJavaVendor {
+  return vendor !== 'adoptium';
+}
+
+/** `name` is a package name, with or without its query */
+export function getVendor(name: string): JavaVendor {
   if (name.includes('oracle-graalvm')) {
     return 'oracle-graalvm';
+  }
+  if (name.startsWith('temurin-')) {
+    return 'temurin';
   }
   return 'adoptium'; // Default for backwards compatibility
 }
@@ -60,12 +68,12 @@ function getSystemArchitecture(
     return null;
   }
 
-  return vendor === 'oracle-graalvm'
-    ? getGraalvmArchitecture()
+  return isMiseJavaVendor(vendor)
+    ? getMiseJavaArchitecture(vendor)
     : getAdoptiumArchitecture();
 }
 
-function getGraalvmArchitecture(): Nullish<string> {
+function getMiseJavaArchitecture(vendor: MiseJavaVendor): Nullish<string> {
   switch (process.arch) {
     case 'ia32':
       return 'i686';
@@ -77,8 +85,8 @@ function getGraalvmArchitecture(): Nullish<string> {
       return 'x86_64';
     default:
       logger.warn(
-        { arch: process.arch, vendor: 'oracle-graalvm' },
-        'Unknown system architecture for GraalVM, defaulting to null',
+        { arch: process.arch, vendor },
+        'Unknown system architecture for mise-java, defaulting to null',
       );
       return null;
   }
@@ -110,10 +118,10 @@ function getSystemOs(useSystem: boolean, vendor: JavaVendor): Nullish<string> {
     return null;
   }
 
-  return vendor === 'oracle-graalvm' ? getGraalvmOs() : getAdoptiumOs();
+  return isMiseJavaVendor(vendor) ? getMiseJavaOs(vendor) : getAdoptiumOs();
 }
 
-function getGraalvmOs(): Nullish<string> {
+function getMiseJavaOs(vendor: MiseJavaVendor): Nullish<string> {
   switch (process.platform) {
     case 'darwin':
       return 'macosx';
@@ -123,8 +131,8 @@ function getGraalvmOs(): Nullish<string> {
       return 'linux';
     default:
       logger.warn(
-        { os: process.platform, vendor: 'oracle-graalvm' },
-        'Unknown system OS for GraalVM, defaulting to null',
+        { os: process.platform, vendor },
+        'Unknown system OS for mise-java, defaulting to null',
       );
       return null;
   }

@@ -3,8 +3,13 @@ import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 import { adoptiumRegistryUrl, getAdoptiumReleases } from './adoptium.ts';
-import { datasource, parsePackage } from './common.ts';
-import { getGraalvmReleases, graalvmRegistryUrl } from './graalvm.ts';
+import {
+  datasource,
+  getVendor,
+  isMiseJavaVendor,
+  parsePackage,
+} from './common.ts';
+import { getMiseJavaReleases, miseJavaRegistryUrl } from './mise-java.ts';
 
 export class JavaVersionDatasource extends Datasource {
   static readonly id = datasource;
@@ -14,13 +19,13 @@ export class JavaVersionDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(packageName: string): string[] {
-    return packageName.includes('oracle-graalvm')
-      ? [graalvmRegistryUrl]
+    return isMiseJavaVendor(getVendor(packageName))
+      ? [miseJavaRegistryUrl]
       : [adoptiumRegistryUrl];
   }
 
   override supportsCustomRegistry(packageName: string): boolean {
-    return packageName.includes('oracle-graalvm');
+    return isMiseJavaVendor(getVendor(packageName));
   }
 
   private async fetchReleases({
@@ -34,11 +39,11 @@ export class JavaVersionDatasource extends Datasource {
     );
 
     try {
-      if (pkgConfig.vendor === 'oracle-graalvm') {
-        const effectiveRegistryUrl = registryUrl ?? graalvmRegistryUrl;
-        return await getGraalvmReleases(
+      if (isMiseJavaVendor(pkgConfig.vendor)) {
+        const effectiveRegistryUrl = registryUrl ?? miseJavaRegistryUrl;
+        return await getMiseJavaReleases(
           this.http,
-          pkgConfig,
+          { ...pkgConfig, vendor: pkgConfig.vendor },
           effectiveRegistryUrl,
         );
       }

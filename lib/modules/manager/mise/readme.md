@@ -168,6 +168,28 @@ For `.config/mise.toml`, `mise/config.toml` and the like, this is the directory 
 - A mise config file in a deeper directory takes precedence over one in a parent directory, and within a directory the [order of mise](https://github.com/jdx/mise/blob/02d59ef93faf219319cccac23249501e8763e2da/src/config/mod.rs#L2530-L2608) applies, like `mise.local.toml` over `mise.toml`
 - `constraints` from the Renovate config take precedence, as do constraints which the manager detects itself, like `packageManager` in a `package.json`, unless the mise version is within them, like `20.11.0` within an `engines` range of `>=18`, or `9.12.0` within the `>=9` which Renovate reads from the `lockfileVersion` of a `pnpm-lock.yaml`
 
+### Eclipse Temurin versions
+
+Renovate looks up `java` versions with the `temurin-` prefix (for example `temurin-21.0.13+9.0.LTS` or `temurin-jre-21.0.13+9.0.LTS`) in [mise-java](https://mise-java.jdx.dev/), the catalog that mise installs Java from.
+This way Renovate proposes the version names that mise can install, including out-of-band releases like `21.0.13.1+2.0.LTS`.
+These dependencies have the package name `temurin-jdk` or `temurin-jre`, so package rules that should apply to them need to match those names, for example `"matchPackageNames": ["java-jdk", "temurin-jdk"]`.
+
+Renovate takes the versions from the Linux x86_64 list of mise-java.
+Some versions have a different name on other platforms, and mise on those platforms cannot install the Linux name.
+For example, Java 27.0.1 is `27.0.1+0` on Linux x86_64 but `27.0.1.0.2+1` on macOS aarch64.
+If you run mise on another platform, set the platform with a package rule, for example for macOS on Apple silicon:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchPackageNames": ["temurin-jdk"],
+      "overridePackageName": "temurin-jdk?os=macosx&architecture=aarch64"
+    }
+  ]
+}
+```
+
 ### Renovate only updates primary versions
 
 Renovate's `mise` manager is designed to automatically update the _first_ (primary) version listed for each tool in the `mise.toml` file.

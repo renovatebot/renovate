@@ -272,7 +272,7 @@ describe('config/presets/internal/workarounds', () => {
   describe('javaLTSVersions', () => {
     const preset = presets.javaLTSVersions;
     const packageRules = preset.packageRules!;
-    // Indices: 0 regex+names, 1 regex+deps, 2 temurin regex+names, 3 temurin regex+deps, 4 docker major-only+names, 5 docker major-only+deps, 6 mise partial, 7 liberica
+    // Indices: 0 regex+names, 1 regex+deps, 2 temurin regex+names, 3 temurin regex+deps, 4 docker major-only+names, 5 docker major-only+deps, 6 mise partial, 7 liberica, 8 mise temurin
     const regexPackageRule = packageRules[0];
     const majorOnlyPackageRule = packageRules[4];
     const majorOnlyDepRule = packageRules[5];
@@ -496,6 +496,116 @@ describe('config/presets/internal/workarounds', () => {
           ).toBeTrue();
         },
       );
+    });
+
+    describe('mise temurin versions', () => {
+      async function miseTemurin(
+        currentValue: string,
+        depName = 'java',
+        packageName = 'temurin-jdk',
+      ) {
+        return await applyPackageRules<
+          PackageRuleInputConfig & Pick<PackageRule, 'allowedVersions'>
+        >({
+          datasource: 'java-version',
+          depName,
+          manager: 'mise',
+          packageName,
+          currentValue,
+          packageRules,
+        });
+      }
+
+      it.each`
+        currentValue
+        ${'21.0.13+9.0.LTS'}
+        ${'21.0.13.1+2.0.LTS'}
+      `(
+        'uses loose versioning for $currentValue and keeps the LTS limit',
+        async ({ currentValue }) => {
+          const res = await miseTemurin(currentValue);
+
+          expect(res.versioning).toBe('loose');
+          expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+        },
+      );
+
+      it('keeps the LTS limit when the tool is written with its backend', async () => {
+        const res = await miseTemurin('21.0.13+9.0.LTS', 'core:java');
+
+        expect(res.versioning).toBe('loose');
+        expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+      });
+
+      it.each`
+        packageName
+        ${'temurin-jdk?os=macosx&architecture=aarch64'}
+        ${'temurin-jre?os=macosx&architecture=aarch64'}
+      `(
+        'uses loose versioning and keeps the LTS limit for $packageName, which overridePackageName sets for another platform',
+        async ({ packageName }) => {
+          const res = await miseTemurin(
+            '21.0.13.1+2.0.LTS',
+            'java',
+            packageName,
+          );
+
+          expect(res.versioning).toBe('loose');
+          expect(res.allowedVersions).toBe('/^(?:8|11|17|21|25)(?:\\.|-|$)/');
+        },
+      );
+
+      it('keeps semver-partial versioning for partial versions', async () => {
+        const res = await miseTemurin('21');
+
+        expect(res.versioning).toBe('semver-partial');
+      });
+
+      it.each`
+        version
+        ${'21.0.13+9.0.LTS'}
+        ${'21.0.13.1+2.0.LTS'}
+        ${'21.0.1+12.1.LTS'}
+        ${'11.0.22+7.1'}
+        ${'27.0.1+0'}
+        ${'27.0.1.0.2+1'}
+      `('isVersion($version) == true', async ({ version }) => {
+        const versioning = versionings.get(
+          (await miseTemurin('21.0.13+9.0.LTS')).versioning,
+        );
+
+        expect(versioning.isVersion(version)).toBeTrue();
+        expect(versioning.isStable(version)).toBeTrue();
+      });
+
+      it('orders regular, out-of-band and rebuilt releases', async () => {
+        const versioning = versionings.get(
+          (await miseTemurin('21.0.13+9.0.LTS')).versioning,
+        );
+        const ordered = [
+          '11.0.22+7',
+          '11.0.22+7.1',
+          '21.0.12.1+1.0.LTS',
+          '21.0.13+9.0.LTS',
+          '21.0.13+10.0.LTS',
+          '21.0.13.1+2.0.LTS',
+          '21.0.14+7.0.LTS',
+          '27.0.1+0',
+          '27.0.1.0.2+1',
+          '27.0.1.1+4',
+        ];
+
+        expect(
+          [...ordered].reverse().sort((a, b) => versioning.sortVersions(a, b)),
+        ).toEqual(ordered);
+        expect(
+          versioning.getNewValue({
+            currentValue: '21.0.13+9.0.LTS',
+            rangeStrategy: 'replace',
+            newVersion: '21.0.13.1+2.0.LTS',
+          }),
+        ).toBe('21.0.13.1+2.0.LTS');
+      });
     });
 
     describe('bellsoft/liberica-runtime-container', () => {
