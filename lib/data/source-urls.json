@@ -79,7 +79,13 @@
     "api-platform/serializer": "https://github.com/api-platform/core",
     "api-platform/state": "https://github.com/api-platform/core",
     "api-platform/symfony": "https://github.com/api-platform/core",
-    "api-platform/validator": "https://github.com/api-platform/core"
+    "api-platform/validator": "https://github.com/api-platform/core",
+    "web-token/jwt-bundle": "https://github.com/web-token/jwt-framework",
+    "web-token/jwt-experimental": "https://github.com/web-token/jwt-framework",
+    "web-token/jwt-library": "https://github.com/web-token/jwt-framework",
+    "web-token/jwt-rsa15": "https://github.com/web-token/jwt-framework",
+    "web-token/jwt-selective-disclosure": "https://github.com/web-token/jwt-framework",
+    "web-token/jwt-unsecured": "https://github.com/web-token/jwt-framework"
   },
   "pypi": {
     "mkdocs": "https://github.com/mkdocs/mkdocs",
