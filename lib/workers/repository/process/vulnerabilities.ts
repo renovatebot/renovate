@@ -12,7 +12,12 @@ import upath from 'upath';
 import { z } from 'zod/v4';
 import { GlobalConfig } from '../../../config/global.ts';
 import { getManagerConfig, mergeChildConfig } from '../../../config/index.ts';
-import type { PackageRule, RenovateConfig } from '../../../config/types.ts';
+import type {
+  PackageRule,
+  RenovateConfig,
+  VulnerabilityAffectedRange,
+  VulnerabilityFix,
+} from '../../../config/types.ts';
 import { instrument } from '../../../instrumentation/index.ts';
 import { logger } from '../../../logger/index.ts';
 import { getDefaultVersioning } from '../../../modules/datasource/common.ts';
@@ -116,6 +121,12 @@ export class Vulnerabilities {
         groupPackageRules.push(rule);
       }
       this.sortByFixedVersion(groupPackageRules, versioningApi);
+      const fixes = groupPackageRules
+        .flatMap((rule) => coerceArray(rule.vulnerabilityFixes))
+        .sort((a, b) => versioningApi.sortVersions(a.version, b.version));
+      for (const rule of groupPackageRules) {
+        rule.vulnerabilityFixes = fixes;
+      }
 
       config.packageRules.push(...groupPackageRules);
     }
@@ -526,6 +537,82 @@ export class Vulnerabilities {
     );
   }
 
+  private lowestFixAbove(
+    version: string,
+    affected: Osv.Affected,
+    versioningApi: VersioningApi,
+  ): string | null {
+    const fixedVersions: string[] = [];
+    for (const range of coerceArray(affected.ranges)) {
+      if (range.type === 'GIT') {
+        continue;
+      }
+      for (const event of range.events) {
+        if (
+          isNonEmptyString(event.fixed) &&
+          versioningApi.isVersion(event.fixed)
+        ) {
+          fixedVersions.push(event.fixed);
+        }
+      }
+    }
+    fixedVersions.sort((a, b) => versioningApi.sortVersions(a, b));
+    const lowest = fixedVersions.find((fixed) =>
+      this.isVersionGt(fixed, version, versioningApi),
+    );
+    return lowest ?? null;
+  }
+
+  private getAffectedRanges(
+    range: Osv.Range,
+    versioningApi: VersioningApi,
+  ): VulnerabilityAffectedRange[] {
+    const affectedRanges: VulnerabilityAffectedRange[] = [];
+    let introduced: string | null = null;
+    for (const event of this.sortEvents(range.events, versioningApi)) {
+      if (isNonEmptyString(event.introduced)) {
+        introduced ??= event.introduced;
+      } else if (introduced && isNonEmptyString(event.fixed)) {
+        affectedRanges.push({ introduced, fixed: event.fixed });
+        introduced = null;
+      } else if (introduced && isNonEmptyString(event.last_affected)) {
+        affectedRanges.push({ introduced, lastAffected: event.last_affected });
+        introduced = null;
+      }
+    }
+    if (introduced) {
+      affectedRanges.push({ introduced });
+    }
+    return affectedRanges;
+  }
+
+  private getVulnerabilityFix(
+    fixVersion: string,
+    vulnerability: Osv.Vulnerability,
+    affected: Osv.Affected,
+    versioningApi: VersioningApi,
+  ): VulnerabilityFix {
+    const affectedRanges = coerceArray(vulnerability.affected)
+      .filter(
+        (entry) =>
+          entry.package?.name === affected.package?.name &&
+          entry.package?.ecosystem === affected.package?.ecosystem,
+      )
+      .flatMap((entry) => coerceArray(entry.ranges))
+      .filter((range) => range.type !== 'GIT')
+      .flatMap((range) => this.getAffectedRanges(range, versioningApi));
+
+    return {
+      version: fixVersion,
+      affectedRanges: affectedRanges.filter(({ fixed, lastAffected }) =>
+        fixed
+          ? this.isVersionGt(fixed, fixVersion, versioningApi)
+          : !lastAffected ||
+            this.isVersionGtOrEq(lastAffected, fixVersion, versioningApi),
+      ),
+    };
+  }
+
   private getFixedVersion(
     ecosystem: Ecosystem,
     depVersion: string,
@@ -644,6 +731,8 @@ export class Vulnerabilities {
 
     // Prefer the `versioning` already assigned to the dependency by its manager
     const versioning = depVersioning ?? getDefaultVersioning(datasource);
+    const versioningApi = getVersioning(versioning);
+    const fixVersion = this.lowestFixAbove(depVersion, affected, versioningApi);
 
     logger.debug(
       {
@@ -666,6 +755,18 @@ export class Vulnerabilities {
       matchCurrentVersion: `/^${RegExp.escape(depVersion)}$/`,
       versioning,
       allowedVersions: fixedVersion,
+      ...(fixVersion
+        ? {
+            vulnerabilityFixes: [
+              this.getVulnerabilityFix(
+                fixVersion,
+                vulnerability,
+                affected,
+                versioningApi,
+              ),
+            ],
+          }
+        : {}),
       isVulnerabilityAlert: true,
       vulnerabilitySeverity: severityDetails.severityLevel,
       prBodyNotes: this.generatePrBodyNotes(vulnerability, affected),

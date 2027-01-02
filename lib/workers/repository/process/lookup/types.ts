@@ -1,6 +1,7 @@
 import type {
   RenovateConfig,
   ValidationMessage,
+  VulnerabilityFix,
 } from '../../../../config/types.ts';
 import type { DatasourceName } from '../../../../datasource-list.generated.ts';
 import type {
@@ -65,6 +66,7 @@ export interface LookupUpdateConfig
   replacementVersionTemplate?: string;
   extractVersion?: string;
   vulnerabilityFixVersion?: string;
+  vulnerabilityFixes?: VulnerabilityFix[];
   vulnerabilityFixStrategy?: string;
   abandonmentThreshold?: string;
 }

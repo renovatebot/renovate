@@ -2429,6 +2429,7 @@ describe('workers/repository/process/vulnerabilities', () => {
           matchPackageNames: ['lodash'],
           matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.11',
+          vulnerabilityFixes: [{ version: '4.17.11' }, { version: '4.17.20' }],
           isVulnerabilityAlert: true,
         },
         {
@@ -2436,7 +2437,148 @@ describe('workers/repository/process/vulnerabilities', () => {
           matchPackageNames: ['lodash'],
           matchCurrentVersion: '/^\\x34\\.17\\.10$/',
           allowedVersions: '>= 4.17.20',
+          vulnerabilityFixes: [{ version: '4.17.11' }, { version: '4.17.20' }],
           isVulnerabilityAlert: true,
+        },
+      ]);
+    });
+
+    it('shares the fixed versions across the rules of a dependency', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'lodash',
+                packageName: 'lodash',
+                currentValue: '4.17.10',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        lodashVulnerability,
+        {
+          id: 'GHSA-p6mc-m468-83gw',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { last_affected: '4.17.15' }],
+                },
+              ],
+              package: { name: 'lodash', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toMatchObject([
+        {
+          allowedVersions: '>= 4.17.11',
+          vulnerabilityFixes: [{ version: '4.17.11' }],
+        },
+        {
+          allowedVersions: '> 4.17.15',
+          vulnerabilityFixes: [{ version: '4.17.11' }],
+        },
+      ]);
+    });
+
+    it('records what an advisory still affects at or above its fix', async () => {
+      const packageFiles: Record<string, PackageFile[]> = {
+        npm: [
+          {
+            deps: [
+              {
+                depName: 'lodash',
+                packageName: 'lodash',
+                currentValue: '1.4.0',
+                datasource: 'npm',
+              },
+            ],
+            packageFile: 'some-file',
+          },
+        ],
+      };
+      getVulnerabilitiesMock.mockResolvedValueOnce([
+        {
+          id: 'GHSA-xxxx-xxxx-xxxx',
+          modified: '',
+          affected: [
+            {
+              ranges: [
+                {
+                  type: 'GIT',
+                  repo: 'https://github.com/lodash/lodash',
+                  events: [{ introduced: '0' }, { fixed: 'abcdef0' }],
+                },
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '0' }, { fixed: '1.5.5' }],
+                },
+              ],
+              package: { name: 'lodash', ecosystem: 'npm' },
+            },
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [
+                    { introduced: '2.0.0' },
+                    { fixed: '2.0.3' },
+                    { introduced: '2.2.0' },
+                    { last_affected: '2.2.1' },
+                  ],
+                },
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '3.0.0' }, { limit: '4.0.0' }],
+                },
+              ],
+              package: { name: 'lodash', ecosystem: 'npm' },
+            },
+            {
+              ranges: [
+                {
+                  type: 'SEMVER',
+                  events: [{ introduced: '1.6.0' }, { fixed: '1.7.0' }],
+                },
+              ],
+              package: { name: 'lodash-es', ecosystem: 'npm' },
+            },
+          ],
+        },
+      ]);
+
+      await vulnerabilities.appendVulnerabilityPackageRules(
+        config,
+        packageFiles,
+      );
+
+      expect(config.packageRules).toMatchObject([
+        {
+          allowedVersions: '>= 1.5.5',
+          vulnerabilityFixes: [
+            {
+              version: '1.5.5',
+              affectedRanges: [
+                { introduced: '2.0.0', fixed: '2.0.3' },
+                { introduced: '2.2.0', lastAffected: '2.2.1' },
+                { introduced: '3.0.0' },
+              ],
+            },
+          ],
         },
       ]);
     });
