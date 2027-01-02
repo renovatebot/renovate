@@ -620,6 +620,46 @@ describe('workers/repository/update/branch/index', () => {
       );
     });
 
+    it('removes a previous edited notification when the branch is no longer modified', async () => {
+      const topic = 'Edited/Blocked Notification';
+      const cache = { prComments: { 7597: { [topic]: 'cached-hash' } } };
+      repoCache.getCache.mockReturnValue(cache);
+      scm.branchExists.mockResolvedValue(true);
+      scm.isBranchModified.mockResolvedValue(false);
+      platform.getBranchPr.mockResolvedValueOnce(
+        partial<Pr>({ number: 7597, state: 'open' }),
+      );
+
+      await branchWorker.processBranch(config);
+
+      expect(platform.ensureCommentRemoval).toHaveBeenCalledWith({
+        type: 'by-topic',
+        number: 7597,
+        topic,
+      });
+      expect(cache.prComments[7597]).not.toHaveProperty(topic);
+    });
+
+    it('avoids looking up an edited notification cached for a different PR', async () => {
+      const topic = 'Edited/Blocked Notification';
+      repoCache.getCache.mockReturnValue({
+        prComments: { 7597: { [topic]: 'cached-hash' } },
+      });
+      scm.branchExists.mockResolvedValue(true);
+      scm.isBranchModified.mockResolvedValue(false);
+      platform.getBranchPr.mockResolvedValueOnce(
+        partial<Pr>({ number: 7598, state: 'open' }),
+      );
+
+      await branchWorker.processBranch(config);
+
+      expect(platform.ensureCommentRemoval).not.toHaveBeenCalledWith({
+        type: 'by-topic',
+        number: 7598,
+        topic,
+      });
+    });
+
     it('skips branch if tagretBranch of update PR is changed by user', async () => {
       const pr = partial<Pr>({
         state: 'open',

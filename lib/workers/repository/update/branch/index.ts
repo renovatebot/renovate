@@ -17,6 +17,7 @@ import { platform } from '../../../../modules/platform/index.ts';
 import { scm } from '../../../../modules/platform/scm.ts';
 import { ExternalHostError } from '../../../../types/errors/external-host-error.ts';
 import { coerceArray } from '../../../../util/array.ts';
+import { getCache } from '../../../../util/cache/repository/index.ts';
 import { emojify } from '../../../../util/emoji.ts';
 import * as template from '../../../../util/template/index.ts';
 import { getCount, isLimitReached } from '../../../global/limits.ts';
@@ -41,7 +42,12 @@ import { commitFilesToBranch } from './commit.ts';
 import { handleBranchError } from './errors.ts';
 import executePostUpgradeCommands from './execute-post-upgrade-commands.ts';
 import { getUpdatedPackageFiles } from './get-updated.ts';
-import { handleClosedPr, handleModifiedPr } from './handle-existing.ts';
+import {
+  editedPrCommentTopic,
+  handleClosedPr,
+  handleModifiedPr,
+  removeEditedPrComment,
+} from './handle-existing.ts';
 import { prBlockedByToResult } from './pr-blocked-by.ts';
 import {
   decideBranchReuse,
@@ -304,6 +310,10 @@ export async function processBranch(
               result: 'pr-edited',
             };
           }
+        } else if (
+          getCache().prComments?.[branchPr.number]?.[editedPrCommentTopic]
+        ) {
+          await removeEditedPrComment(branchPr.number);
         }
       } else if (branchIsModified && !dependencyDashboardCheck) {
         const closedPr = await findClosedPrForModifiedBranch(config);

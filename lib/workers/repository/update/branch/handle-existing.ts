@@ -50,6 +50,23 @@ export async function handleClosedPr(
   }
 }
 
+export const editedPrCommentTopic = 'Edited/Blocked Notification';
+
+export async function removeEditedPrComment(prNumber: number): Promise<void> {
+  if (GlobalConfig.get('dryRun')) {
+    logger.info(
+      `DRY-RUN: Would remove edited/blocked PR comment in PR #${prNumber}`,
+    );
+    return;
+  }
+  logger.debug(`Removing edited/blocked PR comment in PR #${prNumber}`);
+  await ensureCommentRemoval({
+    type: 'by-topic',
+    number: prNumber,
+    topic: editedPrCommentTopic,
+  });
+}
+
 export async function handleModifiedPr(
   config: BranchConfig,
   pr: Pr,
@@ -58,7 +75,6 @@ export async function handleModifiedPr(
     return;
   }
 
-  const editedPrCommentTopic = 'Edited/Blocked Notification';
   const content = `Renovate will not automatically rebase this PR, because it does not recognize the last commit author and assumes somebody else may have edited the PR.\n\nYou can manually request rebase by checking the rebase/retry box above.\n\n${emojify(' :warning: **Warning**: custom changes will be lost.')}`;
 
   const dependencyDashboardCheck =
@@ -66,18 +82,7 @@ export async function handleModifiedPr(
 
   if (!!dependencyDashboardCheck || config.rebaseRequested) {
     logger.debug('Manual rebase has been requested for PR');
-    if (GlobalConfig.get('dryRun')) {
-      logger.info(
-        `DRY-RUN: Would remove edited/blocked PR comment in PR #${pr.number}`,
-      );
-      return;
-    }
-    logger.debug(`Removing edited/blocked PR comment in PR #${pr.number}`);
-    await ensureCommentRemoval({
-      type: 'by-topic',
-      number: pr.number,
-      topic: editedPrCommentTopic,
-    });
+    await removeEditedPrComment(pr.number);
   } else {
     if (GlobalConfig.get('dryRun')) {
       logger.info(
