@@ -717,6 +717,7 @@
     "rust-analyzer": "https://github.com/rust-lang/rust-analyzer",
     "rust-futures": "https://github.com/rust-lang/futures-rs",
     "rust-wasm-bindgen": "https://github.com/wasm-bindgen/wasm-bindgen",
+    "safeql": "https://github.com/ts-safeql/safeql",
     "sanity": "https://github.com/sanity-io/sanity",
     "scaffdog": "https://github.com/scaffdog/scaffdog",
     "scalar": "https://github.com/scalar/scalar",
