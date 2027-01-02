@@ -869,12 +869,74 @@ describe('modules/platform/gitlab/index', () => {
           head_pipeline: {
             status: 'success',
             sha: 'abcd',
+            ref: 'refs/merge-requests/91/merge',
           },
           sha: 'defg',
         });
       const res = await gitlab.getBranchStatus('some-branch', true);
       expect(res).toBe('green');
     });
+
+    it.each`
+      ref                               | statuses                                                    | expected
+      ${'refs/merge-requests/91/train'} | ${[]}                                                       | ${'green'}
+      ${'some-branch'}                  | ${[]}                                                       | ${'yellow'}
+      ${'refs/merge-requests/91/head'}  | ${[]}                                                       | ${'yellow'}
+      ${'refs/merge-requests/12/merge'} | ${[]}                                                       | ${'yellow'}
+      ${undefined}                      | ${[]}                                                       | ${'yellow'}
+      ${'some-branch'}                  | ${[{ name: 'renovate/stability-days', status: 'success' }]} | ${'yellow'}
+      ${'some-branch'}                  | ${[{ name: 'test', status: 'success' }]}                    | ${'green'}
+    `(
+      'returns $expected for a head pipeline on another sha with ref $ref and statuses $statuses',
+      async ({ ref, statuses, expected }) => {
+        const scope = await initRepo();
+        scope
+          .get(
+            `/api/v4/projects/some%2Frepo/repository/commits/${branchSha}/statuses`,
+          )
+          .reply(200, statuses)
+          .get(
+            '/api/v4/projects/some%2Frepo/merge_requests?per_page=100&order_by=updated_at&sort=desc&scope=created_by_me',
+          )
+          .reply(200, [
+            {
+              iid: 91,
+              title: 'some change',
+              source_branch: 'some-branch',
+              target_branch: 'master',
+              state: 'opened',
+              description: 'a merge request',
+              detailed_merge_status: 'mergeable',
+              created_at: '2025-05-19T12:00:00.000Z',
+              updated_at: '2025-05-19T12:00:00.000Z',
+            },
+          ])
+          .get(
+            '/api/v4/projects/some%2Frepo/merge_requests/91?include_diverged_commits_count=1',
+          )
+          .reply(200, {
+            iid: 91,
+            title: 'some change',
+            state: 'opened',
+            additions: 1,
+            deletions: 1,
+            commits: 1,
+            source_branch: 'some-branch',
+            target_branch: 'master',
+            base: {
+              sha: '1234',
+            },
+            head_pipeline: {
+              status: 'success',
+              sha: 'abcd',
+              ref,
+            },
+            sha: 'defg',
+          });
+        const res = await gitlab.getBranchStatus('some-branch', false);
+        expect(res).toBe(expected);
+      },
+    );
 
     it('returns success if all are success', async () => {
       const scope = await initRepo();
@@ -1051,6 +1113,7 @@ describe('modules/platform/gitlab/index', () => {
           head_pipeline: {
             status: 'success',
             sha: 'defg',
+            ref: 'refs/merge-requests/91/merge',
           },
           sha: 'abcd',
         });
@@ -4419,58 +4482,40 @@ describe('modules/platform/gitlab/index', () => {
         expect(timers.setTimeout.mock.calls).toMatchObject([[250]]);
       });
 
-      it('skips when the merge request never reaches the pushed commit and automerge is enabled', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
-        await initPlatform('18.0.0');
-        httpMock
-          .scope(gitlabApiHost)
-          .get('/api/v4/projects/undefined/merge_requests/12345')
-          .times(2)
-          .reply(200, {
-            sha: oldSha,
-            detailed_merge_status: 'mergeable',
-            merge_when_pipeline_succeeds: true,
-            pipeline: {
-              status: 'failed',
-            },
-          });
+      it.each`
+        mergeWhenPipelineSucceeds
+        ${true}
+        ${false}
+      `(
+        'skips automerge when the merge request never reaches the pushed commit (merge_when_pipeline_succeeds: $mergeWhenPipelineSucceeds)',
+        async ({ mergeWhenPipelineSucceeds }) => {
+          vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
+          await initPlatform('18.0.0');
+          httpMock
+            .scope(gitlabApiHost)
+            .get('/api/v4/projects/undefined/merge_requests/12345')
+            .times(2)
+            .reply(200, {
+              sha: oldSha,
+              detailed_merge_status: 'mergeable',
+              merge_when_pipeline_succeeds: mergeWhenPipelineSucceeds,
+              pipeline: {
+                status: 'success',
+                sha: oldSha,
+                ref: 'refs/merge-requests/12345/head',
+              },
+            });
 
-        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
+          await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
 
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          `MR !12345 did not reach pushed commit ${pushedSha}`,
-        );
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          'Skipping automerge retry - merge_when_pipeline_succeeds already enabled',
-        );
-      });
-
-      it('enables automerge without sha when the merge request never reaches the pushed commit', async () => {
-        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
-        await initPlatform('18.0.0');
-        httpMock
-          .scope(gitlabApiHost)
-          .get('/api/v4/projects/undefined/merge_requests/12345')
-          .reply(200, {
-            sha: oldSha,
-            detailed_merge_status: 'mergeable',
-            merge_when_pipeline_succeeds: false,
-            pipeline: {
-              status: 'running',
-            },
-          })
-          .put('/api/v4/projects/undefined/merge_requests/12345/merge', {
-            should_remove_source_branch: true,
-            merge_when_pipeline_succeeds: true,
-          })
-          .reply(200);
-
-        await expect(gitlab.reattemptPlatformAutomerge?.(shaPr)).toResolve();
-
-        expect(logger.logger.debug).toHaveBeenCalledWith(
-          `MR !12345 did not reach pushed commit ${pushedSha}`,
-        );
-      });
+          expect(logger.logger.debug).toHaveBeenCalledWith(
+            `MR !12345 not yet at pushed commit ${pushedSha}. Retrying 2`,
+          );
+          expect(logger.logger.debug).toHaveBeenCalledWith(
+            `Skipping platform automerge - MR !12345 did not reach pushed commit ${pushedSha}`,
+          );
+        },
+      );
     });
 
     it.each`
@@ -4617,6 +4662,93 @@ describe('modules/platform/gitlab/index', () => {
         expect.anything(),
         'Skipping platform automerge - MR pipeline is not for the latest commit',
       );
+    });
+
+    describe('when pipeline is null', () => {
+      it('should not set automatic merge while the head pipeline belongs to a previous commit', async () => {
+        await initPlatform('13.3.6-ee');
+        const reply_body = {
+          merge_status: 'can_be_merged',
+          sha: 'new-sha',
+          pipeline: null,
+          head_pipeline: {
+            status: 'failed',
+            sha: 'old-sha',
+            ref: 'renovate/foo',
+            source: 'push',
+          },
+        };
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .times(2)
+          .reply(200, reply_body);
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '2');
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          { mrSha: 'new-sha', pipelineSha: 'old-sha' },
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+      });
+
+      it('should set automatic merge on a head pipeline for the latest commit', async () => {
+        await initPlatform('13.3.6-ee');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            merge_status: 'can_be_merged',
+            sha: 'head-sha',
+            pipeline: null,
+            head_pipeline: {
+              status: 'running',
+              sha: 'head-sha',
+              ref: 'renovate/foo',
+              source: 'push',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200);
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).not.toHaveBeenCalledWith(
+          'PR not yet in mergeable state. Retrying 1',
+        );
+      });
+
+      it('should ignore an external head pipeline', async () => {
+        await initPlatform('13.3.6-ee');
+        httpMock
+          .scope(gitlabApiHost)
+          .get('/api/v4/projects/undefined/merge_requests/12345')
+          .reply(200, {
+            merge_status: 'can_be_merged',
+            sha: 'new-sha',
+            pipeline: null,
+            head_pipeline: {
+              status: 'success',
+              sha: 'old-sha',
+              ref: 'renovate/foo',
+              source: 'external',
+            },
+          })
+          .put('/api/v4/projects/undefined/merge_requests/12345/merge')
+          .reply(200);
+        vi.stubEnv('RENOVATE_X_GITLAB_AUTO_MERGEABLE_CHECK_ATTEMPTS', '1');
+
+        await expect(gitlab.reattemptPlatformAutomerge?.(pr)).toResolve();
+
+        expect(logger.logger.debug).toHaveBeenCalledWith(
+          'PR not yet in mergeable state. Retrying 1',
+        );
+        expect(logger.logger.debug).not.toHaveBeenCalledWith(
+          expect.anything(),
+          'Skipping platform automerge - MR pipeline is not for the latest commit',
+        );
+      });
     });
   });
 

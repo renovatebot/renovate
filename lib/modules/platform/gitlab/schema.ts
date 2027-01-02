@@ -84,6 +84,7 @@ export const GitLabMergeRequest = DeepNullish(
         status: z.string(),
         sha: LongCommitSha,
         source: z.string().optional(),
+        ref: z.string().optional(),
       })
       .optional(),
   }),
