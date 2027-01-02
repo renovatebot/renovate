@@ -38,3 +38,6 @@ Renovate keeps `apm.lock.yaml` in place for both commands: it is APM's record of
 Use APM 0.39.2 or later, both for Renovate and in your repository.
 APM 0.37.0 to 0.39.1 refuse a lockfile written by a newer APM.
 See [Update bots](https://microsoft.github.io/apm/consumer/update-and-refresh/#update-bots) in the APM documentation.
+
+For private dependencies on github.com, Renovate passes `apm install` the token its `github-tags` lookups use, as `GITHUB_APM_PAT`: that of a `github-tags` host rule for `https://api.github.com/`, or else of the `github` one.
+Dependencies on other hosts get no credentials from Renovate.
