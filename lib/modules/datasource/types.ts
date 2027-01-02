@@ -92,7 +92,6 @@ export interface Release {
   newDigest?: string | null;
   constraints?: Partial<Record<ConstraintName, string[]>>;
   dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
   registryUrl?: string;
   sourceUrl?: string | undefined;
   sourceDirectory?: string;

@@ -143,7 +143,6 @@ export async function getDependency(
         version,
         gitRef: res.versions?.[version].gitHead,
         dependencies: res.versions?.[version].dependencies,
-        devDependencies: res.versions?.[version].devDependencies,
         attestation: isString(res.versions?.[version].dist?.attestations?.url),
       };
 

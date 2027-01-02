@@ -588,7 +588,8 @@ describe('modules/datasource/npm/get', () => {
           url: 'https://github.com/octocat/Hello-World/tree/master/packages/test',
           directory: 'packages/foo',
         },
-        versions: { '1.0.0': {} },
+        // entries written by earlier versions still hold `devDependencies`
+        versions: { '1.0.0': { devDependencies: { bar: '^2.0.0' } } },
         'dist-tags': { latest: '1.0.0' },
       },
       headers: { 'cache-control': 'max-age=180, public' },
@@ -680,7 +681,6 @@ describe('modules/datasource/npm/get', () => {
                   deprecated: 'use 2.0.0',
                   gitHead: 'abc123',
                   dependencies: { foo: '^1.0.0' },
-                  devDependencies: { bar: '^2.0.0' },
                   engines: { node: '>=18' },
                   dist: {
                     attestations: {
@@ -769,7 +769,6 @@ describe('modules/datasource/npm/get', () => {
           releaseTimestamp: '2026-01-23T01:23:37.982Z',
           attestation: false,
           dependencies: undefined,
-          devDependencies: undefined,
           gitRef: undefined,
         },
         {
@@ -777,7 +776,6 @@ describe('modules/datasource/npm/get', () => {
           releaseTimestamp: '2026-04-15T18:50:36.431Z',
           attestation: false,
           dependencies: undefined,
-          devDependencies: undefined,
           gitRef: undefined,
         },
       ]);
@@ -803,7 +801,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
@@ -837,7 +834,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
@@ -847,6 +843,16 @@ describe('modules/datasource/npm/get', () => {
           'https://github.com/octocat/Hello-World/tree/master/packages/test',
         tags: { latest: '1.0.0' },
       });
+      expect(packageCache.setWithRawTtl).toHaveBeenCalledWith(
+        'datasource-npm:cache-provider',
+        'https://example.com/some-package',
+        expect.objectContaining({
+          httpResponse: expect.objectContaining({
+            body: expect.objectContaining({ versions: { '1.0.0': {} } }),
+          }),
+        }),
+        expect.any(Number),
+      );
     });
 
     it('returns soft expired cache on npmjs error', async () => {
@@ -871,7 +877,6 @@ describe('modules/datasource/npm/get', () => {
           {
             attestation: false,
             dependencies: undefined,
-            devDependencies: undefined,
             gitRef: undefined,
             version: '1.0.0',
           },
