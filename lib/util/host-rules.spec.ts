@@ -1304,6 +1304,12 @@ describe('util/host-rules', () => {
   });
 
   describe('matchesHost()', () => {
+    it('does not match a URL without a hostname', () => {
+      expect(
+        matchesHost('file:///reg.example.com/npm/pkg', 'reg.example.com'),
+      ).toBeFalse();
+    });
+
     it.each`
       url                                  | prefixOnly | expected
       ${'https://reg.example.com/npm/pkg'} | ${false}   | ${true}
