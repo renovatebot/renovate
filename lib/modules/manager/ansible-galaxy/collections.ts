@@ -57,21 +57,24 @@ function handleGitDep(
   dep.datasource = GitTagsDatasource.id;
 
   if (nameMatch?.groups) {
-    // if a github.com repository is referenced use github-tags instead of git-tags
-    if (nameMatch.groups.hostname === 'github.com') {
-      dep.datasource = GithubTagsDatasource.id;
-    } else {
-      dep.datasource = GitTagsDatasource.id;
-    }
     // source definition without version appendix
     const source = nameMatch.groups.source;
     const massagedDepName = nameMatch.groups.depName.replace(
-      regEx(/.git$/),
+      regEx(/\.git$/),
       '',
     );
     dep.depName = `${nameMatch.groups.hostname}/${massagedDepName}`;
-    // remove leading `git+` from URLs like `git+https://...`
-    dep.packageName = source.replace(regEx(/git\+/), '');
+
+    // if a github.com repository is referenced use github-tags instead of git-tags
+    if (nameMatch.groups.hostname === 'github.com') {
+      dep.datasource = GithubTagsDatasource.id;
+      // github-tags expects `owner/repo` instead of a URL
+      dep.packageName = massagedDepName;
+    } else {
+      dep.datasource = GitTagsDatasource.id;
+      // remove leading `git+` from URLs like `git+https://...`
+      dep.packageName = source.replace(regEx(/git\+/), '');
+    }
 
     // if version is declared using version appendix `<source url>,v1.2.0`, use it
     if (nameMatch.groups.version) {

@@ -113,6 +113,33 @@ describe('modules/manager/ansible-galaxy/extract', () => {
       ]);
     });
 
+    it.each`
+      src                                  | depName
+      ${'https://github.com/org/legit'}    | ${'org/legit'}
+      ${'https://github.com/org/repo.git'} | ${'org/repo'}
+    `(
+      'uses $depName as depName for a role from $src',
+      ({ src, depName }: { src: string; depName: string }) => {
+        const yamlFile = codeBlock`
+          roles:
+            - src: ${src}
+              version: 1.2.2
+        `;
+
+        const res = extractPackageFile(yamlFile, 'requirements.yml');
+
+        expect(res?.deps).toEqual([
+          {
+            currentValue: '1.2.2',
+            datasource: 'git-tags',
+            depName,
+            depType: 'role',
+            packageName: src,
+          },
+        ]);
+      },
+    );
+
     it('extracts dependencies from requirements.yml with a space at the end of line', () => {
       const yamlFile = codeBlock`collections:
       - name: https://github.com/lowlydba/lowlydba.sqlserver.git
@@ -137,6 +164,38 @@ describe('modules/manager/ansible-galaxy/extract', () => {
         'git@github.com:ansible-collections/community.docker',
       );
     });
+
+    it.each`
+      name                                     | packageName
+      ${'https://github.com/org/repo.git'}     | ${'org/repo'}
+      ${'https://github.com/org/repo'}         | ${'org/repo'}
+      ${'git+https://github.com/org/repo.git'} | ${'org/repo'}
+      ${'git@github.com:org/repo.git'}         | ${'org/repo'}
+      ${'ssh://git@github.com/org/repo.git'}   | ${'org/repo'}
+      ${'https://github.com/org/legit'}        | ${'org/legit'}
+    `(
+      'uses owner/repo as packageName for $name',
+      ({ name, packageName }: { name: string; packageName: string }) => {
+        const yamlFile = codeBlock`
+          collections:
+            - name: ${name}
+              type: git
+              version: 1.2.2
+        `;
+
+        const res = extractPackageFile(yamlFile, 'requirements.yml');
+
+        expect(res?.deps).toEqual([
+          {
+            currentValue: '1.2.2',
+            datasource: 'github-tags',
+            depName: `github.com/${packageName}`,
+            depType: 'galaxy-collection',
+            packageName,
+          },
+        ]);
+      },
+    );
 
     it('skips a galaxy collection without a name', () => {
       const yamlFile = codeBlock`collections:
@@ -183,7 +242,7 @@ describe('modules/manager/ansible-galaxy/extract', () => {
           depType: 'galaxy-collection',
           currentValue: '1.2.2',
           datasource: 'github-tags',
-          packageName: 'https://github.com/organization/repo_name.git',
+          packageName: 'organization/repo_name',
         },
         {
           depName: 'example.com/organization/repo_name',
