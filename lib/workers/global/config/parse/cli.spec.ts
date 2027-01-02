@@ -94,6 +94,22 @@ describe('workers/global/config/parse/cli', () => {
       expect(cli.getConfig(argv)).toEqual({ token: 'a' });
     });
 
+    it('supports Redis TLS file paths', () => {
+      argv.push(
+        '--redis-url=rediss://host',
+        '--redis-certificate=/secrets/client.crt',
+        '--redis-private-key=/secrets/client.key',
+        '--redis-certificate-authority=/secrets/ca.crt',
+      );
+
+      expect(cli.getConfig(argv)).toEqual({
+        redisUrl: 'rediss://host',
+        redisCertificate: '/secrets/client.crt',
+        redisPrivateKey: '/secrets/client.key',
+        redisCertificateAuthority: '/secrets/ca.crt',
+      });
+    });
+
     it('supports repositories', () => {
       argv.push('foo');
       argv.push('bar');

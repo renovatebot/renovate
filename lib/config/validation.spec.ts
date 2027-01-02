@@ -118,6 +118,33 @@ describe('config/validation', () => {
       expect(errors).toBeEmptyArray();
     });
 
+    it.each`
+      option
+      ${'redisCertificate'}
+      ${'redisPrivateKey'}
+      ${'redisCertificateAuthority'}
+    `('reserves $option for global configuration', async ({ option }) => {
+      const config = { [option]: '/secrets/redis.pem' };
+
+      const globalResult = await configValidation.validateConfig(
+        'global',
+        config,
+      );
+      const { warnings, errors } = await configValidation.validateConfig(
+        'repo',
+        config,
+      );
+
+      expect(globalResult.warnings).toBeEmptyArray();
+      expect(globalResult.errors).toBeEmptyArray();
+      expect(warnings).toMatchObject([
+        {
+          message: `The "${option}" option is a global option reserved only for Renovate's global configuration and cannot be configured within a repository's config file.`,
+        },
+      ]);
+      expect(errors).toBeEmptyArray();
+    });
+
     it('only warns for actual globals in repo config', async () => {
       const config = {
         hostRules: [

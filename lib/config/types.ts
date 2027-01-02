@@ -222,7 +222,10 @@ export interface GlobalOnlyConfigLegacy {
   privateKeyOld?: string;
   privateKeyPath?: string;
   privateKeyPathOld?: string;
+  redisCertificate?: string;
+  redisCertificateAuthority?: string;
   redisPrefix?: string;
+  redisPrivateKey?: string;
   redisUrl?: string;
   repositories?: RenovateRepository[];
   useCloudMetadataServices?: boolean;
