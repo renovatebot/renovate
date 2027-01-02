@@ -12,6 +12,7 @@ import type {
   PackageFileContent,
 } from '../types.ts';
 import { processors } from './processors/index.ts';
+import { applyUvWorkspace } from './processors/uv.ts';
 import { PyProject } from './schema.ts';
 
 export function parsePyProject(
@@ -37,10 +38,11 @@ export async function extractPackageFile(
 ): Promise<PackageFileContent | null> {
   logger.trace(`pep621.extractPackageFile(${packageFile})`);
 
-  const def = parsePyProject(content, packageFile);
-  if (!def) {
+  const parsed = parsePyProject(content, packageFile);
+  if (!parsed) {
     return null;
   }
+  const def = await applyUvWorkspace(parsed, packageFile);
 
   const deps: PackageDependency[] = [];
 

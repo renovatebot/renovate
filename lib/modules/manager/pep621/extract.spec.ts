@@ -11,6 +11,18 @@ vi.mock('../../../util/fs/index.ts');
 const pdmPyProject = Fixtures.get('pyproject_with_pdm.toml');
 const pdmSourcesPyProject = Fixtures.get('pyproject_pdm_sources.toml');
 
+function uvWorkspaceRoot(members: string): string {
+  return codeBlock`
+    [[tool.uv.index]]
+    name = "private"
+    url = "https://private.example.com/simple"
+    explicit = true
+
+    [tool.uv.workspace]
+    members = ["${members}"]
+  `;
+}
+
 describe('modules/manager/pep621/extract', () => {
   describe('extractPackageFile()', () => {
     it('should return null for empty content', async () => {
@@ -1207,5 +1219,128 @@ describe('modules/manager/pep621/extract', () => {
       const res = await extractPackageFile(content, 'pyproject.toml');
       expect(res?.deps).toHaveLength(3);
     });
+
+    it('should apply the indexes and sources of the uv workspace root to a member', async () => {
+      fs.readLocalFile.mockImplementation((fileName): Promise<any> =>
+        Promise.resolve(
+          fileName === 'pyproject.toml'
+            ? codeBlock`
+                [project]
+                name = "root"
+
+                [tool.uv.workspace]
+                members = ["./packages/*"]
+
+                [[tool.uv.index]]
+                name = "private"
+                url = "https://private.example.com/simple"
+                explicit = true
+
+                [[tool.uv.index]]
+                name = "shared"
+                url = "https://root.example.com/simple"
+                explicit = true
+
+                [[tool.uv.index]]
+                url = "https://mirror.example.com/simple"
+                default = true
+
+                [tool.uv.sources]
+                dep2 = { index = "private" }
+                sibling = { workspace = true }
+              `
+            : null,
+        ),
+      );
+
+      const result = await extractPackageFile(
+        codeBlock`
+        [project]
+        name = "member"
+        dependencies = ["dep1==1.0.0", "dep2==2.0.0", "dep3==3.0.0", "dep4==4.0.0", "sibling"]
+
+        [[tool.uv.index]]
+        name = "shared"
+        url = "https://member.example.com/simple"
+        explicit = true
+
+        [tool.uv.sources]
+        dep1 = { index = "private" }
+        dep3 = { index = "shared" }
+        `,
+        'packages/member/pyproject.toml',
+      );
+
+      expect(result?.deps).toMatchObject([
+        {
+          depName: 'dep1',
+          depType: depTypes.uvSources,
+          registryUrls: ['https://private.example.com/simple'],
+        },
+        {
+          depName: 'dep2',
+          depType: depTypes.uvSources,
+          registryUrls: ['https://private.example.com/simple'],
+        },
+        {
+          depName: 'dep3',
+          depType: depTypes.uvSources,
+          registryUrls: ['https://member.example.com/simple'],
+        },
+        {
+          depName: 'dep4',
+          depType: depTypes.dependencies,
+          registryUrls: ['https://mirror.example.com/simple'],
+        },
+        {
+          depName: 'sibling',
+          depType: depTypes.uvSources,
+          skipReason: 'inherited-dependency',
+        },
+      ]);
+    });
+
+    it.each`
+      packageFile                           | files
+      ${'packages/excluded/pyproject.toml'} | ${{ 'pyproject.toml': `${uvWorkspaceRoot('packages/*')}\nexclude = ["packages/excluded"]` }}
+      ${'tools/cli/pyproject.toml'}         | ${{ 'pyproject.toml': uvWorkspaceRoot('packages/*') }}
+      ${'examples/demo/pyproject.toml'}     | ${{ 'pyproject.toml': uvWorkspaceRoot('examples/*'), 'examples/pyproject.toml': '[project]\nname = "examples"' }}
+      ${'packages/member/pyproject.toml'}   | ${{}}
+    `(
+      'should not apply uv workspace indexes to $packageFile',
+      async ({
+        packageFile,
+        files,
+      }: {
+        packageFile: string;
+        files: Record<string, string>;
+      }) => {
+        fs.readLocalFile.mockImplementation((fileName): Promise<any> =>
+          Promise.resolve(files[fileName] ?? null),
+        );
+
+        const result = await extractPackageFile(
+          codeBlock`
+          [project]
+          dependencies = ["dep1==1.0.0"]
+
+          [tool.uv.sources]
+          dep1 = { index = "private" }
+          `,
+          packageFile,
+        );
+
+        expect(result?.deps).toEqual([
+          {
+            packageName: 'dep1',
+            depName: 'dep1',
+            datasource: 'pypi',
+            depType: depTypes.uvSources,
+            currentValue: '==1.0.0',
+            currentVersion: '1.0.0',
+          },
+        ]);
+      },
+    );
   });
 });
