@@ -16,7 +16,13 @@ export function parseStep(
     replaceString: stepRef,
   };
 
-  const [ref, currentValue] = stepRef.split('@', 2);
+  const parts = stepRef.split('@');
+  // SSH clone URLs contain an extra `@`, e.g. git::git@github.com:owner/repo.git@1.0.0
+  // https://github.com/bitrise-io/stepman/blob/master/stepid/stepid.go
+  if (parts[0] === 'git::git' && parts.length > 1) {
+    parts.splice(0, 2, `${parts[0]}@${parts[1]}`);
+  }
+  const [ref, currentValue] = parts;
 
   const refDep = parseStepRef(ref, defaultRegistry);
 
