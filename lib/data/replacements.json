@@ -942,6 +942,18 @@
       }
     ]
   },
+  "ktlint-package-rename": {
+    "description": "`com.pinterest.ktlint` was moved to `io.github.ktlint.core`.",
+    "packageRules": [
+      {
+        "matchCurrentVersion": "<2.0.0",
+        "matchDatasources": ["maven"],
+        "matchPackageNames": ["/^com\\.pinterest\\.ktlint:/"],
+        "replacementName": "{{replace '^com\\.pinterest\\.ktlint:' 'io.github.ktlint.core:' packageName}}",
+        "replacementVersion": "2.0.0"
+      }
+    ]
+  },
   "mem-rename": {
     "description": "`mem` was renamed to `memoize`.",
     "packageRules": [
