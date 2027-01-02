@@ -1,6 +1,12 @@
 import { partial } from '~test/util.ts';
+import { PLATFORM_HOST_TYPES } from '../../constants/index.ts';
 import type { Pr } from './types.ts';
-import { findPrInList, getNewBranchName, repoFingerprint } from './util.ts';
+import {
+  findPrInList,
+  getNewBranchName,
+  repoFingerprint,
+  supportsHtmlComments,
+} from './util.ts';
 
 describe('modules/platform/util', () => {
   describe('repoFingerprint', () => {
@@ -134,6 +140,17 @@ describe('modules/platform/util', () => {
         () => true,
       );
       expect(res?.number).toBe(1);
+    });
+  });
+
+  describe('supportsHtmlComments', () => {
+    it('is true for the platforms which keep HTML comments', () => {
+      expect(PLATFORM_HOST_TYPES.filter(supportsHtmlComments)).toEqual([
+        'forgejo',
+        'gitea',
+        'github',
+        'gitlab',
+      ]);
     });
   });
 });
