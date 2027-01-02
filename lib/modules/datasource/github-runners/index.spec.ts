@@ -25,6 +25,25 @@ describe('modules/datasource/github-runners/index', () => {
       });
     });
 
+    it('returns only Blacksmith Ubuntu releases without GitHub timestamps', async () => {
+      const res = await getPkgReleases({
+        datasource: GithubRunnersDatasource.id,
+        packageName: 'blacksmith-ubuntu',
+      });
+
+      expect(res?.releases).toEqual([
+        { version: '22.04-arm', isDeprecated: true },
+        { version: '22.04', isDeprecated: true },
+        { version: '24.04-arm' },
+        { version: '24.04' },
+        { version: '26.04-arm' },
+        { version: '26.04' },
+      ]);
+      expect(res?.sourceUrl).toBe(
+        'https://docs.blacksmith.sh/blacksmith-runners/overview',
+      );
+    });
+
     it('returns releases for macOS', async () => {
       const res = await getPkgReleases({
         datasource: GithubRunnersDatasource.id,

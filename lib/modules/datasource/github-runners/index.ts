@@ -3,16 +3,18 @@ import { id as dockerVersioningId } from '../../versioning/docker/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 
+const blacksmithSourceUrl =
+  'https://docs.blacksmith.sh/blacksmith-runners/overview';
+
 export class GithubRunnersDatasource extends Datasource {
   static readonly id = 'github-runners';
 
   override readonly sourceUrlSupport = 'package';
-  override readonly sourceUrlNote =
-    'We use the URL: https://github.com/actions/runner-images.';
+  override readonly sourceUrlNote = `We use https://github.com/actions/runner-images for GitHub-hosted runners and ${blacksmithSourceUrl} for Blacksmith runners.`;
 
   override readonly releaseTimestampSupport = true;
   override readonly releaseTimestampNote =
-    "The release timestamp is manually specified in Renovate's code, based on the date GitHub announced the runner image as generally available on [their changelog](https://github.blog/changelog/label/actions/)";
+    'GitHub-hosted runners use the general availability dates from the [GitHub Actions changelog](https://github.blog/changelog/label/actions/). Blacksmith releases do not have timestamps.';
 
   /**
    * Unstable runners must have the `isStable: false` property.
@@ -53,6 +55,14 @@ export class GithubRunnersDatasource extends Datasource {
         isDeprecated: true,
         releaseTimestamp: Timestamp.parse('2019-08-08'),
       },
+    ],
+    'blacksmith-ubuntu': [
+      { version: '26.04' },
+      { version: '26.04-arm' },
+      { version: '24.04' },
+      { version: '24.04-arm' },
+      { version: '22.04', isDeprecated: true },
+      { version: '22.04-arm', isDeprecated: true },
     ],
     macos: [
       { version: '26', releaseTimestamp: Timestamp.parse('2026-02-26') },
@@ -166,7 +176,10 @@ export class GithubRunnersDatasource extends Datasource {
     const releaseResult: ReleaseResult | null = releases
       ? {
           releases,
-          sourceUrl: 'https://github.com/actions/runner-images',
+          sourceUrl:
+            packageName === 'blacksmith-ubuntu'
+              ? blacksmithSourceUrl
+              : 'https://github.com/actions/runner-images',
         }
       : null;
     return Promise.resolve(releaseResult);

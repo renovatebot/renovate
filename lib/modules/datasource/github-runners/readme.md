@@ -1,13 +1,17 @@
-This datasource returns a list of all runners that are hosted by GitHub.
-The datasource is based on GitHub's [`runner-images`](https://github.com/actions/runner-images) and [`partner-runner-images`](https://github.com/actions/partner-runner-images) repositories.
+This datasource lists runner image versions for GitHub Actions workflows.
+For GitHub-hosted runners, it uses GitHub's [`runner-images`](https://github.com/actions/runner-images) and [`partner-runner-images`](https://github.com/actions/partner-runner-images) repositories.
 
 Examples: `windows-2025` / `ubuntu-24.04` / `macos-15`.
+
+The `blacksmith-ubuntu` package lists x64 and ARM Ubuntu versions from the [Blacksmith runner catalog](https://docs.blacksmith.sh/blacksmith-runners/overview).
+Blacksmith versions are maintained separately from GitHub's `ubuntu` package and have no release timestamps.
+If you set `minimumReleaseAge` and require timestamps, Blacksmith updates remain pending.
 
 ## Maintenance
 
 ### Adding a new version
 
-New runner versions must be added to the datasource with a pull request.
+New runner versions must be added to the datasource with a pull request after the relevant provider lists them.
 
 #### Unstable runners
 
