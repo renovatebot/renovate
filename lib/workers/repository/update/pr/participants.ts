@@ -36,10 +36,16 @@ function filterUnavailableUsers(
 function prepareParticipants(
   config: RenovateConfig,
   usernames: string[],
+  excluded: string[] | undefined,
 ): Promise<string[]> {
+  const excludedUsernames = new Set(
+    coerceArray(excluded).map((username) =>
+      noLeadingAtSymbol(username).toLowerCase(),
+    ),
+  );
   const normalizedUsernames = [
     ...new Set(usernames.map(noLeadingAtSymbol).filter(isNonEmptyString)),
-  ];
+  ].filter((username) => !excludedUsernames.has(username.toLowerCase()));
   return filterUnavailableUsers(config, normalizedUsernames);
 }
 
@@ -54,7 +60,11 @@ export async function addParticipants(
   }
   if (assignees.length > 0) {
     try {
-      assignees = await prepareParticipants(config, assignees);
+      assignees = await prepareParticipants(
+        config,
+        assignees,
+        config.excludeAssignees,
+      );
       if (isNumber(config.assigneesSampleSize)) {
         assignees = sampleSize(assignees, config.assigneesSampleSize);
       }
@@ -92,7 +102,11 @@ export async function addParticipants(
   }
   if (reviewers.length > 0) {
     try {
-      reviewers = await prepareParticipants(config, reviewers);
+      reviewers = await prepareParticipants(
+        config,
+        reviewers,
+        config.excludeReviewers,
+      );
       if (isNumber(config.reviewersSampleSize)) {
         logger.debug(
           `Sampling reviewersSampleSize=${config.reviewersSampleSize} reviewers`,
