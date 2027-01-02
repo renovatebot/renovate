@@ -1,5 +1,8 @@
-import { fakeSha, git } from '~test/util.ts';
-import type { CommitFilesConfig } from '../../../util/git/types.ts';
+import { fakeSha, git, logger } from '~test/util.ts';
+import type {
+  CommitFilesConfig,
+  CommitResult,
+} from '../../../util/git/types.ts';
 import * as _forgejo from './index.ts';
 import { ForgejoScm } from './scm.ts';
 
@@ -9,6 +12,12 @@ const forgejo = vi.mocked(_forgejo);
 describe('modules/platform/forgejo/scm', () => {
   const forgejoScm = new ForgejoScm();
 
+  const commitResult = {
+    parentCommitSha: fakeSha('parent'),
+    commitSha: fakeSha('commit'),
+    files: [],
+  } satisfies CommitResult;
+
   const commitObj = {
     baseBranch: 'main',
     branchName: 'branch',
@@ -17,38 +26,68 @@ describe('modules/platform/forgejo/scm', () => {
   } satisfies CommitFilesConfig;
 
   beforeEach(() => {
-    git.commitFiles.mockResolvedValue(fakeSha('git'));
-    forgejo.commitFiles.mockResolvedValue(fakeSha('forgejo'));
+    git.prepareCommit.mockResolvedValue(commitResult);
+    git.pushPreparedCommit.mockResolvedValue(fakeSha('commit'));
+    forgejo.pushCommitFiles.mockResolvedValue(fakeSha('forgejo'));
   });
 
-  it('platformCommit = enabled => delegate to forgejo', async () => {
-    const res = await forgejoScm.commitAndPush({
-      ...commitObj,
-      platformCommit: 'enabled',
+  describe('prepareCommit()', () => {
+    it('returns the prepared commit without pushing it', async () => {
+      const config = { ...commitObj, platformCommit: 'enabled' as const };
+
+      const res = await forgejoScm.prepareCommit(config);
+
+      expect(res?.sha).toBe(fakeSha('commit'));
+      expect(git.prepareCommit).toHaveBeenCalledExactlyOnceWith(config);
+      expect(git.pushPreparedCommit).not.toHaveBeenCalled();
+      expect(forgejo.pushCommitFiles).not.toHaveBeenCalled();
     });
 
-    expect(res).toBe(fakeSha('forgejo'));
-    expect(forgejo.commitFiles).toHaveBeenCalledExactlyOnceWith({
-      ...commitObj,
-      platformCommit: 'enabled',
+    it('returns null and logs if there is nothing to commit using platformCommit', async () => {
+      git.prepareCommit.mockResolvedValueOnce(null);
+
+      const res = await forgejoScm.prepareCommit({
+        ...commitObj,
+        files: [{ type: 'deletion', path: 'foo.bar' }],
+        platformCommit: 'enabled',
+      });
+
+      expect(res).toBeNull();
+      expect(logger.logger.debug).toHaveBeenCalledWith(
+        { branchName: 'branch', files: ['foo.bar'] },
+        'Platform-native commit: unable to prepare for commit',
+      );
     });
-    expect(git.commitFiles).not.toHaveBeenCalled();
   });
 
-  it.each(['auto', 'disabled', undefined] as const)(
-    'platformCommit = %s => delegate to git',
-    async (platformCommit) => {
-      const res = await forgejoScm.commitAndPush({
-        ...commitObj,
-        platformCommit,
-      });
+  describe('commitAndPush()', () => {
+    it('platformCommit = enabled => delegate to forgejo', async () => {
+      const config = { ...commitObj, platformCommit: 'enabled' as const };
 
-      expect(res).toBe(fakeSha('git'));
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith({
-        ...commitObj,
-        platformCommit,
-      });
-      expect(forgejo.commitFiles).not.toHaveBeenCalled();
-    },
-  );
+      const res = await forgejoScm.commitAndPush(config);
+
+      expect(res).toBe(fakeSha('forgejo'));
+      expect(forgejo.pushCommitFiles).toHaveBeenCalledExactlyOnceWith(
+        config,
+        commitResult,
+      );
+      expect(git.pushPreparedCommit).not.toHaveBeenCalled();
+    });
+
+    it.each(['auto', 'disabled', undefined] as const)(
+      'platformCommit = %s => delegate to git',
+      async (platformCommit) => {
+        const config = { ...commitObj, platformCommit };
+
+        const res = await forgejoScm.commitAndPush(config);
+
+        expect(res).toBe(fakeSha('commit'));
+        expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+          config,
+          commitResult,
+        );
+        expect(forgejo.pushCommitFiles).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

@@ -3,9 +3,10 @@ import { fakeSha, git } from '~test/util.ts';
 import type {
   CommitFileDiff,
   CommitFilesConfig,
+  CommitResult,
 } from '../../../util/git/types.ts';
 import { ForgejoHttp, setBaseUrl } from '../../../util/http/forgejo.ts';
-import { commitFiles, toChangeFileOperations } from './commit.ts';
+import { pushCommitFiles, toChangeFileOperations } from './commit.ts';
 
 const endpoint = 'https://forgejo.example.com';
 const repository = 'some/repo';
@@ -27,6 +28,12 @@ const commitConfig = {
   trailers: ['Signed-off-by: Bot <bot@example.com>'],
 } satisfies CommitFilesConfig;
 
+const commitResult = {
+  parentCommitSha,
+  commitSha: localCommitSha,
+  files: commitConfig.files,
+} satisfies CommitResult;
+
 function diffEntry(entry: Partial<CommitFileDiff>): CommitFileDiff {
   return {
     path: 'package.json',
@@ -42,16 +49,11 @@ function diffEntry(entry: Partial<CommitFileDiff>): CommitFileDiff {
 describe('modules/platform/forgejo/commit', () => {
   beforeEach(() => {
     setBaseUrl(endpoint);
-    git.prepareCommit.mockResolvedValue({
-      parentCommitSha,
-      commitSha: localCommitSha,
-      files: commitConfig.files,
-    });
     git.getBranchCommit.mockReturnValue(parentCommitSha);
     git.diffCommitFiles.mockResolvedValue([diffEntry({})]);
     git.getBlobContents.mockResolvedValue(Buffer.from('new'));
     git.fetchBranch.mockResolvedValue(fetchedCommitSha);
-    git.commitFiles.mockResolvedValue(localCommitSha);
+    git.pushPreparedCommit.mockResolvedValue(localCommitSha);
   });
 
   describe('toChangeFileOperations', () => {
@@ -111,7 +113,7 @@ describe('modules/platform/forgejo/commit', () => {
     });
   });
 
-  describe('commitFiles', () => {
+  describe('pushCommitFiles', () => {
     it('creates the commit with the contents API', async () => {
       httpMock
         .scope(endpoint)
@@ -131,7 +133,12 @@ describe('modules/platform/forgejo/commit', () => {
         })
         .reply(201, { commit: { sha: remoteCommitSha } });
 
-      const res = await commitFiles(http, repository, commitConfig);
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        commitConfig,
+        commitResult,
+      );
 
       expect(res).toBe(fetchedCommitSha);
       expect(git.diffCommitFiles).toHaveBeenCalledExactlyOnceWith(
@@ -142,47 +149,56 @@ describe('modules/platform/forgejo/commit', () => {
         parentCommitSha,
       );
       expect(git.fetchBranch).toHaveBeenCalledExactlyOnceWith('renovate/foo');
-      expect(git.commitFiles).not.toHaveBeenCalled();
+      expect(git.pushPreparedCommit).not.toHaveBeenCalled();
     });
 
     it('uses git when there is no base branch', async () => {
-      const res = await commitFiles(http, repository, {
-        ...commitConfig,
-        baseBranch: undefined,
-      });
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        { ...commitConfig, baseBranch: undefined },
+        commitResult,
+      );
 
       expect(res).toBe(localCommitSha);
-      expect(git.prepareCommit).not.toHaveBeenCalled();
-      expect(git.commitFiles).toHaveBeenCalledOnce();
-    });
-
-    it('returns null when nothing is committed', async () => {
-      git.prepareCommit.mockResolvedValueOnce(null);
-
-      const res = await commitFiles(http, repository, commitConfig);
-
-      expect(res).toBeNull();
-      expect(git.commitFiles).not.toHaveBeenCalled();
+      expect(git.diffCommitFiles).not.toHaveBeenCalled();
+      expect(git.pushPreparedCommit).toHaveBeenCalledOnce();
     });
 
     it('uses git when the local commit is not based on the base branch head', async () => {
       git.getBranchCommit.mockReturnValueOnce(fakeSha('other'));
 
-      const res = await commitFiles(http, repository, commitConfig);
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        commitConfig,
+        commitResult,
+      );
 
       expect(res).toBe(localCommitSha);
       expect(git.getBranchCommit).toHaveBeenCalledExactlyOnceWith('main');
       expect(git.diffCommitFiles).not.toHaveBeenCalled();
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        commitConfig,
+        commitResult,
+      );
     });
 
     it('uses git when no files changed', async () => {
       git.diffCommitFiles.mockResolvedValueOnce([]);
 
-      const res = await commitFiles(http, repository, commitConfig);
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        commitConfig,
+        commitResult,
+      );
 
       expect(res).toBe(localCommitSha);
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        commitConfig,
+        commitResult,
+      );
     });
 
     it('uses git when the change can not be expressed by the contents API', async () => {
@@ -190,10 +206,18 @@ describe('modules/platform/forgejo/commit', () => {
         diffEntry({ newMode: '100755' }),
       ]);
 
-      const res = await commitFiles(http, repository, commitConfig);
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        commitConfig,
+        commitResult,
+      );
 
       expect(res).toBe(localCommitSha);
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        commitConfig,
+        commitResult,
+      );
     });
 
     it('uses git when the contents API request fails', async () => {
@@ -202,11 +226,19 @@ describe('modules/platform/forgejo/commit', () => {
         .post(`/api/v1/repos/${repository}/contents`)
         .reply(422, { message: 'sha does not match' });
 
-      const res = await commitFiles(http, repository, commitConfig);
+      const res = await pushCommitFiles(
+        http,
+        repository,
+        commitConfig,
+        commitResult,
+      );
 
       expect(res).toBe(localCommitSha);
       expect(git.resetToCommit).not.toHaveBeenCalled();
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        commitConfig,
+        commitResult,
+      );
     });
   });
 });

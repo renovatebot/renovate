@@ -1,12 +1,15 @@
 import semver from 'semver';
 import { logger } from '../../../logger/index.ts';
 import * as git from '../../../util/git/index.ts';
-import type { CommitFilesConfig } from '../../../util/git/types.ts';
+import type {
+  CommitFilesConfig,
+  CommitResult,
+} from '../../../util/git/types.ts';
 import { ForgejoHttp, setBaseUrl } from '../../../util/http/forgejo.ts';
 import type { LongCommitSha } from '../../../util/schema-utils/git.ts';
 import { createPlatform } from '../gitea/index.ts';
 import type { RepoParams, RepoResult } from '../types.ts';
-import { commitFiles as commitFilesWithApi } from './commit.ts';
+import { pushCommitFiles as pushCommitFilesWithApi } from './commit.ts';
 
 export const id = 'forgejo';
 
@@ -57,23 +60,29 @@ function supportsPlatformCommit(version: string): boolean {
 }
 
 /**
- * Commits files with the Forgejo contents API when the instance supports it,
- * otherwise with git.
+ * Pushes a commit created by `git.prepareCommit()` with the Forgejo contents API
+ * when the instance supports it, otherwise with git.
  */
-export async function commitFiles(
+export async function pushCommitFiles(
   config: CommitFilesConfig,
+  commitResult: CommitResult,
 ): Promise<LongCommitSha | null> {
   if (!supportsPlatformCommit(platformVersion)) {
     logger.debug(
       { version: platformVersion },
       'Platform-native commit: not supported on this version of Forgejo. Use 16.0.0 or newer.',
     );
-    return await git.commitFiles(config);
+    return await git.pushPreparedCommit(config, commitResult);
   }
   if (!repository) {
-    return await git.commitFiles(config);
+    return await git.pushPreparedCommit(config, commitResult);
   }
-  return await commitFilesWithApi(forgejoHttp, repository, config);
+  return await pushCommitFilesWithApi(
+    forgejoHttp,
+    repository,
+    config,
+    commitResult,
+  );
 }
 
 /* oxlint-disable typescript/unbound-method */

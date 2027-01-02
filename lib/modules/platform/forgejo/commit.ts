@@ -137,31 +137,24 @@ async function getOperations(
 }
 
 /**
- * Commits files with the Forgejo contents API, which creates one commit on
- * top of the base branch and force-updates `branchName` to it.
+ * Recreates a commit created by `git.prepareCommit()` with the Forgejo contents
+ * API, which creates one commit on top of the base branch and force-updates
+ * `branchName` to it.
  * Falls back to a git push when the change can not be expressed by the API.
  */
-export async function commitFiles(
+export async function pushCommitFiles(
   http: ForgejoHttp,
   repository: string,
   config: CommitFilesConfig,
+  commitResult: CommitResult,
 ): Promise<LongCommitSha | null> {
-  const { baseBranch, branchName, files } = config;
+  const { baseBranch, branchName } = config;
   if (!baseBranch) {
     logger.debug(
       { branchName },
       'Platform-native commit: no base branch to commit on top of',
     );
-    return await git.commitFiles(config);
-  }
-
-  const commitResult = await git.prepareCommit(config);
-  if (!commitResult) {
-    logger.debug(
-      { branchName, files: files.map(({ path }) => path) },
-      'Platform-native commit: unable to prepare for commit',
-    );
-    return null;
+    return await git.pushPreparedCommit(config, commitResult);
   }
 
   const operations = await getOperations(baseBranch, branchName, commitResult);
@@ -178,7 +171,7 @@ export async function commitFiles(
 
   if (!remoteCommitSha) {
     logger.debug({ branchName }, 'Platform-native commit: falling back to git');
-    return await git.commitFiles(config);
+    return await git.pushPreparedCommit(config, commitResult);
   }
 
   // Replace locally created branch with the remotely created one

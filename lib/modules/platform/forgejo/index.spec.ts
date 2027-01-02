@@ -3223,17 +3223,22 @@ describe('modules/platform/forgejo/index', () => {
     });
   });
 
-  describe('commitFiles', () => {
+  describe('pushCommitFiles', () => {
     const commitConfig = {
       baseBranch: 'master',
       branchName: 'renovate/foo',
       files: [],
       message: 'msg',
     };
+    const commitResult = {
+      parentCommitSha: fakeSha('parent'),
+      commitSha: fakeSha('git'),
+      files: [],
+    };
 
     beforeEach(() => {
-      git.commitFiles.mockResolvedValue(fakeSha('git'));
-      commit.commitFiles.mockResolvedValue(fakeSha('api'));
+      git.pushPreparedCommit.mockResolvedValue(fakeSha('git'));
+      commit.pushCommitFiles.mockResolvedValue(fakeSha('api'));
     });
 
     it('uses git on Forgejo older than v16.0.0', async () => {
@@ -3241,11 +3246,14 @@ describe('modules/platform/forgejo/index', () => {
       await initFakePlatform(scope);
       await initFakeRepo(scope);
 
-      const res = await forgejo.commitFiles(commitConfig);
+      const res = await forgejo.pushCommitFiles(commitConfig, commitResult);
 
       expect(res).toBe(fakeSha('git'));
-      expect(git.commitFiles).toHaveBeenCalledExactlyOnceWith(commitConfig);
-      expect(commit.commitFiles).not.toHaveBeenCalled();
+      expect(git.pushPreparedCommit).toHaveBeenCalledExactlyOnceWith(
+        commitConfig,
+        commitResult,
+      );
+      expect(commit.pushCommitFiles).not.toHaveBeenCalled();
     });
 
     it('uses the contents API on Forgejo v16.0.0 and newer', async () => {
@@ -3253,25 +3261,26 @@ describe('modules/platform/forgejo/index', () => {
       await initFakePlatform(scope, '16.0.0-12-abcdef0+gitea-1.22.0');
       await initFakeRepo(scope);
 
-      const res = await forgejo.commitFiles(commitConfig);
+      const res = await forgejo.pushCommitFiles(commitConfig, commitResult);
 
       expect(res).toBe(fakeSha('api'));
-      expect(commit.commitFiles).toHaveBeenCalledExactlyOnceWith(
+      expect(commit.pushCommitFiles).toHaveBeenCalledExactlyOnceWith(
         expect.anything(),
         'some/repo',
         commitConfig,
+        commitResult,
       );
-      expect(git.commitFiles).not.toHaveBeenCalled();
+      expect(git.pushPreparedCommit).not.toHaveBeenCalled();
     });
 
     it('uses git when no repository is initialized', async () => {
       const scope = httpMock.scope('https://code.forgejo.org/api/v1');
       await initFakePlatform(scope, '16.0.0');
 
-      const res = await forgejo.commitFiles(commitConfig);
+      const res = await forgejo.pushCommitFiles(commitConfig, commitResult);
 
       expect(res).toBe(fakeSha('git'));
-      expect(commit.commitFiles).not.toHaveBeenCalled();
+      expect(commit.pushCommitFiles).not.toHaveBeenCalled();
     });
 
     it('forgets the repository when initRepo fails', async () => {
@@ -3285,10 +3294,10 @@ describe('modules/platform/forgejo/index', () => {
         forgejo.initRepo({ repository: 'other/repo' }),
       ).rejects.toThrow('getRepo()');
 
-      const res = await forgejo.commitFiles(commitConfig);
+      const res = await forgejo.pushCommitFiles(commitConfig, commitResult);
 
       expect(res).toBe(fakeSha('git'));
-      expect(commit.commitFiles).not.toHaveBeenCalled();
+      expect(commit.pushCommitFiles).not.toHaveBeenCalled();
     });
 
     it('forgets the version and repository on resetPlatform', async () => {
@@ -3297,10 +3306,10 @@ describe('modules/platform/forgejo/index', () => {
       await initFakeRepo(scope);
       forgejo.resetPlatform();
 
-      const res = await forgejo.commitFiles(commitConfig);
+      const res = await forgejo.pushCommitFiles(commitConfig, commitResult);
 
       expect(res).toBe(fakeSha('git'));
-      expect(commit.commitFiles).not.toHaveBeenCalled();
+      expect(commit.pushCommitFiles).not.toHaveBeenCalled();
     });
   });
 });
