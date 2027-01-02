@@ -67,6 +67,64 @@ describe('modules/manager/bazel/artifacts', () => {
     ]);
   });
 
+  it.each`
+    rule
+    ${'_http_archive'}
+    ${'_http_file'}
+  `('updates private $rule rule called via maybe()', async ({ rule }) => {
+    const inputHash =
+      '2b1641428dff9018f9e85c0384f03ec6c10660d935b750e3fa1492a281a53b0f';
+    // auto-replace has already bumped the first occurrence of the version
+    const input = codeBlock`
+      maybe(
+        ${rule},
+        name = "io_bazel_rules_go",
+        sha256 = "${inputHash}",
+        url = "https://github.com/bazelbuild/rules_go/releases/download/v0.30.0/rules_go-v0.29.0.zip",
+      )
+    `;
+    const upgrade = {
+      depName: 'io_bazel_rules_go',
+      depType: rule,
+      managerData: { idx: 0 },
+      currentValue: 'v0.29.0',
+      newValue: 'v0.30.0',
+    };
+
+    const zipContent = Buffer.from('foo');
+    const outputHash = crypto
+      .createHash('sha256')
+      .update(zipContent)
+      .digest('hex');
+
+    httpMock
+      .scope('https://github.com')
+      .get(
+        '/bazelbuild/rules_go/releases/download/v0.30.0/rules_go-v0.30.0.zip',
+      )
+      .reply(200, zipContent);
+
+    const res = await updateArtifacts(
+      partial<UpdateArtifact<BazelManagerData>>({
+        packageFileName: 'WORKSPACE',
+        updatedDeps: [upgrade],
+        newPackageFileContent: input,
+      }),
+    );
+
+    expect(res).toEqual([
+      {
+        file: {
+          contents: input
+            .replace('rules_go-v0.29.0.zip', 'rules_go-v0.30.0.zip')
+            .replace(inputHash, outputHash),
+          path: 'WORKSPACE',
+          type: 'addition',
+        },
+      },
+    ]);
+  });
+
   it('updates http archive with content other then WORKSPACE', async () => {
     const inputHash =
       'eb5c57e4c12e68c0c20bc774bfbc60a568e800d025557bc4ea022c6479acc867';
