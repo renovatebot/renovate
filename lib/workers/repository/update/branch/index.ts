@@ -614,7 +614,8 @@ export async function processBranch(
           );
         }
       }
-      config.forceCommit = forcedManually || config.isConflicted;
+      config.forceCommit =
+        forcedManually || config.isConflicted || !!config.isBehindBase;
 
       // compile commit message with body, which maybe needs changelogs
       config.commitMessage = compileCommitBody(config, config.commitMessage!, {

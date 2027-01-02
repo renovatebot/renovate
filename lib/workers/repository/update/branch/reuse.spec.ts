@@ -36,6 +36,7 @@ describe('workers/repository/update/branch/reuse', () => {
       scm.branchExists.mockResolvedValueOnce(true);
       const res = await shouldReuseExistingBranch(config, null);
       expect(res.reuseExistingBranch).toBeTrue();
+      expect(res.isBehindBase).toBeUndefined();
     });
 
     it('returns true if does not need rebasing', async () => {
@@ -116,6 +117,7 @@ describe('workers/repository/update/branch/reuse', () => {
       scm.isBranchModified.mockResolvedValueOnce(false);
       const res = await shouldReuseExistingBranch(config, pr);
       expect(res.reuseExistingBranch).toBeFalse();
+      expect(res.isBehindBase).toBeUndefined();
     });
 
     it('returns true if automerge branch and not stale', async () => {
@@ -134,6 +136,7 @@ describe('workers/repository/update/branch/reuse', () => {
       scm.isBranchBehindBase.mockResolvedValueOnce(true);
       const res = await shouldReuseExistingBranch(config, null);
       expect(res.reuseExistingBranch).toBeFalse();
+      expect(res.isBehindBase).toBeTrue();
     });
 
     it('returns true if rebaseWhen=behind-base-branch but cannot rebase', async () => {
@@ -144,6 +147,7 @@ describe('workers/repository/update/branch/reuse', () => {
       scm.isBranchModified.mockResolvedValueOnce(true);
       const res = await shouldReuseExistingBranch(config, pr);
       expect(res.reuseExistingBranch).toBeTrue();
+      expect(res.isBehindBase).toBeUndefined();
     });
 
     it('returns false if automerge pr and stale', async () => {
