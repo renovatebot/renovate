@@ -237,6 +237,44 @@ describe('modules/datasource/docker/index', () => {
       expect(res).toBe('some-digest');
     });
 
+    it('returns digest with a new token when the registry rejects an expired one', async () => {
+      const challenge =
+        'Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/some-dep:pull"';
+      httpMock
+        .scope(baseUrl)
+        .get('/')
+        .times(2)
+        .reply(401, '', { 'www-authenticate': challenge })
+        .head('/library/some-dep/manifests/latest')
+        .matchHeader('authorization', 'Bearer expired-token')
+        .reply(401, '', {
+          'www-authenticate': `${challenge},error="invalid_token"`,
+        })
+        .head('/library/some-dep/manifests/latest')
+        .matchHeader('authorization', 'Bearer new-token')
+        .reply(200, '', { 'docker-content-digest': 'some-digest' });
+      httpMock
+        .scope(authUrl)
+        .get(
+          '/token?service=registry.docker.io&scope=repository:library/some-dep:pull',
+        )
+        .reply(200, { token: 'expired-token', expires_in: 300 })
+        .get(
+          '/token?service=registry.docker.io&scope=repository:library/some-dep:pull',
+        )
+        .reply(200, { token: 'new-token', expires_in: 300 });
+
+      hostRules.clear();
+      const res = await getDigest(
+        {
+          datasource: 'docker',
+          packageName: 'some-dep',
+        },
+        '',
+      );
+      expect(res).toBe('some-digest');
+    });
+
     it('falls back to body for digest', async () => {
       httpMock
         .scope(baseUrl)
@@ -1844,6 +1882,62 @@ describe('modules/datasource/docker/index', () => {
       };
       const res = await getPkgReleases(config);
       expect(res?.releases).toHaveLength(1);
+    });
+
+    it('continues a tags listing with a new token when the token expires between pages', async () => {
+      const registry = 'https://registry.company.com';
+      const challenge = `Bearer realm="${registry}/token",service="registry.company.com",scope="repository:node:pull"`;
+      const tokenPath =
+        '/token?scope=repository:node:pull&service=registry.company.com';
+      httpMock
+        .scope(registry)
+        .get('/v2/node/tags/list?n=10000')
+        .reply(401, '', { 'www-authenticate': challenge })
+        .get(tokenPath)
+        .reply(200, { token: 'first' })
+        .get('/v2/node/tags/list?n=10000')
+        .matchHeader('authorization', 'Bearer first')
+        .reply(
+          200,
+          { tags: ['1.0.0'] },
+          { link: '</v2/node/tags/list?n=10000&last=1.0.0>; rel="next"' },
+        )
+        .get('/v2/node/tags/list?n=10000&last=1.0.0')
+        .matchHeader('authorization', 'Bearer first')
+        .reply(401, '', {
+          'www-authenticate': `${challenge},error="invalid_token"`,
+        })
+        .get('/v2/node/tags/list?n=10000')
+        .reply(401, '', { 'www-authenticate': challenge })
+        .get(tokenPath)
+        .reply(200, { token: 'second' })
+        .get('/v2/node/tags/list?n=10000&last=1.0.0')
+        .matchHeader('authorization', 'Bearer second')
+        .reply(
+          200,
+          { tags: ['2.0.0'] },
+          { link: '</v2/node/tags/list?n=10000&last=2.0.0>; rel="next"' },
+        )
+        .get('/v2/node/tags/list?n=10000&last=2.0.0')
+        .matchHeader('authorization', 'Bearer second')
+        .reply(200, { tags: ['3.0.0'] })
+        // the source URL lookup, which this test doesn't cover
+        .get('/v2/')
+        .reply(200)
+        .get('/v2/node/manifests/3.0.0')
+        .reply(200);
+
+      const res = await getPkgReleases({
+        datasource: DockerDatasource.id,
+        packageName: 'node',
+        registryUrls: [registry],
+      });
+
+      expect(res?.releases).toEqual([
+        { version: '1.0.0' },
+        { version: '2.0.0' },
+        { version: '3.0.0' },
+      ]);
     });
 
     // as this could lead to a Server-Side Request Forgery (SSRF), but could also be misconfiguration
