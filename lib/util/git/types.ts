@@ -143,6 +143,16 @@ export const GitTreeMode = {
   Gitlink: '160000',
 } as const;
 
+export interface CommitFileDiff {
+  path: string;
+  /** Single-letter `git diff-tree` status, for example `A`, `M`, `D` or `T` */
+  status: string;
+  oldMode: string;
+  newMode: string;
+  oldSha: string;
+  newSha: string;
+}
+
 export interface DiffTreeItem {
   path: string;
   mode: string;

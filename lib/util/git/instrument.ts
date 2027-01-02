@@ -276,6 +276,15 @@ export class InstrumentedSimpleGit {
 
     return await instrument(spanName, () => this.git.catFile(args), options);
   }
+  async binaryCatFile(args: string[]): Promise<Buffer> {
+    const { spanName, options } = prepareInstrumentation('cat-file');
+
+    return await instrument(
+      spanName,
+      () => this.git.binaryCatFile(args),
+      options,
+    );
+  }
   async listRemote(args: string[]): Promise<string> {
     const { spanName, options } = prepareInstrumentation('ls-remote');
 

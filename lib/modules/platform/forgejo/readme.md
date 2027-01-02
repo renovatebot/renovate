@@ -35,6 +35,23 @@ If you use Forgejo packages, add the `read:packages` scope.
 
 - none
 
+## Platform commits
+
+If you set [`platformCommit`](../../../configuration-options.md#platformcommit) to `enabled` and your Forgejo instance is v16.0.0 or newer, Renovate creates its commits with the Forgejo [contents API](https://code.forgejo.org/api/swagger#/repository/repoChangeFiles) instead of pushing with `git`.
+Forgejo then creates the commit, and signs it with the instance key if [commit signing](https://forgejo.org/docs/latest/admin/advanced/signing/) is configured.
+On older Forgejo versions Renovate pushes with `git`, as if `platformCommit` was `disabled`.
+
+The Renovate account is the commit author and committer, and Renovate's `gitAuthor` is ignored.
+
+The contents API can only create, update and delete regular files.
+Renovate falls back to a normal `git` push for a commit that:
+
+- adds or changes an executable file, a symlink or a submodule
+- changes the type or mode of a file
+- is not based on the current head of the base branch
+
+Renovate also falls back to `git` when the contents API request fails.
+
 ## Repo autodiscover
 
 Renovate can discover repositories on Forgejo using the `autodiscover` feature.
