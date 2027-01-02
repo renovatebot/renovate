@@ -68,6 +68,7 @@ export const MiseMonorepoFile = Toml.pipe(
 const MiseLockTool = z.object({
   version: z.string(),
   backend: z.string().optional(),
+  specifiers: z.array(z.string()).optional(),
   options: z.record(z.string(), z.string()).optional(),
   platforms: z
     .record(
