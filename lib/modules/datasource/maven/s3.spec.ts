@@ -73,6 +73,24 @@ describe('modules/datasource/maven/s3', () => {
       });
     });
 
+    it('looks up releases under the registry path when the URL has a query', async () => {
+      s3mock
+        .on(GetObjectCommand, {
+          Bucket: 'repobucket',
+          Key: 'release/org/example/package/maven-metadata.xml',
+        })
+        .resolvesOnce({
+          Body: Readable.from(Fixtures.getBinary('metadata-s3.xml')) as never,
+        });
+
+      const res = await get(
+        'org.example:package',
+        's3://repobucket/release?region=us-east-2',
+      );
+
+      expect(res).toMatchObject({ tags: { latest: '1.0.2' } });
+    });
+
     describe('errors', () => {
       it('returns null on auth error', async () => {
         class CredentialsProviderError extends Error {
