@@ -1,3 +1,5 @@
+import { isNumber } from '@sindresorhus/is';
+import { isPair, isScalar, visit } from 'yaml';
 import { z } from 'zod/v4';
 import { coerceArray } from '../../../util/array.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -9,6 +11,7 @@ import {
   Yaml,
 } from '../../../util/schema-utils/index.ts';
 import { parseUrl } from '../../../util/url.ts';
+import { parseSingleYamlDocument } from '../../../util/yaml.ts';
 
 // pnpm ignores registry URLs containing `${...}` env-var interpolation since v11.5.3
 function hasEnvVar(value: string): boolean {
@@ -107,7 +110,37 @@ export const YarnConfig = Yaml.pipe(
 );
 export type YarnConfig = z.infer<typeof YarnConfig>;
 
-export const PnpmWorkspaceFile = Yaml.pipe(
+const pnpmVersionKeys = new Set(['catalog', 'catalogs', 'overrides']);
+
+/**
+ * Parses YAML like `Yaml`, but keeps an unquoted number below `catalog`, `catalogs` or `overrides` as written, as pnpm 12 and later do: `1.10` stays the version `1.10`.
+ * Earlier pnpm versions reject a number in a catalog, so such a file needs pnpm 12.
+ */
+const PnpmWorkspaceYaml = z.string().transform((str, ctx): unknown => {
+  try {
+    const document = parseSingleYamlDocument(str);
+    visit(document, {
+      Scalar(key, node, path) {
+        const topLevelPair = path[2];
+        if (
+          key === 'value' &&
+          isNumber(node.value) &&
+          isPair(topLevelPair) &&
+          isScalar(topLevelPair.key) &&
+          pnpmVersionKeys.has(String(topLevelPair.key.value))
+        ) {
+          node.value = node.source;
+        }
+      },
+    });
+    return document.toJS({ maxAliasCount: 10000 });
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'Invalid YAML' });
+    return z.NEVER;
+  }
+});
+
+export const PnpmWorkspaceFile = PnpmWorkspaceYaml.pipe(
   z
     .object({
       packages: z.array(z.string()).optional(),
