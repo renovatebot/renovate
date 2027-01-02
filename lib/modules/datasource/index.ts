@@ -24,7 +24,7 @@ import {
   isNotFound,
   isUnauthorized,
 } from '../../util/http/status.ts';
-import { getRegistryUrlReplacements } from '../../util/http/url-replacements.ts';
+import { getRegistryMirrorCacheKeys } from '../../util/http/url-replacements.ts';
 import { AsyncResult, Result } from '../../util/result.ts';
 import { DatasourceCacheStats } from '../../util/stats.ts';
 import { safeStringify } from '../../util/stringify.ts';
@@ -112,19 +112,19 @@ function logError(datasource: string, packageName: string, err: any): void {
 }
 
 /**
- * Returns the releases cache key of a registry, which starts with the mirror URLs when `urlReplacements` rewrite requests to the registry.
+ * Returns the releases cache key of a registry, which starts with the mirror keys when `urlReplacements` rewrite requests to the registry.
  */
 function getRegistryReleasesCacheKey(
   datasource: DatasourceApi,
   registryUrl: string,
   packageName: string,
 ): string {
-  const mirrorUrls = getRegistryUrlReplacements(
+  const mirrorKeys = getRegistryMirrorCacheKeys(
     registryUrl,
     getDatasourceHostType(datasource.id),
   );
-  if (mirrorUrls.length) {
-    return buildCacheKey('mirror', ...mirrorUrls, registryUrl, packageName);
+  if (mirrorKeys.length) {
+    return buildCacheKey('mirror', ...mirrorKeys, registryUrl, packageName);
   }
   return buildCacheKey(registryUrl, packageName);
 }

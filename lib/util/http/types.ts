@@ -7,6 +7,7 @@ import type {
   RequestError,
 } from 'got';
 import type { ZodError } from 'zod/v4';
+import type { UrlReplacement } from '../../config/types.ts';
 import type { HttpCacheProvider } from './cache/types.ts';
 import type { EmptyResultError } from './errors.ts';
 
@@ -121,6 +122,10 @@ export interface HttpResponse<T = string> {
   headers: HttpHeaders;
   authorization?: boolean;
   cached?: boolean;
+  /** The URL fetched after applying a global URL replacement. */
+  fetchedUrl?: string;
+  /** The global URL replacement rule applied to fetch the response. */
+  urlReplacement?: UrlReplacement;
 }
 
 export type Task<T> = () => Promise<T>;

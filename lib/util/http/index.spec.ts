@@ -1140,6 +1140,13 @@ describe('util/http/index', () => {
       const res = await http.getText('https://repo.example.com/maven2/foo');
 
       expect(res.body).toBe('mirrored');
+      expect(res).toMatchObject({
+        fetchedUrl: 'https://mirror.example.com/maven-public/foo',
+        urlReplacement: {
+          matchUrlPrefix: 'https://repo.example.com/maven2/',
+          replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+        },
+      });
       expect(HttpStats.getDataPoints()).toMatchObject([
         { method: 'get', url: 'https://mirror.example.com/maven-public/foo' },
       ]);
@@ -1440,6 +1447,106 @@ describe('util/http/index', () => {
 
       expect(res.body).toBe('original');
       expect(httpMock.allUsed()).toBeTrue();
+    });
+
+    it('keeps replacement metadata when serving a cached response', async () => {
+      GlobalConfig.set({ urlReplacements });
+      httpMock
+        .scope('https://mirror.example.com')
+        .get('/maven-public/foo')
+        .reply(200, 'mirrored');
+
+      await http.getText('https://repo.example.com/maven2/foo', {
+        cacheProvider: memCacheProvider,
+      });
+      const res = await http.getText('https://repo.example.com/maven2/foo', {
+        cacheProvider: memCacheProvider,
+      });
+
+      expect(res).toMatchObject({
+        body: 'mirrored',
+        cached: true,
+        fetchedUrl: 'https://mirror.example.com/maven-public/foo',
+        urlReplacement: {
+          matchUrlPrefix: 'https://repo.example.com/maven2/',
+          replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+        },
+      });
+    });
+
+    it('clears replacement metadata for a direct request to the cached mirror', async () => {
+      GlobalConfig.set({ urlReplacements });
+      const options = { cacheProvider: memCacheProvider };
+      httpMock
+        .scope('https://mirror.example.com')
+        .get('/maven-public/foo')
+        .reply(200, 'mirrored');
+      await http.getText('https://repo.example.com/maven2/foo', options);
+
+      const res = await http.getText(
+        'https://mirror.example.com/maven-public/foo',
+        options,
+      );
+
+      expect(res.cached).toBeTrue();
+      expect(res.body).toBe('mirrored');
+      expect(res.fetchedUrl).toBeUndefined();
+      expect(res.urlReplacement).toBeUndefined();
+    });
+
+    it.each([304, 500])(
+      'clears replacement metadata when a direct request reuses a cached body after a %i',
+      async (status) => {
+        GlobalConfig.set({ urlReplacements });
+        const options = { cacheProvider: memCacheProvider };
+        httpMock
+          .scope('https://mirror.example.com')
+          .get('/maven-public/foo')
+          .reply(200, 'mirrored', { etag: '"v1"' })
+          .get('/maven-public/foo')
+          .reply(status);
+        await http.getText('https://repo.example.com/maven2/foo', options);
+        vi.spyOn(memCacheProvider, 'bypassServer').mockResolvedValueOnce(null);
+
+        const res = await http.getText(
+          'https://mirror.example.com/maven-public/foo',
+          options,
+        );
+
+        expect(res.body).toBe('mirrored');
+        expect(res.fetchedUrl).toBeUndefined();
+        expect(res.urlReplacement).toBeUndefined();
+        expect(httpMock.allUsed()).toBeTrue();
+      },
+    );
+
+    it('keeps replacement metadata for shared in-flight requests', async () => {
+      GlobalConfig.set({ urlReplacements });
+      httpMock
+        .scope('https://mirror.example.com')
+        .get('/maven-public/foo')
+        .reply(200, 'mirrored');
+      vi.spyOn(memCacheProvider, 'bypassServer').mockImplementation(
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return null;
+        },
+      );
+
+      const options = { cacheProvider: memCacheProvider };
+      const [, res] = await Promise.all([
+        http.getText('https://repo.example.com/maven2/foo', options),
+        http.getText('https://repo.example.com/maven2/foo', options),
+      ]);
+
+      expect(res).toMatchObject({
+        body: 'mirrored',
+        fetchedUrl: 'https://mirror.example.com/maven-public/foo',
+        urlReplacement: {
+          matchUrlPrefix: 'https://repo.example.com/maven2/',
+          replaceUrlPrefix: 'https://mirror.example.com/maven-public/',
+        },
+      });
     });
 
     it('returns the stale cacheProvider entry of the replaced url on errors', async () => {

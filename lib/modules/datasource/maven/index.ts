@@ -4,7 +4,8 @@ import * as packageCache from '../../../util/cache/package/index.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import type { Http } from '../../../util/http/index.ts';
 import {
-  getRegistryUrlReplacements,
+  expectsRegistryMirror,
+  getRegistryMirrorCacheKeys,
   getUrlReplacement,
 } from '../../../util/http/url-replacements.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
@@ -101,10 +102,15 @@ export class MavenDatasource extends Datasource {
   ): Promise<MetadataResults> {
     const metadataUrl = getMavenUrl(dependency, repoUrl, 'maven-metadata.xml');
     const metadataXmlResult = await downloadMavenXml(this.http, metadataUrl);
+    const expectMirror = expectsRegistryMirror(
+      repoUrl,
+      metadataUrl,
+      this.http.hostType,
+    );
     return metadataXmlResult
-      .transform(({ data: metadata, isCacheable }) => {
+      .transform(({ data: metadata, isCacheable, urlReplacement }) => {
         const res = extractVersions(metadata);
-        if (isCacheable === false) {
+        if (isCacheable === false || expectMirror !== !!urlReplacement) {
           res.isPrivate = true;
         }
         return res;
@@ -214,7 +220,7 @@ export class MavenDatasource extends Datasource {
     const mirrorCacheKey = buildCacheKey(
       'postprocessRelease',
       'mirror',
-      ...getRegistryUrlReplacements(registryUrl, this.http.hostType),
+      ...getRegistryMirrorCacheKeys(registryUrl, this.http.hostType),
       ...releaseKey,
     );
     const cacheKey = getUrlReplacement(
@@ -239,6 +245,14 @@ export class MavenDatasource extends Datasource {
     if (err) {
       if (err.type !== 'not-found') {
         return release;
+      }
+      const expectMirror = expectsRegistryMirror(
+        registryUrl,
+        artifactUrl,
+        this.http.hostType,
+      );
+      if (expectMirror !== !!err.isMirror) {
+        return 'reject';
       }
       // the rejection is stored under the key of the host which was requested
       if (err.isMirror) {

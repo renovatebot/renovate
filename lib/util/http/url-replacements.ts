@@ -4,6 +4,7 @@ import { GlobalConfig } from '../../config/global.ts';
 import type { UrlReplacement } from '../../config/types.ts';
 import { logger } from '../../logger/index.ts';
 import type { HostRule } from '../../types/index.ts';
+import { toSha256 } from '../hash.ts';
 import type { CombinedHostRuleWithTrustedHeaders } from '../host-rules.ts';
 import { coerceObject } from '../object.ts';
 import { ensureTrailingSlash, parseUrl } from '../url.ts';
@@ -80,6 +81,8 @@ export interface UrlReplacementResult {
   fetchUrl: URL;
   /** The host rule for `fetchUrl`, when it was already looked up. */
   hostRule?: CombinedHostRuleWithTrustedHeaders;
+  /** The global URL replacement rule applied to `fetchUrl`. */
+  urlReplacement?: UrlReplacement;
 }
 
 const skipReasons = {
@@ -95,6 +98,7 @@ type UrlReplacementDecision =
       replacedUrl: string;
       hostRule: CombinedHostRuleWithTrustedHeaders;
       matchUrlPrefix: string;
+      replaceUrlPrefix: string;
     }
   | {
       type: keyof typeof skipReasons;
@@ -157,6 +161,7 @@ function decideUrlReplacement(
     replacedUrl,
     hostRule: mirrorHostRule,
     matchUrlPrefix,
+    replaceUrlPrefix: applied[0].to,
   };
 }
 
@@ -183,6 +188,10 @@ export function applyUrlReplacements(
   return {
     fetchUrl: parseUrl(decision.replacedUrl)!,
     hostRule: decision.hostRule,
+    urlReplacement: {
+      matchUrlPrefix: decision.matchUrlPrefix,
+      replaceUrlPrefix: decision.replaceUrlPrefix,
+    },
   };
 }
 
@@ -216,29 +225,32 @@ export function getUrlReplacement(
   return decision.replacedUrl;
 }
 
-/**
- * Returns whether a read-only request of `hostType` to `url` is rewritten differently from a request to the `matchUrlPrefix` of the matching global `urlReplacements` rule: one is rewritten and the other keeps its URL.
- */
-export function isUrlReplacementInconsistent(
-  url: string,
+/** Returns whether the registry cache key includes a mirror for this URL. */
+export function expectsRegistryMirror(
+  registryUrl: string,
+  url: URL,
   hostType: string | null | undefined,
 ): boolean {
-  const decision = decideReadOnlyUrlReplacement(url, hostType);
-  if (!decision) {
+  const { applied } = replaceUrlPrefix(url.href, getActiveUrlReplacements());
+  const prefix = applied[0]?.from;
+  if (!prefix) {
     return false;
   }
-  const isReplaced = decision.type === 'replaced';
-  const isPrefixReplaced =
-    getUrlReplacement(decision.matchUrlPrefix, hostType) !== undefined;
-  return isReplaced !== isPrefixReplaced;
+
+  // Check the same prefix as the cache key, ignoring unrelated nested rules.
+  const registryPrefix = ensureTrailingSlash(
+    parseUrl(registryUrl)?.href ?? registryUrl,
+  );
+  const keyPrefix = prefix.startsWith(registryPrefix) ? prefix : registryPrefix;
+  return getUrlReplacement(keyPrefix, hostType) !== undefined;
 }
 
 /**
- * Returns the URLs which read-only requests of `hostType` to the registry `registryUrl` go to according to the global `urlReplacements`: the replaced registry URL, and the replaced `matchUrlPrefix` of each rule below the registry URL.
+ * Returns the mirror entries for the registry cache key, including the source of each nested rule.
  *
- * An `artifactregistry:` registry URL has no mirror URLs.
+ * An `artifactregistry:` registry URL has no mirror entries.
  */
-export function getRegistryUrlReplacements(
+export function getRegistryMirrorCacheKeys(
   registryUrl: string,
   hostType: string | null | undefined,
 ): string[] {
@@ -252,7 +264,14 @@ export function getRegistryUrlReplacements(
         prefix !== registryPrefix && prefix.startsWith(registryPrefix),
     );
   return [registryPrefix, ...nestedPrefixes]
-    .map((url) => getUrlReplacement(url, hostType))
+    .map((prefix) => {
+      const mirror = getUrlReplacement(prefix, hostType);
+      // Different paths can use the same mirror across runs.
+      if (mirror && prefix !== registryPrefix) {
+        return `path:${toSha256(prefix)}:${mirror}`;
+      }
+      return mirror;
+    })
     .filter(isNonEmptyString);
 }
 
