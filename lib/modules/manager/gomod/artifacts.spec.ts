@@ -368,10 +368,7 @@ describe('modules/manager/gomod/artifacts', () => {
       packageFileName: 'go.mod',
       updatedDeps: [],
       newPackageFileContent: gomod1,
-      config: {
-        ...config,
-        postUpdateOptions: ['gomodTidy'],
-      },
+      config,
     });
     expect(res).toEqual([
       {
@@ -416,19 +413,7 @@ describe('modules/manager/gomod/artifacts', () => {
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
         cmd: 'go mod vendor',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -511,10 +496,7 @@ describe('modules/manager/gomod/artifacts', () => {
       packageFileName: 'go.mod',
       updatedDeps: [],
       newPackageFileContent: gomod1,
-      config: {
-        ...config,
-        postUpdateOptions: ['gomodTidy'],
-      },
+      config,
     });
     expect(res).toEqual([
       {
@@ -566,23 +548,11 @@ describe('modules/manager/gomod/artifacts', () => {
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
         cmd: 'go work vendor',
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
         cmd: 'go work sync',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -614,10 +584,7 @@ describe('modules/manager/gomod/artifacts', () => {
       packageFileName: 'go.mod',
       updatedDeps: [],
       newPackageFileContent: gomod1,
-      config: {
-        ...config,
-        postUpdateOptions: ['gomodTidy'],
-      },
+      config,
     });
     expect(res).toEqual([
       {
@@ -669,23 +636,11 @@ describe('modules/manager/gomod/artifacts', () => {
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
         cmd: 'go work vendor',
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
         cmd: 'go work sync',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -1506,262 +1461,109 @@ describe('modules/manager/gomod/artifacts', () => {
     );
   });
 
-  it('supports docker mode with goModTidy', async () => {
+  it('defers Go module tidy to the branch post-update stage', async () => {
     fs.findLocalSiblingOrParent.mockResolvedValueOnce('vendor');
-    GlobalConfig.set({ ...adminConfig, binarySource: 'docker' });
     fs.readLocalFile.mockResolvedValueOnce('Current go.sum');
     fs.readLocalFile.mockResolvedValueOnce(null); // vendor modules filename
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValueOnce(
+      partial<StatusResult>({ modified: [] }),
+    );
+
+    await gomod.updateArtifacts({
+      packageFileName: 'go.mod',
+      updatedDeps: [],
+      newPackageFileContent: gomod1,
+      config: {
+        ...config,
+        postUpdateOptions: [
+          'gomodTidy',
+          'gomodTidyAll',
+          'gomodTidy1.17',
+          'gomodTidyE',
+        ],
+      },
+    });
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual(['go get -d -t ./...']);
+  });
+
+  it('defers vendor execution when post-update tidy is enabled', async () => {
+    fs.findLocalSiblingOrParent.mockResolvedValueOnce('vendor');
+    fs.readLocalFile.mockResolvedValueOnce('Current go.sum');
+    const execSnapshots = mockExecAll();
+    git.getRepoStatus.mockResolvedValueOnce(
       partial<StatusResult>({
-        modified: ['go.sum'],
+        modified: ['go.sum', 'vendor/modules.txt'],
       }),
     );
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 1');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 2');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 3');
-    fs.readLocalFile.mockResolvedValueOnce('New go.mod');
-    datasource.getPkgReleases.mockResolvedValueOnce({
-      releases: [{ version: '1.17.0' }, { version: '1.23.3' }],
+    fs.readLocalFile.mockResolvedValueOnce('New go.sum');
+    fs.readLocalFile.mockResolvedValueOnce(gomod1);
+
+    const res = await gomod.updateArtifacts({
+      packageFileName: 'go.mod',
+      updatedDeps: [],
+      newPackageFileContent: gomod1,
+      config: {
+        ...config,
+        postUpdateOptions: ['gomodTidy', 'gomodVendor'],
+      },
     });
-    await expect(
-      gomod.updateArtifacts({
-        packageFileName: 'go.mod',
-        updatedDeps: [],
-        newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidy'],
-        },
-      }),
-    ).resolves.toEqual([
-      { file: { contents: 'New go.sum 1', path: 'go.sum', type: 'addition' } },
-      { file: { contents: 'New go.sum 2', path: 'go.mod', type: 'addition' } },
-    ]);
-    expect(execSnapshots).toMatchObject([
-      { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
-      {},
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual(['go get -d -t ./...']);
+    expect(res).toEqual([
       {
-        cmd:
-          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
-          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
-          '-v "/tmp/renovate/cache":"/tmp/renovate/cache" ' +
-          '-e CI ' +
-          '-e GOPROXY ' +
-          '-e GOPRIVATE ' +
-          '-e GONOPROXY ' +
-          '-e GONOSUMDB ' +
-          '-e GOINSECURE ' +
-          '-e GOFLAGS ' +
-          '-e CGO_ENABLED ' +
-          '-e CONTAINERBASE_CACHE_DIR ' +
-          '-w "/tmp/github/some/repo" ' +
-          'ghcr.io/renovatebot/base-image' +
-          " bash -l -c '" +
-          'install-tool golang 1.23.3' +
-          ' && ' +
-          'go get -d -t ./...' +
-          ' && ' +
-          'go mod tidy' +
-          ' && ' +
-          'go mod tidy' +
-          "'",
-        options: { cwd: '/tmp/github/some/repo' },
+        file: {
+          contents: 'New go.sum',
+          path: 'go.sum',
+          type: 'addition',
+        },
       },
     ]);
   });
 
-  it('supports docker mode with gomodTidy1.17', async () => {
+  it('runs vendor in updateArtifacts when gomodTidy is skipped for a major update', async () => {
     fs.findLocalSiblingOrParent.mockResolvedValueOnce('vendor');
-    GlobalConfig.set({ ...adminConfig, binarySource: 'docker' });
     fs.readLocalFile.mockResolvedValueOnce('Current go.sum');
-    fs.readLocalFile.mockResolvedValueOnce(null); // vendor modules filename
     const execSnapshots = mockExecAll();
     git.getRepoStatus.mockResolvedValueOnce(
       partial<StatusResult>({
-        modified: ['go.sum'],
+        modified: ['go.sum', 'vendor/modules.txt'],
       }),
     );
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 1');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 2');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 3');
-    fs.readLocalFile.mockResolvedValueOnce('New go.mod');
-    datasource.getPkgReleases.mockResolvedValueOnce({
-      releases: [{ version: '1.17.0' }, { version: '1.23.3' }],
-    });
-    await expect(
-      gomod.updateArtifacts({
-        packageFileName: 'go.mod',
-        updatedDeps: [],
-        newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidy1.17'],
-        },
-      }),
-    ).resolves.toEqual([
-      { file: { contents: 'New go.sum 1', path: 'go.sum', type: 'addition' } },
-      { file: { contents: 'New go.sum 2', path: 'go.mod', type: 'addition' } },
-    ]);
-    expect(execSnapshots).toMatchObject([
-      { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
-      {},
-      {
-        cmd:
-          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
-          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
-          '-v "/tmp/renovate/cache":"/tmp/renovate/cache" ' +
-          '-e CI ' +
-          '-e GOPROXY ' +
-          '-e GOPRIVATE ' +
-          '-e GONOPROXY ' +
-          '-e GONOSUMDB ' +
-          '-e GOINSECURE ' +
-          '-e GOFLAGS ' +
-          '-e CGO_ENABLED ' +
-          '-e CONTAINERBASE_CACHE_DIR ' +
-          '-w "/tmp/github/some/repo" ' +
-          'ghcr.io/renovatebot/base-image' +
-          " bash -l -c '" +
-          'install-tool golang 1.23.3' +
-          ' && ' +
-          'go get -d -t ./...' +
-          ' && ' +
-          'go mod tidy -compat=1.17' +
-          ' && ' +
-          'go mod tidy -compat=1.17' +
-          "'",
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-    ]);
-  });
+    fs.readLocalFile.mockResolvedValueOnce('New go.sum');
+    fs.readLocalFile.mockResolvedValueOnce('Updated modules.txt');
+    fs.readLocalFile.mockResolvedValueOnce(gomod1);
 
-  it('supports docker mode with gomodTidyE and gomodTidy1.17', async () => {
-    fs.findLocalSiblingOrParent.mockResolvedValueOnce('vendor');
-    GlobalConfig.set({ ...adminConfig, binarySource: 'docker' });
-    fs.readLocalFile.mockResolvedValueOnce('Current go.sum');
-    fs.readLocalFile.mockResolvedValueOnce(null); // vendor modules filename
-    const execSnapshots = mockExecAll();
-    git.getRepoStatus.mockResolvedValueOnce(
-      partial<StatusResult>({
-        modified: ['go.sum'],
-      }),
-    );
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 1');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 2');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 3');
-    fs.readLocalFile.mockResolvedValueOnce('New go.mod');
-    datasource.getPkgReleases.mockResolvedValueOnce({
-      releases: [{ version: '1.17.0' }, { version: '1.23.3' }],
-    });
-    await expect(
-      gomod.updateArtifacts({
-        packageFileName: 'go.mod',
-        updatedDeps: [],
-        newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidyE', 'gomodTidy1.17'],
-        },
-      }),
-    ).resolves.toEqual([
-      { file: { contents: 'New go.sum 1', path: 'go.sum', type: 'addition' } },
-      { file: { contents: 'New go.sum 2', path: 'go.mod', type: 'addition' } },
-    ]);
-    expect(execSnapshots).toMatchObject([
-      { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
-      {},
-      {
-        cmd:
-          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
-          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
-          '-v "/tmp/renovate/cache":"/tmp/renovate/cache" ' +
-          '-e CI ' +
-          '-e GOPROXY ' +
-          '-e GOPRIVATE ' +
-          '-e GONOPROXY ' +
-          '-e GONOSUMDB ' +
-          '-e GOINSECURE ' +
-          '-e GOFLAGS ' +
-          '-e CGO_ENABLED ' +
-          '-e CONTAINERBASE_CACHE_DIR ' +
-          '-w "/tmp/github/some/repo" ' +
-          'ghcr.io/renovatebot/base-image' +
-          " bash -l -c '" +
-          'install-tool golang 1.23.3' +
-          ' && ' +
-          'go get -d -t ./...' +
-          ' && ' +
-          'go mod tidy -compat=1.17 -e' +
-          ' && ' +
-          'go mod tidy -compat=1.17 -e' +
-          "'",
-        options: { cwd: '/tmp/github/some/repo' },
+    const res = await gomod.updateArtifacts({
+      packageFileName: 'go.mod',
+      updatedDeps: [],
+      newPackageFileContent: gomod1,
+      config: {
+        ...config,
+        updateType: 'major',
+        postUpdateOptions: ['gomodTidy', 'gomodVendor'],
       },
-    ]);
-  });
-
-  it('supports docker mode with gomodTidyE', async () => {
-    fs.findLocalSiblingOrParent.mockResolvedValueOnce('vendor');
-    GlobalConfig.set({ ...adminConfig, binarySource: 'docker' });
-    fs.readLocalFile.mockResolvedValueOnce('Current go.sum');
-    fs.readLocalFile.mockResolvedValueOnce(null); // vendor modules filename
-    const execSnapshots = mockExecAll();
-    git.getRepoStatus.mockResolvedValueOnce(
-      partial<StatusResult>({
-        modified: ['go.sum'],
-      }),
-    );
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 1');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 2');
-    fs.readLocalFile.mockResolvedValueOnce('New go.sum 3');
-    fs.readLocalFile.mockResolvedValueOnce('New go.mod');
-    datasource.getPkgReleases.mockResolvedValueOnce({
-      releases: [{ version: '1.17.0' }, { version: '1.23.3' }],
     });
-    await expect(
-      gomod.updateArtifacts({
-        packageFileName: 'go.mod',
-        updatedDeps: [],
-        newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidyE'],
-        },
-      }),
-    ).resolves.toEqual([
-      { file: { contents: 'New go.sum 1', path: 'go.sum', type: 'addition' } },
-      { file: { contents: 'New go.sum 2', path: 'go.mod', type: 'addition' } },
+
+    expect(execSnapshots.map(({ cmd }) => cmd)).toEqual([
+      'go get -d -t ./...',
+      'go mod vendor',
     ]);
-    expect(execSnapshots).toMatchObject([
-      { cmd: 'docker pull ghcr.io/renovatebot/base-image' },
-      {},
+    expect(res).toEqual([
       {
-        cmd:
-          'docker run --rm --name=renovate_sidecar --label=renovate_child ' +
-          '-v "/tmp/github/some/repo":"/tmp/github/some/repo" ' +
-          '-v "/tmp/renovate/cache":"/tmp/renovate/cache" ' +
-          '-e CI ' +
-          '-e GOPROXY ' +
-          '-e GOPRIVATE ' +
-          '-e GONOPROXY ' +
-          '-e GONOSUMDB ' +
-          '-e GOINSECURE ' +
-          '-e GOFLAGS ' +
-          '-e CGO_ENABLED ' +
-          '-e CONTAINERBASE_CACHE_DIR ' +
-          '-w "/tmp/github/some/repo" ' +
-          'ghcr.io/renovatebot/base-image' +
-          " bash -l -c '" +
-          'install-tool golang 1.23.3' +
-          ' && ' +
-          'go get -d -t ./...' +
-          ' && ' +
-          'go mod tidy -e' +
-          ' && ' +
-          'go mod tidy -e' +
-          "'",
-        options: { cwd: '/tmp/github/some/repo' },
+        file: {
+          contents: 'New go.sum',
+          path: 'go.sum',
+          type: 'addition',
+        },
+      },
+      {
+        file: {
+          contents: 'Updated modules.txt',
+          path: 'vendor/modules.txt',
+          type: 'addition',
+        },
       },
     ]);
   });
@@ -1838,14 +1640,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -1888,14 +1682,6 @@ describe('modules/manager/gomod/artifacts', () => {
       },
       {
         cmd: "mod upgrade --mod-name='github.com/foo;id' -t=28",
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -1951,14 +1737,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'mod upgrade --mod-name=github.com/caarlos0/env/v6 -t=7',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -1997,14 +1775,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'go get -d -t ./...',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -2041,14 +1811,6 @@ describe('modules/manager/gomod/artifacts', () => {
     expect(execSnapshots).toMatchObject([
       {
         cmd: 'go get -d -t ./...',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -2091,14 +1853,6 @@ describe('modules/manager/gomod/artifacts', () => {
     expect(execSnapshots).toMatchObject([
       {
         cmd: 'go get -d -t ./...',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -2228,14 +1982,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -2286,14 +2032,6 @@ describe('modules/manager/gomod/artifacts', () => {
       },
       {
         cmd: 'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -2348,14 +2086,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -2407,14 +2137,6 @@ describe('modules/manager/gomod/artifacts', () => {
         cmd: 'mod upgrade --mod-name=gopkg.in/foo.v0 -t=1',
         options: { cwd: '/tmp/github/some/repo' },
       },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
     ]);
   });
 
@@ -2464,14 +2186,6 @@ describe('modules/manager/gomod/artifacts', () => {
       },
       {
         cmd: 'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -2541,10 +2255,6 @@ describe('modules/manager/gomod/artifacts', () => {
           'go install github.com/marwan-at-work/mod/cmd/mod@latest' +
           ' && ' +
           'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28' +
-          ' && ' +
-          'go mod tidy ' +
-          '&& ' +
-          'go mod tidy' +
           "'",
       },
     ];
@@ -2740,10 +2450,6 @@ describe('modules/manager/gomod/artifacts', () => {
           'go install github.com/marwan-at-work/mod/cmd/mod@latest' +
           ' && ' +
           'mod upgrade --mod-name=github.com/google/go-github/v24 -t=28' +
-          ' && ' +
-          'go mod tidy ' +
-          '&& ' +
-          'go mod tidy' +
           "'",
       },
     ];
@@ -2901,7 +2607,7 @@ describe('modules/manager/gomod/artifacts', () => {
     ]);
   });
 
-  it('uses -modfile flag with go mod tidy for non-default go.mod filename', async () => {
+  it('does not run go mod tidy with -modfile flag for non-default go.mod filename', async () => {
     fs.findLocalSiblingOrParent.mockResolvedValueOnce(null);
     fs.readLocalFile.mockResolvedValueOnce('Current tools.sum');
     const execSnapshots = mockExecAll();
@@ -2917,10 +2623,7 @@ describe('modules/manager/gomod/artifacts', () => {
         packageFileName: 'tools.mod',
         updatedDeps: [],
         newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidy'],
-        },
+        config,
       }),
     ).resolves.toEqual([
       {
@@ -2934,14 +2637,6 @@ describe('modules/manager/gomod/artifacts', () => {
     expect(execSnapshots).toMatchObject([
       {
         cmd: 'go get -modfile=tools.mod -d -t ./...',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy -modfile=tools.mod',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy -modfile=tools.mod',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
@@ -2966,10 +2661,7 @@ describe('modules/manager/gomod/artifacts', () => {
         packageFileName: 'tools.mod',
         updatedDeps: [],
         newPackageFileContent: gomod1,
-        config: {
-          ...config,
-          postUpdateOptions: ['gomodTidy'],
-        },
+        config,
       }),
     ).resolves.toEqual([
       {
@@ -2986,19 +2678,7 @@ describe('modules/manager/gomod/artifacts', () => {
         options: { cwd: '/tmp/github/some/repo' },
       },
       {
-        cmd: 'go mod tidy -modfile=tools.mod',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
         cmd: 'go mod vendor -modfile=tools.mod',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy -modfile=tools.mod',
-        options: { cwd: '/tmp/github/some/repo' },
-      },
-      {
-        cmd: 'go mod tidy -modfile=tools.mod',
         options: { cwd: '/tmp/github/some/repo' },
       },
     ]);
