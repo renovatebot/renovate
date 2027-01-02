@@ -29,6 +29,7 @@ import {
   REPOSITORY_NOT_FOUND,
 } from '../../../constants/error-messages.ts';
 import type { logger as _logger } from '../../../logger/index.ts';
+import type { RepoCacheData } from '../../../util/cache/repository/types.ts';
 import type * as _git from '../../../util/git/index.ts';
 import type * as _hostRules from '../../../util/host-rules.ts';
 import { hashBody } from '../pr-body.ts';
@@ -789,55 +790,267 @@ describe('modules/platform/azure/index', () => {
   });
 
   describe('getBranchPr(branchName, targetBranch)', () => {
-    it('should return null if no PR exists', async () => {
-      await initRepo({ repository: 'some/repo' });
+    let repoCache: RepoCacheData;
+
+    async function initCurrentAccount(previousAuthorIds?: string[]) {
+      azureApi.getAuthenticatedUserId.mockResolvedValue('current-author');
+      await azure.initPlatform({
+        endpoint: 'https://azure.test',
+        token: 'token',
+      });
+      await initRepo();
+      repoCache = (
+        await import('../../../util/cache/repository/index.ts')
+      ).getCache();
+      if (previousAuthorIds) {
+        repoCache.platform = { azure: { prAuthorIds: previousAuthorIds } };
+      }
+    }
+
+    it.each([
+      ['previous-author', 'refs/heads/main', PullRequestStatus.Active, true],
+      ['other-author', 'refs/heads/main', PullRequestStatus.Active, false],
+      [
+        'previous-author',
+        'refs/heads/another',
+        PullRequestStatus.Active,
+        false,
+      ],
+      [
+        'previous-author',
+        'refs/heads/main',
+        PullRequestStatus.Abandoned,
+        false,
+      ],
+    ])(
+      'reuses only active PRs from remembered accounts for the exact branch pair (%s, %s, %s)',
+      async (author, targetRefName, status, expectedMatch) => {
+        await initCurrentAccount(['previous-author']);
+        const getPullRequests = vi
+          .fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            {
+              pullRequestId: 123,
+              sourceRefName: 'refs/heads/renovate/update',
+              targetRefName,
+              status,
+              createdBy: { id: author },
+            },
+          ]);
+        const getPullRequestById = vi
+          .fn()
+          .mockResolvedValue({ description: 'Complete description' });
+        const getPullRequestLabels = vi
+          .fn()
+          .mockResolvedValue([{ active: true, name: 'dependency' }]);
+        azureApi.gitApi.mockResolvedValue(
+          partial<IGitApi>({
+            getPullRequests,
+            getPullRequestById,
+            getPullRequestLabels,
+          }),
+        );
+
+        const pr = await azure.getBranchPr('renovate/update', 'main');
+
+        expect(getPullRequests).toHaveBeenCalledTimes(2);
+        expect(getPullRequests.mock.calls[0][1]).toMatchObject({
+          creatorId: 'current-author',
+          status: PullRequestStatus.All,
+        });
+        expect(getPullRequests.mock.calls[1].slice(1)).toEqual([
+          {
+            sourceRefName: 'refs/heads/renovate/update',
+            targetRefName: 'refs/heads/main',
+            sourceRepositoryId: getPullRequests.mock.calls[0][0],
+            status: PullRequestStatus.Active,
+          },
+          expect.any(String),
+          0,
+          0,
+          1,
+        ]);
+        const hydratedPr = expect.objectContaining({
+          number: 123,
+          labels: ['dependency'],
+        });
+        const hydrationCall = [123, expect.any(String)];
+        expect(pr).toEqual(expectedMatch ? hydratedPr : null);
+        expect(getPullRequestById.mock.calls).toEqual(
+          expectedMatch ? [hydrationCall] : [],
+        );
+      },
+    );
+
+    it('remembers the current account once', async () => {
+      await initCurrentAccount(['previous-author']);
       azureApi.gitApi.mockResolvedValue(
-        partial<IGitApi>({
-          getPullRequests: vi.fn().mockResolvedValueOnce([]),
-        }),
+        partial<IGitApi>({ getPullRequests: vi.fn().mockResolvedValue([]) }),
       );
-      const pr = await azure.getBranchPr('somebranch');
-      expect(pr).toBeNull();
+
+      await azure.getBranchPr('somebranch');
+      await azure.getBranchPr('otherbranch');
+
+      expect(repoCache.platform?.azure?.prAuthorIds).toEqual([
+        'previous-author',
+        'current-author',
+      ]);
     });
 
-    it('should return the pr', async () => {
-      await initRepo({ repository: 'some/repo' });
-      azureApi.gitApi.mockResolvedValue(
-        partial<IGitApi>({
-          getPullRequests: vi
-            .fn()
-            .mockResolvedValueOnce([
-              {
-                pullRequestId: 1,
-                sourceRefName: 'refs/heads/branch-a',
-                targetRefName: 'refs/heads/branch-b',
-                title: 'branch a pr',
-                status: 1,
-              },
-            ])
-            .mockResolvedValueOnce([]),
-          getPullRequestById: vi.fn().mockResolvedValue({}),
-          getPullRequestLabels: vi.fn().mockResolvedValue([]),
-        }),
-      );
-      const pr = await azure.getBranchPr('branch-a', 'branch-b');
-      expect(pr).toEqual({
-        bodyStruct: {
-          hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-        },
-        createdAt: undefined,
-        labels: [],
-        number: 1,
-        pullRequestId: 1,
-        sourceBranch: 'branch-a',
-        sourceRefName: 'refs/heads/branch-a',
-        state: 'open',
-        status: 1,
-        targetBranch: 'branch-b',
-        targetRefName: 'refs/heads/branch-b',
-        title: 'branch a pr',
-      });
+    it('clears remembered accounts and skips the lookup when disabled', async () => {
+      GlobalConfig.set({ rememberPrAuthors: false });
+      await initCurrentAccount(['previous-author']);
+      const getPullRequests = vi.fn().mockResolvedValue([]);
+      azureApi.gitApi.mockResolvedValue(partial<IGitApi>({ getPullRequests }));
+
+      const pr = await azure.getBranchPr('renovate/update', 'main');
+
+      expect(pr).toBeNull();
+      expect(getPullRequests).toHaveBeenCalledOnce();
+      expect(repoCache.platform?.azure?.prAuthorIds).toBeUndefined();
     });
+
+    it('skips the previous-account lookup when the current account is unknown', async () => {
+      await initCurrentAccount(['previous-author']);
+      azureApi.getAuthenticatedUserId.mockResolvedValue(undefined);
+      await azure.initPlatform({
+        endpoint: 'https://azure.test',
+        token: 'token',
+      });
+      const getPullRequests = vi.fn().mockResolvedValue([]);
+      azureApi.gitApi.mockResolvedValue(partial<IGitApi>({ getPullRequests }));
+
+      const pr = await azure.getBranchPr('renovate/update', 'main');
+
+      expect(pr).toBeNull();
+      expect(getPullRequests).toHaveBeenCalledOnce();
+      expect(repoCache.platform?.azure?.prAuthorIds).toEqual([
+        'previous-author',
+      ]);
+    });
+
+    it.each([
+      {
+        previousAuthorIds: undefined,
+        targetBranch: 'main',
+        branchExists: true,
+        ignorePrAuthor: false,
+      },
+      {
+        previousAuthorIds: ['previous-author'],
+        targetBranch: undefined,
+        branchExists: true,
+        ignorePrAuthor: false,
+      },
+      {
+        previousAuthorIds: ['previous-author'],
+        targetBranch: 'main',
+        branchExists: false,
+        ignorePrAuthor: false,
+      },
+      {
+        previousAuthorIds: ['previous-author'],
+        targetBranch: 'main',
+        branchExists: true,
+        ignorePrAuthor: true,
+      },
+    ])(
+      'skips the previous-account lookup for $previousAuthorIds, $targetBranch, $branchExists, $ignorePrAuthor',
+      async ({
+        previousAuthorIds,
+        targetBranch,
+        branchExists,
+        ignorePrAuthor,
+      }) => {
+        GlobalConfig.set({ ignorePrAuthor });
+        await initCurrentAccount(previousAuthorIds);
+        git.branchExists.mockReturnValue(branchExists);
+        const getPullRequests = vi.fn().mockResolvedValue([]);
+        azureApi.gitApi.mockResolvedValue(
+          partial<IGitApi>({ getPullRequests }),
+        );
+        const pr = await azure.getBranchPr('somebranch', targetBranch);
+        expect(pr).toBeNull();
+        expect(getPullRequests).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each([false, true])(
+      'returns the current account PR for retargeting when a previous account is remembered (branch exists: %s)',
+      async (branchExists) => {
+        await initCurrentAccount(['previous-author']);
+        git.branchExists.mockReturnValue(branchExists);
+        const getPullRequests = vi
+          .fn()
+          .mockResolvedValue([])
+          .mockResolvedValueOnce([
+            {
+              pullRequestId: 1,
+              sourceRefName: 'refs/heads/renovate/update',
+              targetRefName: 'refs/heads/old-base',
+              status: PullRequestStatus.Active,
+              createdBy: { id: 'current-author' },
+            },
+          ]);
+        azureApi.gitApi.mockResolvedValue(
+          partial<IGitApi>({
+            getPullRequests,
+            getPullRequestById: vi.fn().mockResolvedValue({}),
+            getPullRequestLabels: vi.fn().mockResolvedValue([]),
+          }),
+        );
+
+        const pr = await azure.getBranchPr('renovate/update', 'main');
+
+        expect(pr).toMatchObject({ number: 1, targetBranch: 'old-base' });
+        expect(getPullRequests).toHaveBeenCalledTimes(branchExists ? 3 : 2);
+      },
+    );
+
+    it.each(['branch-b', 'other-base'])(
+      'preserves existing PR lookup for target %s when no previous account is remembered',
+      async (targetBranch) => {
+        await initRepo({ repository: 'some/repo' });
+        const getPullRequests = vi
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              pullRequestId: 1,
+              sourceRefName: 'refs/heads/branch-a',
+              targetRefName: 'refs/heads/branch-b',
+              title: 'branch a pr',
+              status: 1,
+            },
+          ])
+          .mockResolvedValueOnce([]);
+        azureApi.gitApi.mockResolvedValue(
+          partial<IGitApi>({
+            getPullRequests,
+            getPullRequestById: vi.fn().mockResolvedValue({}),
+            getPullRequestLabels: vi.fn().mockResolvedValue([]),
+          }),
+        );
+        const pr = await azure.getBranchPr('branch-a', targetBranch);
+        expect(getPullRequests).toHaveBeenCalledTimes(2);
+        expect(pr).toEqual({
+          bodyStruct: {
+            hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          },
+          createdAt: undefined,
+          labels: [],
+          number: 1,
+          pullRequestId: 1,
+          sourceBranch: 'branch-a',
+          sourceRefName: 'refs/heads/branch-a',
+          state: 'open',
+          status: 1,
+          targetBranch: 'branch-b',
+          targetRefName: 'refs/heads/branch-b',
+          title: 'branch a pr',
+        });
+      },
+    );
   });
 
   describe('getBranchStatusCheck(branchName, context)', () => {

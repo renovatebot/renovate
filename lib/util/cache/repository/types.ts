@@ -154,6 +154,12 @@ export interface RepoCacheData {
   scan?: Record<string, BaseBranchCache>;
   lastPlatformAutomergeFailure?: string;
   platform?: {
+    azure?: {
+      /**
+       * Identity IDs Renovate has run as for this repository.
+       */
+      prAuthorIds?: string[];
+    };
     forgejo?: GiteaLikePlatformCache;
     gitea?: GiteaLikePlatformCache;
     github?: {

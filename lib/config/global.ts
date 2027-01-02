@@ -66,6 +66,7 @@ export class GlobalConfig {
     'presetCachePersistence',
     'productLinks',
     'rebaseAllOpenBranches',
+    'rememberPrAuthors',
     'repositoryCacheForceLocal',
     'requireConfig',
     's3Endpoint',
