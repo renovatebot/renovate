@@ -25,6 +25,7 @@ describe('modules/manager/pub/extract', () => {
             currentValue: '^3.0.0',
             depName: 'dart',
             datasource: 'dart-version',
+            versioning: 'npm',
           },
         ],
         extractedConstraints: {
@@ -188,12 +189,14 @@ describe('modules/manager/pub/extract', () => {
             currentValue: '^3.0.0',
             depName: 'dart',
             datasource: 'dart-version',
+            versioning: 'npm',
             skipReason,
           },
           {
             currentValue: '2.0.0',
             depName: 'flutter',
             datasource: 'flutter-version',
+            versioning: 'npm',
             skipReason,
           },
         ],
