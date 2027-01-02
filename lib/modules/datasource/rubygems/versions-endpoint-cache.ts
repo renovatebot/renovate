@@ -165,7 +165,6 @@ export class VersionsEndpointCache {
     }
 
     if (isStale(data)) {
-      memCache.delete(registryUrl); // If no error is thrown, we'll re-set the cache
       const newResult = await this.deltaSync(data, registryUrl);
       cacheResult(registryUrl, newResult);
       return newResult;
@@ -260,6 +259,7 @@ export class VersionsEndpointCache {
        */
       const contentHead = getContentHead(body);
       if (contentHead !== oldCache.contentTail) {
+        memCache.delete(registryUrl);
         return this.fullSync(registryUrl);
       }
 
@@ -287,6 +287,7 @@ export class VersionsEndpointCache {
        * This is unlikely to happen in real life, but anyway.
        */
       if (isRangeNotSatisfiable(err)) {
+        memCache.delete(registryUrl);
         return this.fullSync(registryUrl);
       }
 

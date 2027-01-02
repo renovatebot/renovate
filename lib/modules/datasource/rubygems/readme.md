@@ -44,7 +44,7 @@ This is implemented with two-level cache:
     DeltaSync --> delta_sync_error: Error response
     delta_sync_error --> FullSync: (1) Status 416 should not happen\nbut moves to full sync
     delta_sync_error --> Unsupported: (2) Status 404
-    delta_sync_error --> Empty: (3) Status other than 404 or 416
+    delta_sync_error --> Synced: (3) Keep the previous offset and retry the range on the next lookup
   ```
 
 - Then, more data is obtained from `https://rubygems.org/api/v1/versions/<package>.json` and `https://rubygems.org/api/v1/gems/<package>.json`.
