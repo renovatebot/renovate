@@ -332,7 +332,8 @@ export async function extractPackageFile(
     const { name, version } = match.groups!;
     lockedVersions.set(name, version);
   }
-  for (const dep of deps) {
+  // rebar.lock only holds the deps of the default profile
+  for (const dep of deps.filter((d) => d.depType === 'default')) {
     const lockedVersion = lockedVersions.get(dep.depName!);
     if (lockedVersion) {
       dep.lockedVersion = lockedVersion;
