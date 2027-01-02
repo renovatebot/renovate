@@ -21,6 +21,7 @@ import * as p from '../../../util/promises.ts';
 import { Result } from '../../../util/result.ts';
 import { LookupStats } from '../../../util/stats.ts';
 import { withoutUrlCredentials } from '../../../util/url.ts';
+import { mayMatchVulnerabilityAlert } from '../extract/vulnerability-alerts.ts';
 import { PackageFiles } from '../package-files.ts';
 import { lookupUpdates } from './lookup/index.ts';
 import type { LookupUpdateConfig, UpdateResult } from './lookup/types.ts';
@@ -85,6 +86,15 @@ async function lookup(
   if (!isNonEmptyString(dep.packageName)) {
     dep.skipReason = 'invalid-name';
     return Result.ok(dep);
+  }
+
+  // Most lock file only deps match no alert, and merging the config of each
+  // and applying every package rule to it costs far more than ruling it out
+  if (mayBeAVulnerabilityAlert) {
+    const mayMatch = await mayMatchVulnerabilityAlert(packageFileConfig, dep);
+    if (!mayMatch) {
+      return Result.ok(dep);
+    }
   }
 
   if (dep.isInternal && !packageFileConfig.updateInternalDeps) {
