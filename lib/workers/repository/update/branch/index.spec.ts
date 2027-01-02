@@ -2003,6 +2003,32 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
+    it('does not comment notice in dry run', async () => {
+      getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
+        partial<PackageFilesResult>({
+          updatedPackageFiles: [partial<FileChange>()],
+          artifactNotices: [{ file: 'go.mod', message: 'some notice' }],
+        }),
+      );
+      npmPostExtract.getAdditionalFiles.mockResolvedValueOnce({
+        artifactErrors: [],
+        updatedArtifacts: [partial<FileChange>()],
+      });
+      scm.branchExists.mockResolvedValue(true);
+      prWorker.ensurePr.mockResolvedValueOnce({
+        type: 'with-pr',
+        pr: partial<Pr>({ number: 0 }),
+      });
+      commit.commitFilesToBranch.mockResolvedValueOnce(null);
+      GlobalConfig.set({ ...adminConfig, dryRun: 'full' });
+      await branchWorker.processBranch(config);
+      expect(prWorker.ensurePr).toHaveBeenCalledTimes(1);
+      expect(platform.ensureComment).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        'DRY-RUN: Would ensure artifact notice comment in PR #0',
+      );
+    });
+
     it('fetches changelogs for the "branch" stage', async () => {
       getUpdated.getUpdatedPackageFiles.mockResolvedValueOnce(
         partial<PackageFilesResult>({
