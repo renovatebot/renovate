@@ -38,6 +38,7 @@ This includes the following:
 ## `RENOVATE_X_DOCKER_HUB_TAGS_DISABLE`
 
 If set to any value, Renovate will stop using the Docker Hub API (`https://hub.docker.com`) to fetch tags and instead use the normal Docker API for images pulled from `https://index.docker.io`.
+Renovate will also stop checking if Docker Hub repositories are archived.
 
 ## `RENOVATE_X_DOCKER_PAGINATION_ALLOW_CROSS_ORIGIN`
 

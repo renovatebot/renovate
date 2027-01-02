@@ -13,4 +13,6 @@ Here is an example from our `renovate/renovate` Dockerfile:
 LABEL org.opencontainers.image.source="https://github.com/renovatebot/renovate"
 ```
 
+If the owner of a Docker Hub repository has [archived it](https://docs.docker.com/docker-hub/repos/archive/), then Renovate treats the image as deprecated and lists it on the Dependency Dashboard.
+
 If you use [Harbor](https://goharbor.io/) as a proxy cache for Docker Hub, then you must use Harbor version `2.5.0` or higher.

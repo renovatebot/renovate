@@ -61,6 +61,7 @@ import type {
   OciImageManifest,
 } from './schema.ts';
 import {
+  DockerHubRepository,
   DockerHubTagsPage,
   ManifestJson,
   OciHelmConfig,
@@ -1269,6 +1270,46 @@ export class DockerDatasource extends Datasource {
     );
   }
 
+  /** Returns whether the owner archived the repository on Docker Hub. */
+  private isDockerHubRepositoryArchived(
+    dockerRepository: string,
+  ): Promise<boolean> {
+    return withCache(
+      {
+        namespace: 'datasource-docker-hub-archived',
+        key: dockerRepository,
+        ttlMinutes: 24 * 60,
+        fallback: true,
+      },
+      async () => {
+        const { body } = await this.http.getJson(
+          `https://hub.docker.com/v2/repositories/${dockerRepository}/`,
+          DockerHubRepository,
+        );
+        return body.status_description === 'archived';
+      },
+    );
+  }
+
+  /** Returns a deprecation message if the Docker Hub repository is archived. */
+  private async getDockerHubDeprecationMessage(
+    dockerRepository: string,
+  ): Promise<string | null> {
+    try {
+      const isArchived =
+        await this.isDockerHubRepositoryArchived(dockerRepository);
+      return isArchived
+        ? `The Docker Hub repository \`${dockerRepository}\` is archived, so it no longer receives updates.`
+        : null;
+    } catch (err) {
+      logger.debug(
+        { err },
+        `Docker: error fetching the Docker Hub repository status for ${dockerRepository}`,
+      );
+      return null;
+    }
+  }
+
   /**
    * docker.getReleases
    *
@@ -1300,11 +1341,16 @@ export class DockerDatasource extends Datasource {
         'tags-error' as const,
       ).transform((tags) => tags.map((version) => ({ version })));
 
+    let hasDockerHubTags = false;
     const getDockerHubTags = (): TagsResultType =>
       Result.wrapNullable(
         this.getDockerHubTags(dockerRepository),
         'dockerhub-error' as const,
-      ).catch(getTags);
+      )
+        .onValue(() => {
+          hasDockerHubTags = true;
+        })
+        .catch(getTags);
 
     const tagsResult =
       registryHost === DOCKER_HUB &&
@@ -1326,6 +1372,15 @@ export class DockerDatasource extends Datasource {
     if (dockerRepository !== packageName) {
       // This will be reused later if a getDigest() call is made
       ret.lookupName = dockerRepository;
+    }
+
+    // A private or unreachable Docker Hub repository has no status to read either
+    if (hasDockerHubTags) {
+      const deprecationMessage =
+        await this.getDockerHubDeprecationMessage(dockerRepository);
+      if (deprecationMessage) {
+        ret.deprecationMessage = deprecationMessage;
+      }
     }
 
     const tags = releases.map((release) => release.version);

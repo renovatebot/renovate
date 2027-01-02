@@ -204,6 +204,15 @@ export const DockerHubTagsPage = z.object({
 });
 
 /**
+ * Docker Hub repository response.
+ * https://docs.docker.com/reference/api/hub/latest/#tag/repositories
+ */
+export const DockerHubRepository = z.object({
+  status_description: z.string().nullable().catch(null),
+});
+export type DockerHubRepository = z.infer<typeof DockerHubRepository>;
+
+/**
  * Docker registry auth token response.
  * https://distribution.github.io/distribution/spec/auth/token/
  */
