@@ -21,10 +21,6 @@ export class PythonVersionDatasource extends Datasource {
     this.pythonEolDatasource = new EndoflifeDateDatasource();
   }
 
-  override supportsCustomRegistry(_packageName: string): boolean {
-    return false;
-  }
-
   override getDefaultRegistryUrls(_packageName: string): string[] {
     return [defaultRegistryUrl];
   }
@@ -86,6 +82,12 @@ export class PythonVersionDatasource extends Datasource {
         );
         result.releases.push(...coerceArray(pythonPrebuildReleases?.releases));
       } else {
+        if (registryUrl !== defaultRegistryUrl) {
+          logger.warn(
+            { registryUrl, err },
+            'python-version datasource: custom registry did not return the python.org releases API',
+          );
+        }
         this.handleGenericErrors(err);
       }
     }
