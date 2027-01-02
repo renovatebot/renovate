@@ -5,6 +5,7 @@ import * as gradleVersioning from '../../versioning/gradle/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { GradleReleases } from './schema.ts';
+import { isPublicRegistry, publicRegistryUrl } from './url.ts';
 
 export class GradleVersionDatasource extends Datasource {
   static readonly id = 'gradle-version';
@@ -14,7 +15,7 @@ export class GradleVersionDatasource extends Datasource {
   }
 
   override getDefaultRegistryUrls(_packageName: string): string[] {
-    return ['https://services.gradle.org/versions/all'];
+    return [publicRegistryUrl];
   }
 
   override readonly defaultVersioning = gradleVersioning.id;
@@ -72,6 +73,7 @@ export class GradleVersionDatasource extends Datasource {
         namespace: `datasource-${GradleVersionDatasource.id}`,
         key: config.registryUrl!,
         fallback: true,
+        public: isPublicRegistry(config.registryUrl),
       },
       () => this._getReleases(config),
     );
