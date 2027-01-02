@@ -6,6 +6,7 @@ import type { LockFileMaintenanceSupport } from '../types.ts';
 
 export { getRangeStrategy } from '../npm/index.ts'; // for node-compat
 export { updateArtifacts } from './artifacts.ts';
+export { knownDepTypes, supportsDynamicDepTypesNote } from './dep-types.ts';
 export { extractAllPackageFiles } from './extract.ts';
 // The reason updateDependency is necessary is that extractPackageFile cannot retrieve the correct lock file
 // See: normalizeWorkspace in lib/modules/manager/deno/post.ts
