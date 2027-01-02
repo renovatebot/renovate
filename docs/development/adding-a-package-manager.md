@@ -230,7 +230,7 @@ If you can, use the `<tool> update` method instead!
 Updating lock files after a package file changes is a fundamental feature.
 This means you often need to build it first, when adding new package manager to Renovate.
 
-Add a `updateArtifacts()` function, that "syncs" the lock file to the package file changes made by Renovate.
+Add an `updateArtifacts()` function, that "syncs" the lock file to the package file changes made by Renovate.
 This way, both files can be updated in the same commit.
 
 Usually, the flow is like this:

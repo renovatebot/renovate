@@ -121,7 +121,7 @@ For more details on the syntax and supported patterns, see Renovate's [String Pa
 
 ## `allowedHeaders`
 
-`allowedHeaders` can be useful when a registry uses a authentication system that is not covered by Renovate's default credential handling in `hostRules`.
+`allowedHeaders` can be useful when a registry uses an authentication system that is not covered by Renovate's default credential handling in `hostRules`.
 By default, all headers starting with "X-" are allowed.
 If needed, you can allow additional headers with the `allowedHeaders` option.
 Any set `allowedHeaders` overrides the default "X-" allowed headers, so you should include them in your config if you wish for them to remain allowed.
@@ -661,7 +661,7 @@ Read the [Docker Docs, configure runtime resource constraints](https://docs.dock
 
 ## `dockerMaxPages`
 
-If set to an positive integer, Renovate will use this value as the maximum page number.
+If set to a positive integer, Renovate will use this value as the maximum page number.
 Setting a different limit is useful for registries that ignore the `n` parameter in Renovate's query string and thus only return 50 tags per page.
 
 ## `dockerSidecarImage`
@@ -1043,6 +1043,7 @@ If `inheritConfig` is `true` but the inherited config file does _not_ exist then
 If the file exists but cannot be parsed, then Renovate will raise a config warning issue and abort the job.
 
 The inherited config may include all valid repository config and these config options:
+
 <!-- Autogenerate inheritConfigSupport-list -->
 
 This way organizations can change/control the default behavior, like whether configs are required and how repositories are onboarded.

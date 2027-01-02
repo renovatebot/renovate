@@ -259,7 +259,7 @@ LOG_LEVEL=debug pnpm start myaccount/therepo > debug.log
 ```
 
 The example command will redirect and save Renovate's output to the `debug.log` file.
-Warning: the command will overwrite a existing `debug.log`!
+Warning: the command will overwrite an existing `debug.log`!
 
 ### Adding configuration options
 

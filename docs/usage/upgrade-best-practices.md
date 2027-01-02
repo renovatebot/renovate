@@ -116,7 +116,7 @@ This is because you already:
 
 ### You will be ready for CVE patches
 
-Thirdly, you will be ready when a upstream package releases a patch for a critical CVE.
+Thirdly, you will be ready when an upstream package releases a patch for a critical CVE.
 If you are current, you can review and merge Renovate's PR quickly.
 
 When you are behind on updates, you will have a bad time, because you must read _more_ changelogs and make _more_ changes before you can merge the critical patch.
