@@ -22,10 +22,10 @@ Renovate can update digests that use SHA1 and SHA256 algorithms.
 The GitHub tag is in the format of `<PREFIX><SEPARATOR><VERSION>`.
 _`PREFIX`_ and _`SEPARATOR`_ are optional.
 Valid separators are the ASCII hyphen (`-`) or forward slash (`/`).
-_`VERSION`_ can include the major, minor, and patch components and may optionally include a `v` prefix.
+_`VERSION`_ can include the major, minor, and patch components (or a fourth calendar component such as `2026.12.21.1`) and may optionally include a `v` prefix.
 Here are the examples of valid GitHub tags:
-`1.0.1`, `1.0`, `1`,
-`v1.0.1`, `v1.0`, `v1`,
+`1.0.1`, `1.0`, `1`, `2026.12.21.1`,
+`v1.0.1`, `v1.0`, `v1`, `v2026.12.21.1`,
 `prefix-1.0.1`, `prefix-1.0`, `prefix-1`,
 `prefix-v1.0.1`, `prefix-v1.0`, `prefix-v1`.
 `prefix/1.0.1`, `prefix/1.0`, `prefix/1`,

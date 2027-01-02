@@ -256,6 +256,15 @@ describe('modules/manager/github-actions/parse', () => {
       });
     });
 
+    it('parses 4-part calendar version without v prefix', () => {
+      const result = parseComment('2026.12.21.1');
+      expect(result).toEqual({
+        index: 0,
+        matchedString: '2026.12.21.1',
+        pinnedVersion: '2026.12.21.1',
+      });
+    });
+
     it('parses version with leading whitespace', () => {
       const result = parseComment('   v1.0');
       expect(result).toEqual({

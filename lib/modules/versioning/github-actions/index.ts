@@ -16,10 +16,16 @@ export const supportedRangeStrategies = ['pin', 'replace'];
 
 const floatingMinorTagRegex = regEx(/^\d+(?:\.\d+)?$/);
 const majorOnlyRegex = regEx(/^\d+$/);
+const fourPartVersionRegex = regEx(
+  /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)\.(?<build>\d+)(?<prerelease>-[a-zA-Z0-9.-]+)?$/,
+);
 
 function massageValue(input: string): string {
   return stripVersionPrefix(input.trim());
 }
+
+const fourPartVersions = new WeakSet<SemVer>();
+const fourPartOriginalVersions = new WeakMap<SemVer, string>();
 
 function parseVersion(input: string): SemVer | null {
   const stripped = massageValue(input);
@@ -28,12 +34,48 @@ function parseVersion(input: string): SemVer | null {
     return v;
   }
   // Handle major.minor-prerelease format (e.g. v2.2-rc.1) by normalizing to major.minor.0-prerelease
-  return semver.parse(
-    stripped.replace(
-      regEx(/^(?<majorMinor>\d+\.\d+)(?<prerelease>-.+)$/),
-      '$<majorMinor>.0$<prerelease>',
-    ),
+  const majorMinorPrerelease = stripped.replace(
+    regEx(/^(?<majorMinor>\d+\.\d+)(?<prerelease>-.+)$/),
+    '$<majorMinor>.0$<prerelease>',
   );
+  const parsedMajorMinorPrerelease = semver.parse(majorMinorPrerelease);
+  if (parsedMajorMinorPrerelease) {
+    return parsedMajorMinorPrerelease;
+  }
+  // Handle 4-part calendar versions (e.g. 2026.12.21.1) by storing the
+  // fourth component as build metadata.
+  const fourPartMatch = fourPartVersionRegex.exec(stripped);
+  const fourPartGroups = fourPartMatch?.groups;
+  if (fourPartGroups) {
+    const { major, minor, patch, build, prerelease } = fourPartGroups;
+    const normalized = `${parseInt(major, 10)}.${parseInt(minor, 10)}.${parseInt(patch, 10)}${prerelease ?? ''}+${parseInt(build, 10)}`;
+    const parsedFourPart = semver.parse(normalized);
+    if (parsedFourPart) {
+      fourPartVersions.add(parsedFourPart);
+      fourPartOriginalVersions.set(parsedFourPart, stripped);
+      return parsedFourPart;
+    }
+  }
+  return null;
+}
+
+function compareVersions(a: SemVer, b: SemVer): number {
+  const comparison = semver.compare(a, b);
+  if (comparison !== 0) {
+    return comparison;
+  }
+  const aIsFourPart = fourPartVersions.has(a);
+  const bIsFourPart = fourPartVersions.has(b);
+  if (!aIsFourPart && !bIsFourPart) {
+    return 0;
+  }
+  const aBuild = aIsFourPart ? parseInt(a.build[0], 10) : 0;
+  const bBuild = bIsFourPart ? parseInt(b.build[0], 10) : 0;
+  return aBuild - bBuild;
+}
+
+function formatVersion(v: SemVer): string {
+  return fourPartOriginalVersions.get(v) ?? v.toString();
 }
 
 interface Range {
@@ -128,7 +170,7 @@ function sortVersions(x: string, y: string): number {
   if (!a || !b) {
     return 0;
   }
-  const cmp = semver.compare(a, b);
+  const cmp = compareVersions(a, b);
   if (cmp === 0) {
     return x.localeCompare(y, undefined, { numeric: true });
   }
@@ -141,7 +183,7 @@ function equals(x: string, y: string): boolean {
   if (!a || !b) {
     return false;
   }
-  return semver.eq(a, b);
+  return compareVersions(a, b) === 0;
 }
 
 function isGreaterThan(x: string, y: string): boolean {
@@ -150,7 +192,7 @@ function isGreaterThan(x: string, y: string): boolean {
   if (!a || !b) {
     return false;
   }
-  return semver.gt(a, b);
+  return compareVersions(a, b) > 0;
 }
 
 function matches(version: string, range: string): boolean {
@@ -169,7 +211,7 @@ function matches(version: string, range: string): boolean {
 
   const rv = parseVersion(range);
   if (rv) {
-    return semver.eq(v, rv);
+    return compareVersions(v, rv) === 0;
   }
 
   const r = parseRange(range);
@@ -352,7 +394,7 @@ function getShortestMatchingVersion(
     return patchVersion;
   }
 
-  const fullVersion = `${prefix}${newParsed.toString()}`;
+  const fullVersion = `${prefix}${formatVersion(newParsed)}`;
   if (versions.has(fullVersion)) {
     return fullVersion;
   }
