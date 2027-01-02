@@ -136,6 +136,23 @@ describe('modules/platform/gitea/utils', () => {
       ${{ rule_name: 'v[0-9]' }}                     | ${'v1'}              | ${true}
       ${{ rule_name: 'ma?n' }}                       | ${'main'}            | ${true}
       ${{ rule_name: '*' }}                          | ${'.hidden'}         | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'release/1.0'}     | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'release'}         | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'main'}            | ${false}
+      ${{ rule_name: '**/main' }}                    | ${'team/a/main'}     | ${true}
+      ${{ rule_name: '**/main' }}                    | ${'main'}            | ${false}
+      ${{ rule_name: 'release*' }}                   | ${'release/1.0'}     | ${false}
+      ${{ rule_name: 'release?1' }}                  | ${'release/1'}       | ${false}
+      ${{ rule_name: 'v[!0-9]' }}                    | ${'v1'}              | ${false}
+      ${{ rule_name: 'v[!0-9]' }}                    | ${'vx'}              | ${true}
+      ${{ rule_name: 'v[^x]' }}                      | ${'vx'}              | ${true}
+      ${{ rule_name: 'v[!^x]' }}                     | ${'v^'}              | ${false}
+      ${{ rule_name: 'v[\\d]' }}                     | ${'vd'}              | ${true}
+      ${{ rule_name: 'v1.*' }}                       | ${'v1x0'}            | ${false}
+      ${{ rule_name: '*,v}' }}                       | ${'a,v}'}            | ${true}
+      ${{ rule_name: 'a\\{b' }}                      | ${'a{b'}             | ${true}
+      ${{ rule_name: '{main' }}                      | ${'{main'}           | ${true}
+      ${{ rule_name: '{main' }}                      | ${'main'}            | ${false}
     `(
       'matches $branchName against $rule: $expected',
       ({ rule, branchName, expected }) => {

@@ -4,7 +4,6 @@ import { CONFIG_GIT_URL_UNAVAILABLE } from '../../../constants/error-messages.ts
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
 import * as hostRules from '../../../util/host-rules.ts';
-import { minimatch } from '../../../util/minimatch.ts';
 import { regEx } from '../../../util/regex.ts';
 import { parseUrl } from '../../../util/url.ts';
 import { getPrBodyStruct } from '../pr-body.ts';
@@ -209,10 +208,51 @@ export function isAllowed(style: PRMergeMethod, repo: Repo): boolean {
 }
 
 /**
+ * Converts a glob to a regex the way Gitea and Forgejo do: `**` matches any
+ * characters, while `*` and `?` do not match `/`.
+ */
+function globToRegex(glob: string): string {
+  let depth = 0;
+  const pattern = glob.replace(
+    regEx(/\\.?|\[(?:\\.|[^\]\\])*\]|\*+|[?+.^$()|{},]/g),
+    (token) => {
+      switch (token[0]) {
+        case '*':
+          return token.length > 1 ? '.*' : '[^/]*';
+        case '?':
+          return '[^/]';
+        case '[':
+          // `!` negates a character class, while a leading `^` is a literal
+          return token
+            .replace(regEx(/^\[(?<negation>!?)\^/), '[$<negation>\\^')
+            .replace(regEx(/^\[!/), '[^')
+            .replace(regEx(/\\(?<letter>[a-zA-Z0-9])/g), '$<letter>');
+        case '{':
+          depth++;
+          return '(?:';
+        case '}':
+          if (depth === 0) {
+            return '\\}';
+          }
+          depth--;
+          return ')';
+        case ',':
+          return depth > 0 ? '|' : ',';
+        case '\\':
+          return token.slice(1).replace(regEx(/[\\^$.*+?()[\]{}|]/), '\\$&');
+        default:
+          return `\\${token}`;
+      }
+    },
+  );
+  return `^${pattern}$`;
+}
+
+/**
  * Returns whether a branch protection rule applies to a branch, the way
  * Gitea and Forgejo match them: a rule name without glob characters must
- * equal the branch name (ignoring case), any other is a glob pattern where
- * `*` stops at `/` and `**` does not.
+ * equal the branch name (ignoring case), any other is a glob pattern. An
+ * invalid glob pattern is matched literally.
  */
 export function matchesBranchProtection(
   rule: BranchProtection,
@@ -225,5 +265,9 @@ export function matchesBranchProtection(
   if (!regEx(/[*?[\]{}\\]/).test(ruleName)) {
     return ruleName.toLowerCase() === branchName.toLowerCase();
   }
-  return minimatch(ruleName, { dot: true }).match(branchName);
+  try {
+    return regEx(globToRegex(ruleName)).test(branchName);
+  } catch {
+    return ruleName === branchName;
+  }
 }
