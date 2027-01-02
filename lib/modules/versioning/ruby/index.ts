@@ -182,6 +182,9 @@ function getNewValue({
 }
 
 export function sortVersions(left: string, right: string): number {
+  if (equals(left, right)) {
+    return 0;
+  }
   return gt(vtrim(left), vtrim(right)) ? 1 : -1;
 }
 
