@@ -3815,7 +3815,7 @@ describe('modules/datasource/docker/index', () => {
       });
     });
   });
-  describe('getTags caching', () => {
+  describe('tag and release caching', () => {
     let dirResult: Awaited<ReturnType<typeof tmpDir>>;
 
     beforeEach(async () => {
@@ -3829,6 +3829,111 @@ describe('modules/datasource/docker/index', () => {
     afterEach(async () => {
       await packageCache.cleanup({});
       await dirResult.cleanup();
+    });
+
+    it('retries releases after a failed auth probe with private caching enabled', async () => {
+      GlobalConfig.set({ cachePrivatePackages: true });
+      const config = {
+        registryUrl: 'https://registry.company.com',
+        packageName: 'node',
+      };
+      const ds = new DockerDatasource();
+      const path = '/node/tags/list?n=10000';
+      httpMock
+        .scope(`${config.registryUrl}/v2`)
+        .get(path)
+        .reply(403)
+        .get(path)
+        .reply(200)
+        .get(path)
+        .reply(200, { tags: ['1.0.0'] })
+        .get('/')
+        .reply(200)
+        .get('/node/manifests/1.0.0')
+        .reply(200);
+
+      await expect(ds.getReleases(config)).resolves.toBeNull();
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [{ version: '1.0.0' }],
+      });
+    });
+
+    it('recovers timestamps after Docker Hub and the registry fallback fail', async () => {
+      vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
+      const config = { registryUrl: DOCKER_HUB, packageName: 'library/node' };
+      const ds = new DockerDatasource();
+      const path = '/library/node/tags?page_size=1000&ordering=last_updated';
+      const releaseTimestamp = '2021-01-01T00:00:00.000Z';
+      httpMock
+        .scope(dockerHubUrl)
+        .get(path)
+        .reply(403)
+        .get(path)
+        .reply(200, {
+          count: 1,
+          results: [
+            {
+              id: 1,
+              name: '2.0.0',
+              last_updated: '2021-01-02T00:00:00.000Z',
+              tag_last_pushed: releaseTimestamp,
+            },
+          ],
+        });
+      httpMock.scope(baseUrl).get('/library/node/tags/list?n=10000').reply(403);
+
+      await expect(ds.getReleases(config)).resolves.toBeNull();
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [{ version: '2.0.0', releaseTimestamp }],
+      });
+    });
+
+    it('caches a successful empty tag list', async () => {
+      vi.stubEnv('RENOVATE_X_DOCKER_HUB_TAGS_DISABLE', 'true');
+      const config = { registryUrl: DOCKER_HUB, packageName: 'library/node' };
+      const ds = new DockerDatasource();
+      const path = '/library/node/tags/list?n=10000';
+      httpMock
+        .scope(baseUrl)
+        .get(path)
+        .reply(200)
+        .get(path)
+        .reply(200, { tags: [] });
+
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [],
+      });
+      GlobalConfig.set({ cacheTtlOverride: { 'datasource-docker-tags': 0 } });
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [],
+      });
+    });
+
+    it('preserves stale releases through an auth failure for a later outage', async () => {
+      vi.stubEnv('RENOVATE_X_DOCKER_HUB_TAGS_DISABLE', 'true');
+      vi.stubEnv('RENOVATE_X_DOCKER_HUB_DISABLE_LABEL_LOOKUP', 'true');
+      const config = { registryUrl: DOCKER_HUB, packageName: 'library/node' };
+      const ds = new DockerDatasource();
+      const path = '/library/node/tags/list?n=10000';
+      httpMock
+        .scope(baseUrl)
+        .get(path)
+        .reply(200)
+        .get(path)
+        .reply(200, { tags: ['1.0.0'] })
+        .get(path)
+        .reply(403)
+        .get(path)
+        .reply(503);
+
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [{ version: '1.0.0' }],
+      });
+      GlobalConfig.set({ cacheTtlOverride: { 'datasource-docker-*': 0 } });
+      await expect(ds.getReleases(config)).resolves.toBeNull();
+      await expect(ds.getReleases(config)).resolves.toMatchObject({
+        releases: [{ version: '1.0.0' }],
+      });
     });
 
     it('caches tags for Docker Hub', async () => {

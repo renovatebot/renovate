@@ -1161,7 +1161,7 @@ export class DockerDatasource extends Datasource {
 
   private async _getDockerHubTags(
     dockerRepository: string,
-  ): Promise<Release[] | null> {
+  ): Promise<Release[] | undefined> {
     let url = `https://hub.docker.com/v2/repositories/${dockerRepository}/tags?page_size=1000&ordering=last_updated`;
 
     const cache = await DockerHubCache.init(dockerRepository);
@@ -1178,7 +1178,7 @@ export class DockerDatasource extends Datasource {
       if (err) {
         if (page === 0) {
           logger.debug({ err }, `Docker: error fetching data from DockerHub`);
-          return null;
+          return undefined;
         }
 
         // Docker Hub rejects anonymous requests beyond the first 1000 tags with a 403.
@@ -1238,7 +1238,7 @@ export class DockerDatasource extends Datasource {
     // The registry lists every tag, so take the tags from there instead.
     const tags = await this.getTags(DOCKER_HUB, dockerRepository);
     if (!tags) {
-      return null;
+      return undefined;
     }
 
     const timestamps = new Map(
@@ -1259,7 +1259,7 @@ export class DockerDatasource extends Datasource {
     });
   }
 
-  getDockerHubTags(dockerRepository: string): Promise<Release[] | null> {
+  getDockerHubTags(dockerRepository: string): Promise<Release[] | undefined> {
     return withCache(
       {
         namespace: 'datasource-docker-hub-tags',
@@ -1283,7 +1283,7 @@ export class DockerDatasource extends Datasource {
   private async _getReleases({
     packageName,
     registryUrl,
-  }: GetReleasesConfig): Promise<ReleaseResult | null> {
+  }: GetReleasesConfig): Promise<ReleaseResult | undefined> {
     const { registryHost, dockerRepository } = getRegistryRepository(
       packageName,
       registryUrl!,
@@ -1316,7 +1316,7 @@ export class DockerDatasource extends Datasource {
     if (err instanceof Error) {
       throw err;
     } else if (err) {
-      return null;
+      return undefined;
     }
 
     const ret: ReleaseResult = {
@@ -1359,12 +1359,12 @@ export class DockerDatasource extends Datasource {
     return ret;
   }
 
-  getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
+  async getReleases(config: GetReleasesConfig): Promise<ReleaseResult | null> {
     const { registryHost, dockerRepository } = getRegistryRepository(
       config.packageName,
       config.registryUrl!,
     );
-    return withCache(
+    const result = await withCache(
       {
         namespace: 'datasource-docker-releases-v2',
         key: buildCacheKey(registryHost, dockerRepository),
@@ -1373,5 +1373,6 @@ export class DockerDatasource extends Datasource {
       },
       () => this._getReleases(config),
     );
+    return result ?? null;
   }
 }
