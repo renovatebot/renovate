@@ -1,4 +1,5 @@
 import { isNonEmptyArray, isObject } from '@sindresorhus/is';
+import type { ReleaseType } from 'semver';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.ts';
 import { logger } from '../../../../logger/index.ts';
@@ -6,6 +7,7 @@ import { extractPackageFile, get } from '../../../../modules/manager/index.ts';
 import type {
   ArtifactError,
   ArtifactNotice,
+  ManagerApi,
   PackageFile,
   UpdateArtifact,
   UpdateArtifactsConfig,
@@ -25,6 +27,87 @@ export interface PackageFilesResult {
   updatedPackageFiles: FileChange[];
   updatedArtifacts: FileChange[];
   artifactNotices: ArtifactNotice[];
+}
+
+interface PendingVersionBump {
+  upgrade: BranchUpgradeConfig;
+  bumpPackageVersion: NonNullable<ManagerApi['bumpPackageVersion']>;
+  packageFileVersion: string;
+  bumpVersion: ReleaseType;
+  content: string;
+}
+
+function recordPendingVersionBump(
+  pendingBumps: Map<string, PendingVersionBump>,
+  packageFile: string,
+  upgrade: BranchUpgradeConfig,
+  content: string,
+): void {
+  const bumpPackageVersion = get(upgrade.manager, 'bumpPackageVersion');
+  if (
+    !bumpPackageVersion ||
+    !upgrade.bumpVersion ||
+    !upgrade.packageFileVersion
+  ) {
+    return;
+  }
+  // Overwrite so the last eligible upgrade wins, matching previous regex manager behavior
+  pendingBumps.set(packageFile, {
+    upgrade,
+    bumpPackageVersion,
+    packageFileVersion: upgrade.packageFileVersion,
+    bumpVersion: upgrade.bumpVersion,
+    content,
+  });
+}
+
+async function applyPendingVersionBumps(
+  pendingBumps: Map<string, PendingVersionBump>,
+  updatedFileContents: Record<string, string>,
+  nonUpdatedFileContents: Record<string, string>,
+  reuseExistingBranch: boolean,
+): Promise<boolean> {
+  for (const [packageFile, pendingBump] of pendingBumps) {
+    const {
+      upgrade,
+      bumpPackageVersion,
+      packageFileVersion,
+      bumpVersion,
+      content,
+    } = pendingBump;
+    const currentContent = updatedFileContents[packageFile] ?? content;
+    const { bumpedContent: newContent } = await bumpPackageVersion(
+      currentContent,
+      packageFileVersion,
+      bumpVersion,
+      packageFile,
+    );
+    if (!newContent) {
+      if (reuseExistingBranch) {
+        logger.debug(
+          `Rebasing branch after error bumping package version in ${packageFile}`,
+        );
+        return true;
+      }
+      logger.debug(
+        { existingContent: currentContent, config: upgrade },
+        'Error bumping package version',
+      );
+      throw new Error(WORKER_FILE_UPDATE_FAILED);
+    }
+    if (newContent !== currentContent) {
+      if (reuseExistingBranch) {
+        logger.debug(
+          `Need to bump package version in ${packageFile}, so will rebase first`,
+        );
+        return true;
+      }
+      logger.debug(`Bumping version in ${packageFile}`);
+      updatedFileContents[packageFile] = newContent;
+      delete nonUpdatedFileContents[packageFile];
+    }
+  }
+  return false;
 }
 
 async function getFileContent(
@@ -198,6 +281,7 @@ export async function getUpdatedPackageFiles(
   const managerPackageFiles: Record<string, Set<string>> = {};
   const packageFileUpdatedDeps: Record<string, BranchUpgradeConfig[]> = {};
   const lockFileMaintenanceFiles: string[] = [];
+  const pendingBumps = new Map<string, PendingVersionBump>();
   let firstUpdate = true;
   for (const upgrade of config.upgrades) {
     const manager = upgrade.manager;
@@ -339,7 +423,7 @@ export async function getUpdatedPackageFiles(
     } else {
       const updateDependency = get(manager, 'updateDependency');
       if (!updateDependency) {
-        let res = await doAutoReplace(
+        const res = await doAutoReplace(
           upgrade,
           packageFileContent!,
           reuseExistingBranch,
@@ -347,12 +431,12 @@ export async function getUpdatedPackageFiles(
         );
         firstUpdate = false;
         if (res) {
-          res = await applyManagerBumpPackageVersion(res, upgrade);
+          recordPendingVersionBump(pendingBumps, packageFile, upgrade, res);
           if (res === packageFileContent) {
             logger.debug({ packageFile, depName }, 'No content changed');
           } else {
             logger.debug({ packageFile, depName }, 'Contents updated');
-            updatedFileContents[packageFile] = res!;
+            updatedFileContents[packageFile] = res;
             delete nonUpdatedFileContents[packageFile];
           }
           continue;
@@ -373,8 +457,7 @@ export async function getUpdatedPackageFiles(
       const { content, updatedOutOfBand } = isObject(result)
         ? result
         : { content: result, updatedOutOfBand: false };
-      const newContent = await applyManagerBumpPackageVersion(content, upgrade);
-      if (!newContent) {
+      if (!content) {
         if (reuseExistingBranch) {
           logger.debug(
             { packageFile, depName },
@@ -391,7 +474,8 @@ export async function getUpdatedPackageFiles(
         );
         throw new Error(WORKER_FILE_UPDATE_FAILED);
       }
-      if (newContent !== packageFileContent) {
+      recordPendingVersionBump(pendingBumps, packageFile, upgrade, content);
+      if (content !== packageFileContent) {
         if (reuseExistingBranch) {
           // This ensure it's always 1 commit from Renovate
           logger.debug(
@@ -406,13 +490,25 @@ export async function getUpdatedPackageFiles(
         logger.debug(
           `Updating ${depName} in ${coerceString(packageFile, lockFile)}`,
         );
-        updatedFileContents[packageFile] = newContent;
+        updatedFileContents[packageFile] = content;
         delete nonUpdatedFileContents[packageFile];
       } else if (updatedOutOfBand) {
-        updatedFileContents[packageFile] = newContent;
+        updatedFileContents[packageFile] = content;
         delete nonUpdatedFileContents[packageFile];
       }
     }
+  }
+  const shouldRebase = await applyPendingVersionBumps(
+    pendingBumps,
+    updatedFileContents,
+    nonUpdatedFileContents,
+    reuseExistingBranch,
+  );
+  if (shouldRebase) {
+    return getUpdatedPackageFiles({
+      ...config,
+      reuseExistingBranch: false,
+    });
   }
   const updatedPackageFiles: FileAddition[] = Object.keys(
     updatedFileContents,
@@ -818,28 +914,4 @@ async function checkForPendingVersions(
       });
     }
   }
-}
-
-async function applyManagerBumpPackageVersion(
-  packageFileContent: string | null,
-  upgrade: BranchUpgradeConfig,
-): Promise<string | null> {
-  const bumpPackageVersion = get(upgrade.manager, 'bumpPackageVersion');
-  if (
-    !bumpPackageVersion ||
-    !packageFileContent ||
-    !upgrade.bumpVersion ||
-    !upgrade.packageFileVersion
-  ) {
-    return packageFileContent;
-  }
-
-  const result = await bumpPackageVersion(
-    packageFileContent,
-    upgrade.packageFileVersion,
-    upgrade.bumpVersion,
-    upgrade.packageFile!,
-  );
-
-  return result.bumpedContent;
 }

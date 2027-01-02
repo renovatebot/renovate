@@ -285,6 +285,59 @@ describe('modules/manager/maven/update', () => {
       expect(bumpedContent).toEqual(bumpedContent2);
     });
 
+    it('does not corrupt version when bumped twice and digit count increases', () => {
+      const content = codeBlock`
+        <project>
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.app</groupId>
+          <artifactId>my-app</artifactId>
+          <version>1.2.99</version>
+        </project>
+      `;
+
+      const { bumpedContent } = bumpPackageVersion(content, '1.2.99', 'patch');
+      const { bumpedContent: bumpedContent2 } = bumpPackageVersion(
+        bumpedContent!,
+        '1.2.99',
+        'patch',
+      );
+
+      const project = new XmlDocument(bumpedContent2!);
+      expect(project.valueWithPath('version')).toEqual('1.2.100');
+    });
+
+    it('bumps version with surrounding whitespace and does not bump twice', () => {
+      const content = codeBlock`
+        <project>
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.app</groupId>
+          <artifactId>my-app</artifactId>
+          <version>
+            1.2.99
+          </version>
+        </project>
+      `;
+
+      const { bumpedContent } = bumpPackageVersion(content, '1.2.99', 'patch');
+      const { bumpedContent: bumpedContent2 } = bumpPackageVersion(
+        bumpedContent!,
+        '1.2.99',
+        'patch',
+      );
+
+      expect(bumpedContent).toBe(codeBlock`
+        <project>
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.app</groupId>
+          <artifactId>my-app</artifactId>
+          <version>
+            1.2.100
+          </version>
+        </project>
+      `);
+      expect(bumpedContent2).toBe(bumpedContent);
+    });
+
     it('does not bump version if version is not a semantic version', () => {
       const { bumpedContent } = bumpPackageVersion(
         minimumContent,

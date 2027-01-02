@@ -1,4 +1,5 @@
 import { isArray } from '@sindresorhus/is';
+import { codeBlock } from 'common-tags';
 import { mockDeep } from 'vitest-mock-extended';
 import { git, logger } from '~test/util.ts';
 import { GitRefsDatasource } from '../../../../modules/datasource/git-refs/index.ts';
@@ -1645,6 +1646,411 @@ describe('workers/repository/update/branch/get-updated', () => {
         { manager: 'helmv3' },
         'isLockFileUpdate without updateLockedDependency',
       );
+    });
+
+    it('bumps version once per file after all updateDependency upgrades', async () => {
+      git.getFile.mockReset().mockResolvedValue('initial');
+      config.upgrades.push(
+        {
+          packageFile: 'package.json',
+          branchName: '',
+          bumpVersion: 'patch',
+          manager: 'npm',
+          packageFileVersion: '1.0.0',
+          depName: 'dep-a',
+        },
+        {
+          packageFile: 'package.json',
+          branchName: '',
+          bumpVersion: 'minor',
+          manager: 'npm',
+          packageFileVersion: '1.0.0',
+          depName: 'dep-b',
+        },
+      );
+      npm.updateDependency
+        .mockReturnValueOnce('updated-a')
+        .mockReturnValueOnce('updated-a-and-b');
+      npm.bumpPackageVersion.mockReturnValue({
+        bumpedContent: 'updated-a-and-b-bumped',
+      });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(npm.bumpPackageVersion).toHaveBeenCalledExactlyOnceWith(
+        'updated-a-and-b',
+        '1.0.0',
+        'minor',
+        'package.json',
+      );
+      expect(npm.updateArtifacts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          newPackageFileContent: 'updated-a-and-b-bumped',
+        }),
+      );
+      expect(res).toMatchObject({
+        updatedPackageFiles: [
+          {
+            type: 'addition',
+            path: 'package.json',
+            contents: 'updated-a-and-b-bumped',
+          },
+        ],
+      });
+    });
+
+    it('uses the last eligible bumpVersion when multiple upgrades set bumpVersion', async () => {
+      git.getFile.mockReset().mockResolvedValue('initial');
+      config.upgrades.push(
+        {
+          packageFile: 'package.json',
+          branchName: '',
+          bumpVersion: 'patch',
+          manager: 'npm',
+          packageFileVersion: '1.0.0',
+          depName: 'dep-a',
+        },
+        {
+          packageFile: 'package.json',
+          branchName: '',
+          bumpVersion: 'minor',
+          manager: 'npm',
+          packageFileVersion: '1.0.0',
+          depName: 'dep-b',
+        },
+        {
+          packageFile: 'package.json',
+          branchName: '',
+          manager: 'npm',
+          depName: 'dep-c',
+        },
+      );
+      npm.updateDependency
+        .mockReturnValueOnce('updated-a')
+        .mockReturnValueOnce('updated-a-b')
+        .mockReturnValueOnce('updated-a-b-c');
+      npm.bumpPackageVersion.mockReturnValue({
+        bumpedContent: 'updated-a-b-c-bumped',
+      });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(npm.bumpPackageVersion).toHaveBeenCalledExactlyOnceWith(
+        'updated-a-b-c',
+        '1.0.0',
+        'minor',
+        'package.json',
+      );
+      expect(res).toMatchObject({
+        updatedPackageFiles: [
+          {
+            type: 'addition',
+            path: 'package.json',
+            contents: 'updated-a-b-c-bumped',
+          },
+        ],
+      });
+    });
+
+    it('bumps version once per file after all autoReplace upgrades', async () => {
+      git.getFile.mockReset().mockResolvedValue('version: 0.0.1\na: 1\nb: 1');
+      config.upgrades.push(
+        {
+          packageFile: 'Chart.yaml',
+          branchName: '',
+          bumpVersion: 'patch',
+          manager: 'helmv3',
+          packageFileVersion: '0.0.1',
+          depName: 'a',
+        },
+        {
+          packageFile: 'Chart.yaml',
+          branchName: '',
+          bumpVersion: 'minor',
+          manager: 'helmv3',
+          packageFileVersion: '0.0.1',
+          depName: 'b',
+        },
+      );
+      autoReplace.doAutoReplace
+        .mockResolvedValueOnce('version: 0.0.1\na: 2\nb: 1')
+        .mockResolvedValueOnce('version: 0.0.1\na: 2\nb: 2');
+      helmv3.bumpPackageVersion.mockReturnValue({
+        bumpedContent: 'version: 0.0.2\na: 2\nb: 2',
+      });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(helmv3.bumpPackageVersion).toHaveBeenCalledExactlyOnceWith(
+        'version: 0.0.1\na: 2\nb: 2',
+        '0.0.1',
+        'minor',
+        'Chart.yaml',
+      );
+      expect(res).toMatchObject({
+        updatedPackageFiles: [
+          {
+            type: 'addition',
+            path: 'Chart.yaml',
+            contents: 'version: 0.0.2\na: 2\nb: 2',
+          },
+        ],
+      });
+    });
+
+    it('rebases once when only bumpPackageVersion changes a reused branch', async () => {
+      config.reuseExistingBranch = true;
+      git.getFile.mockReset().mockResolvedValue('old version');
+      config.upgrades.push({
+        packageFile: 'package.json',
+        branchName: 'some-branch',
+        bumpVersion: 'patch',
+        manager: 'npm',
+        packageFileVersion: '1.0.0',
+      });
+      npm.updateDependency.mockReturnValue('old version');
+      npm.bumpPackageVersion.mockReturnValue({ bumpedContent: 'new version' });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(npm.bumpPackageVersion).toHaveBeenCalledTimes(2);
+      expect(res).toMatchObject({
+        reuseExistingBranch: false,
+        updatedPackageFiles: [
+          {
+            type: 'addition',
+            path: 'package.json',
+            contents: 'new version',
+          },
+        ],
+      });
+    });
+
+    it('throws when bumpPackageVersion returns null', async () => {
+      git.getFile.mockReset().mockResolvedValue('old version');
+      config.upgrades.push({
+        packageFile: 'package.json',
+        branchName: 'some-branch',
+        bumpVersion: 'patch',
+        manager: 'npm',
+        packageFileVersion: '1.0.0',
+      });
+      npm.updateDependency.mockReturnValue('new dep');
+      npm.bumpPackageVersion.mockReturnValue({ bumpedContent: null });
+
+      await expect(getUpdatedPackageFiles(config)).rejects.toThrow(
+        'update-failure',
+      );
+    });
+
+    it('rebases when bumpPackageVersion returns null on a reused branch', async () => {
+      config.reuseExistingBranch = true;
+      git.getFile.mockReset().mockResolvedValue('old version');
+      config.upgrades.push({
+        packageFile: 'package.json',
+        branchName: 'some-branch',
+        bumpVersion: 'patch',
+        manager: 'npm',
+        packageFileVersion: '1.0.0',
+      });
+      npm.updateDependency.mockReturnValue('old version');
+      npm.bumpPackageVersion
+        .mockReturnValueOnce({ bumpedContent: null })
+        .mockReturnValueOnce({ bumpedContent: 'new version' });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res).toMatchObject({
+        reuseExistingBranch: false,
+        updatedPackageFiles: [
+          {
+            type: 'addition',
+            path: 'package.json',
+            contents: 'new version',
+          },
+        ],
+      });
+    });
+
+    it('does not write file when bumpPackageVersion leaves content unchanged', async () => {
+      git.getFile.mockReset().mockResolvedValue('old version');
+      config.upgrades.push({
+        packageFile: 'package.json',
+        branchName: 'some-branch',
+        bumpVersion: 'patch',
+        manager: 'npm',
+        packageFileVersion: '1.0.0',
+      });
+      npm.updateDependency.mockReturnValue('old version');
+      npm.bumpPackageVersion.mockReturnValue({ bumpedContent: 'old version' });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedPackageFiles).toEqual([]);
+    });
+
+    it('updates grouped maven dependencies below a bumped 1.2.99 version without shifting offsets', async () => {
+      const pomContent = codeBlock`
+        <project>
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.app</groupId>
+          <artifactId>my-app</artifactId>
+          <version>1.2.99</version>
+
+          <dependencies>
+            <dependency>
+              <groupId>org.junit.jupiter</groupId>
+              <artifactId>junit-jupiter</artifactId>
+              <version>5.13.2</version>
+            </dependency>
+            <dependency>
+              <groupId>org.assertj</groupId>
+              <artifactId>assertj-core</artifactId>
+              <version>3.27.2</version>
+            </dependency>
+          </dependencies>
+        </project>
+      `;
+      const junitPos = pomContent.indexOf('5.13.2');
+      const assertjPos = pomContent.indexOf('3.27.2');
+      git.getFile.mockReset().mockResolvedValue(pomContent);
+      config.upgrades.push(
+        {
+          packageFile: 'pom.xml',
+          branchName: 'renovate/dependency-patches',
+          manager: 'maven',
+          depName: 'org.assertj:assertj-core',
+          currentValue: '3.27.2',
+          newValue: '3.27.3',
+          fileReplacePosition: assertjPos,
+          packageFileVersion: '1.2.99',
+          bumpVersion: 'patch',
+        },
+        {
+          packageFile: 'pom.xml',
+          branchName: 'renovate/dependency-patches',
+          manager: 'maven',
+          depName: 'org.junit.jupiter:junit-jupiter',
+          currentValue: '5.13.2',
+          newValue: '5.13.4',
+          fileReplacePosition: junitPos,
+          packageFileVersion: '1.2.99',
+          bumpVersion: 'patch',
+        },
+      );
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedPackageFiles).toEqual([
+        {
+          type: 'addition',
+          path: 'pom.xml',
+          contents: codeBlock`
+            <project>
+              <modelVersion>4.0.0</modelVersion>
+              <groupId>com.example.app</groupId>
+              <artifactId>my-app</artifactId>
+              <version>1.2.100</version>
+
+              <dependencies>
+                <dependency>
+                  <groupId>org.junit.jupiter</groupId>
+                  <artifactId>junit-jupiter</artifactId>
+                  <version>5.13.4</version>
+                </dependency>
+                <dependency>
+                  <groupId>org.assertj</groupId>
+                  <artifactId>assertj-core</artifactId>
+                  <version>3.27.3</version>
+                </dependency>
+              </dependencies>
+            </project>
+          `,
+        },
+      ]);
+    });
+
+    it('bumps grouped maven pom.xml from 1.2.99 to 1.2.100 when parent is above version', async () => {
+      const pomContent = codeBlock`
+        <project>
+          <parent>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-parent</artifactId>
+            <version>3.5.2</version>
+          </parent>
+
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>com.example.app</groupId>
+          <artifactId>my-app</artifactId>
+          <version>1.2.99</version>
+
+          <dependencies>
+            <dependency>
+              <groupId>org.junit.jupiter</groupId>
+              <artifactId>junit-jupiter</artifactId>
+              <version>5.13.2</version>
+            </dependency>
+          </dependencies>
+        </project>
+      `;
+      const parentPos = pomContent.indexOf('3.5.2');
+      const junitPos = pomContent.indexOf('5.13.2');
+      git.getFile.mockReset().mockResolvedValue(pomContent);
+      config.upgrades.push(
+        {
+          packageFile: 'pom.xml',
+          branchName: 'renovate/dependency-patches',
+          manager: 'maven',
+          depName: 'org.junit.jupiter:junit-jupiter',
+          currentValue: '5.13.2',
+          newValue: '5.13.4',
+          fileReplacePosition: junitPos,
+          packageFileVersion: '1.2.99',
+          bumpVersion: 'patch',
+        },
+        {
+          packageFile: 'pom.xml',
+          branchName: 'renovate/dependency-patches',
+          manager: 'maven',
+          depName: 'org.springframework.boot:spring-boot-starter-parent',
+          currentValue: '3.5.2',
+          newValue: '3.5.4',
+          fileReplacePosition: parentPos,
+          packageFileVersion: '1.2.99',
+          bumpVersion: 'patch',
+        },
+      );
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedPackageFiles).toEqual([
+        {
+          type: 'addition',
+          path: 'pom.xml',
+          contents: codeBlock`
+            <project>
+              <parent>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-starter-parent</artifactId>
+                <version>3.5.4</version>
+              </parent>
+
+              <modelVersion>4.0.0</modelVersion>
+              <groupId>com.example.app</groupId>
+              <artifactId>my-app</artifactId>
+              <version>1.2.100</version>
+
+              <dependencies>
+                <dependency>
+                  <groupId>org.junit.jupiter</groupId>
+                  <artifactId>junit-jupiter</artifactId>
+                  <version>5.13.4</version>
+                </dependency>
+              </dependencies>
+            </project>
+          `,
+        },
+      ]);
     });
 
     it('handles replacement', async () => {
