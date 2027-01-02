@@ -1,6 +1,7 @@
 import type {
   RepositoryCacheConfig,
   RepositoryCacheType,
+  RequiredConfig,
   UpdateType,
 } from '../../../config/types.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
@@ -49,6 +50,8 @@ export interface ReconfigureBranchCache {
   reconfigureBranchSha: string;
   isConfigValid: boolean;
   extractionSucceeded?: boolean;
+  /** Effective `requireConfig` the result was computed with, as it decides whether a missing config file is accepted. */
+  requireConfig?: RequiredConfig;
   /** @deprecated Written by earlier versions, migrated to `extractionSucceeded` when the cache is read. */
   extractResult?: unknown;
 }

@@ -1,5 +1,6 @@
 import { logger } from '../../../logger/index.ts';
 import { getCache } from '../../../util/cache/repository/index.ts';
+import { getInheritedOrGlobal } from '../../../util/common.ts';
 
 export function setReconfigureBranchCache(
   reconfigureBranchSha: string,
@@ -11,6 +12,7 @@ export function setReconfigureBranchCache(
     reconfigureBranchSha,
     isConfigValid,
     ...(extractionSucceeded && { extractionSucceeded }),
+    requireConfig: getInheritedOrGlobal('requireConfig'),
   };
   if (cache.reconfigureBranchCache) {
     logger.debug(
