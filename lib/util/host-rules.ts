@@ -265,18 +265,27 @@ function register(
   return rule;
 }
 
-export function add(params: HostRule, options?: AddHostRuleOptions): void {
-  const rule = register(params, options);
-  confidentialFields.forEach((field) => {
+/**
+ * Returns the values of `rule` which must be sanitized.
+ */
+export function getHostRuleSecrets(rule: HostRule): string[] {
+  const secrets: string[] = [];
+  for (const field of confidentialFields) {
     const secret = rule[field];
     if (isString(secret) && secret.length > 3) {
-      sanitize.addSecretForSanitizing(secret);
+      secrets.push(secret);
     }
-  });
+  }
   if (rule.username && rule.password) {
-    sanitize.addSecretForSanitizing(
-      toBase64(`${rule.username}:${rule.password}`),
-    );
+    secrets.push(toBase64(`${rule.username}:${rule.password}`));
+  }
+  return secrets;
+}
+
+export function add(params: HostRule, options?: AddHostRuleOptions): void {
+  const rule = register(params, options);
+  for (const secret of getHostRuleSecrets(rule)) {
+    sanitize.addSecretForSanitizing(secret);
   }
 }
 
