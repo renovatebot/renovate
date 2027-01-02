@@ -7,8 +7,6 @@ import type { GotOptions } from './types.ts';
 
 const url = 'https://github.com';
 
-vi.mock('global-agent');
-
 describe('util/http/host-rules', () => {
   const options: GotOptions = {
     hostType: 'github',
