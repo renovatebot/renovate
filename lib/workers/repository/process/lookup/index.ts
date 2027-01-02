@@ -443,7 +443,7 @@ export async function lookupUpdates(
         const sortedReleases = releases.sort((r1, r2) =>
           versioningApi.sortVersions(r1.version, r2.version),
         );
-        const { release, pendingChecks, pendingReleases } =
+        const { release, pendingChecks, pendingReleases, minimumReleaseAgeMs } =
           await filterInternalChecks(
             depResultConfig,
             versioningApi,
@@ -494,6 +494,10 @@ export async function lookupUpdates(
 
         if (pendingChecks) {
           update.pendingChecks = pendingChecks;
+        }
+
+        if (minimumReleaseAgeMs) {
+          update.minimumReleaseAgeMs = minimumReleaseAgeMs;
         }
 
         if (pendingReleases.length) {

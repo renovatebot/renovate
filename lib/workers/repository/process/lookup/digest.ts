@@ -117,6 +117,7 @@ export async function applyMinimumReleaseAgeToDigestUpdate(
     // internalChecksFilter is read from the unmerged top-level config, like filterInternalChecks().
     if (config.internalChecksFilter === 'strict') {
       update.pendingChecks = true;
+      update.minimumReleaseAgeMs = ageCheck.minimumReleaseAgeMs;
     }
   }
 }

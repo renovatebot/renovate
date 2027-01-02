@@ -22,6 +22,8 @@ export interface InternalChecksResult {
   release?: Release;
   pendingChecks: boolean;
   pendingReleases: Release[];
+  /** The effective `minimumReleaseAge` that holds `release`, when it's pending for its age. */
+  minimumReleaseAgeMs?: number;
 }
 
 /** Given an UpdateType, should `minimumReleaseAge` apply to it? **/
@@ -131,6 +133,9 @@ export async function filterInternalChecks(
   const { currentVersion, depName, internalChecksFilter } = config;
   let release: Release | undefined = undefined;
   let pendingChecks = false;
+  let minimumReleaseAgeMs: number | undefined;
+  // Each release held for its age, with the effective minimumReleaseAge that holds it.
+  const heldForAge = new Map<string, number>();
   let pendingReleases: Release[] = [];
   if (internalChecksFilter === 'none') {
     // Don't care if minimumReleaseAge or minimumConfidence are unmet
@@ -198,6 +203,10 @@ export async function filterInternalChecks(
               `Release ${candidateRelease.version} is pending status checks`,
             );
           } // or if there is no timestamp, and we're running in `minimumReleaseAgeBehaviour=timestamp-required`, skip it as we require a timestamp
+          heldForAge.set(
+            candidateRelease.version,
+            ageCheck.minimumReleaseAgeMs,
+          );
           pendingReleases.unshift(candidateRelease);
           continue;
         }
@@ -259,9 +268,10 @@ export async function filterInternalChecks(
       pendingReleases = [];
       if (internalChecksFilter === 'strict') {
         pendingChecks = true;
+        minimumReleaseAgeMs = heldForAge.get(release!.version);
       }
     }
   }
 
-  return { release, pendingChecks, pendingReleases };
+  return { release, pendingChecks, pendingReleases, minimumReleaseAgeMs };
 }

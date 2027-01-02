@@ -152,6 +152,24 @@ describe('workers/repository/process/lookup/filter-checks', () => {
       expect(res.pendingChecks).toBeTrue();
       expect(res.pendingReleases).toHaveLength(0);
       expect(res.release?.version).toBe('1.0.4');
+      expect(res.minimumReleaseAgeMs).toBe(toMs('10 days'));
+    });
+
+    it('returns the minimumReleaseAge a packageRule sets for a pending release', async () => {
+      config.internalChecksFilter = 'strict';
+      config.minimumReleaseAge = '1 day';
+      config.packageRules = [
+        { matchUpdateTypes: ['patch'], minimumReleaseAge: '30 days' },
+      ];
+      const res = await filterInternalChecks(
+        config,
+        versioning,
+        'patch',
+        sortedReleases,
+      );
+      expect(res.pendingChecks).toBeTrue();
+      expect(res.release?.version).toBe('1.0.4');
+      expect(res.minimumReleaseAgeMs).toBe(toMs('30 days'));
     });
 
     it('returns non-latest release if internalChecksFilter=strict and some pass checks', async () => {
@@ -166,6 +184,7 @@ describe('workers/repository/process/lookup/filter-checks', () => {
       expect(res.pendingChecks).toBeFalse();
       expect(res.pendingReleases).toHaveLength(2);
       expect(res.release?.version).toBe('1.0.2');
+      expect(res.minimumReleaseAgeMs).toBeUndefined();
     });
 
     it('returns non-latest release if internalChecksFilter=flexible and some pass checks', async () => {
@@ -388,6 +407,22 @@ describe('workers/repository/process/lookup/filter-checks', () => {
       expect(res.pendingChecks).toBeFalse();
       expect(res.pendingReleases).toHaveLength(3);
       expect(res.release?.version).toBe('1.0.1');
+    });
+
+    it('returns no minimumReleaseAge for a release pending only on minimumConfidence', async () => {
+      config.internalChecksFilter = 'strict';
+      config.minimumConfidence = 'high';
+      mergeConfidence.isActiveConfidenceLevel.mockReturnValue(true);
+      mergeConfidence.satisfiesConfidenceLevel.mockReturnValue(false);
+      const res = await filterInternalChecks(
+        config,
+        versioning,
+        'patch',
+        sortedReleases,
+      );
+      expect(res.pendingChecks).toBeTrue();
+      expect(res.release?.version).toBe('1.0.4');
+      expect(res.minimumReleaseAgeMs).toBeUndefined();
     });
   });
 

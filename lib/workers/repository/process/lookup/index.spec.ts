@@ -3081,6 +3081,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: '1.4.6',
           newVersion: '1.4.6',
           pendingChecks: true,
+          minimumReleaseAgeMs: 1_211_400_000,
           newVersionAgeInDays: expect.any(Number),
           releaseTimestamp: expect.any(String),
           updateType: 'patch',
@@ -5200,6 +5201,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5246,6 +5248,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5280,6 +5283,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: '^2.0.0',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5320,6 +5324,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5358,6 +5363,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5505,6 +5511,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: '^1.0.0',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5573,6 +5580,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5724,6 +5732,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -5810,6 +5819,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'v7',
           newDigest: fakeSha('new'),
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -6096,6 +6106,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'alpine',
           updateType: 'digest',
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -6172,6 +6183,7 @@ describe('workers/repository/process/lookup/index', () => {
           newValue: 'alpine',
           updateType: 'digest',
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
@@ -7378,6 +7390,7 @@ describe('workers/repository/process/lookup/index', () => {
           updateType: 'digest',
           hasAttestation: undefined,
           pendingChecks: true,
+          minimumReleaseAgeMs: 261_000_000,
         },
       ]);
     });
