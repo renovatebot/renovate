@@ -1,5 +1,10 @@
+import _timers from 'node:timers/promises';
 import { RequestError } from 'got';
 import { getRetryAfter, wrapWithRetry } from './retry-after.ts';
+
+vi.mock('timers/promises');
+
+const timers = vi.mocked(_timers);
 
 function requestError(
   response: {
@@ -82,6 +87,98 @@ describe('util/http/retry-after', () => {
 
       await expect(p).resolves.toBe('error');
       expect(task).toHaveBeenCalledTimes(1);
+    });
+
+    describe('429 without Retry-After', () => {
+      const rateLimited = requestError({ statusCode: 429, headers: {} });
+      function delays(): unknown[] {
+        return timers.setTimeout.mock.calls.map(([ms]) => ms);
+      }
+
+      it('backs off exponentially, 10 s then 20 s', async () => {
+        const task = vi
+          .fn()
+          .mockRejectedValueOnce(rateLimited)
+          .mockRejectedValueOnce(rateLimited)
+          .mockResolvedValueOnce(42);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 60),
+        ).resolves.toBe(42);
+
+        expect(delays()).toEqual([10_000, 20_000]);
+        expect(task).toHaveBeenCalledTimes(3);
+      });
+
+      it('gives up after max retries', async () => {
+        const task = vi.fn().mockRejectedValue(rateLimited);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 60),
+        ).rejects.toBe(rateLimited);
+
+        expect(delays()).toEqual([10_000, 20_000]);
+        expect(task).toHaveBeenCalledTimes(3);
+      });
+
+      it('gives up when the backoff exceeds maxRetryAfter', async () => {
+        const task = vi.fn().mockRejectedValue(rateLimited);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 15),
+        ).rejects.toBe(rateLimited);
+
+        // the 10 s retry fits, the 20 s retry does not
+        expect(delays()).toEqual([10_000]);
+        expect(task).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not retry when maxRetryAfter is below the first backoff', async () => {
+        const task = vi.fn().mockRejectedValue(rateLimited);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 5),
+        ).rejects.toBe(rateLimited);
+
+        expect(delays()).toEqual([]);
+        expect(task).toHaveBeenCalledTimes(1);
+      });
+
+      it('uses the Retry-After value instead of the backoff when there is one', async () => {
+        const task = vi
+          .fn()
+          .mockRejectedValueOnce(rateLimited)
+          .mockResolvedValueOnce(42);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => 3, 60),
+        ).resolves.toBe(42);
+
+        expect(delays()).toEqual([3000]);
+      });
+
+      it('does not back off when `backoffBase` is null', async () => {
+        const task = vi.fn().mockRejectedValue(rateLimited);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 60, null),
+        ).rejects.toBe(rateLimited);
+
+        expect(delays()).toEqual([]);
+        expect(task).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([403, 500, 503])('does not retry a %i', async (statusCode) => {
+        const err = requestError({ statusCode, headers: {} });
+        const task = vi.fn().mockRejectedValue(err);
+
+        await expect(
+          wrapWithRetry(task, 'http://example.com', () => null, 60),
+        ).rejects.toBe(err);
+
+        expect(delays()).toEqual([]);
+        expect(task).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

@@ -1,3 +1,4 @@
+import _timers from 'node:timers/promises';
 import type { GetAuthorizationTokenCommandOutput } from '@aws-sdk/client-ecr';
 import { ECRClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-ecr';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -19,6 +20,9 @@ import { DockerDatasource } from './index.ts';
 const googleAuth = vi.mocked(_googleAuth, true);
 
 vi.mock('google-auth-library');
+vi.mock('timers/promises');
+
+const timers = vi.mocked(_timers);
 
 const ecrMock = mockClient(ECRClient);
 
@@ -1844,6 +1848,64 @@ describe('modules/datasource/docker/index', () => {
       };
       const res = await getPkgReleases(config);
       expect(res?.releases).toHaveLength(1);
+    });
+
+    describe('429 on the tags request without Retry-After', () => {
+      const registry = 'https://registry.company.com/v2';
+      const rateLimited = {
+        errors: [{ code: 'TOOMANYREQUESTS', message: 'retry-after: 747.74µs' }],
+      };
+      const config = {
+        datasource: DockerDatasource.id,
+        packageName: 'node',
+        registryUrls: ['https://registry.company.com'],
+      };
+
+      beforeEach(() => {
+        // the backoff is off when NODE_ENV is 'test'
+        vi.stubEnv('NODE_ENV', undefined);
+      });
+
+      it('retries only the tags request, after a backoff', async () => {
+        httpMock
+          .scope(registry)
+          .get('/node/tags/list?n=10000')
+          .reply(200, '', {})
+          .get('/node/tags/list?n=10000')
+          .reply(429, rateLimited)
+          .get('/node/tags/list?n=10000')
+          .reply(200, { tags: ['1.0.0'] }, {})
+          .get('/')
+          .reply(200)
+          .get('/node/manifests/1.0.0')
+          .reply(200);
+
+        const res = await getPkgReleases(config);
+
+        expect(res?.releases).toHaveLength(1);
+        expect(timers.setTimeout.mock.calls.map(([ms]) => ms)).toEqual([
+          10_000,
+        ]);
+        expect(httpMock.allUsed()).toBeTrue();
+      });
+
+      it('gives up after the backoff retries with no result', async () => {
+        httpMock
+          .scope(registry)
+          .get('/node/tags/list?n=10000')
+          .reply(200, '', {})
+          .get('/node/tags/list?n=10000')
+          .times(3)
+          .reply(429, rateLimited);
+
+        // the same no-result as before, only after the backoff
+        await expect(getPkgReleases(config)).resolves.toBeNull();
+
+        expect(timers.setTimeout.mock.calls.map(([ms]) => ms)).toEqual([
+          10_000, 20_000,
+        ]);
+        expect(httpMock.allUsed()).toBeTrue();
+      });
     });
 
     // as this could lead to a Server-Side Request Forgery (SSRF), but could also be misconfiguration

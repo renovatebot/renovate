@@ -3,7 +3,7 @@ import { RequestError } from 'got';
 import { DateTime } from 'luxon';
 import { logger } from '../../logger/index.ts';
 import { parseUrl } from '../url.ts';
-import { isClientError } from './status.ts';
+import { isClientError, isRateLimited } from './status.ts';
 import type { Task } from './types.ts';
 
 const hostDelays = new Map<string, Promise<unknown>>();
@@ -11,18 +11,31 @@ const hostDelays = new Map<string, Promise<unknown>>();
 const maxRetries = 2;
 
 /**
+ * Seconds to wait before the first retry of a 429 without a usable Retry-After
+ * header. It doubles on each further retry: 10 s, then 20 s. Together that is
+ * 30 s, longer than the bursts of 429s seen from ghcr.io (about 20 s), and
+ * both steps stay below the default `maxRetryAfter` of 60 s.
+ */
+const fallbackBaseDelay = 10;
+
+/**
  * Given a task that returns a promise, retry the task if it fails with a
  * 429 Too Many Requests or 403 Forbidden response, using the Retry-After
  * header to determine the delay.
  *
- * For response codes other than 429 or 403, or if the Retry-After header
- * is not present or invalid, the task is not retried, throwing the error.
+ * A 429 without a usable Retry-After header is retried with an exponential
+ * delay instead: `backoffBase * 2 ** retries` seconds. Pass `null` as
+ * `backoffBase` to turn that off.
+ *
+ * For other response codes, or a 403 where the Retry-After header is not
+ * present or invalid, the task is not retried, throwing the error.
  */
 export async function wrapWithRetry<T>(
   task: Task<T>,
   url: string,
   getRetryAfter: (err: unknown) => number | null,
   maxRetryAfter: number,
+  backoffBase: number | null = fallbackBaseDelay,
 ): Promise<T> {
   const key = parseUrl(url)?.host ?? url;
 
@@ -34,27 +47,32 @@ export async function wrapWithRetry<T>(
 
       return await task();
     } catch (err) {
-      const delaySeconds = getRetryAfter(err);
+      let delaySeconds = getRetryAfter(err);
+      let source = 'Retry-After';
+      if (delaySeconds === null && backoffBase !== null && isRateLimited(err)) {
+        delaySeconds = backoffBase * 2 ** retries;
+        source = 'Backoff (429 without Retry-After)';
+      }
       if (delaySeconds === null) {
         throw err;
       }
 
       if (retries === maxRetries) {
         logger.debug(
-          `Retry-After: reached maximum retries (${maxRetries}) for ${url}`,
+          `${source}: reached maximum retries (${maxRetries}) for ${url}`,
         );
         throw err;
       }
 
       if (delaySeconds > maxRetryAfter) {
         logger.debug(
-          `Retry-After: delay ${delaySeconds} seconds exceeds maxRetryAfter ${maxRetryAfter} seconds for ${url}`,
+          `${source}: delay ${delaySeconds} seconds exceeds maxRetryAfter ${maxRetryAfter} seconds for ${url}`,
         );
         throw err;
       }
 
       logger.debug(
-        `Retry-After: will retry ${url} after ${delaySeconds} seconds`,
+        `${source}: will retry ${url} after ${delaySeconds} seconds`,
       );
 
       let hostDelay = hostDelays.get(key);
