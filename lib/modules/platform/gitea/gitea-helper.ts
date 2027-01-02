@@ -41,6 +41,9 @@ function urlEscape(raw: string): string {
 }
 const commitStatusStates: CommitStatusType[] = [
   'unknown',
+  // Forgejo Actions and Gitea report skipped jobs as `skipped`, which both
+  // rank as the best state, so it must not hold back a successful branch.
+  'skipped',
   'success',
   'pending',
   'warning',
@@ -477,6 +480,7 @@ export async function createCommitStatus(
 
 export const toRenovateStatusMapping: Record<CommitStatusType, BranchStatus> = {
   unknown: 'yellow',
+  skipped: 'green',
   success: 'green',
   pending: 'yellow',
   warning: 'red',

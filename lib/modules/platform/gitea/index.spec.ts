@@ -1033,6 +1033,38 @@ describe('modules/platform/gitea/index', () => {
       expect(res).toBe('green');
     });
 
+    it('should return green state for skipped result', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/commits/some-branch/statuses')
+        .reply(200, [
+          { ...commitStatus('skipped'), context: 'ci/lint' },
+          { ...commitStatus('success'), id: 2, context: 'ci/test' },
+        ]);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      const res = await gitea.getBranchStatus('some-branch', true);
+
+      expect(res).toBe('green');
+    });
+
+    it('should return pending state for skipped and pending results', async () => {
+      const scope = httpMock
+        .scope('https://gitea.com/api/v1')
+        .get('/repos/some/repo/commits/some-branch/statuses')
+        .reply(200, [
+          { ...commitStatus('skipped'), context: 'ci/lint' },
+          { ...commitStatus('pending'), id: 2, context: 'ci/test' },
+        ]);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      const res = await gitea.getBranchStatus('some-branch', true);
+
+      expect(res).toBe('yellow');
+    });
+
     it('should return yellow for all other results', async () => {
       const scope = httpMock
         .scope('https://gitea.com/api/v1')
