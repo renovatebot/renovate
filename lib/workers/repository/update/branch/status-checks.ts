@@ -18,7 +18,11 @@ import {
 } from '../../../../util/merge-confidence/index.ts';
 import type { MergeConfidence } from '../../../../util/merge-confidence/types.ts';
 import type { MinimumReleaseAgeCheckResult } from '../../../../util/minimum-release-age.ts';
-import { checkMinimumReleaseAge } from '../../../../util/minimum-release-age.ts';
+import {
+  checkMinimumReleaseAge,
+  hasMinimumReleaseAge,
+} from '../../../../util/minimum-release-age.ts';
+import type { Timestamp } from '../../../../util/timestamp.ts';
 import { joinUrlParts } from '../../../../util/url.ts';
 import type { BranchConfig, BranchUpgradeConfig } from '../../../types.ts';
 
@@ -186,18 +190,23 @@ export async function setConfidence(config: ConfidenceConfig): Promise<void> {
   });
 }
 
-/**
- * Whether Renovate checks the minimum release age of `upgrade`, ignoring
- * `minimumReleaseAgeExtracted` for security updates.
- */
-function hasMinimumReleaseAge(upgrade: BranchUpgradeConfig): boolean {
-  if (isNonEmptyString(upgrade.minimumReleaseAge)) {
-    return true;
+function getStabilityTimestamp(
+  upgrade: BranchUpgradeConfig,
+): Timestamp | null | undefined {
+  const releaseTimestamp = upgrade.releaseTimestamp ?? undefined;
+  if (upgrade.newValue !== upgrade.currentValue) {
+    return releaseTimestamp;
   }
-  return (
-    !upgrade.isVulnerabilityAlert &&
-    isNonEmptyString(upgrade.minimumReleaseAgeExtracted)
-  );
+  if (upgrade.updateType === 'pinDigest') {
+    return upgrade.currentValueTimestamp;
+  }
+  if (
+    upgrade.updateType === 'digest' &&
+    isNonEmptyString(upgrade.currentValue)
+  ) {
+    return upgrade.currentValueTimestamp;
+  }
+  return releaseTimestamp;
 }
 
 /**
@@ -207,14 +216,19 @@ function hasMinimumReleaseAge(upgrade: BranchUpgradeConfig): boolean {
  */
 async function checkUpgradeMinimumReleaseAge(
   upgrade: BranchUpgradeConfig,
+  releaseTimestamp: Timestamp | null | undefined,
 ): Promise<MinimumReleaseAgeCheckResult> {
+  // Lookup uses null for a pin of an unversioned ref, which keeps the same target.
+  if (upgrade.updateType === 'pinDigest' && releaseTimestamp === null) {
+    return { isPending: false, minimumReleaseAgeMs: 0, hasTimestamp: false };
+  }
   const result = checkMinimumReleaseAge(
     {
       ...upgrade,
       minimumReleaseAgeBehaviour:
         upgrade.minimumReleaseAgeBehaviour ?? 'timestamp-required',
     },
-    upgrade.releaseTimestamp,
+    releaseTimestamp,
   );
   if (
     !result.minimumReleaseAgeMs ||
@@ -271,8 +285,9 @@ export async function computeInternalChecksStatus(
   status.stabilityStatus = 'green';
   // Default to 'success' but set 'pending' if any update is pending
   for (const upgrade of config.upgrades) {
+    const releaseTimestamp = getStabilityTimestamp(upgrade);
     const { isPending, minimumReleaseAgeMs, hasTimestamp } =
-      await checkUpgradeMinimumReleaseAge(upgrade);
+      await checkUpgradeMinimumReleaseAge(upgrade, releaseTimestamp);
 
     if (isPending) {
       if (hasTimestamp) {
@@ -280,7 +295,7 @@ export async function computeInternalChecksStatus(
         logger.debug(
           {
             depName: upgrade.depName,
-            timeElapsed: getElapsedMs(upgrade.releaseTimestamp!),
+            timeElapsed: getElapsedMs(releaseTimestamp!),
             minimumReleaseAge: upgrade.minimumReleaseAge,
           },
           'Update has not passed minimum release age',
