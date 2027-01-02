@@ -82,7 +82,7 @@ export async function extractPackageFile(
                   (dep.managerData?.lineNumber ?? NaN) + groupLineNumber + 1,
               },
             };
-            if (repositoryUrl) {
+            if (repositoryUrl && dep.registryUrls !== null) {
               depObject.registryUrls = [repositoryUrl];
             }
             return depObject;
@@ -186,6 +186,7 @@ export async function extractPackageFile(
           dep.currentValue = gitRefsMatch.tagName;
         }
         dep.datasource = GitRefsDatasource.id;
+        dep.registryUrls = null;
       }
       res.deps.push(dep);
     }
@@ -236,7 +237,7 @@ export async function extractPackageFile(
           res.deps = res.deps.concat(
             sourceRes.deps.map((dep) => ({
               ...dep,
-              registryUrls: [repositoryUrl],
+              registryUrls: dep.registryUrls === null ? null : [repositoryUrl],
               managerData: {
                 lineNumber:
                   (dep.managerData?.lineNumber ?? NaN) + sourceLineNumber + 1,
