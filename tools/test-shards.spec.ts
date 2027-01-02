@@ -1,7 +1,11 @@
 import { readdir } from 'node:fs/promises';
-import { getTestPatternsForShards } from './test-shards.ts';
+import { getMatchingShards, getTestPatternsForShards } from './test-shards.ts';
 
 describe('tools/test-shards', () => {
+  it('matches files in the tools shard', () => {
+    expect(getMatchingShards(['tools/test-shards.ts'])).toEqual(['tools']);
+  });
+
   it('expands root-level test globs into CLI filters without nested tests', async () => {
     const rootTests: string[] = [];
     for (const directory of ['lib/modules/datasource', 'lib/modules/manager']) {
