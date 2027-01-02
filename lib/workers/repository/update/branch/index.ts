@@ -592,10 +592,7 @@ export async function processBranch(
           });
         }
       }
-      // v8 ignore else -- TODO: add test #40625
-      if (platform.refreshPr) {
-        await platform.refreshPr(branchPr.number);
-      }
+      await platform.refreshPr(branchPr.number);
     }
     if (!commitSha && !branchExists) {
       // Artifact errors are normally reported on the PR. With nothing to commit
