@@ -1,4 +1,4 @@
-import { isNullOrUndefined, isPlainObject } from '@sindresorhus/is';
+import { isArray, isNullOrUndefined, isPlainObject } from '@sindresorhus/is';
 import { logger } from '../../../../../logger/index.ts';
 import type { ExtractConfig, PackageDependency } from '../../../types.ts';
 import { TerraformProviderExtractor } from '../../base.ts';
@@ -31,7 +31,17 @@ export class ProvidersExtractor extends TerraformProviderExtractor {
 
     const dependencies = [];
     for (const providerTypeName of Object.keys(providerTypes)) {
-      for (const providerTypeElement of providerTypes[providerTypeName]) {
+      const providerTypeElements = providerTypes[providerTypeName];
+      // Terraform Stacks uses `provider "name" "alias" { config {} }`, which
+      // parses as a nested map keyed by alias instead of an array of blocks.
+      if (!isArray(providerTypeElements)) {
+        logger.debug(
+          { providerTypeName },
+          'Terraform: skipping non-array provider block (Stacks-style)',
+        );
+        continue;
+      }
+      for (const providerTypeElement of providerTypeElements) {
         const dep = this.analyzeTerraformProvider(
           {
             currentValue: providerTypeElement.version,

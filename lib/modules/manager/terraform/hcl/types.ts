@@ -1,9 +1,12 @@
 export interface TerraformDefinitionFile {
   terraform?: TerraformBlock[];
+  // Terraform Stacks top-level block in `.tfcomponent.hcl`
+  required_providers?: TerraformRequiredProviderBlock[];
   module?: Record<string, TerraformModule[]>;
   resource?: TerraformResources;
   data?: Record<string, unknown>; // generic docker data sources
-  provider?: Record<string, TerraformProvider[]>;
+  // Classic array of blocks, or Stacks nested map keyed by provider alias
+  provider?: Record<string, TerraformProvider[] | Record<string, unknown>>;
 }
 
 export interface TerraformBlock {
