@@ -319,28 +319,57 @@ async function releaseNotesResult(
   return releaseNotes;
 }
 
-function sectionize(text: string, level: number): string[] {
-  const sections: [number, number][] = [];
-  const lines = text.split(newlineRegex);
-  const tokens = markdown.parse(text, {});
-  tokens.forEach((token) => {
-    if (token.type === 'heading_open') {
-      const lev = +token.tag.substring(1);
-      if (lev <= level) {
-        sections.push([lev, token.map![0]]);
-      }
-    }
-  });
-  sections.push([-1, lines.length]);
+interface Heading {
+  level: number;
+  line: number;
+}
+
+function sectionize(
+  lines: string[],
+  headings: Heading[],
+  level: number,
+): string[] {
+  const boundaries = headings.filter((heading) => heading.level <= level);
   const result: string[] = [];
-  for (let i = 1; i < sections.length; i += 1) {
-    const [lev, start] = sections[i - 1];
-    const [, end] = sections[i];
-    if (lev === level) {
-      result.push(lines.slice(start, end).join('\n'));
+  for (const [index, heading] of boundaries.entries()) {
+    if (heading.level === level) {
+      const end = boundaries[index + 1]?.line ?? lines.length;
+      result.push(lines.slice(heading.line, end).join('\n'));
     }
   }
   return result;
+}
+
+// Release notes are looked up once per release, but parsing a large changelog
+// is slow, so parse each changelog file only once.
+const changelogSections = new WeakMap<ChangeLogFile, Map<number, string[]>>();
+
+function getChangelogSections(changelog: ChangeLogFile): Map<number, string[]> {
+  const cached = changelogSections.get(changelog);
+  if (cached) {
+    return cached;
+  }
+
+  const changelogMd = changelog.changelogMd.replace(
+    regEx(/\n\s*<a name="[^"]*">.*?<\/a>\n/g),
+    '\n',
+  );
+  const lines = changelogMd.split(newlineRegex);
+  const headings = markdown
+    .parse(changelogMd, {})
+    .filter((token) => token.type === 'heading_open')
+    .map((token) => ({
+      level: +token.tag.substring(1),
+      line: token.map![0],
+    }));
+  const sections = new Map(
+    [1, 2, 3, 4, 5, 6, 7].map((level) => [
+      level,
+      sectionize(lines, headings, level),
+    ]),
+  );
+  changelogSections.set(changelog, sections);
+  return sections;
 }
 
 export async function getReleaseNotesMdFileInner(
@@ -419,14 +448,13 @@ export async function getReleaseNotesMd(
         return null;
       }
       const { changelogFile } = changelog;
-      const changelogMd = changelog.changelogMd.replace(
-        regEx(/\n\s*<a name="[^"]*">.*?<\/a>\n/g),
-        '\n',
-      );
-      for (const level of [1, 2, 3, 4, 5, 6, 7]) {
-        const changelogParsed = sectionize(changelogMd, level);
+      for (const [level, changelogParsed] of getChangelogSections(changelog)) {
         if (changelogParsed.length >= 2) {
           for (const section of changelogParsed) {
+            // Both the title and the body checks below need the version
+            if (!section.includes(version)) {
+              continue;
+            }
             try {
               // replace brackets and parenthesis with space
               const deParenthesizedSection = section.replace(
