@@ -66,6 +66,8 @@ export class LocalFs implements PlatformScm {
         fileList = await glob('**', {
           dot: true,
           nodir: true,
+          // `managerFilePatterns` expect `/`, also on Windows
+          posix: true,
         });
       }
     }
