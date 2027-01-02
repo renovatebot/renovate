@@ -10,6 +10,7 @@ import { privateCacheDir, readCacheFile } from '../../../util/fs/index.ts';
 import { createSimpleGit } from '../../../util/git/index.ts';
 import { toSha256 } from '../../../util/hash.ts';
 import { memCacheProvider } from '../../../util/http/cache/memory-http-cache-provider.ts';
+import { PackageHttpCacheProvider } from '../../../util/http/cache/package-http-cache-provider.ts';
 import { HttpError } from '../../../util/http/index.ts';
 import { isNotFound } from '../../../util/http/status.ts';
 import { acquireLock } from '../../../util/mutex.ts';
@@ -33,6 +34,13 @@ import {
   ReleaseTimestamp,
 } from './schema.ts';
 import type { CrateRecord, RegistryFlavor, RegistryInfo } from './types.ts';
+
+const sparseIndexCache = new PackageHttpCacheProvider({
+  namespace: 'datasource-crate:sparse-index',
+  softTtlMinutes: 0,
+  checkAuthorizationHeader: true,
+  checkCacheControlHeader: false,
+});
 
 type CloneResult =
   | {
@@ -354,7 +362,9 @@ export class CrateDatasource extends Datasource {
       'fetching crate records from sparse index',
     );
     try {
-      return (await this.http.getText(crateUrl)).body;
+      const options =
+        info.flavor === 'crates.io' ? { cacheProvider: sparseIndexCache } : {};
+      return (await this.http.getText(crateUrl, options)).body;
     } catch (err) {
       this.handleGenericErrors(err);
     }

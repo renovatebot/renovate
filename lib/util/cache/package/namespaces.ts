@@ -43,6 +43,7 @@ export const packageCacheNamespaces = [
   'datasource-crate-metadata',
   'datasource-crate-registry-api',
   'datasource-crate',
+  'datasource-crate:sparse-index',
   'datasource-deb',
   'datasource-deno',
   'datasource-docker-architecture',

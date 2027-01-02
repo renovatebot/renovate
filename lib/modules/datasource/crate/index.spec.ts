@@ -414,6 +414,36 @@ describe('modules/datasource/crate/index', () => {
       });
     });
 
+    it('revalidates the crates.io index after the releases expire', async () => {
+      await packageCache.init(adminConfig);
+      try {
+        const config = {
+          packageName: 'libc',
+          registryUrl: CRATES_IO_REGISTRY_URL,
+        };
+        const crate = new CrateDatasource();
+        mockCratesIoConfig();
+        mockCratesApiCallFor('libc', Fixtures.get('libc.json'));
+        const registry = httpMock.scope(CRATES_IO_REGISTRY_URL_PARSED);
+        registry
+          .get('/li/bc/libc')
+          .reply(200, Fixtures.get('libc'), { etag: '"one"' });
+        const first = await crate.getReleases(config);
+        expect(first?.releases.length).toBeGreaterThan(0);
+
+        memCache.init();
+        vi.setSystemTime(Date.now() + 31 * 60_000);
+        registry
+          .get('/li/bc/libc')
+          .matchHeader('if-none-match', '"one"')
+          .reply(304);
+        await expect(crate.getReleases(config)).resolves.toEqual(first);
+      } finally {
+        vi.useRealTimers();
+        await packageCache.cleanup({});
+      }
+    });
+
     it('uses cached registry config for subsequent packages', async () => {
       mockCratesIoConfig();
       mockCratesApiCallFor('libc', Fixtures.get('libc.json'));
