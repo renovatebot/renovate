@@ -11,6 +11,7 @@ import {
 } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
 import {
+  deleteLocalFile,
   findUpLocal,
   readLocalFile,
   writeLocalFile,
@@ -62,15 +63,39 @@ function isLockFile(fileName: string): boolean {
   return fileName.endsWith('.lockfile') || isGcvLockFile(fileName);
 }
 
+const keyringFileNames = [
+  'verification-keyring.keys',
+  'verification-keyring.gpg',
+];
+
+function getKeyringFiles(
+  verificationMetadataFile: string | undefined,
+): string[] {
+  if (!verificationMetadataFile) {
+    return [];
+  }
+  const dir = upath.dirname(verificationMetadataFile);
+  return keyringFileNames.map((name) => upath.join(dir, name));
+}
+
 async function getUpdatedLockfiles(
   oldLockFileContentMap: Record<string, string | null>,
+  existingKeyringFiles: string[],
 ): Promise<UpdateArtifactsResult[]> {
   const res: UpdateArtifactsResult[] = [];
 
   const status = await getRepoStatus();
 
   for (const modifiedFile of status.modified) {
-    if (
+    if (existingKeyringFiles.includes(modifiedFile)) {
+      res.push({
+        file: {
+          type: 'addition',
+          path: modifiedFile,
+          contents: await readLocalFile(modifiedFile),
+        },
+      });
+    } else if (
       isLockFile(modifiedFile) ||
       modifiedFile.endsWith('gradle/verification-metadata.xml')
     ) {
@@ -124,6 +149,7 @@ async function getGradleVersion(gradlewFile: string): Promise<string | null> {
 async function buildUpdateVerificationMetadataCmd(
   verificationMetadataFile: string | undefined,
   baseCmd: string,
+  hasKeyring: boolean,
 ): Promise<string | null> {
   if (!verificationMetadataFile) {
     return null;
@@ -164,7 +190,21 @@ async function buildUpdateVerificationMetadataCmd(
     return null;
   }
 
-  return `${baseCmd} --write-verification-metadata ${hashTypes.join(',')} dependencies`;
+  // `--export-keys` only has an effect when signatures are verified
+  const exportKeys = verifiesSignatures && hasKeyring ? ' --export-keys' : '';
+  return `${baseCmd} --write-verification-metadata ${hashTypes.join(',')}${exportKeys} dependencies`;
+}
+
+// `--export-keys` writes both keyring formats, keep only those the repository already had
+async function removeGeneratedKeyringFiles(
+  allKeyringFiles: string[],
+  existingKeyringFiles: string[],
+): Promise<void> {
+  for (const file of allKeyringFiles) {
+    if (!existingKeyringFiles.includes(file)) {
+      await deleteLocalFile(file);
+    }
+  }
 }
 
 export async function updateArtifacts({
@@ -263,10 +303,14 @@ export async function updateArtifacts({
       cmds.push(lockfileCmd);
     }
 
+    const existingKeyringFiles = getKeyringFiles(
+      verificationMetadataFile,
+    ).filter((file) => fileList.includes(file));
     const updateVerificationMetadataCmd =
       await buildUpdateVerificationMetadataCmd(
         verificationMetadataFile,
         baseCmd,
+        existingKeyringFiles.length > 0,
       );
     if (updateVerificationMetadataCmd) {
       cmds.push(updateVerificationMetadataCmd);
@@ -280,7 +324,17 @@ export async function updateArtifacts({
     await writeLocalFile(packageFileName, newPackageFileContent);
     await exec(cmds, { ...execOptions, ignoreStdout: true });
 
-    const res = await getUpdatedLockfiles(oldLockFileContentMap);
+    if (existingKeyringFiles.length && updateVerificationMetadataCmd) {
+      await removeGeneratedKeyringFiles(
+        getKeyringFiles(verificationMetadataFile),
+        existingKeyringFiles,
+      );
+    }
+
+    const res = await getUpdatedLockfiles(
+      oldLockFileContentMap,
+      existingKeyringFiles,
+    );
     logger.debug('Returning updated Gradle dependency lockfiles');
 
     return res.length > 0 ? res : null;
