@@ -296,6 +296,7 @@ async function restoreNpmrcFiles(
 
 export async function writeUpdatedPackageFiles(
   config: PostUpdateConfig,
+  packageFiles: AdditionalPackageFiles,
 ): Promise<void> {
   logger.trace({ config }, 'writeUpdatedPackageFiles');
   logger.debug('Writing any updated package files');
@@ -312,6 +313,11 @@ export async function writeUpdatedPackageFiles(
       }
     }
   }
+  // files extracted by the npm manager, such as local files included by a
+  // pnpm-workspace.yaml, must be on disk before the lock files are updated
+  const extractedFileNames = new Set(
+    packageFiles.npm?.map(({ packageFile }) => packageFile),
+  );
   const supportedLockFiles = ['package-lock.json', 'yarn.lock'];
   for (const packageFile of config.updatedPackageFiles) {
     if (packageFile.type !== 'addition') {
@@ -329,7 +335,8 @@ export async function writeUpdatedPackageFiles(
     if (!(
       packageFile.path.endsWith('package.json') ||
       packageFile.path.endsWith('pnpm-workspace.yaml') ||
-      packageFile.path.endsWith('.yarnrc.yml')
+      packageFile.path.endsWith('.yarnrc.yml') ||
+      extractedFileNames.has(packageFile.path)
     )) {
       continue;
     }
@@ -475,7 +482,7 @@ async function getAdditionalFilesInner(
   const dirs = determineLockFileDirs(config, packageFiles);
   logger.trace({ dirs }, 'lock file dirs');
   await writeExistingFiles(config, packageFiles, originalNpmrcFiles);
-  await writeUpdatedPackageFiles(config);
+  await writeUpdatedPackageFiles(config, packageFiles);
 
   const { additionalNpmrcContent, additionalYarnRcYml } = processHostRules();
 

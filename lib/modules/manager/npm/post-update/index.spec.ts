@@ -489,43 +489,71 @@ describe('modules/manager/npm/post-update/index', () => {
 
   describe('writeUpdatedPackageFiles()', () => {
     it('works', async () => {
-      await writeUpdatedPackageFiles({
-        ...updateConfig,
-        upgrades: [{ gitRef: true }],
-      });
+      await writeUpdatedPackageFiles(
+        {
+          ...updateConfig,
+          upgrades: [{ gitRef: true }],
+        },
+        {},
+      );
       expect(fs.writeLocalFile).toHaveBeenCalledTimes(6);
     });
 
     it('missing updated packages files', async () => {
       await expect(
-        writeUpdatedPackageFiles(baseConfig),
+        writeUpdatedPackageFiles(baseConfig, {}),
       ).resolves.toBeUndefined();
       expect(fs.writeLocalFile).not.toHaveBeenCalled();
     });
 
+    it('writes files extracted by the npm manager', async () => {
+      await writeUpdatedPackageFiles(
+        {
+          ...baseConfig,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'config/catalog.yaml',
+              contents: 'catalog:\n  effect: ^3.20.1\n',
+            },
+          ],
+        },
+        { npm: [{ packageFile: 'config/catalog.yaml' }] },
+      );
+      expect(fs.writeLocalFile).toHaveBeenCalledOnce();
+      expect(fs.writeLocalFile).toHaveBeenCalledWith(
+        'config/catalog.yaml',
+        'catalog:\n  effect: ^3.20.1\n',
+      );
+    });
+
     it('prefers artifact content over package file content for the same path', async () => {
-      await writeUpdatedPackageFiles({
-        ...baseConfig,
-        updatedPackageFiles: [
-          {
-            type: 'addition',
-            path: 'pnpm-workspace.yaml',
-            contents: 'catalog:\n  effect: ^3.20.0\nminimumReleaseAge: 10080\n',
-          },
-        ],
-        updatedArtifacts: [
-          {
-            type: 'deletion',
-            path: 'some-deleted-file.yaml',
-          },
-          {
-            type: 'addition',
-            path: 'pnpm-workspace.yaml',
-            contents:
-              'catalog:\n  effect: ^3.20.0\nminimumReleaseAge: 10080\nminimumReleaseAgeExclude:\n  - effect@3.20.0\n',
-          },
-        ],
-      });
+      await writeUpdatedPackageFiles(
+        {
+          ...baseConfig,
+          updatedPackageFiles: [
+            {
+              type: 'addition',
+              path: 'pnpm-workspace.yaml',
+              contents:
+                'catalog:\n  effect: ^3.20.0\nminimumReleaseAge: 10080\n',
+            },
+          ],
+          updatedArtifacts: [
+            {
+              type: 'deletion',
+              path: 'some-deleted-file.yaml',
+            },
+            {
+              type: 'addition',
+              path: 'pnpm-workspace.yaml',
+              contents:
+                'catalog:\n  effect: ^3.20.0\nminimumReleaseAge: 10080\nminimumReleaseAgeExclude:\n  - effect@3.20.0\n',
+            },
+          ],
+        },
+        {},
+      );
       expect(fs.writeLocalFile).toHaveBeenCalledOnce();
       expect(fs.writeLocalFile).toHaveBeenCalledWith(
         'pnpm-workspace.yaml',
