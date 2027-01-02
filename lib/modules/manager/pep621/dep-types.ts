@@ -41,4 +41,4 @@ export const knownDepTypes = [
 ] as const satisfies readonly DepTypeMetadata[];
 
 export const supportsDynamicDepTypesNote =
-  'Hatch environments produce dynamic `depType` values in the form `tool.hatch.envs.<env-name>`.';
+  'Hatch produces dynamic `depType` values for the table a dependency is listed in: `tool.hatch.envs.<env-name>` for environments, `tool.hatch.build` and `tool.hatch.build.targets.<target-name>` for build dependencies, and `tool.hatch.build.hooks.<hook-name>` and `tool.hatch.build.targets.<target-name>.hooks.<hook-name>` for build hook dependencies.';
