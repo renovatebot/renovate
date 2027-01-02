@@ -1,5 +1,6 @@
-import { Version, VersionSpec } from '@baszalmstra/rattler';
+import type { Version } from '@baszalmstra/rattler';
 import type { SemVer } from 'semver';
+import { rattler } from '../../../expose.ts';
 
 import type { RangeStrategy } from '../../../types/versioning.ts';
 import { regEx } from '../../../util/regex.ts';
@@ -8,6 +9,7 @@ import type { NewValueConfig, VersioningApi } from '../types.ts';
 
 function parse(v: string): Version | null {
   try {
+    const { Version } = rattler();
     return new Version(v);
   } catch {
     return null;
@@ -28,6 +30,7 @@ export const supportedRangeStrategies: RangeStrategy[] = [
 
 function isValidVersion(s: string): boolean {
   try {
+    const { Version } = rattler();
     new Version(s);
     return true;
   } catch {
@@ -37,6 +40,7 @@ function isValidVersion(s: string): boolean {
 
 function isValidVersionSpec(s: string): boolean {
   try {
+    const { VersionSpec } = rattler();
     new VersionSpec(s);
     return true;
   } catch {
@@ -50,6 +54,7 @@ function isValid(input: string): boolean {
 
 function matches(version: string, range: string): boolean {
   try {
+    const { Version, VersionSpec } = rattler();
     return new VersionSpec(range).matches(new Version(version));
   } catch {
     return false;
@@ -84,6 +89,7 @@ function getNewValue({
     return null;
   }
 
+  const { VersionSpec } = rattler();
   const normalizedCurrentValue = new VersionSpec(currentValue).toString();
 
   // it's valid range spec in conda to write `3.12.*`, translate to pep440 `==3.12.*`
@@ -110,6 +116,7 @@ function getNewValue({
 }
 
 function sortVersions(version: string, other: string): number {
+  const { Version } = rattler();
   return new Version(version).compare(new Version(other));
 }
 
@@ -152,6 +159,7 @@ function getSatisfyingVersion(
   versions: string[],
   range: string,
 ): string | null {
+  const { Version, VersionSpec } = rattler();
   const spec = new VersionSpec(range);
 
   const satisfiedVersions = versions
@@ -174,6 +182,7 @@ function minSatisfyingVersion(
   versions: string[],
   range: string,
 ): string | null {
+  const { Version, VersionSpec } = rattler();
   const spec = new VersionSpec(range);
 
   const satisfiedVersions = versions

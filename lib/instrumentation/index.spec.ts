@@ -54,18 +54,18 @@ describe('instrumentation/index', () => {
     await tmpDir.cleanup();
   });
 
-  it('should use NoopTraceProvider if not activated', () => {
-    init();
+  it('should use NoopTraceProvider if not activated', async () => {
+    await init();
     const traceProvider = getTracerProvider();
     expect(traceProvider).toBeInstanceOf(ProxyTracerProvider);
     const provider = traceProvider as ProxyTracerProvider;
     expect(provider.constructor.name).toBe('ProxyTracerProvider');
   });
 
-  it('activate console logger', () => {
+  it('activate console logger', async () => {
     vi.stubEnv('RENOVATE_TRACING_CONSOLE_EXPORTER', 'true');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     expect(traceProvider).toBeInstanceOf(ProxyTracerProvider);
     const proxyProvider = traceProvider as ProxyTracerProvider;
@@ -83,13 +83,13 @@ describe('instrumentation/index', () => {
     });
   });
 
-  it('registers OpenTelemetry file exporter if enabled', () => {
+  it('registers OpenTelemetry file exporter if enabled', async () => {
     vi.stubEnv(
       'RENOVATE_TRACING_FILE_EXPORTER_PATH',
       upath.join(tmpDir.path, 'test-traces.jsonl'),
     );
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     expect(traceProvider).toBeInstanceOf(ProxyTracerProvider);
     const proxyProvider = traceProvider as ProxyTracerProvider;
@@ -112,12 +112,12 @@ describe('instrumentation/index', () => {
     expect(fileProcessor._exporter).toBeInstanceOf(FileSpanExporter);
   });
 
-  it('registers GitOperationSpanProcessor, GetDatasourceReleasesSpanProcessor regardless of tracing being enabled', () => {
+  it('registers GitOperationSpanProcessor, GetDatasourceReleasesSpanProcessor regardless of tracing being enabled', async () => {
     // intentionally don't set it
     vi.stubEnv('RENOVATE_TRACING_CONSOLE_EXPORTER', undefined);
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', undefined);
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -132,10 +132,10 @@ describe('instrumentation/index', () => {
     });
   });
 
-  it('activate remote logger', () => {
+  it('activate remote logger', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     expect(traceProvider).toBeInstanceOf(ProxyTracerProvider);
     const proxyProvider = traceProvider as ProxyTracerProvider;
@@ -167,11 +167,11 @@ describe('instrumentation/index', () => {
     expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
   });
 
-  it('activate remote logger with grpc protocol', () => {
+  it('activate remote logger with grpc protocol', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
     vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'grpc');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -198,11 +198,11 @@ describe('instrumentation/index', () => {
     expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterGrpc);
   });
 
-  it('activate remote logger with http/protobuf protocol', () => {
+  it('activate remote logger with http/protobuf protocol', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
     vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -233,11 +233,11 @@ describe('instrumentation/index', () => {
     );
   });
 
-  it('activate remote logger with http/json protocol', () => {
+  it('activate remote logger with http/json protocol', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
     vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -245,12 +245,12 @@ describe('instrumentation/index', () => {
     expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
   });
 
-  it('takes precedence from the `_TRACES` env var, if set', () => {
+  it('takes precedence from the `_TRACES` env var, if set', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
     vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json');
     vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', 'http/protobuf');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -260,11 +260,11 @@ describe('instrumentation/index', () => {
     );
   });
 
-  it('defaults to http/json protocol if the specified protocol has a typo', () => {
+  it('defaults to http/json protocol if the specified protocol has a typo', async () => {
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
     vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/jayson');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     const proxyProvider = traceProvider as ProxyTracerProvider;
     const delegateProvider = proxyProvider.getDelegate();
@@ -272,11 +272,11 @@ describe('instrumentation/index', () => {
     expect(getOtlpExporter(nodeProvider)).toBeInstanceOf(OTLPTraceExporterHttp);
   });
 
-  it('activate console logger and remote logger', () => {
+  it('activate console logger and remote logger', async () => {
     vi.stubEnv('RENOVATE_TRACING_CONSOLE_EXPORTER', 'true');
     vi.stubEnv('OTEL_EXPORTER_OTLP_ENDPOINT', 'https://collector.example.com');
 
-    init();
+    await init();
     const traceProvider = getTracerProvider();
     expect(traceProvider).toBeInstanceOf(ProxyTracerProvider);
     const proxyProvider = traceProvider as ProxyTracerProvider;
@@ -312,9 +312,9 @@ describe('instrumentation/index', () => {
     // OpenTelemetry's context propagation currently uses `AsyncLocalStorage`, which does not behave the same way in vitest worker threads as in a real Node.js process, so we cannot write a full end-to-end here to validate the `span_id`, `trace_id` and `trace_flags` are set
     //
     // Claude Sonnet 4.6 suggests that we instead create an (admittedly brittle) test to validate that this is marked as `__wrapped`.
-    it('patches bunyan Logger._emit when tracing is enabled', () => {
+    it('patches bunyan Logger._emit when tracing is enabled', async () => {
       vi.stubEnv('RENOVATE_TRACING_CONSOLE_EXPORTER', 'true');
-      init();
+      await init();
 
       const mod = bunyan();
 

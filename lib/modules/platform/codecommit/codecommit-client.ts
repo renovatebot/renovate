@@ -1,4 +1,5 @@
 import type {
+  CodeCommitClient,
   CreatePullRequestApprovalRuleInput,
   CreatePullRequestApprovalRuleOutput,
   CreatePullRequestInput,
@@ -19,6 +20,7 @@ import type {
   ListRepositoriesOutput,
   PostCommentForPullRequestInput,
   PostCommentForPullRequestOutput,
+  PullRequestStatusEnum,
   RepositoryMetadata,
   UpdateCommentInput,
   UpdateCommentOutput,
@@ -29,24 +31,6 @@ import type {
   UpdatePullRequestTitleInput,
   UpdatePullRequestTitleOutput,
 } from '@aws-sdk/client-codecommit';
-import {
-  CodeCommitClient,
-  CreatePullRequestApprovalRuleCommand,
-  CreatePullRequestCommand,
-  DeleteCommentContentCommand,
-  GetCommentsForPullRequestCommand,
-  GetFileCommand,
-  GetPullRequestCommand,
-  GetRepositoryCommand,
-  ListPullRequestsCommand,
-  ListRepositoriesCommand,
-  PostCommentForPullRequestCommand,
-  PullRequestStatusEnum,
-  UpdateCommentCommand,
-  UpdatePullRequestDescriptionCommand,
-  UpdatePullRequestStatusCommand,
-  UpdatePullRequestTitleCommand,
-} from '@aws-sdk/client-codecommit';
 import { isString } from '@sindresorhus/is';
 import aws4 from 'aws4';
 import { REPOSITORY_UNINITIATED } from '../../../constants/error-messages.ts';
@@ -54,11 +38,13 @@ import { logger } from '../../../logger/index.ts';
 import { getEnv } from '../../../util/env.ts';
 import { regEx } from '../../../util/regex.ts';
 
+let codeCommitSdk: typeof import('@aws-sdk/client-codecommit');
 let codeCommitClient: CodeCommitClient;
 
-export function buildCodeCommitClient(): void {
+export async function buildCodeCommitClient(): Promise<void> {
   if (!codeCommitClient) {
-    codeCommitClient = new CodeCommitClient({});
+    codeCommitSdk = await import('@aws-sdk/client-codecommit');
+    codeCommitClient = new codeCommitSdk.CodeCommitClient({});
   }
 
   /* v8 ignore next -- unreachable: the client was just constructed above */
@@ -73,7 +59,7 @@ export async function deleteComment(
   const input: DeleteCommentContentInput = {
     commentId,
   };
-  const cmd = new DeleteCommentContentCommand(input);
+  const cmd = new codeCommitSdk.DeleteCommentContentCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -83,7 +69,7 @@ export async function getPrComments(
   const input: GetCommentsForPullRequestInput = {
     pullRequestId,
   };
-  const cmd = new GetCommentsForPullRequestCommand(input);
+  const cmd = new codeCommitSdk.GetCommentsForPullRequestCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -95,7 +81,7 @@ export async function updateComment(
     commentId,
     content,
   };
-  const cmd = new UpdateCommentCommand(input);
+  const cmd = new codeCommitSdk.UpdateCommentCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -113,7 +99,7 @@ export async function createPrComment(
     afterCommitId,
     beforeCommitId,
   };
-  const cmd = new PostCommentForPullRequestCommand(input);
+  const cmd = new codeCommitSdk.PostCommentForPullRequestCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -157,7 +143,7 @@ export async function updatePrStatus(
     pullRequestId,
     pullRequestStatus,
   };
-  const cmd = new UpdatePullRequestStatusCommand(input);
+  const cmd = new codeCommitSdk.UpdatePullRequestStatusCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -169,7 +155,7 @@ export async function updatePrTitle(
     pullRequestId: `${prNo}`,
     title,
   };
-  const cmd = new UpdatePullRequestTitleCommand(input);
+  const cmd = new codeCommitSdk.UpdatePullRequestTitleCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -181,7 +167,7 @@ export async function updatePrDescription(
     pullRequestId,
     description,
   };
-  const cmd = new UpdatePullRequestDescriptionCommand(input);
+  const cmd = new codeCommitSdk.UpdatePullRequestDescriptionCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -203,7 +189,7 @@ export async function createPr(
       },
     ],
   };
-  const cmd = new CreatePullRequestCommand(input);
+  const cmd = new codeCommitSdk.CreatePullRequestCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -217,7 +203,7 @@ export async function getFile(
     filePath,
     commitSpecifier,
   };
-  const cmd: GetFileCommand = new GetFileCommand(input);
+  const cmd = new codeCommitSdk.GetFileCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -226,10 +212,10 @@ export async function listPullRequests(
 ): Promise<ListPullRequestsOutput> {
   const input: ListPullRequestsInput = {
     repositoryName,
-    pullRequestStatus: PullRequestStatusEnum.OPEN,
+    pullRequestStatus: 'OPEN',
   };
 
-  const cmd = new ListPullRequestsCommand(input);
+  const cmd = new codeCommitSdk.ListPullRequestsCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -239,7 +225,7 @@ export async function getRepositoryInfo(
   const input: GetRepositoryInput = {
     repositoryName: `${repository}`,
   };
-  const cmd = new GetRepositoryCommand(input);
+  const cmd = new codeCommitSdk.GetRepositoryCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -249,7 +235,7 @@ export async function getPr(
   const input: GetPullRequestInput = {
     pullRequestId,
   };
-  const cmd = new GetPullRequestCommand(input);
+  const cmd = new codeCommitSdk.GetPullRequestCommand(input);
   let res;
   try {
     res = await codeCommitClient.send(cmd);
@@ -261,7 +247,7 @@ export async function getPr(
 
 export async function listRepositories(): Promise<ListRepositoriesOutput> {
   const input: ListRepositoriesInput = {};
-  const cmd = new ListRepositoriesCommand(input);
+  const cmd = new codeCommitSdk.ListRepositoriesCommand(input);
   return await codeCommitClient.send(cmd);
 }
 
@@ -274,7 +260,7 @@ export async function createPrApprovalRule(
     approvalRuleName: 'Reviewers By Renovate',
     pullRequestId,
   };
-  const cmd = new CreatePullRequestApprovalRuleCommand(input);
+  const cmd = new codeCommitSdk.CreatePullRequestApprovalRuleCommand(input);
   return await codeCommitClient.send(cmd);
 }
 

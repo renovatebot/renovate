@@ -147,3 +147,10 @@ export const ATTR_VCS_GIT_OPERATION_TYPE = 'vcs.git.operation.type';
  * @see https://opentelemetry.io/docs/specs/semconv/registry/attributes/vcs/
  * */
 export const ATTR_VCS_GIT_SUBCOMMAND = 'vcs.git.subcommand';
+
+export const ATTR_VCS_OWNER_NAME = 'vcs.owner.name';
+export const ATTR_VCS_PROVIDER_NAME = 'vcs.provider.name';
+export const ATTR_VCS_REPOSITORY_NAME = 'vcs.repository.name';
+export const ATTR_VCS_REF_BASE_TYPE = 'vcs.ref.base.type';
+export const ATTR_VCS_REF_HEAD_NAME = 'vcs.ref.head.name';
+export const ATTR_VCS_REF_TYPE = 'vcs.ref.type';

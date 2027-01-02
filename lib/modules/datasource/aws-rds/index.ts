@@ -1,7 +1,4 @@
-import {
-  DescribeDBEngineVersionsCommand,
-  RDSClient,
-} from '@aws-sdk/client-rds';
+import type { RDSClient } from '@aws-sdk/client-rds';
 import { coerceArray } from '../../../util/array.ts';
 import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { Lazy } from '../../../util/lazy.ts';
@@ -11,20 +8,26 @@ import type { GetReleasesConfig, ReleaseResult } from '../types.ts';
 export class AwsRdsDatasource extends Datasource {
   static readonly id = 'aws-rds';
 
-  private readonly rds: Lazy<RDSClient>;
+  private readonly rds: Lazy<Promise<RDSClient>>;
 
   constructor() {
     super(AwsRdsDatasource.id);
-    this.rds = new Lazy(() => new RDSClient({}));
+    this.rds = new Lazy(async () => {
+      const { RDSClient } = await import('@aws-sdk/client-rds');
+      return new RDSClient({});
+    });
   }
 
   private async fetchReleases({
     packageName: serializedFilter,
   }: GetReleasesConfig): Promise<ReleaseResult | null> {
+    const { DescribeDBEngineVersionsCommand } =
+      await import('@aws-sdk/client-rds');
     const cmd = new DescribeDBEngineVersionsCommand({
       Filters: JSON.parse(serializedFilter),
     });
-    const response = await this.rds.getValue().send(cmd);
+    const client = await this.rds.getValue();
+    const response = await client.send(cmd);
     const versions = coerceArray(response.DBEngineVersions);
     return {
       releases: versions

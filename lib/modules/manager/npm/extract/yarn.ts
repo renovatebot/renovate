@@ -1,5 +1,4 @@
 import { isString } from '@sindresorhus/is';
-import { miscUtils, structUtils } from '@yarnpkg/core';
 import { parseSyml } from '@yarnpkg/parsers';
 import { logger } from '../../../../logger/index.ts';
 import {
@@ -18,6 +17,7 @@ export async function getYarnLock(filePath: string): Promise<LockFile> {
   // TODO #22198
   const yarnLockRaw = (await readLocalFile(filePath, 'utf8'))!;
   try {
+    const { structUtils } = await import('@yarnpkg/core');
     const parsed = parseSyml(yarnLockRaw);
     const lockedVersions: Record<string, string> = {};
     let lockfileVersion: number | undefined;
@@ -82,13 +82,14 @@ export function getZeroInstallPaths(yarnrcYml: string): string[] {
     '.pnp.js',
     '.pnp.loader.mjs',
   ];
-  if (
-    conf &&
-    miscUtils.tryParseOptionalBoolean(conf.pnpEnableInlining) === false
-  ) {
+  if (conf && isExplicitFalse(conf.pnpEnableInlining)) {
     paths.push(conf.pnpDataPath ?? './.pnp.data.json');
   }
   return paths;
+}
+
+function isExplicitFalse(value: unknown): boolean {
+  return value === false || value === 'false' || value === 0 || value === '0';
 }
 
 export async function isZeroInstall(yarnrcYmlPath: string): Promise<boolean> {

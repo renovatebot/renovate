@@ -1,5 +1,4 @@
-import { DescribeAddonVersionsCommand, EKSClient } from '@aws-sdk/client-eks';
-import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
+import type { EKSClient } from '@aws-sdk/client-eks';
 import { isTruthy } from '@sindresorhus/is';
 import { logger } from '../../../logger/index.ts';
 import { coerceArray } from '../../../util/array.ts';
@@ -14,7 +13,7 @@ export class AwsEKSAddonDataSource extends Datasource {
   static readonly id = 'aws-eks-addon';
 
   override readonly defaultVersioning = awsEksAddonVersioning.id;
-  private readonly clients: Record<string, EKSClient> = {};
+  private readonly clients: Record<string, Promise<EKSClient>> = {};
 
   constructor() {
     super(AwsEKSAddonDataSource.id);
@@ -34,12 +33,15 @@ export class AwsEKSAddonDataSource extends Datasource {
 
     const filter = res.data;
 
+    const { DescribeAddonVersionsCommand } =
+      await import('@aws-sdk/client-eks');
     const cmd = new DescribeAddonVersionsCommand({
       kubernetesVersion: filter.kubernetesVersion,
       addonName: filter.addonName,
       maxResults: 1,
     });
-    const response = await this.getClient(filter).send(cmd);
+    const client = await this.getClient(filter);
+    const response = await client.send(cmd);
     const addons = coerceArray(response.addons);
     return {
       releases: addons
@@ -76,24 +78,35 @@ export class AwsEKSAddonDataSource extends Datasource {
     );
   }
 
-  private getClient({ region, profile }: EksAddonsFilter): EKSClient {
+  private getClient({ region, profile }: EksAddonsFilter): Promise<EKSClient> {
     const clientKey = `${region ?? 'default'}#${profile ?? 'default'}`;
-    if (!(clientKey in this.clients)) {
-      const { password, token, username } = hostRules.find({
-        hostType: AwsEKSAddonDataSource.id,
-      });
-      this.clients[clientKey] = new EKSClient({
-        ...(region && { region }),
-        credentials:
-          username && password
-            ? {
-                accessKeyId: username,
-                secretAccessKey: password,
-                sessionToken: token,
-              }
-            : fromNodeProviderChain(profile ? { profile } : undefined),
-      });
-    }
+    this.clients[clientKey] ??= this.createClient(region, profile);
     return this.clients[clientKey];
+  }
+
+  private async createClient(
+    region: string | undefined,
+    profile: string | undefined,
+  ): Promise<EKSClient> {
+    const { password, token, username } = hostRules.find({
+      hostType: AwsEKSAddonDataSource.id,
+    });
+    const { EKSClient } = await import('@aws-sdk/client-eks');
+    let credentials;
+    if (username && password) {
+      credentials = {
+        accessKeyId: username,
+        secretAccessKey: password,
+        sessionToken: token,
+      };
+    } else {
+      const { fromNodeProviderChain } =
+        await import('@aws-sdk/credential-providers');
+      credentials = fromNodeProviderChain(profile ? { profile } : undefined);
+    }
+    return new EKSClient({
+      ...(region && { region }),
+      credentials,
+    });
   }
 }

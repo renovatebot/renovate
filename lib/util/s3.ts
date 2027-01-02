@@ -1,17 +1,16 @@
 // Singleton S3 instance initialized on-demand.
-import type { S3ClientConfig } from '@aws-sdk/client-s3';
-import { S3Client } from '@aws-sdk/client-s3';
+import type { S3Client, S3ClientConfig } from '@aws-sdk/client-s3';
 import { isString, isUndefined } from '@sindresorhus/is';
 import { GlobalConfig } from '../config/global.ts';
 import { parseUrl } from './url.ts';
 
-let s3Instance: S3Client | undefined;
+let s3Instance: Promise<S3Client> | undefined;
 export function getS3Client(
   // Only needed if GlobalConfig is not initialized due to some error
   s3Endpoint?: string,
   s3PathStyle?: boolean,
   credentials?: S3ClientConfig['credentials'],
-): S3Client {
+): Promise<S3Client> {
   // Credentials come from host rules, so such clients must not be shared
   if (credentials) {
     return newS3Client(s3Endpoint, s3PathStyle, credentials);
@@ -21,11 +20,12 @@ export function getS3Client(
   return s3Instance;
 }
 
-function newS3Client(
+async function newS3Client(
   s3Endpoint: string | undefined,
   s3PathStyle: boolean | undefined,
   credentials?: S3ClientConfig['credentials'],
-): S3Client {
+): Promise<S3Client> {
+  const { S3Client } = await import('@aws-sdk/client-s3');
   const endpoint = s3Endpoint ?? GlobalConfig.get('s3Endpoint');
   const forcePathStyle = isUndefined(s3PathStyle)
     ? !!GlobalConfig.get('s3PathStyle')
