@@ -1,4 +1,3 @@
-import { parsePkgAndParentSelector } from '@pnpm/parse-overrides';
 import { isNonEmptyArray, isString } from '@sindresorhus/is';
 import semver from 'semver';
 import upath from 'upath';
@@ -11,21 +10,13 @@ import {
   isTool,
 } from '../../dep-types.ts';
 import type { NpmManagerData } from '../../types.ts';
+import { parsePackageSelector } from '../common/override-selector.ts';
 import { getNpmLock } from '../npm.ts';
 import { getPnpmLock } from '../pnpm.ts';
 import type { LockFile } from '../types.ts';
 import { getYarnLock, getYarnVersionFromLock } from '../yarn.ts';
 
 const pnpmCatalogDepTypeRe = regEx(/pnpm\.catalog\.(?<version>.*)/);
-
-function getParentName(parent: string): string {
-  try {
-    return parsePkgAndParentSelector(parent).targetPkg.name;
-  } catch {
-    // keep the raw name for unparsable parent selectors
-    return parent;
-  }
-}
 
 /**
  * Builds the lockfile path of a nested override target, e.g. the override
@@ -41,7 +32,7 @@ function getOverrideLockedDepName(
   const pathPrefix =
     relativeDir && relativeDir !== '.' ? `${relativeDir}/node_modules/` : '';
   const parentPath = parents
-    .map((parent) => getParentName(parent))
+    .map((parent) => parsePackageSelector(parent)?.name ?? parent)
     .join('/node_modules/');
   // a "." override applies to the parent package itself
   if (depName === parents.at(-1)) {

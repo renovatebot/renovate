@@ -645,6 +645,26 @@ describe('modules/manager/npm/update/dependency/pnpm', () => {
     expect(testContent).toBeNull();
   });
 
+  it('preserves typed override keys and neighboring removals', () => {
+    const fileContent = codeBlock`
+      overrides:
+        'some-parent>three:peer': 0.187.0
+        'three:optional': '-'
+
+    `;
+    const result = npmUpdater.updateDependency({
+      fileContent,
+      packageFile: 'pnpm-workspace.yaml',
+      upgrade: {
+        depType: 'pnpm-workspace.overrides',
+        depName: 'some-parent>three:peer',
+        newValue: '0.188.0',
+      },
+    });
+
+    expect(result).toBe(fileContent.replace('0.187.0', '0.188.0'));
+  });
+
   it('handles workspace overrides', () => {
     const upgrade = {
       depType: 'pnpm-workspace.overrides',

@@ -16,7 +16,7 @@ import {
   id as npmVersioningId,
 } from '../../../../versioning/npm/index.ts';
 import type { PackageDependency } from '../../../types.ts';
-import { isToolDepType } from '../../dep-types.ts';
+import { isToolDepType, pnpmWorkspaceOverrides } from '../../dep-types.ts';
 
 const RE_REPOSITORY_GITHUB_SSH_FORMAT = regEx(
   /(?:git@)github.com:(?<owner>[^/]+)\/(?<repo>[^/]+?)(?:\.git)?$/,
@@ -153,8 +153,14 @@ export function extractDependency(
 
   if (isValid(dep.currentValue)) {
     dep.datasource = NpmDatasource.id;
+    const isPnpmOverride =
+      depType === 'pnpm.overrides' || depType === pnpmWorkspaceOverrides;
+    const lookupName = dep.packageName ?? depName;
     if (dep.currentValue === '') {
       dep.skipReason = 'empty';
+    } else if (isPnpmOverride && lookupName.includes('*')) {
+      // A pnpm selector can match multiple packages, with no single registry name.
+      dep.skipReason = 'unsupported';
     }
     return dep;
   }
