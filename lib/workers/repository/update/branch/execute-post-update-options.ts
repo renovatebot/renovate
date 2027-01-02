@@ -104,11 +104,17 @@ export default async function executePostUpdateOptions(
     ...coerceArray(config.updatedArtifacts),
   ];
 
-  const hasGoUpgrade = coerceArray(config.upgrades).some(
-    (upgrade) =>
-      upgrade.manager === 'gomod' ||
-      (upgrade.packageFile ? isGoFilePath(upgrade.packageFile) : false),
-  );
+  const hasGoUpgrade = coerceArray(config.upgrades).some((upgrade) => {
+    if (upgrade.manager === 'gomod') {
+      return true;
+    }
+
+    if (!isString(upgrade.packageFile)) {
+      return false;
+    }
+
+    return isGoFilePath(upgrade.packageFile);
+  });
   const hasGoFileChange = updatedFiles.some((file) => isGoFilePath(file.path));
   const hasGoModuleChanges =
     config.manager === 'gomod' || hasGoUpgrade || hasGoFileChange;
