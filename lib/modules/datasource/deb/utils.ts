@@ -1,26 +1,21 @@
-import { createUnzip } from 'node:zlib';
+import { createDecompressStream } from '../../../util/compress.ts';
 import * as fs from '../../../util/fs/index.ts';
 
 /**
  * Extracts the specified compressed file to the output file.
+ * The compression method is detected from the file content.
  *
  * @param compressedFile - The path to the compressed file.
- * @param compression - The compression method used (currently only 'gz' is supported).
  * @param outputFile - The path where the extracted content will be stored.
- * @throws Will throw an error if the compression method is unknown.
  */
 export async function extract(
   compressedFile: string,
-  compression: string,
   outputFile: string,
 ): Promise<void> {
-  if (compression === 'gz') {
-    const source = fs.createCacheReadStream(compressedFile);
-    const destination = fs.createCacheWriteStream(outputFile);
-    await fs.pipeline(source, createUnzip(), destination);
-  } else {
-    throw new Error(`Unsupported compression standard '${compression}'`);
-  }
+  const source = await createDecompressStream(
+    fs.createCacheReadStream(compressedFile),
+  );
+  await fs.pipeline(source, fs.createCacheWriteStream(outputFile));
 }
 
 /**
@@ -35,3 +30,12 @@ export async function getFileCreationTime(
   const stats = await fs.statCacheFile(filePath);
   return stats?.ctime;
 }
+
+/**
+ * Represents the names of the Release files.
+ * According to the debian documentation, "... apt would download an InRelease or Release file
+ * from the $ARCHIVE_ROOT/dists/$DISTRIBUTION directory."
+ *
+ * See https://wiki.debian.org/DebianRepository/Format#Overview
+ */
+export const ReleaseFiles = ['InRelease', 'Release'] as const;
