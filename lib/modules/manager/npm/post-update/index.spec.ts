@@ -1267,6 +1267,55 @@ describe('modules/manager/npm/post-update/index', () => {
       expect(spyNpm).toHaveBeenCalled();
     });
 
+    it('passes workspace directories for npm lock file to npm.generateLockFile', async () => {
+      spyNpm.mockResolvedValueOnce({ error: false, lockFile: '{}' });
+      fs.readLocalFile.mockResolvedValue(null);
+      const monorepoPackageFiles: AdditionalPackageFiles = {
+        npm: [
+          {
+            packageFile: 'package.json',
+            managerData: { npmLock: 'package-lock.json' },
+          },
+          {
+            packageFile: 'packages/a/package.json',
+            managerData: { npmLock: 'package-lock.json' },
+          },
+          {
+            packageFile: 'packages/b/package.json',
+            managerData: { npmLock: 'package-lock.json' },
+          },
+          {
+            packageFile: 'other/package.json',
+            managerData: { npmLock: 'other/package-lock.json' },
+          },
+        ],
+      };
+
+      await getAdditionalFiles(
+        {
+          ...updateConfig,
+          upgrades: [
+            {
+              updateType: 'lockFileMaintenance',
+              isLockFileMaintenance: true,
+              managerData: { npmLock: 'package-lock.json' },
+            },
+          ],
+        },
+        monorepoPackageFiles,
+      );
+
+      expect(spyNpm).toHaveBeenCalledWith(
+        '.',
+        expect.anything(),
+        'package-lock.json',
+        expect.anything(),
+        expect.anything(),
+        null,
+        ['packages/a', 'packages/b'],
+      );
+    });
+
     it('fails for npm', async () => {
       spyNpm.mockResolvedValueOnce({ error: true, stderr: 'some-error' });
       await expect(
