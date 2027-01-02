@@ -22,6 +22,7 @@ import { GitRefsDatasource } from '../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../datasource/git-tags/index.ts';
 import { GithubTagsDatasource } from '../datasource/github-tags/index.ts';
 import { GitlabTagsDatasource } from '../datasource/gitlab-tags/index.ts';
+import { isSubsetOf } from '../versioning/common.ts';
 import { get as getVersioning } from '../versioning/index.ts';
 import type {
   PackageDependency,
@@ -212,7 +213,8 @@ export async function isToolVersionWithin(
       },
       resolvedTools,
     );
-    return versioning.matches(resolved, range);
+    // `subset` also accepts the lower bounds of versionings where `matches` does not, like `rust-release-channel`
+    return isSubsetOf(versioning, resolved, range);
   } catch (err) {
     logger.debug(
       { err, toolName, constraint },
