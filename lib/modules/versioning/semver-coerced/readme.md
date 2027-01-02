@@ -6,3 +6,4 @@ Look at the Coercion section of [this page](https://www.npmjs.com/package/semver
 
 Since this versioning is very forgiving, it does not actually provide the coercion for version ranges.
 The range functions only accept strict SemVer as input and equivalent to those provided by the Renovate's semver versioning.
+Range-like input such as `<1.2.3` or `1.x` is valid, but is not a version.

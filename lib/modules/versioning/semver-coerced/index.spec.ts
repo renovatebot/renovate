@@ -242,17 +242,40 @@ describe('modules/versioning/semver-coerced/index', () => {
   });
 
   describe('.isVersion(input)', () => {
-    it('should return null for non-digit versions', () => {
-      expect(semverCoerced.isValid('version one')).toBeFalse();
+    it('should return false for non-digit versions', () => {
+      expect(semverCoerced.isVersion('version one')).toBeFalse();
     });
 
-    it('should support strict semver versions', () => {
-      expect(semverCoerced.isValid('1.2.3')).toBeTrue();
+    it.each`
+      input
+      ${'1.2.3'}
+      ${'v1.2.3'}
+      ${'v1.2'}
+      ${'2026.08.07'}
+      ${'release-1.2.3'}
+      ${'1.2.3-alpine'}
+      ${'jdk-17.0.1+12'}
+      ${'2026.10.17'}
+      ${'17.04.0'}
+    `('returns true for version $input', ({ input }) => {
+      expect(semverCoerced.isVersion(input)).toBeTrue();
     });
 
-    it('should support non-strict versions', () => {
-      expect(semverCoerced.isValid('v1.2')).toBeTrue();
-      expect(semverCoerced.isValid('2026.08.07')).toBeTrue();
+    it.each`
+      input
+      ${'<1.29.2'}
+      ${'>=1.0'}
+      ${'^1.2.3'}
+      ${'~1.2'}
+      ${'1 || 2'}
+      ${'1.2 - 1.4'}
+      ${'1.x'}
+      ${'1.2.*'}
+      ${'*'}
+      ${'x'}
+      ${'=1.2.3'}
+    `('returns false for range $input', ({ input }) => {
+      expect(semverCoerced.isVersion(input)).toBeFalse();
     });
   });
 
