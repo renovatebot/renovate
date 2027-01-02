@@ -49,6 +49,7 @@ export const packageCacheNamespaces = [
   'datasource-docker-hub-tags',
   'datasource-docker-imageconfig',
   'datasource-docker-labels',
+  'datasource-docker-package-timestamps',
   'datasource-docker-releases-v2',
   'datasource-docker-tags',
   'datasource-dotnet-version',

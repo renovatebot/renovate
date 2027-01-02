@@ -1,5 +1,8 @@
 import { hostRules } from '~test/host-rules.ts';
 import * as httpMock from '~test/http-mock.ts';
+import { GlobalConfig } from '../../../config/global.ts';
+import * as packageCache from '../../../util/cache/package/index.ts';
+import { buildCacheKey } from '../../../util/cache/package/key.ts';
 import { getForgejoTagTimestamps, getGiteaTagTimestamps } from './forgejo.ts';
 
 function searchPath(owner: string, name: string, page = 1): string {
@@ -17,6 +20,7 @@ function nextLink(path: string): Record<string, string> {
 describe('modules/datasource/docker/forgejo', () => {
   beforeEach(() => {
     hostRules.clear();
+    GlobalConfig.reset();
   });
 
   describe('getForgejoTagTimestamps', () => {
@@ -254,6 +258,82 @@ describe('modules/datasource/docker/forgejo', () => {
 
       expect(res?.size).toBe(1);
     });
+  });
+
+  describe('cache', () => {
+    const config = {
+      registryHost: 'https://codeberg.org',
+      dockerRepository: 'owner/image',
+    };
+    const cacheNamespace = 'datasource-docker-package-timestamps';
+    const cacheKey = buildCacheKey(
+      'forgejo',
+      'https://codeberg.org/api/v1',
+      'owner',
+      'image',
+    );
+    const body = [
+      { name: 'image', version: 'latest', created_at: '2026-03-01T00:00:00Z' },
+      { name: 'image', version: '1.1.0', created_at: '2026-02-01T00:00:00Z' },
+    ];
+
+    it('stops paging at known timestamps', async () => {
+      vi.spyOn(packageCache, 'get').mockResolvedValueOnce({
+        latest: '2026-02-01T00:00:00.000Z',
+        '1.1.0': '2026-02-01T00:00:00.000Z',
+        '1.0.0': '2026-01-01T00:00:00.000Z',
+      });
+      const setCache = vi.spyOn(packageCache, 'set').mockResolvedValueOnce();
+      httpMock
+        .scope('https://codeberg.org')
+        .get(searchPath('owner', 'image'))
+        .reply(200, body, nextLink(searchPath('owner', 'image', 2)));
+
+      const res = await getForgejoTagTimestamps(config);
+
+      const expected = {
+        latest: '2026-03-01T00:00:00.000Z',
+        '1.1.0': '2026-02-01T00:00:00.000Z',
+        '1.0.0': '2026-01-01T00:00:00.000Z',
+      };
+      expect(res).toEqual(new Map(Object.entries(expected)));
+      expect(setCache).toHaveBeenCalledExactlyOnceWith(
+        cacheNamespace,
+        cacheKey,
+        expected,
+        129600,
+      );
+    });
+
+    it.each`
+      cachePrivatePackages | calls
+      ${false}             | ${0}
+      ${true}              | ${1}
+    `(
+      'uses the cache $calls times with credentials and cachePrivatePackages=$cachePrivatePackages',
+      async ({ cachePrivatePackages, calls }) => {
+        GlobalConfig.set({ cachePrivatePackages });
+        hostRules.add({
+          matchHost: 'codeberg.org',
+          hostType: 'forgejo',
+          token: 'api-token',
+        });
+        const getCache = vi
+          .spyOn(packageCache, 'get')
+          .mockResolvedValue(undefined);
+        const setCache = vi.spyOn(packageCache, 'set').mockResolvedValue();
+        httpMock
+          .scope('https://codeberg.org')
+          .get(searchPath('owner', 'image'))
+          .reply(200, body);
+
+        const res = await getForgejoTagTimestamps(config);
+
+        expect(res?.size).toBe(2);
+        expect(getCache).toHaveBeenCalledTimes(calls);
+        expect(setCache).toHaveBeenCalledTimes(calls);
+      },
+    );
   });
 
   describe('getGiteaTagTimestamps', () => {
