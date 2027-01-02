@@ -693,6 +693,75 @@ describe('workers/repository/updates/flatten', () => {
       );
     });
 
+    it('uses the Python commit message topic for pyenv instead of the Docker one', async () => {
+      const res = await flattenUpdates(config, {
+        pyenv: [
+          {
+            packageFile: '.python-version',
+            deps: [
+              {
+                depName: 'python',
+                currentValue: '3.13',
+                datasource: 'docker',
+                updates: [{ newValue: '3.14', updateType: 'minor' }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].commitMessageTopic).toBe('Python');
+    });
+
+    it('keeps a commit message topic set by a user packageRule for pyenv', async () => {
+      config.packageRules = [
+        { matchManagers: ['pyenv'], commitMessageTopic: 'Python runtime' },
+      ];
+      const res = await flattenUpdates(config, {
+        pyenv: [
+          {
+            packageFile: '.python-version',
+            deps: [
+              {
+                depName: 'python',
+                currentValue: '3.13',
+                datasource: 'docker',
+                updates: [{ newValue: '3.14', updateType: 'minor' }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].commitMessageTopic).toBe('Python runtime');
+    });
+
+    it('keeps a user commit message topic for pyenv that mentions Docker tag', async () => {
+      config.packageRules = [
+        {
+          matchManagers: ['pyenv'],
+          commitMessageTopic: 'Python Docker tag image',
+        },
+      ];
+      const res = await flattenUpdates(config, {
+        pyenv: [
+          {
+            packageFile: '.python-version',
+            deps: [
+              {
+                depName: 'python',
+                currentValue: '3.13',
+                datasource: 'docker',
+                updates: [{ newValue: '3.14', updateType: 'minor' }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(res).toHaveLength(1);
+      expect(res[0].commitMessageTopic).toBe('Python Docker tag image');
+    });
+
     it('merges dependency managerData into package file managerData', async () => {
       const packageFiles: Record<string, PackageFile[]> = {
         npm: [
