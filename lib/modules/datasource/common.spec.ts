@@ -82,6 +82,7 @@ describe('modules/datasource/common', () => {
 
     it('returns datasource-defined default versioning', () => {
       expect(getDefaultVersioning('crate')).toBe('cargo');
+      expect(getDefaultVersioning('dart')).toBe('pub');
     });
   });
 

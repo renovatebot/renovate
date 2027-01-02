@@ -2,7 +2,7 @@ import { isEmptyObject, isNonEmptyString } from '@sindresorhus/is';
 import type { ConstraintName } from '../../../util/exec/types.ts';
 import { asTimestamp } from '../../../util/timestamp.ts';
 import { ensureTrailingSlash } from '../../../util/url.ts';
-import { id as npmId } from '../../versioning/npm/index.ts';
+import { id as pubId } from '../../versioning/pub/index.ts';
 import { Datasource } from '../datasource.ts';
 import type { GetReleasesConfig, Release, ReleaseResult } from '../types.ts';
 import { DartResult } from './schema.ts';
@@ -28,7 +28,7 @@ export class DartDatasource extends Datasource {
   override readonly sourceUrlSupport = 'package';
   override readonly sourceUrlNote =
     'The source URL is determined from the `repository` field of the latest release object in the results.';
-  override readonly defaultVersioning = npmId;
+  override readonly defaultVersioning = pubId;
 
   async getReleases({
     packageName,
