@@ -22,21 +22,29 @@ function isInScope(directory: string, packageFile: string): boolean {
 }
 
 /**
- * The managers whose shared constraints win over those of the other managers, the last one winning, like `mise` over a `rust-toolchain.toml` in any directory, as mise sets `RUSTUP_TOOLCHAIN`, which rustup prefers over a toolchain file.
+ * The groups of managers whose shared constraints win over those of the other managers, the last group winning, like `mise` over a `rust-toolchain.toml` in any directory, as mise sets `RUSTUP_TOOLCHAIN`, which rustup prefers over a toolchain file.
+ * `nodenv` and `nvm` form one group, as the npm post-update reads the `.nvmrc` or `.node-version` file of the nearest directory, so the group orders them by depth, then by precedence.
  */
-const managerOrder = ['mise'];
+const managerGroups = [['nodenv', 'nvm'], ['mise']];
 
 function compareBytes(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
+function getGroup(manager: string): number {
+  return managerGroups.findIndex((group) => group.includes(manager));
+}
+
 /**
- * Orders the sources by manager, see {@link managerOrder}, else by name, and the sources of a manager by depth, then by precedence, then by path in byte order, the order in which mise loads the `conf.d` files of a directory.
+ * Orders the sources by manager group, see {@link managerGroups}, else by manager name, and the sources of a manager or group by depth, then by precedence, then by path in byte order, the order in which mise loads the `conf.d` files of a directory.
  */
 function compareSources(a: SharedConstraints, b: SharedConstraints): number {
+  const group = getGroup(a.manager);
+  // managers outside of the groups are ordered by name, the group members by their position
+  const byName = group === -1 ? compareBytes(a.manager, b.manager) : 0;
   return (
-    managerOrder.indexOf(a.manager) - managerOrder.indexOf(b.manager) ||
-    compareBytes(a.manager, b.manager) ||
+    group - getGroup(b.manager) ||
+    byName ||
     getDepth(a.directory) - getDepth(b.directory) ||
     a.precedence - b.precedence ||
     compareBytes(a.packageFile, b.packageFile)

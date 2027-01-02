@@ -210,6 +210,23 @@ describe('workers/repository/updates/generate', () => {
       });
     });
 
+    it('sets the shared constraints for lockFileMaintenance upgrades', () => {
+      const branch = [
+        {
+          manager: 'npm',
+          packageFile: 'apps/web/package.json',
+          branchName: 'some-branch',
+          prTitle: 'some-title',
+          isLockFileMaintenance: true,
+        },
+      ] satisfies BranchUpgradeConfig[];
+      const res = generateBranchConfig(branch, [
+        sharedConstraint('apps/.nvmrc', { node: '18' }, 'nvm'),
+      ]);
+      expect(res.sharedConstraints).toEqual({ node: '18' });
+      expect(res.upgrades[0].sharedConstraints).toEqual({ node: '18' });
+    });
+
     it('sets minimumGroupSize based on upgrades', () => {
       const branch = [
         {
