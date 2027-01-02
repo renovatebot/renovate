@@ -381,6 +381,7 @@ export async function getPr(
     // Bitbucket Server PRs can be hard-deleted, which the PR list sync never reports
     logger.debug(`PR #${prNo} not found - removing it from the PR cache`);
     BbsPrCache.deletePr(
+      bitbucketServerHttp,
       config.projectKey,
       config.repositorySlug,
       config.ignorePrAuthor,
