@@ -4,6 +4,7 @@ import type { PRMergeMethod, Repo } from './schema.ts';
 import {
   getMergeMethod,
   getRepoUrl,
+  matchesBranchProtection,
   trimTrailingApiPath,
   usableRepo,
 } from './utils.ts';
@@ -115,5 +116,48 @@ describe('modules/platform/gitea/utils', () => {
     it('should return false when repo has disabled pull requests', () => {
       expect(usableRepo({ ...mockRepo, has_pull_requests: false })).toBe(false);
     });
+  });
+
+  describe('matchesBranchProtection', () => {
+    it.each`
+      rule                                           | branchName           | expected
+      ${{ rule_name: 'main' }}                       | ${'main'}            | ${true}
+      ${{ rule_name: 'Main' }}                       | ${'main'}            | ${true}
+      ${{ rule_name: 'main' }}                       | ${'main2'}           | ${false}
+      ${{ branch_name: 'main' }}                     | ${'main'}            | ${true}
+      ${{ rule_name: 'main', branch_name: 'other' }} | ${'main'}            | ${true}
+      ${{ rule_name: null, branch_name: null }}      | ${'main'}            | ${false}
+      ${{ rule_name: '' }}                           | ${'main'}            | ${false}
+      ${{ rule_name: 'release/*' }}                  | ${'release/1.0'}     | ${true}
+      ${{ rule_name: 'release/*' }}                  | ${'release/1.0/fix'} | ${false}
+      ${{ rule_name: 'release/**' }}                 | ${'release/1.0/fix'} | ${true}
+      ${{ rule_name: 'release/*' }}                  | ${'Release/1.0'}     | ${false}
+      ${{ rule_name: '{main,master}' }}              | ${'master'}          | ${true}
+      ${{ rule_name: 'v[0-9]' }}                     | ${'v1'}              | ${true}
+      ${{ rule_name: 'ma?n' }}                       | ${'main'}            | ${true}
+      ${{ rule_name: '*' }}                          | ${'.hidden'}         | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'release/1.0'}     | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'release'}         | ${true}
+      ${{ rule_name: 'release**' }}                  | ${'main'}            | ${false}
+      ${{ rule_name: '**/main' }}                    | ${'team/a/main'}     | ${true}
+      ${{ rule_name: '**/main' }}                    | ${'main'}            | ${false}
+      ${{ rule_name: 'release*' }}                   | ${'release/1.0'}     | ${false}
+      ${{ rule_name: 'release?1' }}                  | ${'release/1'}       | ${false}
+      ${{ rule_name: 'v[!0-9]' }}                    | ${'v1'}              | ${false}
+      ${{ rule_name: 'v[!0-9]' }}                    | ${'vx'}              | ${true}
+      ${{ rule_name: 'v[^x]' }}                      | ${'vx'}              | ${true}
+      ${{ rule_name: 'v[!^x]' }}                     | ${'v^'}              | ${false}
+      ${{ rule_name: 'v[\\d]' }}                     | ${'vd'}              | ${true}
+      ${{ rule_name: 'v1.*' }}                       | ${'v1x0'}            | ${false}
+      ${{ rule_name: '*,v}' }}                       | ${'a,v}'}            | ${true}
+      ${{ rule_name: 'a\\{b' }}                      | ${'a{b'}             | ${true}
+      ${{ rule_name: '{main' }}                      | ${'{main'}           | ${true}
+      ${{ rule_name: '{main' }}                      | ${'main'}            | ${false}
+    `(
+      'matches $branchName against $rule: $expected',
+      ({ rule, branchName, expected }) => {
+        expect(matchesBranchProtection(rule, branchName)).toBe(expected);
+      },
+    );
   });
 });

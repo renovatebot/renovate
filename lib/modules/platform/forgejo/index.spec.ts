@@ -1117,6 +1117,90 @@ describe('modules/platform/forgejo/index', () => {
     });
   });
 
+  describe('getBranchForceRebase', () => {
+    it('should return true when the matching rule blocks outdated branches', async () => {
+      const scope = httpMock
+        .scope('https://code.forgejo.org/api/v1')
+        .get('/repos/some/repo/branch_protections')
+        .reply(200, [
+          { rule_name: 'release/*', block_on_outdated_branch: false },
+          { rule_name: 'master', block_on_outdated_branch: true },
+        ]);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(forgejo.getBranchForceRebase!('master')).resolves.toBeTrue();
+      // cached
+      await expect(forgejo.getBranchForceRebase!('master')).resolves.toBeTrue();
+    });
+
+    it('should only use the first matching rule', async () => {
+      const scope = httpMock
+        .scope('https://code.forgejo.org/api/v1')
+        .get('/repos/some/repo/branch_protections')
+        .reply(200, [
+          { rule_name: 'release/*', block_on_outdated_branch: false },
+          { rule_name: 'release/**', block_on_outdated_branch: true },
+        ]);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(
+        forgejo.getBranchForceRebase!('release/1.0'),
+      ).resolves.toBeFalse();
+    });
+
+    it('should return false when no rule matches', async () => {
+      const scope = httpMock
+        .scope('https://code.forgejo.org/api/v1')
+        .get('/repos/some/repo/branch_protections')
+        .reply(200, [{ rule_name: 'main', block_on_outdated_branch: true }]);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(
+        forgejo.getBranchForceRebase!('master'),
+      ).resolves.toBeFalse();
+    });
+
+    it.each([403, 404])(
+      'should return false when branch protections return %d',
+      async (status) => {
+        const scope = httpMock
+          .scope('https://code.forgejo.org/api/v1')
+          .get('/repos/some/repo/branch_protections')
+          .reply(status);
+        await initFakePlatform(scope);
+        await initFakeRepo(scope);
+
+        await expect(
+          forgejo.getBranchForceRebase!('master'),
+        ).resolves.toBeFalse();
+        // cached
+        await expect(
+          forgejo.getBranchForceRebase!('master'),
+        ).resolves.toBeFalse();
+        expect(logger.logger.once.debug).toHaveBeenCalledWith(
+          { err: expect.any(Error) },
+          'Branch protection: Do not have permissions to detect branch protection for master',
+        );
+      },
+    );
+
+    it('should throw other errors', async () => {
+      const scope = httpMock
+        .scope('https://code.forgejo.org/api/v1')
+        .get('/repos/some/repo/branch_protections')
+        .reply(500);
+      await initFakePlatform(scope);
+      await initFakeRepo(scope);
+
+      await expect(forgejo.getBranchForceRebase!('master')).rejects.toThrow(
+        'Request failed with status code 500',
+      );
+    });
+  });
+
   describe('getBranchStatusCheck', () => {
     it('should return null with no results', async () => {
       const scope = httpMock

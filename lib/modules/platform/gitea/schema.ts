@@ -203,3 +203,16 @@ export const RepoSearchResults = z.object({
 export const Version = z.object({
   version: z.string(),
 });
+
+// Lenient branch protection schema - only validates fields Renovate reads
+export const BranchProtection = DeepNullish(
+  z.object({
+    // `branch_name` is the deprecated name of `rule_name`
+    branch_name: z.string().optional(),
+    rule_name: z.string().optional(),
+    block_on_outdated_branch: z.boolean().optional(),
+  }),
+);
+export type BranchProtection = z.infer<typeof BranchProtection>;
+
+export const BranchProtectionList = LooseArray(BranchProtection);

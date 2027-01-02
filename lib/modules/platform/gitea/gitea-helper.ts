@@ -8,6 +8,8 @@ import { isNotFound, isOk } from '../../../util/http/status.ts';
 import { getQueryString } from '../../../util/url.ts';
 import {
   Branch,
+  type BranchProtection,
+  BranchProtectionList,
   Comment,
   CommitStatus,
   type CommitStatusType,
@@ -539,5 +541,19 @@ export async function getBranch(
   const url = `${API_PATH}/repos/${repoPath}/branches/${urlEscape(branchName)}`;
   const res = await http.getJson(url, options, Branch);
 
+  return res.body;
+}
+
+/**
+ * Lists the branch protection rules of a repository, in the order the server
+ * applies them. Requires the token user to be an admin of the repository.
+ */
+export async function getBranchProtections(
+  http: GiteaHttp,
+  repoPath: string,
+  options: GiteaHttpOptions = {},
+): Promise<BranchProtection[]> {
+  const url = `${API_PATH}/repos/${repoPath}/branch_protections`;
+  const res = await http.getJson(url, options, BranchProtectionList);
   return res.body;
 }

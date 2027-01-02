@@ -43,6 +43,7 @@ export const {
   ensureIssueClosing,
   findIssue,
   findPr,
+  getBranchForceRebase,
   getBranchPr,
   getBranchStatus,
   getBranchStatusCheck,
