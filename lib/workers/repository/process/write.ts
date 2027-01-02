@@ -213,8 +213,13 @@ export async function writeUpdates(
               .filter(isString),
           ),
         ].sort();
+        const commitFingerprintConfig = generateCommitFingerprintConfig(branch);
+        // groupSlug survives when lazy grouping removes groupName from the last upgrade.
+        if (branch.groupSlug || branch.upgrades.length > 1) {
+          branch.groupFingerprint = fingerprint(commitFingerprintConfig);
+        }
         const commitFingerprint = fingerprint({
-          commitFingerprintConfig: generateCommitFingerprintConfig(branch),
+          commitFingerprintConfig,
           managers,
         });
         branch.cacheFingerprintMatch = compareCacheFingerprint(

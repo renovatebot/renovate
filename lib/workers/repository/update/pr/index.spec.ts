@@ -1475,6 +1475,28 @@ describe('workers/repository/update/pr/index', () => {
       };
       let cachedPr: PrCache | null = null;
 
+      it('refreshes the group fingerprint even when the PR body is cached', async () => {
+        const groupFingerprint = 'a,b';
+        platform.getBranchPr.mockResolvedValueOnce({
+          ...pr,
+          bodyStruct: {
+            ...bodyStruct,
+            debugData: updatePrDebugData('base', [], undefined),
+          },
+        });
+        prCache.getPrCache.mockReturnValueOnce({
+          bodyFingerprint: fingerprint(generatePrBodyFingerprintConfig(config)),
+          lastEdited: '2020-01-20T00:00:00Z',
+        });
+
+        await ensurePr({ ...config, groupFingerprint });
+
+        expect(
+          prBody.getPrBody.mock.calls[0][1].debugData.groupFingerprint,
+        ).toBe(groupFingerprint);
+        expect(platform.updatePr).toHaveBeenCalledOnce();
+      });
+
       it('adds pr-cache when not present', async () => {
         platform.getBranchPr.mockResolvedValue(existingPr);
         cachedPr = null;

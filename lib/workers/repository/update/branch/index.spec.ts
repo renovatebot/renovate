@@ -593,6 +593,22 @@ describe('workers/repository/update/branch/index', () => {
       });
     });
 
+    it('does not discard edits when approving a pending group', async () => {
+      scm.branchExists.mockResolvedValue(true);
+      scm.isBranchModified.mockResolvedValue(true);
+      platform.getBranchPr.mockResolvedValue(partial<Pr>({ state: 'open' }));
+
+      const res = await branchWorker.processBranch({
+        ...config,
+        pendingChecks: true,
+        dependencyDashboardChecks: { [config.branchName]: 'unpend' },
+      });
+
+      expect(res.result).toBe('pr-edited');
+      expect(platform.ensureComment).toHaveBeenCalledOnce();
+      expect(commit.commitFilesToBranch).not.toHaveBeenCalled();
+    });
+
     it('skips branch if edited PR found', async () => {
       const pr = partial<Pr>({
         state: 'open',
@@ -1897,6 +1913,47 @@ describe('workers/repository/update/branch/index', () => {
         'Ignoring invalid commit trailers (must be a single-line Key: value)',
       );
     });
+
+    it.each`
+      scenario                      | debugData                                          | hasPr    | reuseBranch
+      ${'group shrank'}             | ${partial<PrDebugData>({ groupFingerprint: 'c' })} | ${true}  | ${false}
+      ${'legacy PR has no hash'}    | ${partial<PrDebugData>({})}                        | ${true}  | ${false}
+      ${'group matches'}            | ${partial<PrDebugData>({ groupFingerprint: 'a' })} | ${true}  | ${true}
+      ${'platform strips metadata'} | ${undefined}                                       | ${true}  | ${true}
+      ${'no PR exists yet'}         | ${undefined}                                       | ${false} | ${true}
+    `(
+      'sets reuseExistingBranch=$reuseBranch after cache loss when $scenario',
+      async ({ debugData, hasPr, reuseBranch }) => {
+        scm.branchExists.mockResolvedValue(true);
+        platform.getBranchPr.mockResolvedValue(
+          hasPr
+            ? partial<Pr>({
+                state: 'open',
+                bodyStruct: { hash: 'hash', debugData },
+              })
+            : null,
+        );
+        getUpdated.getUpdatedPackageFiles.mockResolvedValue(
+          updatedPackageFiles,
+        );
+        npmPostExtract.getAdditionalFiles.mockResolvedValue({
+          artifactErrors: [],
+          updatedArtifacts: [],
+        });
+
+        await branchWorker.processBranch({
+          ...config,
+          reuseExistingBranch: true,
+          cacheFingerprintMatch: 'no-fingerprint',
+          groupFingerprint: 'a',
+        });
+
+        expect(
+          getUpdated.getUpdatedPackageFiles.mock.calls[0][0]
+            .reuseExistingBranch,
+        ).toBe(reuseBranch);
+      },
+    );
 
     it('updates branch when no fingerprint match', async () => {
       expect.assertions(4);

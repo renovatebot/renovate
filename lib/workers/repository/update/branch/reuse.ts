@@ -101,9 +101,15 @@ export function decideBranchReuse({
     return { action: 'no-reuse', userRebaseRequested };
   }
 
-  if (config.cacheFingerprintMatch === 'no-match') {
+  // Checking only the remaining upgrades cannot detect an update removed from a group.
+  const debugData = branchPr?.bodyStruct?.debugData;
+  const groupChanged =
+    config.cacheFingerprintMatch === 'no-fingerprint' &&
+    !!debugData &&
+    debugData.groupFingerprint !== config.groupFingerprint;
+  if (config.cacheFingerprintMatch === 'no-match' || groupChanged) {
     logger.debug(
-      'Cache fingerprint does not match, cannot reuse existing branch',
+      'Cannot verify existing branch fingerprint, rebuilding from base',
     );
     return { action: 'no-reuse', userRebaseRequested };
   }

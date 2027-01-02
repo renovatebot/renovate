@@ -192,6 +192,10 @@ export async function ensurePr(
     existingPr = await tryReuseAutoclosedPr(branchName, prTitle);
   }
   const prCache = getPrCache(branchName);
+  // The body hash excludes debug data, and some platforms strip it entirely.
+  const debugData = existingPr?.bodyStruct?.debugData;
+  const groupChanged =
+    !!debugData && debugData.groupFingerprint !== config.groupFingerprint;
   if (existingPr) {
     logger.debug('Found existing PR');
     if (existingPr.bodyStruct?.rebaseRequested) {
@@ -201,7 +205,11 @@ export async function ensurePr(
       // return if pr cache is valid and pr was not changed in the past 24hrs
       // skip cache when autoApprove is set, since new commits may have
       // reset platform approvals (e.g. GitLab's "Remove all approvals" setting)
-      if (validatePrCache(prCache, prBodyFingerprint) && !config.autoApprove) {
+      if (
+        !groupChanged &&
+        validatePrCache(prCache, prBodyFingerprint) &&
+        !config.autoApprove
+      ) {
         return { type: 'with-pr', pr: existingPr };
       }
     } else if (config.repositoryCache === 'enabled') {
@@ -406,11 +414,10 @@ export async function ensurePr(
   const prBody = getPrBody(
     config,
     {
-      debugData: updatePrDebugData(
-        config.baseBranch,
-        configuredLabels, // include labels in debug data
-        existingPr?.bodyStruct?.debugData,
-      ),
+      debugData: {
+        ...updatePrDebugData(config.baseBranch, configuredLabels, debugData),
+        groupFingerprint: config.groupFingerprint,
+      },
     },
     config,
   );
@@ -452,6 +459,7 @@ export async function ensurePr(
         existingPr?.targetBranch === config.baseBranch &&
         existingPrTitle === newPrTitle &&
         existingPrBodyHash === newPrBodyHash &&
+        !groupChanged &&
         !labelsNeedUpdate &&
         !config.autoApprove
       ) {
