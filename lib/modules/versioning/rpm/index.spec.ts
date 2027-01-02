@@ -148,6 +148,24 @@ describe('modules/versioning/rpm/index', () => {
     expect(rpm.isGreaterThan(a, b)).toBe(expected);
   });
 
+  // Expected values match rpmvercmp from rpm-software-management/rpm
+  it.each`
+    a                           | b                           | expected
+    ${'0.9~rc2-7.el10'}         | ${'0.9~rc2-2.el10'}         | ${1}
+    ${'0.9~rc2-2.el10'}         | ${'0.9~rc2-7.el10'}         | ${-1}
+    ${'3.27.0~preview2-2.azl3'} | ${'3.27.0~preview2-1.azl3'} | ${1}
+    ${'0.9~rc2-2.el10'}         | ${'0.9~rc2'}                | ${1}
+    ${'1.0~rc1-2'}              | ${'1.0~rc1-1'}              | ${1}
+    ${'1.0~rc1-1'}              | ${'1.0-1'}                  | ${-1}
+    ${'1.2.3-4~beta2'}          | ${'1.2.3-4~alpha1'}         | ${1}
+    ${'1.2.3-4~alpha1'}         | ${'1.2.3-4~beta2'}          | ${-1}
+    ${'1.0-1~rc2'}              | ${'1.0-1~rc1'}              | ${1}
+    ${'1.0^git1-1~rc2'}         | ${'1.0^git1-1~rc1'}         | ${1}
+    ${'1.0^git1-1~rc1'}         | ${'1.0^git1-1'}             | ${-1}
+  `('sortVersions("$a", "$b") === $expected', ({ a, b, expected }) => {
+    expect(Math.sign(rpm.sortVersions(a, b))).toBe(expected);
+  });
+
   it.each`
     version              | expected
     ${'v1.3.0'}          | ${1}

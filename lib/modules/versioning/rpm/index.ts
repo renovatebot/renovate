@@ -42,7 +42,9 @@ class RpmVersioningApi extends GenericVersioningApi {
     let rpmPreRelease = '';
     let snapshot = '';
     const releaseIndex = remainingVersion.indexOf('-');
-    const prereleaseIndex = remainingVersion.indexOf('~');
+    // Only a tilde in the release is a release pre-release. A tilde in the
+    // upstream version is compared as part of the upstream version.
+    const prereleaseIndex = remainingVersion.indexOf('~', releaseIndex);
 
     // Note: There can be a snapshot if there is no prerelease. Snapshot always beat no snapshot,
     // so if there is 3.12.0-1 vs 3.12.0-1^20231110, the snapshot wins.
@@ -53,7 +55,7 @@ class RpmVersioningApi extends GenericVersioningApi {
     // Note: If there IS a tilde preceding the caret, then snapshot DOES NOT win
     // Example: 3.12.0-1~^20231001 LOSES to 3.12.0-1 and
     // 3.12.0-1~^20231001 LOSES to 3.12.0-1^20231001
-    const snapshotIndex = remainingVersion.indexOf('^');
+    const snapshotIndex = remainingVersion.indexOf('^', prereleaseIndex);
 
     if (releaseIndex >= 0) {
       upstreamVersion = remainingVersion.slice(0, releaseIndex);
@@ -235,7 +237,7 @@ class RpmVersioningApi extends GenericVersioningApi {
     );
 
     if (preReleaseDifference !== 0) {
-      return releaseVersionDifference;
+      return preReleaseDifference;
     }
 
     // Greater Snapshot wins
