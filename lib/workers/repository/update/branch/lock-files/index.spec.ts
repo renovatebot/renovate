@@ -28,7 +28,7 @@ describe('workers/repository/update/branch/lock-files/index', () => {
 
     it('returns if no updated packageFiles', async () => {
       delete config.updatedPackageFiles;
-      await writeUpdatedPackageFiles(config);
+      await writeUpdatedPackageFiles(config, {});
       expect(fs.writeLocalFile).toHaveBeenCalledTimes(0);
     });
 
@@ -40,7 +40,7 @@ describe('workers/repository/update/branch/lock-files/index', () => {
           contents: 'some-contents',
         },
       ];
-      await writeUpdatedPackageFiles(config);
+      await writeUpdatedPackageFiles(config, {});
       expect(fs.writeLocalFile).toHaveBeenCalledTimes(0);
     });
 
@@ -63,7 +63,7 @@ describe('workers/repository/update/branch/lock-files/index', () => {
         },
       ];
       config.upgrades = [];
-      await writeUpdatedPackageFiles(config);
+      await writeUpdatedPackageFiles(config, {});
       expect(fs.writeLocalFile).toHaveBeenCalledTimes(2);
     });
   });
