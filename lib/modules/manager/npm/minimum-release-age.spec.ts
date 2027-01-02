@@ -450,6 +450,42 @@ describe('modules/manager/npm/minimum-release-age', () => {
       },
     );
 
+    it.each`
+      yarnVersion  | yarnConstraint | expected
+      ${'4.12.0'}  | ${'^4'}        | ${true}
+      ${'4.9.0'}   | ${'^4'}        | ${false}
+      ${'4.12.0'}  | ${'^3'}        | ${true}
+      ${undefined} | ${'^4'}        | ${false}
+    `(
+      'uses the Yarn version $yarnVersion over the constraint $yarnConstraint: $expected',
+      async ({ yarnVersion, yarnConstraint, expected }) => {
+        await expect(
+          enforcesMinimumReleaseAge({
+            managerData: {
+              ...yarnLockManagerData,
+              yarnMinimalAgeGate: { yarnVersion, yarnConstraint },
+            },
+            minimumReleaseAgePackageManagerSync: true,
+            isLockFileMaintenance: true,
+            minimumReleaseAge: '3 days',
+          }),
+        ).resolves.toBe(expected);
+      },
+    );
+
+    it('counts the Yarn default age of the Yarn version', async () => {
+      await expect(
+        enforcesMinimumReleaseAge({
+          managerData: {
+            ...yarnLockManagerData,
+            yarnMinimalAgeGate: { yarnVersion: '4.15.0', yarnConstraint: '^4' },
+          },
+          minimumReleaseAgePackageManagerSync: true,
+          isLockFileMaintenance: true,
+        }),
+      ).resolves.toBeTrue();
+    });
+
     it('reads the Yarn constraint of the lock file for a package file without its own', async () => {
       await expect(
         enforcesMinimumReleaseAge({
