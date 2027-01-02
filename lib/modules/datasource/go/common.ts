@@ -3,6 +3,7 @@ import type { HostRule } from '../../../types/index.ts';
 import { getSourceUrl as githubSourceUrl } from '../../../util/github/url.ts';
 import { getSourceUrl as gitlabSourceUrl } from '../../../util/gitlab/url.ts';
 import * as hostRules from '../../../util/host-rules.ts';
+import { regEx } from '../../../util/regex.ts';
 import { trimTrailingSlash } from '../../../util/url.ts';
 import { BitbucketTagsDatasource } from '../bitbucket-tags/index.ts';
 import { ForgejoTagsDatasource } from '../forgejo-tags/index.ts';
@@ -87,4 +88,31 @@ export function getSourceUrl(
   }
 
   return undefined;
+}
+
+/**
+ * Strips the major version suffix (`/v2`, `/v3`, ...) from a Go module path.
+ */
+export function trimMajorVersionSuffix(packageName: string): string {
+  return packageName.replace(regEx(/\/v\d+$/), '');
+}
+
+/**
+ * Returns the tag prefix (e.g. `service/s3/`) of a Go module located in a subdirectory of its repository, or `null` for a module at the repository root.
+ *
+ * `repoPath` is the repository's host and path, e.g. `github.com/aws/aws-sdk-go-v2`; a trailing `.git` or slash is ignored.
+ *
+ * @see https://go.dev/ref/mod#vcs-version
+ */
+export function getSubmoduleTagPrefix(
+  packageName: string,
+  repoPath: string,
+): string | null {
+  const modulePath = trimMajorVersionSuffix(packageName);
+  const repoPrefix = `${trimTrailingSlash(repoPath.replace(regEx(/\.git$/), ''))}/`;
+  if (!modulePath.startsWith(repoPrefix)) {
+    return null;
+  }
+
+  return `${modulePath.slice(repoPrefix.length)}/`;
 }
