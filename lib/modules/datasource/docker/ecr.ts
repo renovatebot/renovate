@@ -1,10 +1,13 @@
 import type { ECRClientConfig } from '@aws-sdk/client-ecr';
 import { ECR } from '@aws-sdk/client-ecr';
+import { DateTime } from 'luxon';
 import { logger } from '../../../logger/index.ts';
 import type { HostRule } from '../../../types/index.ts';
+import { toSha256 } from '../../../util/hash.ts';
 import type { HttpError } from '../../../util/http/index.ts';
 import { isMethodNotAllowed } from '../../../util/http/status.ts';
 import type { HttpResponse } from '../../../util/http/types.ts';
+import { acquireLock } from '../../../util/mutex.ts';
 import { regEx } from '../../../util/regex.ts';
 import { addSecretForSanitizing } from '../../../util/sanitize.ts';
 
@@ -13,17 +16,65 @@ export const ecrRegex = regEx(
 );
 export const ecrPublicRegex = regEx(/public\.ecr\.aws|ecr-public\.aws\.com/);
 
+interface CachedAuthToken {
+  authorizationToken: string;
+  expiresAt: DateTime;
+}
+
+// Kept for the whole run rather than per repository: a token is valid for 12
+// hours, and every new ECR client resolves the AWS credentials again.
+const authTokenCache = new Map<string, CachedAuthToken>();
+
+function getAuthTokenCacheKey(region: string, opts: HostRule): string {
+  return toSha256(
+    JSON.stringify([region, opts.username, opts.password, opts.token]),
+  );
+}
+
+function getCachedAuthToken(cacheKey: string): string | null {
+  const cached = authTokenCache.get(cacheKey);
+  if (!cached) {
+    return null;
+  }
+  if (cached.expiresAt.minus({ minutes: 5 }) <= DateTime.now()) {
+    authTokenCache.delete(cacheKey);
+    return null;
+  }
+  return cached.authorizationToken;
+}
+
 export async function getECRAuthToken(
   region: string,
   opts: HostRule,
 ): Promise<string | null> {
-  const config: ECRClientConfig = { region };
   if (opts.username === `AWS` && opts.password) {
     logger.trace(
       `AWS user specified, encoding basic auth credentials for ECR registry`,
     );
     return Buffer.from(`AWS:${opts.password}`).toString('base64');
   }
+
+  const cacheKey = getAuthTokenCacheKey(region, opts);
+  // Concurrent lookups wait for the first request instead of starting their own
+  const releaseLock = await acquireLock(cacheKey, 'datasource-docker-ecr');
+  try {
+    const cachedAuthToken = getCachedAuthToken(cacheKey);
+    if (cachedAuthToken) {
+      logger.trace(`Using cached ECR authorization token for region ${region}`);
+      return cachedAuthToken;
+    }
+    return await requestECRAuthToken(region, opts, cacheKey);
+  } finally {
+    releaseLock();
+  }
+}
+
+async function requestECRAuthToken(
+  region: string,
+  opts: HostRule,
+  cacheKey: string,
+): Promise<string | null> {
+  const config: ECRClientConfig = { region };
   if (opts.username && opts.password) {
     logger.trace(
       `Using AWS accessKey to get Authorization token for ECR registry`,
@@ -38,10 +89,17 @@ export async function getECRAuthToken(
   const ecr = new ECR(config);
   try {
     const data = await ecr.getAuthorizationToken({});
-    const authorizationToken = data?.authorizationData?.[0]?.authorizationToken;
-    if (authorizationToken) {
-      // sanitize token
-      addSecretForSanitizing(authorizationToken);
+    const authorizationData = data?.authorizationData?.[0];
+    if (authorizationData?.authorizationToken) {
+      const { authorizationToken, expiresAt } = authorizationData;
+      // sanitize token, also in the repositories that reuse it
+      addSecretForSanitizing(authorizationToken, 'global');
+      if (expiresAt) {
+        authTokenCache.set(cacheKey, {
+          authorizationToken,
+          expiresAt: DateTime.fromJSDate(expiresAt),
+        });
+      }
       return authorizationToken;
     }
     logger.warn(
