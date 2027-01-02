@@ -80,15 +80,38 @@ function processSource(
     ];
   }
 
-  // Handle OCI Helm chart without explicit chart field
+  // Native OCI source (Argo CD 3.1+), targetRevision may be `<tag>@<digest>`
   if (isOCIRegistry(source.repoURL)) {
-    return [
-      {
-        ...getOciChartDep(source.repoURL, undefined, registryAliases),
-        depName: trimTrailingSlash(removeOCIPrefix(source.repoURL)),
-        currentValue: source.targetRevision,
-      },
-    ];
+    const depName = trimTrailingSlash(removeOCIPrefix(source.repoURL));
+    const [currentValue, currentDigest] = source.targetRevision.split('@');
+    if (!currentValue || currentValue.startsWith('sha256:')) {
+      return [
+        {
+          depName,
+          currentValue: source.targetRevision,
+          skipReason: 'invalid-value',
+        },
+      ];
+    }
+
+    // Argo CD resolves this targetRevision by digest, so digest pinning works here
+    const { pinDigests: _, ...ociDep } = getOciChartDep(
+      source.repoURL,
+      undefined,
+      registryAliases,
+    );
+    const dep: PackageDependency = {
+      ...ociDep,
+      depName,
+      currentValue,
+      replaceString: source.targetRevision,
+      autoReplaceStringTemplate:
+        '{{newValue}}{{#if newDigest}}@{{newDigest}}{{/if}}',
+    };
+    if (currentDigest) {
+      dep.currentDigest = currentDigest;
+    }
+    return [dep];
   }
 
   const dependencies: PackageDependency[] = [
