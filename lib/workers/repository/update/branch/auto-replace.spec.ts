@@ -1,19 +1,24 @@
 import { codeBlock } from 'common-tags';
 import { Fixtures } from '~test/fixtures.ts';
-import { fs } from '~test/util.ts';
+import { fs, partial } from '~test/util.ts';
 import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.ts';
+import { GithubTagsDatasource } from '../../../../modules/datasource/github-tags/index.ts';
 import { extractPackageFile as extractGemspec } from '../../../../modules/manager/gemspec/index.ts';
 import { extractPackageFile as extractGithubActionsPackageFile } from '../../../../modules/manager/github-actions/index.ts';
 import { extractPackageFile } from '../../../../modules/manager/html/index.ts';
 import { extractPackageFile as extractMisePackageFile } from '../../../../modules/manager/mise/index.ts';
 import { extractPackageFile as extractPep621PackageFile } from '../../../../modules/manager/pep621/index.ts';
+import { extractPackageFile as extractPreCommit } from '../../../../modules/manager/pre-commit/index.ts';
 import { extractPackageFile as extractRenovateConfigPackageFile } from '../../../../modules/manager/renovate-config/index.ts';
 import { api as rubyVersioning } from '../../../../modules/versioning/ruby/index.ts';
+import { Result } from '../../../../util/result.ts';
 import type { BranchUpgradeConfig } from '../../../types.ts';
 import { normalizeDepNames } from '../../extract/manager-files.ts';
 import { hasVulnerabilityAlertsRules } from '../../extract/vulnerability-alerts.ts';
+import { lookupUpdates } from '../../process/lookup/index.ts';
+import type { LookupUpdateConfig } from '../../process/lookup/types.ts';
 import { flattenUpdates } from '../../updates/flatten.ts';
 import { checkBranchDepsMatchBaseDeps, doAutoReplace } from './auto-replace.ts';
 
@@ -42,6 +47,52 @@ describe('workers/repository/update/branch/auto-replace', () => {
       upgrade.packageFile = 'test';
       upgrade.manager = 'html';
       reuseExistingBranch = false;
+    });
+
+    it('keeps a frozen pre-commit short SHA pinned across a version update', async () => {
+      const packageFile = '.pre-commit-config.yaml';
+      const content = codeBlock`
+        repos:
+          - repo: https://github.com/astral-sh/ruff-pre-commit
+            rev: 745be04 # frozen: v1.0.0
+            hooks:
+              - id: ruff-check
+      `;
+      const [dep] = extractPreCommit(content, packageFile)!.deps;
+      const newDigest = '6fd1ced85fc139abd7f5ab4f3d78dab37592cd5e';
+      vi.spyOn(
+        GithubTagsDatasource.prototype,
+        'getReleases',
+      ).mockResolvedValueOnce({
+        releases: [
+          {
+            version: 'v1.0.0',
+            newDigest: '745be04fd0fc4d2a87a85fa2093c6b283ea36f4b',
+          },
+          { version: 'v1.1.0', newDigest },
+        ],
+      });
+      const config = Object.assign(
+        partial<LookupUpdateConfig>(),
+        getConfig(),
+        dep,
+        {
+          manager: 'pre-commit',
+          packageFile,
+        },
+      );
+      const { updates } = await Result.wrap(
+        lookupUpdates(config),
+      ).unwrapOrThrow();
+      expect(updates).toHaveLength(1);
+      Object.assign(upgrade, config, updates[0], { depIndex: 0 });
+      const result = await doAutoReplace(upgrade, content, reuseExistingBranch);
+      expect(result).toBe(
+        content.replace(
+          '745be04 # frozen: v1.0.0',
+          `${newDigest} # frozen: v1.1.0`,
+        ),
+      );
     });
 
     it('rebases if the deps list has changed', async () => {
