@@ -1645,6 +1645,28 @@ describe('modules/manager/mise/extract', () => {
       ]);
     });
 
+    it('compares an exact vendor-prefixed java pin with its locked version without the prefix', async () => {
+      const lockFileContent = codeBlock`
+        [[tools.java]]
+        version = "temurin-21.0.12+8.0.LTS"
+        backend = "core:java"
+        specifiers = ["temurin-21.0.12+8.0.LTS"]
+      `;
+      fs.readLocalFile.mockResolvedValueOnce(lockFileContent);
+      const content = codeBlock`
+        [tools]
+        java = "temurin-21.0.12+8.0.LTS"
+      `;
+
+      const result = await extractPackageFile(content, 'mise.toml');
+
+      expect(result?.deps[0]).toMatchObject({
+        depName: 'java',
+        currentValue: '21.0.12+8.0.LTS',
+        lockedVersion: '21.0.12+8.0.LTS',
+      });
+    });
+
     it('treats a golangci-lint major selector as lockfile-only', async () => {
       const lockFileContent = codeBlock`
         [[tools.golangci-lint]]
