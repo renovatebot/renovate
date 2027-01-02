@@ -2850,6 +2850,15 @@ const options: Readonly<RenovateOptions>[] = [
     experimentalIssues: [20542],
   },
   {
+    name: 'githubRepositoryAdvisories',
+    scopes: ['repo'],
+    description:
+      'Also use the security advisories which GitHub repositories of dependencies have published.',
+    type: 'boolean',
+    default: false,
+    experimental: true,
+  },
+  {
     name: 'pruneBranchAfterAutomerge',
     scopes: sharedScopes,
     description: 'Set to `true` to enable branch pruning after automerging.',

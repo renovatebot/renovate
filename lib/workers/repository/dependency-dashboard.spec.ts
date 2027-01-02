@@ -2700,6 +2700,40 @@ None detected
       );
     });
 
+    it('links repository advisories', async () => {
+      const url =
+        'https://github.com/some/repo/security/advisories/GHSA-aaaa-bbbb-cccc';
+      createVulnerabilitiesMock.mockResolvedValueOnce({
+        fetchVulnerabilities: vi.fn().mockResolvedValueOnce([
+          {
+            packageName: 'express',
+            depVersion: '4.17.3',
+            fixedVersion: '4.18.1',
+            packageFileConfig: { manager: 'npm' },
+            vulnerability: {
+              id: 'GHSA-aaaa-bbbb-cccc',
+              database_specific: { repository_advisory_url: url },
+            },
+          },
+        ]),
+      });
+
+      const result = await getDashboardMarkdownVulnerabilities(
+        {
+          ...config,
+          dependencyDashboard: {
+            ...config.dependencyDashboard,
+            osvVulnerabilitySummary: 'all',
+          },
+        },
+        packageFiles,
+      );
+
+      expect(result).toContain(
+        `- [GHSA-aaaa-bbbb-cccc](${url}) (fixed in 4.18.1)`,
+      );
+    });
+
     it('groups two vulnerabilities for the same package together', async () => {
       const fetchVulnerabilitiesMock = vi.fn();
       createVulnerabilitiesMock.mockResolvedValueOnce({

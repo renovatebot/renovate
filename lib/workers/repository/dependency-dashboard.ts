@@ -21,6 +21,7 @@ import { extractRepoProblems, replacementAlreadyExists } from './common.ts';
 import type { ConfigMigrationResult } from './config-migration/index.ts';
 import { getDepWarningsDashboard } from './errors-warnings.ts';
 import { PackageFiles } from './package-files.ts';
+import { getRepositoryAdvisoryUrl } from './process/repository-advisories.ts';
 import type { Vulnerability } from './process/types.ts';
 import { Vulnerabilities } from './process/vulnerabilities.ts';
 import type {
@@ -920,7 +921,10 @@ export async function getDashboardMarkdownVulnerabilities(
           const suffix = isNonEmptyString(vul.fixedVersion)
             ? ` (fixed in ${vul.fixedVersion})`
             : '';
-          result += `- [${id}](https://osv.dev/vulnerability/${id})${suffix}\n`;
+          const url =
+            getRepositoryAdvisoryUrl(vul.vulnerability) ??
+            `https://osv.dev/vulnerability/${id}`;
+          result += `- [${id}](${url})${suffix}\n`;
         }
         result += `</blockquote>\n</details>\n\n`;
       }

@@ -33,6 +33,10 @@ import {
   getFixedVersionConstraint,
   getLastAffectedVersionConstraint,
 } from '../../../util/vulnerability/utils.ts';
+import {
+  getRepositoryAdvisoryUrl,
+  getRepositoryVulnerabilities,
+} from './repository-advisories.ts';
 import type {
   DependencyVulnerabilities,
   SeverityDetails,
@@ -218,7 +222,7 @@ export class Vulnerabilities {
     }
 
     try {
-      const osvVulnerabilities = await instrument(
+      const osvResult = await instrument(
         'get OSV vulnerabilities',
         () => this.osvOffline.getVulnerabilities(ecosystem, osvPackageName),
         {
@@ -228,14 +232,14 @@ export class Vulnerabilities {
           },
         },
       );
-      if (
-        isNullOrUndefined(osvVulnerabilities) ||
-        isEmptyArray(osvVulnerabilities)
-      ) {
+      const osvVulnerabilities = coerceArray(osvResult);
+      if (isEmptyArray(osvVulnerabilities)) {
         logger.trace(
           `No vulnerabilities found in OSV database for ${packageName}`,
         );
-        return null;
+        if (!packageFileConfig.githubRepositoryAdvisories) {
+          return null;
+        }
       }
 
       const depVersion =
@@ -251,8 +255,24 @@ export class Vulnerabilities {
         return null;
       }
 
+      const repositoryVulnerabilities: Osv.Vulnerability[] = [];
+      if (packageFileConfig.githubRepositoryAdvisories) {
+        repositoryVulnerabilities.push(
+          ...(await getRepositoryVulnerabilities(
+            packageFileConfig,
+            dep,
+            { ecosystem, name: osvPackageName },
+            versioningApi,
+            osvVulnerabilities,
+          )),
+        );
+      }
+
       const vulnerabilities: Vulnerability[] = [];
-      for (const osvVulnerability of osvVulnerabilities) {
+      for (const osvVulnerability of [
+        ...osvVulnerabilities,
+        ...repositoryVulnerabilities,
+      ]) {
         if (osvVulnerability.withdrawn) {
           logger.trace(
             `Skipping withdrawn vulnerability ${osvVulnerability.id}`,
@@ -697,6 +717,7 @@ export class Vulnerabilities {
     vulnerability: Osv.Vulnerability,
     affected: Osv.Affected,
   ): string[] {
+    const repositoryAdvisoryUrl = getRepositoryAdvisoryUrl(vulnerability);
     let aliases = [vulnerability.id]
       .concat(coerceArray(vulnerability.aliases))
       .sort();
@@ -705,7 +726,7 @@ export class Vulnerabilities {
         return `[${id}](https://nvd.nist.gov/vuln/detail/${id})`;
       }
       if (id.startsWith('GHSA-')) {
-        return `[${id}](https://github.com/advisories/${id})`;
+        return `[${id}](${repositoryAdvisoryUrl ?? `https://github.com/advisories/${id}`})`;
       }
       if (id.startsWith('GO-')) {
         return `[${id}](https://pkg.go.dev/vuln/${id})`;
@@ -759,7 +780,10 @@ export class Vulnerabilities {
     } else if (vulnerability.id.startsWith('RUSTSEC-')) {
       attribution = ` and the [Rust Advisory Database](https://github.com/RustSec/advisory-db) ([CC0 1.0](https://github.com/rustsec/advisory-db/blob/main/LICENSE.txt))`;
     }
-    content += `\n\nThis data is provided by [OSV](https://osv.dev/vulnerability/${vulnerability.id})${attribution}.\n`;
+    const source = repositoryAdvisoryUrl
+      ? `a [GitHub repository advisory](${repositoryAdvisoryUrl})`
+      : `[OSV](https://osv.dev/vulnerability/${vulnerability.id})${attribution}`;
+    content += `\n\nThis data is provided by ${source}.\n`;
     content += `</details>`;
 
     return [sanitizeMarkdown(content)];
