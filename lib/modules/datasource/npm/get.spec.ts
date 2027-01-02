@@ -477,6 +477,38 @@ describe('modules/datasource/npm/get', () => {
     });
   });
 
+  it('expands shorthand repository urls in object form', async () => {
+    setNpmrc('registry=https://test.org\n_authToken=XXX');
+
+    httpMock
+      .scope('https://test.org')
+      .get('/next')
+      .reply(200, {
+        name: 'next',
+        repository: {
+          type: 'git',
+          url: 'vercel/next.js',
+          directory: 'packages/next',
+        },
+        versions: {
+          '1.0.0': {
+            repository: { type: 'git', url: 'github:vercel/next.js' },
+          },
+          '2.0.0': {
+            repository: { type: 'git', url: 'gitlab:vercel/next.js' },
+          },
+        },
+        'dist-tags': { latest: '1.0.0' },
+      });
+    const registryUrl = resolveRegistryUrl('next');
+    const dep = await getDependency(http, registryUrl, 'next');
+    expect(dep).toMatchObject({
+      sourceUrl: 'https://github.com/vercel/next.js',
+      sourceDirectory: 'packages/next',
+      releases: [{}, { sourceUrl: 'https://gitlab.com/vercel/next.js' }],
+    });
+  });
+
   it('does not override sourceDirectory', async () => {
     setNpmrc('registry=https://test.org\n_authToken=XXX');
 
