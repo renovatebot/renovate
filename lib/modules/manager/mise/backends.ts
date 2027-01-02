@@ -183,6 +183,7 @@ export function createGoToolConfig(name: string): BackendToolingConfig {
   return {
     packageName: name,
     datasource: GoDatasource.id,
+    isGoPackagePath: true,
   };
 }
 

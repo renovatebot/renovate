@@ -51,6 +51,20 @@ export const MiseFile = Toml.pipe(
 );
 export type MiseFile = z.infer<typeof MiseFile>;
 
+/**
+ * The settings of a mise config that decide whether it is a monorepo root
+ * keeping one lock file for every project below it.
+ * @link https://mise.jdx.dev/tasks/monorepo.html#lockfiles
+ */
+export const MiseMonorepoFile = Toml.pipe(
+  z.object({
+    monorepo_root: z.boolean().optional().catch(undefined),
+    monorepo: z
+      .object({ lockfile: z.boolean().optional().catch(undefined) })
+      .catch({}),
+  }),
+).catch({ monorepo: {} });
+
 const MiseLockTool = z.object({
   version: z.string(),
   backend: z.string().optional(),

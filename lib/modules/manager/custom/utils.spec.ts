@@ -3,6 +3,26 @@ import type { PackageDependency } from '../types.ts';
 import * as utils from './utils.ts';
 
 describe('modules/manager/custom/utils', () => {
+  describe('markDigestPinningUnsupported', () => {
+    it('marks only dependencies without a digest', () => {
+      const deps: PackageDependency[] = [
+        { depName: 'foo', currentValue: '1.0.0' },
+        { depName: 'bar', currentValue: '1.0.0', currentDigest: 'sha256:abc' },
+      ];
+
+      utils.markDigestPinningUnsupported(deps);
+
+      expect(deps).toEqual([
+        {
+          depName: 'foo',
+          currentValue: '1.0.0',
+          digestPinningUnsupported: true,
+        },
+        { depName: 'bar', currentValue: '1.0.0', currentDigest: 'sha256:abc' },
+      ]);
+    });
+  });
+
   describe('substituteRegistryAliases', () => {
     it('replaces in registryUrls when present', () => {
       const dep = partial<PackageDependency>({

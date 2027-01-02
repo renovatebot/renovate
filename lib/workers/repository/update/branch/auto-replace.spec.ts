@@ -5,6 +5,7 @@ import { getConfig } from '../../../../config/defaults.ts';
 import { GlobalConfig } from '../../../../config/global.ts';
 import { WORKER_FILE_UPDATE_FAILED } from '../../../../constants/error-messages.ts';
 import { extractPackageFile as extractGemspec } from '../../../../modules/manager/gemspec/index.ts';
+import { extractPackageFile as extractGithubActionsPackageFile } from '../../../../modules/manager/github-actions/index.ts';
 import { extractPackageFile } from '../../../../modules/manager/html/index.ts';
 import { extractPackageFile as extractMisePackageFile } from '../../../../modules/manager/mise/index.ts';
 import { extractPackageFile as extractPep621PackageFile } from '../../../../modules/manager/pep621/index.ts';
@@ -1593,6 +1594,75 @@ describe('workers/repository/update/branch/auto-replace', () => {
       );
     });
 
+    it('regex: pins a digest via autoReplaceStringTemplate', async () => {
+      const yml = 'image: node:22.11.0\n';
+      upgrade.manager = 'regex';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.newDigest = 'sha256:abcdef';
+      upgrade.isPinDigest = true;
+      upgrade.depIndex = 0;
+      upgrade.replaceString = 'image: node:22.11.0';
+      upgrade.packageFile = 'pipeline.yml';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+      expect(res).toBe('image: node:22.11.0@sha256:abcdef\n');
+    });
+
+    it('regex: updates a pinned digest via autoReplaceStringTemplate', async () => {
+      const yml = 'image: node:22.11.0@sha256:abcdef\n';
+      upgrade.manager = 'regex';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.currentDigest = 'sha256:abcdef';
+      upgrade.newDigest = 'sha256:123456';
+      upgrade.depIndex = 0;
+      upgrade.replaceString = 'image: node:22.11.0@sha256:abcdef';
+      upgrade.packageFile = 'pipeline.yml';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>[^\\s]+))?',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        'image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      const res = await doAutoReplace(upgrade, yml, reuseExistingBranch);
+      expect(res).toBe('image: node:22.11.0@sha256:123456\n');
+    });
+
+    it('jsonata: cannot update a digest with a value and digest template', async () => {
+      // the template only replaces the extracted digest, so the value is written twice
+      const source =
+        '{ "images": [{ "name": "node", "tag": "22.11.0@sha256:abcdef" }] }';
+      upgrade.manager = 'jsonata';
+      upgrade.depName = 'node';
+      upgrade.currentValue = '22.11.0';
+      upgrade.newValue = '22.11.0';
+      upgrade.currentDigest = 'sha256:abcdef';
+      upgrade.newDigest = 'sha256:123456';
+      upgrade.depIndex = 0;
+      upgrade.packageFile = 'images.json';
+      upgrade.fileFormat = 'json';
+      upgrade.datasourceTemplate = 'docker';
+      upgrade.matchStrings = [
+        'images.{ "depName": name, "currentValue": $split(tag, "@")[0], "currentDigest": $split(tag, "@")[1] }',
+      ];
+      upgrade.autoReplaceStringTemplate =
+        '{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}';
+
+      await expect(
+        doAutoReplace(upgrade, source, reuseExistingBranch),
+      ).rejects.toThrow(WORKER_FILE_UPDATE_FAILED);
+    });
+
     it('jsonata: reformats newValue via autoReplaceStringTemplate', async () => {
       const source = '[ { "version": "26.0.0.1", "package": "foo" } ]';
       upgrade.manager = 'jsonata';
@@ -1947,6 +2017,83 @@ describe('workers/repository/update/branch/auto-replace', () => {
               runs-on: ubuntu-latest
               steps:
                 - uses: some-other-action/checkout@2485f4 # tag=v2.0.0
+        `,
+      );
+    });
+
+    it.each`
+      newValue | expected
+      ${'v4'}  | ${'ratchet:actions/setup-java@v4'}
+      ${'v5'}  | ${'ratchet:actions/setup-java@v5'}
+    `(
+      'github-actions: keeps ratchet comment prefix when updating to $newValue',
+      async ({ newValue, expected }) => {
+        const content = codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: "actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93" # ratchet:actions/setup-java@v4
+        `;
+        const dep = (await extractGithubActionsPackageFile(
+          content,
+          'workflow.yml',
+          {},
+        ))!.deps[0];
+        upgrade = {
+          ...upgrade,
+          depName: dep.depName,
+          currentValue: dep.currentValue!,
+          currentDigest: dep.currentDigest,
+          replaceString: dep.replaceString,
+          autoReplaceStringTemplate: dep.autoReplaceStringTemplate,
+          manager: 'github-actions',
+          packageFile: 'workflow.yml',
+          depIndex: 0,
+          newValue,
+          newDigest: '99b8673ff64fbf99d8d325f52d9a5bdedb8483e9',
+        };
+        const res = await doAutoReplace(upgrade, content, reuseExistingBranch);
+        expect(res).toBe(
+          codeBlock`
+            jobs:
+              build:
+                steps:
+                  - uses: "actions/setup-java@99b8673ff64fbf99d8d325f52d9a5bdedb8483e9" # ${expected}
+          `,
+        );
+      },
+    );
+
+    it('github-actions: updates one of several tools in a single input', async () => {
+      const githubAction = codeBlock`
+        jobs:
+          build:
+            steps:
+              - uses: taiki-e/install-action@v2
+                with:
+                  tool: cargo-hack@0.6.14,cargo-udeps@0.6.14
+      `;
+      upgrade.manager = 'github-actions';
+      upgrade.depName = 'cargo-udeps';
+      upgrade.currentValue = '0.6.14';
+      upgrade.depIndex = 2;
+      upgrade.newValue = '0.6.15';
+      upgrade.packageFile = 'workflow.yml';
+
+      const res = await doAutoReplace(
+        upgrade,
+        githubAction,
+        reuseExistingBranch,
+      );
+
+      expect(res).toBe(
+        codeBlock`
+          jobs:
+            build:
+              steps:
+                - uses: taiki-e/install-action@v2
+                  with:
+                    tool: cargo-hack@0.6.14,cargo-udeps@0.6.15
         `,
       );
     });

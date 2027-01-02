@@ -331,6 +331,19 @@ describe('modules/datasource/go/index', () => {
       setCache.mockRestore();
     });
 
+    it('caches the releases of a package path separately', async () => {
+      getReleasesProxyMock.mockResolvedValue({ releases: [] });
+
+      await datasource.getReleases({ packageName: 'golang.org/x/foo' });
+      await datasource.getReleases({
+        packageName: 'golang.org/x/foo',
+        isGoPackagePath: true,
+      });
+
+      expect(setCache).toHaveBeenCalledTimes(2);
+      expect(setCache.mock.calls[0][1]).not.toBe(setCache.mock.calls[1][1]);
+    });
+
     it('does not cache releases for modules matching GOPRIVATE', async () => {
       vi.stubEnv('GOPRIVATE', 'golang.org/foo/*');
       getReleasesProxyMock.mockResolvedValue({ releases: [] });

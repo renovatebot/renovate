@@ -50,6 +50,20 @@ You may use any of these items:
 - A `registryUrl` capture group, or a `registryUrlTemplate` config field. If it is a valid URL, it will be converted to the `registryUrls` field as a single-length array
 - An `indentation` capture group. It must be either empty, or whitespace only (otherwise `indentation` will be reset to an empty string)
 
+### Digest pinning
+
+Renovate only pins a digest (for example with `docker:pinDigests`) when it can write it into the file.
+It updates a captured `currentDigest` in place.
+If you capture a `currentDigest` and use an `autoReplaceStringTemplate`, the template must write `newDigest`, else every digest or version update of a dependency with a digest fails, because the template would drop the digest.
+To pin a dependency without a digest, you need both:
+
+- An optional `currentDigest` capture group in the same match string as `currentValue`, for example `(?:@(?<currentDigest>sha256:[a-f0-9]+))?`. The `currentValue` capture group must not match the `@` and the digest
+- An [`autoReplaceStringTemplate`](../../../configuration-options.md#custommanagersautoreplacestringtemplate) that writes `newDigest`. The template replaces the whole matched string, for example `image: {{{depName}}}:{{{newValue}}}{{#if newDigest}}@{{{newDigest}}}{{/if}}`
+
+Otherwise Renovate never adds a digest to dependencies without a digest, not on version updates either.
+If your match string matches a digest without capturing it, Renovate cannot update that digest.
+A version update keeps the old digest, or drops it when you use an `autoReplaceStringTemplate`.
+
 ### Regular Expression Capture Groups
 
 To be effective with the regex manager, you should understand regular expressions and named capture groups.

@@ -1,7 +1,11 @@
 import { isNumber } from '@sindresorhus/is';
 import { type RenovateConfig, partial } from '~test/util.ts';
 import { getConfig } from '../../../config/defaults.ts';
-import type { PackageFile } from '../../../modules/manager/types.ts';
+import { logger } from '../../../logger/index.ts';
+import type {
+  LookupUpdate,
+  PackageFile,
+} from '../../../modules/manager/types.ts';
 import type { SkipReason } from '../../../types/skip-reason.ts';
 import { calculateMinimumReleaseAgeMs } from '../../../util/minimum-release-age.ts';
 import { flattenUpdates, sanitizeDepName } from './flatten.ts';
@@ -383,6 +387,49 @@ describe('workers/repository/updates/flatten', () => {
       expect(lockFileUpdate!.branchName).not.toBe(regularUpdate!.branchName);
     });
 
+    describe('lock file maintenance without lock files', () => {
+      const dep = {
+        depName: 'foo',
+        currentValue: '1.0.0',
+        updates: [{ newValue: '2.0.0' }],
+      };
+
+      beforeEach(() => {
+        config.lockFileMaintenance!.enabled = true;
+      });
+
+      it('creates no update if the manager lists lock files and there are none', async () => {
+        const res = await flattenUpdates(config, {
+          bundler: [{ packageFile: 'Gemfile', deps: [dep] }],
+        });
+        expect(res).toHaveLength(1);
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(false);
+        expect(logger.debug).toHaveBeenCalledWith(
+          'Skipping lock file maintenance of Gemfile: no lock file',
+        );
+      });
+
+      it('creates the update if the manager lists lock files and there are some', async () => {
+        const res = await flattenUpdates(config, {
+          bundler: [
+            {
+              packageFile: 'Gemfile',
+              lockFiles: ['Gemfile.lock'],
+              deps: [dep],
+            },
+          ],
+        });
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(true);
+      });
+
+      it('creates the update if the manager does not list lock files', async () => {
+        const res = await flattenUpdates(config, {
+          gradle: [{ packageFile: 'build.gradle', deps: [dep] }],
+        });
+        expect(res.some((u) => u.isLockFileMaintenance)).toBe(true);
+      });
+    });
+
     describe('packageRules of the package file', () => {
       function packageFiles(): Record<string, PackageFile[]> {
         return {
@@ -752,6 +799,36 @@ describe('workers/repository/updates/flatten', () => {
         res.find((update) => update.depName === 'old-pkg'),
       ).toBeUndefined();
       expect(res.find((update) => update.depName === 'alias')).toBeDefined();
+    });
+
+    it('skips replacement updates for bun catalog entries only', async () => {
+      const updates: LookupUpdate[] = [
+        { newName: 'new-pkg', newValue: '^2.0.0', updateType: 'replacement' },
+        { newValue: '^1.1.0', updateType: 'minor' },
+      ];
+      const packageFiles: Record<string, PackageFile[]> = {
+        bun: [
+          {
+            packageFile: 'package.json',
+            deps: [
+              { depName: 'a', depType: 'bun.catalog.default', updates },
+              { depName: 'b', depType: 'bun.catalog.testing', updates },
+              { depName: 'c', depType: 'dependencies', updates },
+            ],
+          },
+        ],
+      };
+
+      const res = await flattenUpdates(config, packageFiles);
+
+      expect(
+        res.map(({ depName, updateType }) => ({ depName, updateType })),
+      ).toEqual([
+        { depName: 'a', updateType: 'minor' },
+        { depName: 'b', updateType: 'minor' },
+        { depName: 'c', updateType: 'replacement' },
+        { depName: 'c', updateType: 'minor' },
+      ]);
     });
 
     it('does not detect semantic commits when they are already decided', async () => {
