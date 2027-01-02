@@ -1,6 +1,40 @@
 import { api as semver } from './index.ts';
 
 describe('modules/versioning/composer/index', () => {
+  it('updates a Composer pin with a zero-padded release component', () => {
+    const currentValue = '1.8.081';
+    const newVersion = '1.11.282';
+    expect(semver.isValid(currentValue)).toBe(true);
+    expect(
+      semver.getSatisfyingVersion([currentValue, newVersion], currentValue),
+    ).toBe(currentValue);
+    expect(semver.isGreaterThan(newVersion, currentValue)).toBe(true);
+    expect(
+      semver.getNewValue({
+        currentValue,
+        currentVersion: currentValue,
+        newVersion,
+        rangeStrategy: 'replace',
+      }),
+    ).toBe(newVersion);
+  });
+
+  it('returns the published spelling of a zero-padded update', () => {
+    const versions = ['1.08.081', '1.09.082', '2.00.000'];
+    expect(semver.getSatisfyingVersion(versions, '>=1.08.081 <02.00.000')).toBe(
+      '1.09.082',
+    );
+    expect(
+      semver.getNewValue({
+        currentValue: versions[0],
+        currentVersion: versions[0],
+        newVersion: versions[1],
+        rangeStrategy: 'replace',
+      }),
+    ).toBe(versions[1]);
+    expect(semver.equals('1.08.081-rc.01a', '1.8.81-rc.1a')).toBe(false);
+  });
+
   it.each`
     version    | expected
     ${'1.2.0'} | ${1}
