@@ -93,6 +93,10 @@ export function extractDependency(
     } else if (depName === 'bun') {
       dep.datasource = NpmDatasource.id;
       dep.commitMessageTopic = 'Bun';
+    } else if (depName === 'nub') {
+      dep.datasource = NpmDatasource.id;
+      dep.packageName = '@nubjs/nub';
+      dep.commitMessageTopic = 'nub';
     } else {
       dep.skipReason = 'unknown-engines';
     }
@@ -244,6 +248,7 @@ export function getExtractedConstraints(
   const extractedConstraints: Partial<Record<ConstraintName, string>> = {};
   const constraints: ConstraintName[] = [
     'bun',
+    'nub',
     'node',
     'yarn',
     'npm',
