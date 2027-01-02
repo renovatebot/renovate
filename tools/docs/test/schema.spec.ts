@@ -410,6 +410,40 @@ describe('tools/docs/test/schema', { timeout: 30000 }, () => {
       ).toEqual(['must be boolean']);
     });
 
+    it('does not allow an option which nests a config inside itself', () => {
+      expect(
+        schemaErrors(globalSchema, {
+          onboardingConfig: { extends: ['config:recommended'] },
+        }),
+      ).toBeUndefined();
+
+      expect(
+        schemaErrors(globalSchema, {
+          onboardingConfig: { onboardingConfig: {} },
+        }),
+      ).toEqual(['must NOT be valid']);
+
+      expect(
+        schemaErrors(repoSchema, { dockerfile: { enabled: false } }),
+      ).toBeUndefined();
+
+      expect(
+        schemaErrors(repoSchema, { dockerfile: { dockerfile: {} } }),
+      ).toEqual(['must NOT be valid']);
+
+      expect(schemaErrors(repoSchema, { major: { major: {} } })).toEqual([
+        'must NOT be valid',
+      ]);
+    });
+
+    it('allows an option which nests a config inside itself, when it says it can be', () => {
+      expect(
+        schemaErrors(repoSchema, {
+          group: { group: { commitMessageTopic: 'x' } },
+        }),
+      ).toBeUndefined();
+    });
+
     it('reports every error when a value matches none of several schemas', () => {
       expect(schemaErrors(repoSchema, { extends: 123 })).toEqual([
         'must be array',
