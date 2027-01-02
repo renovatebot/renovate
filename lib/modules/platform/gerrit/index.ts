@@ -38,7 +38,9 @@ import { readOnlyIssueBody } from '../utils/read-only-issue-body.ts';
 import { client } from './client.ts';
 import { GerritPrCache } from './pr-cache.ts';
 import type {
+  GerritAccountInfo,
   GerritChange,
+  GerritLabelInfo,
   GerritLabels,
   GerritProjectInfo,
 } from './schema.ts';
@@ -498,10 +500,14 @@ export async function getBranchStatus(
     if (hasProblems) {
       return 'red';
     }
-    const hasBlockingLabels = Object.values(coerceObject(change.labels)).some(
-      (label) => label.blocking,
+    const hasLabelRejectedByAnotherAccountOrBlocking = Object.values(
+      coerceObject(change.labels),
+    ).some(
+      (label) =>
+        isRejectedByAnotherAccount(label, change.owner) ||
+        label.blocking === true,
     );
-    if (hasBlockingLabels) {
+    if (hasLabelRejectedByAnotherAccountOrBlocking) {
       return 'red';
     }
     // v8 ignore else -- TODO: add test #40625
@@ -510,6 +516,16 @@ export async function getBranchStatus(
     }
   }
   return 'yellow';
+}
+
+function isRejectedByAnotherAccount(
+  label: GerritLabelInfo,
+  owner: GerritAccountInfo,
+): boolean {
+  return (
+    label.rejected !== undefined &&
+    label.rejected._account_id !== owner._account_id
+  );
 }
 
 /**

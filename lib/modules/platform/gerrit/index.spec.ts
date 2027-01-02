@@ -1032,6 +1032,64 @@ describe('modules/platform/gerrit/index', () => {
         gerrit.getBranchStatus('renovate/dependency-1.x'),
       ).resolves.toBe('red');
     });
+
+    it('getBranchStatus() - change found with rejected but not blocking label => red', async () => {
+      const change = partial<GerritChange>({
+        submittable: false,
+        problems: [],
+        owner: { _account_id: 1 },
+        labels: {
+          Verified: {
+            rejected: { _account_id: 2 },
+          },
+        },
+      });
+      clientMock.findChanges.mockResolvedValueOnce([change]);
+      await expect(
+        gerrit.getBranchStatus('renovate/dependency-1.x'),
+      ).resolves.toBe('red');
+    });
+
+    it('getBranchStatus() - change found with label rejected by Renovate itself and not submittable => yellow', async () => {
+      const change = partial<GerritChange>({
+        submittable: false,
+        problems: [],
+        owner: { _account_id: 1 },
+        labels: {
+          'renovate-stability': {
+            rejected: { _account_id: 1 },
+          },
+        },
+      });
+      clientMock.findChanges.mockResolvedValueOnce([change]);
+      await expect(
+        gerrit.getBranchStatus('renovate/dependency-1.x'),
+      ).resolves.toBe('yellow');
+      expect(clientMock.findChanges).toHaveBeenCalledExactlyOnceWith(
+        'test/repo',
+        {
+          state: 'open',
+          branchName: 'renovate/dependency-1.x',
+          singleChange: true,
+          requestDetails: ['LABELS', 'SUBMITTABLE', 'CHECK'],
+        },
+      );
+    });
+
+    it('getBranchStatus() - change found with labels neither rejected nor blocking and not submittable => yellow', async () => {
+      const change = partial<GerritChange>({
+        submittable: false,
+        problems: [],
+        labels: {
+          'Code-Review': { approved: partial<GerritAccountInfo>({}) },
+          Verified: {},
+        },
+      });
+      clientMock.findChanges.mockResolvedValueOnce([change]);
+      await expect(
+        gerrit.getBranchStatus('renovate/dependency-1.x'),
+      ).resolves.toBe('yellow');
+    });
   });
 
   describe('getBranchStatusCheck()', () => {
