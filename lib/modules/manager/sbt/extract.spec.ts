@@ -102,6 +102,8 @@ describe('modules/manager/sbt/extract', () => {
         deps: [
           {
             currentValue: '2.12.10',
+            sharedVariableName: 'ScalaVersion',
+            variableName: 'ScalaVersion',
             packageName: 'org.scala-lang:scala-library',
           },
           { currentValue: '0.0.1', packageName: 'org.example:foo' },
@@ -140,6 +142,8 @@ describe('modules/manager/sbt/extract', () => {
             packageName: 'org.scala-lang:scala-library',
             currentValue: '2.12.10',
             registryUrls: [],
+            sharedVariableName: 'versions.scala',
+            variableName: 'versions.scala',
             separateMinorPatch: true,
           },
           {
@@ -292,6 +296,8 @@ describe('modules/manager/sbt/extract', () => {
         deps: [
           {
             currentValue: '2.12.10',
+            sharedVariableName: 'ScalaVersion',
+            variableName: 'ScalaVersion',
             packageName: 'org.scala-lang:scala-library',
           },
           { currentValue: '0.0.2', packageName: 'org.example:bar_2.12' },
@@ -360,6 +366,8 @@ describe('modules/manager/sbt/extract', () => {
         deps: [
           {
             currentValue: '2.12.10',
+            sharedVariableName: 'ScalaVersion',
+            variableName: 'ScalaVersion',
             packageName: 'org.scala-lang:scala-library',
           },
           { currentValue: '0.0.2', packageName: 'org.example:bar_2.12' },
