@@ -223,6 +223,11 @@ export interface GlobalOnlyConfigLegacy {
   privateKeyPath?: string;
   privateKeyPathOld?: string;
   redisPrefix?: string;
+  redisSentinelName?: string;
+  redisSentinelNodes?: string[];
+  redisSentinelPassword?: string;
+  redisSentinelTls?: boolean;
+  redisSentinelUsername?: string;
   redisUrl?: string;
   repositories?: RenovateRepository[];
   useCloudMetadataServices?: boolean;

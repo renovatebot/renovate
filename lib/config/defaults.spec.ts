@@ -4,6 +4,18 @@ import type { RenovateOptions } from './types.ts';
 
 describe('config/defaults', () => {
   describe('getConfig()', () => {
+    it('leaves Sentinel settings unset so redisUrl controls TLS', () => {
+      const config = getConfig();
+
+      expect(config).toMatchObject({
+        redisSentinelName: null,
+        redisSentinelNodes: null,
+        redisSentinelUsername: null,
+        redisSentinelPassword: null,
+        redisSentinelTls: null,
+      });
+    });
+
     it('leaves the vulnerabilityAlerts concurrent limit unlimited', () => {
       expect(getConfig().vulnerabilityAlerts).toMatchObject({
         prConcurrentLimit: 0,

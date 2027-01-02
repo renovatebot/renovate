@@ -118,6 +118,31 @@ describe('config/validation', () => {
       expect(errors).toBeEmptyArray();
     });
 
+    it.each`
+      option                     | value
+      ${'redisSentinelName'}     | ${'mymaster'}
+      ${'redisSentinelNodes'}    | ${['seed:26379']}
+      ${'redisSentinelUsername'} | ${'sentinel-user'}
+      ${'redisSentinelPassword'} | ${'sentinel-pass'}
+      ${'redisSentinelTls'}      | ${false}
+    `(
+      'warns about $option in repository configuration',
+      async ({ option, value }) => {
+        const { warnings, errors } = await configValidation.validateConfig(
+          'repo',
+          {
+            [option]: value,
+          },
+        );
+
+        expect(warnings).toContainEqual({
+          topic: 'Configuration Error',
+          message: `The "${option}" option is a global option reserved only for Renovate's global configuration and cannot be configured within a repository's config file.`,
+        });
+        expect(errors).toBeEmptyArray();
+      },
+    );
+
     it('only warns for actual globals in repo config', async () => {
       const config = {
         hostRules: [
