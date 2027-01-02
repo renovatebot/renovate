@@ -1,5 +1,25 @@
 The `bazel-module` manager can update [Bazel module (bzlmod)](https://bazel.build/external/module) enabled workspaces.
 
+### Single-version overrides
+
+By default, Renovate honors the version pinned by `single_version_override`.
+To update the `version` in these overrides, enable their dependency type with a package rule.
+
+```json
+{
+  "packageRules": [
+    {
+      "matchManagers": ["bazel-module"],
+      "matchDepTypes": ["single_version_override"],
+      "enabled": true
+    }
+  ]
+}
+```
+
+If the module also has a `bazel_dep` declaration, Renovate updates the version in the override only.
+An override with just a registry or patches leaves the `bazel_dep` version eligible for normal updates.
+
 ### Maven
 
 It also takes care about maven artifacts initalized with [bzlmod](https://github.com/bazelbuild/rules_jvm_external/blob/master/docs/bzlmod.md). For simplicity the name of extension variable is limited to `maven*`. E.g.:
