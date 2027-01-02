@@ -16,3 +16,17 @@ Dependencies declared under `{profiles, [...]}` are extracted too, using the pro
 Dependency lists inside `{overrides, [...]}` are not extracted, because they patch the deps of transitive dependencies.
 
 The rebar2-style 3-tuple forms `{app, "1.0", {git, "url", {tag, "1.0"}}}` and `{app, {git, "url"}, [raw]}` are not extracted.
+
+### `rebar.lock` updates
+
+Renovate runs `rebar3 upgrade` to keep `rebar.lock` up to date when it updates a dependency of the `default` profile.
+`rebar.lock` only holds the `default` profile, so updates to profile dependencies only change `rebar.config`.
+
+In an [umbrella project](https://rebar3.org/docs/basic_usage/#new-app-or-release), the apps under `apps/` share the `rebar.lock` of the root project.
+Renovate finds that lock file and runs `rebar3` in the root directory.
+
+### `lockFileMaintenance`
+
+`lockFileMaintenance=true` runs `rebar3 upgrade --all`, which refreshes every dependency in `rebar.lock`, indirect ones included, to the newest version its constraints allow.
+
+In an umbrella project, lock file maintenance only runs for the root `rebar.config`, because the apps share its `rebar.lock`.
