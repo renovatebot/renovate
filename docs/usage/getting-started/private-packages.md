@@ -572,6 +572,79 @@ module.exports = {
 };
 ```
 
+## AWS CodeArtifact
+
+[AWS CodeArtifact](https://docs.aws.amazon.com/codeartifact/latest/ug/welcome.html) can host private packages for npm, Maven, NuGet, PyPI and other ecosystems.
+
+Renovate does not request CodeArtifact authorization tokens itself.
+You must get a token, and give it to Renovate with `hostRules`.
+
+### Get an authorization token
+
+Use the AWS CLI to get a token before you run Renovate:
+
+```shell
+export CODEARTIFACT_AUTH_TOKEN=$(aws codeartifact get-authorization-token \
+  --domain my-domain \
+  --domain-owner 123456789012 \
+  --query authorizationToken \
+  --output text)
+```
+
+A token is valid for up to 12 hours, so get a new token for each Renovate run.
+
+The AWS CLI can use short-lived credentials, for example from [GitHub Actions OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) or an IAM role.
+The AWS identity needs the `codeartifact:GetAuthorizationToken`, `codeartifact:ReadFromRepository` and `sts:GetServiceBearerToken` permissions.
+
+### Add the token to your self-hosted config
+
+One `hostRules` entry works for all package types in the CodeArtifact domain:
+
+```js
+module.exports = {
+  hostRules: [
+    {
+      matchHost:
+        'my-domain-123456789012.d.codeartifact.us-east-1.amazonaws.com',
+      token: process.env.CODEARTIFACT_AUTH_TOKEN,
+    },
+  ],
+};
+```
+
+### Look up packages in CodeArtifact
+
+If your package files do not already point to CodeArtifact, set `registryUrls` with `packageRules`:
+
+```json
+{
+  "packageRules": [
+    {
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["@my-company/**"],
+      "registryUrls": [
+        "https://my-domain-123456789012.d.codeartifact.us-east-1.amazonaws.com/npm/my-repo/"
+      ]
+    }
+  ]
+}
+```
+
+The path of the URL depends on the package type:
+
+| Datasource | Path                           |
+| ---------- | ------------------------------ |
+| `maven`    | `/maven/my-repo/`              |
+| `npm`      | `/npm/my-repo/`                |
+| `nuget`    | `/nuget/my-repo/v3/index.json` |
+| `pypi`     | `/pypi/my-repo/simple/`        |
+
+### Mend-hosted apps
+
+The Mend-hosted apps cannot request a CodeArtifact token for you.
+You must store the token as a secret, reference it in your `hostRules`, and replace the secret before the token expires.
+Read [Using secrets with Mend cloud apps](../mend-hosted/credentials.md) to learn more.
+
 ## Automatic hostRules credentials for platform-hosted registries
 
 ### GitHub Packages

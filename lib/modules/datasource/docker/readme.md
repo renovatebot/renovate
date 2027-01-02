@@ -14,3 +14,7 @@ LABEL org.opencontainers.image.source="https://github.com/renovatebot/renovate"
 ```
 
 If you use [Harbor](https://goharbor.io/) as a proxy cache for Docker Hub, then you must use Harbor version `2.5.0` or higher.
+
+## Authenticating to private registries
+
+Read [Registry authentication](../../../docker.md#registry-authentication) to learn how to authenticate to private Docker registries, like AWS ECR and Google Artifact Registry.
