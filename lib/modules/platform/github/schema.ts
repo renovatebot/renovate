@@ -179,7 +179,7 @@ export type GithubBranchRulesets = z.infer<typeof GithubBranchRulesets>;
 
 interface TransformedIssue {
   number: number;
-  state: string;
+  state: 'open' | 'closed';
   title: string;
   body: string;
   lastModified: string;
@@ -188,7 +188,9 @@ interface TransformedIssue {
 
 const GithubIssueBase = z.object({
   number: z.number(),
-  state: z.string().transform((val) => val.toLowerCase()),
+  // GitHub only reports `OPEN`/`CLOSED` (GraphQL) or `open`/`closed` (REST), but
+  // we keep accepting any string so unexpected payloads are not rejected.
+  state: z.string().transform((val) => val.toLowerCase() as 'open' | 'closed'),
   title: z.string(),
   body: z.string(),
   node_id: z.string().optional(),

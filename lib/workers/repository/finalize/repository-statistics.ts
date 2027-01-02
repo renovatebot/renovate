@@ -54,8 +54,6 @@ export function runRenovateRepoStats(
       case 'open':
         prStats.open += 1;
         break;
-      default:
-        break;
     }
   }
   logger.debug(

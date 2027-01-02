@@ -104,7 +104,7 @@ export interface IssueUpdateLabelsParams {
 }
 
 export interface IssueSearchParams {
-  state?: IssueState;
+  state?: IssueState | 'all';
 }
 
 export interface PRCreateParams extends PRUpdateParams {
