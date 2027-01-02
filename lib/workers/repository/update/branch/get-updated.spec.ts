@@ -1872,6 +1872,23 @@ describe('workers/repository/update/branch/get-updated', () => {
       });
     });
 
+    it('does not write file when bumpPackageVersion leaves content unchanged', async () => {
+      git.getFile.mockReset().mockResolvedValue('old version');
+      config.upgrades.push({
+        packageFile: 'package.json',
+        branchName: 'some-branch',
+        bumpVersion: 'patch',
+        manager: 'npm',
+        packageFileVersion: '1.0.0',
+      });
+      npm.updateDependency.mockReturnValue('old version');
+      npm.bumpPackageVersion.mockReturnValue({ bumpedContent: 'old version' });
+
+      const res = await getUpdatedPackageFiles(config);
+
+      expect(res.updatedPackageFiles).toEqual([]);
+    });
+
     it('updates grouped maven dependencies below a bumped 1.2.99 version without shifting offsets', async () => {
       const pomContent = codeBlock`
         <project>
