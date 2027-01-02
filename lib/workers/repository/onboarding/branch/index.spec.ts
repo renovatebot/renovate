@@ -53,6 +53,7 @@ describe('workers/repository/onboarding/branch/index', () => {
       OnboardingState.prUpdateRequested = false;
       scm.getFileList.mockResolvedValue([]);
       cache.getCache.mockReturnValue({});
+      git.getCommitMessages.mockResolvedValue([]);
     });
 
     it('throws if no package files', async () => {
