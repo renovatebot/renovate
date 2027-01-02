@@ -3234,6 +3234,7 @@ The only exception today is the `pep621` manager, for `uv` projects.
 Renovate only queries the OSV database for dependencies that use one of these datasources:
 
 - [`crate`](./modules/datasource/crate/index.md)
+- [`dart`](./modules/datasource/dart/index.md)
 - [`go`](./modules/datasource/go/index.md)
 - [`gradle-version`](./modules/datasource/gradle-version/index.md), looked up as the Maven package `org.gradle:gradle-core`
 - [`hackage`](./modules/datasource/hackage/index.md)

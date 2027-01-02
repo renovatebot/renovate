@@ -1,13 +1,19 @@
-import { isObject, isString } from '@sindresorhus/is';
+import { isNonEmptyString, isObject, isString } from '@sindresorhus/is';
+import { logger } from '../../../logger/index.ts';
 import type { SkipReason } from '../../../types/index.ts';
 import type { ConstraintName } from '../../../util/exec/types.ts';
+import { readLocalFile } from '../../../util/fs/index.ts';
 import { DartDatasource } from '../../datasource/dart/index.ts';
 import { DartVersionDatasource } from '../../datasource/dart-version/index.ts';
 import { FlutterVersionDatasource } from '../../datasource/flutter-version/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import type { PackageDependency, PackageFileContent } from '../types.ts';
 import type { Pubspec } from './schema.ts';
-import { parsePubspec } from './utils.ts';
+import {
+  findPubspecLockFile,
+  parsePubspec,
+  parsePubspecLock,
+} from './utils.ts';
 
 function extractFromSection(
   pubspec: Pubspec,
@@ -133,22 +139,59 @@ function extractConstraints(
   return extractedConstraints;
 }
 
-export function extractPackageFile(
+export async function extractPackageFile(
   content: string,
   packageFile: string,
-): PackageFileContent | null {
+): Promise<PackageFileContent | null> {
   const pubspec = parsePubspec(packageFile, content);
   if (!pubspec) {
     return null;
   }
 
-  return {
-    deps: [
-      ...extractFromSection(pubspec, 'dependencies'),
-      ...extractFromSection(pubspec, 'dev_dependencies'),
-      ...extractDart(pubspec),
-      ...extractFlutter(pubspec),
-    ],
+  const deps: PackageDependency[] = [
+    ...extractFromSection(pubspec, 'dependencies'),
+    ...extractFromSection(pubspec, 'dev_dependencies'),
+    ...extractDart(pubspec),
+    ...extractFlutter(pubspec),
+  ];
+
+  const res: PackageFileContent = {
+    deps,
     extractedConstraints: extractConstraints(pubspec),
   };
+
+  const lockFileName = await findPubspecLockFile(packageFile, pubspec);
+  if (lockFileName) {
+    logger.debug(
+      `Found lock file ${lockFileName} for packageFile: ${packageFile}`,
+    );
+    const lockFileContent = await readLocalFile(lockFileName, 'utf8');
+    const pubspecLock = lockFileContent
+      ? parsePubspecLock(lockFileName, lockFileContent)
+      : null;
+    if (!pubspecLock) {
+      logger.debug(
+        `Could not extract lock file versions from ${lockFileName}.`,
+      );
+      return res;
+    }
+
+    res.lockFiles = [lockFileName];
+    if (pubspecLock.packages) {
+      for (const dep of deps) {
+        if (dep.datasource !== DartDatasource.id || dep.skipReason) {
+          continue;
+        }
+        const lockedPkg = pubspecLock.packages[dep.depName!];
+        if (
+          lockedPkg?.source === 'hosted' &&
+          isNonEmptyString(lockedPkg.version)
+        ) {
+          dep.lockedVersion = lockedPkg.version;
+        }
+      }
+    }
+  }
+
+  return res;
 }

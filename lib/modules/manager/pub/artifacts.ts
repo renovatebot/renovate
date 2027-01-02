@@ -4,7 +4,7 @@ import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import { exec } from '../../../util/exec/index.ts';
 import type { ExecOptions } from '../../../util/exec/types.ts';
-import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
+import { readLocalFile } from '../../../util/fs/index.ts';
 import type {
   UpdateArtifact,
   UpdateArtifactsResult,
@@ -15,7 +15,11 @@ import {
   resolveToolConstraint,
   updateLockFile,
 } from '../util.ts';
-import { parsePubspec, parsePubspecLock } from './utils.ts';
+import {
+  findPubspecLockFile,
+  parsePubspec,
+  parsePubspecLock,
+} from './utils.ts';
 
 const SDK_NAMES = ['dart', 'flutter'];
 const PUB_GET_COMMAND = 'pub get --no-precompile';
@@ -34,7 +38,12 @@ export async function updateArtifacts({
     return null;
   }
 
-  const lockFileName = getSiblingFileName(packageFileName, 'pubspec.lock');
+  const pubspec = parsePubspec(packageFileName, newPackageFileContent);
+  const lockFileName = await findPubspecLockFile(packageFileName, pubspec);
+  if (!lockFileName) {
+    logger.debug('No pubspec.lock found');
+    return null;
+  }
   const oldLockFileContent = await readLocalFile(lockFileName, 'utf8');
   if (!oldLockFileContent) {
     logger.debug('No pubspec.lock found');
@@ -47,7 +56,6 @@ export async function updateArtifacts({
     const cmd = getExecCommand(toolName, updatedDeps, isLockFileMaintenance);
 
     const constraint = await resolveToolConstraint(config, toolName, () => {
-      const pubspec = parsePubspec(packageFileName, newPackageFileContent);
       const pubspecToolName = isFlutter ? 'flutter' : 'sdk';
       const pubspecConstraint = pubspec?.environment[pubspecToolName];
       if (pubspecConstraint) {
