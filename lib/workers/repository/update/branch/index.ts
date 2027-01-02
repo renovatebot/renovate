@@ -30,6 +30,7 @@ import { checkAutoMerge } from '../pr/automerge.ts';
 import { ensurePr, getPlatformPrOptions } from '../pr/index.ts';
 import { setArtifactErrorStatus } from './artifacts.ts';
 import { tryBranchAutomerge } from './automerge.ts';
+import { updateDependentBazelLockfiles } from './bazel-lockfiles.ts';
 import { bumpVersions } from './bump-versions.ts';
 import {
   findClosedPrForModifiedBranch,
@@ -40,7 +41,10 @@ import {
 import { commitFilesToBranch } from './commit.ts';
 import { handleBranchError } from './errors.ts';
 import executePostUpgradeCommands from './execute-post-upgrade-commands.ts';
-import { getUpdatedPackageFiles } from './get-updated.ts';
+import {
+  getUpdatedPackageFiles,
+  processUpdateArtifactResults,
+} from './get-updated.ts';
 import { handleClosedPr, handleModifiedPr } from './handle-existing.ts';
 import { prBlockedByToResult } from './pr-blocked-by.ts';
 import {
@@ -438,6 +442,13 @@ export async function processBranch(
       );
       config.updatedArtifacts = config.updatedArtifacts.concat(
         actionsLockfile.updatedArtifacts,
+      );
+      const bazelLockfiles = await updateDependentBazelLockfiles(config);
+      processUpdateArtifactResults(
+        bazelLockfiles,
+        config.updatedArtifacts,
+        config.artifactErrors,
+        config.artifactNotices,
       );
       if (config.updatedArtifacts?.length) {
         logger.debug(
