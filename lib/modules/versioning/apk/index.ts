@@ -91,6 +91,9 @@ const versionRegex = regEx(
 // Regex for splitting version strings into alphanumeric parts
 const alphaNumRegex = regEx(/(?:[a-zA-Z]+)|(?:\d+)/g);
 
+/** The package fix suffixes, in the order `apk` sorts them */
+const packageFixOrder = ['cvs', 'svn', 'git', 'hg', 'p'];
+
 const revisionRegex = regEx(/-r\d+$/);
 
 /**
@@ -219,13 +222,15 @@ class ApkVersioningApi extends GenericVersioningApi {
       releaseNum,
     } = match.groups;
 
-    const packageFixFull = packageFixType ? packageFixType + packageFixNum : '';
+    const packageFix = packageFixType
+      ? packageFixType.substring(1) + packageFixNum
+      : '';
 
     const minorPatchStr =
       (minor ? `.${minor}` : '') + (patch ? `.${patch}` : '') + extra;
 
-    // For version comparison, we only include the base version + package fix, not prerelease
-    const versionStr = major + minorPatchStr + (letter ?? '') + packageFixFull;
+    // the suffixes are compared on their own, after the base version
+    const versionStr = major + minorPatchStr + (letter ?? '');
 
     let prerelease: string | undefined;
     if (prereleaseType) {
@@ -255,6 +260,7 @@ class ApkVersioningApi extends GenericVersioningApi {
 
     return {
       version: versionStr,
+      packageFix,
       releaseString,
       release,
       prerelease,
@@ -272,7 +278,7 @@ class ApkVersioningApi extends GenericVersioningApi {
       return 1;
     }
 
-    // Compare version parts (without release number)
+    // Compare version parts (without suffixes and release number)
     const versionCompare = this._compareVersionParts(
       parsed1.version,
       parsed2.version,
@@ -299,6 +305,14 @@ class ApkVersioningApi extends GenericVersioningApi {
       }
     }
 
+    const packageFixCompare = this._comparePackageFix(
+      parsed1.packageFix,
+      parsed2.packageFix,
+    );
+    if (packageFixCompare !== 0) {
+      return packageFixCompare;
+    }
+
     // Compare release numbers
     const release1 = parsed1.releaseString || '';
     const release2 = parsed2.releaseString || '';
@@ -317,6 +331,21 @@ class ApkVersioningApi extends GenericVersioningApi {
       release2 || '0',
     );
     return releaseCompare;
+  }
+
+  /**
+   * Compare package fixes: any is newer than none, then by type, then by number
+   */
+  private _comparePackageFix(fix1: string, fix2: string): number {
+    if (!fix1 || !fix2) {
+      return fix1.length - fix2.length;
+    }
+    const type1 = fix1.replace(regEx(/\d+$/), '');
+    const type2 = fix2.replace(regEx(/\d+$/), '');
+    if (type1 !== type2) {
+      return packageFixOrder.indexOf(type1) - packageFixOrder.indexOf(type2);
+    }
+    return this._compareVersionParts(fix1, fix2);
   }
 
   /**
@@ -350,26 +379,8 @@ class ApkVersioningApi extends GenericVersioningApi {
       }
     }
 
-    if (matchesv1.length !== matchesv2.length) {
-      const maxLength = Math.max(matchesv1.length, matchesv2.length);
-      for (let i = matches; i < maxLength; i++) {
-        const matchv1 = matchesv1[i];
-        const matchv2 = matchesv2[i];
-
-        if (matchv1 && regEx(/^\d+$/).test(matchv1)) {
-          return 1;
-        }
-        if (matchv2 && regEx(/^\d+$/).test(matchv2)) {
-          return -1;
-        }
-        if (matchv1) {
-          return -1;
-        }
-        return 1;
-      }
-    }
-
-    return 0;
+    // a version with more parts is newer, e.g. `1.7b` > `1.7`
+    return matchesv1.length - matchesv2.length;
   }
 
   override isValid(input: string): boolean {
@@ -449,7 +460,7 @@ class ApkVersioningApi extends GenericVersioningApi {
     if ((constraint.mask & OP_LESS) !== 0) {
       return false;
     }
-    // a fuzzy match satisfies the constraint, so it cannot be below it, even though `_compare` ranks `2.39.0_git20240101` below `2.39.0`
+    // a fuzzy match satisfies the constraint, so it cannot be below it, however `_compare` ranks the two
     if (
       (constraint.mask & OP_FUZZY) !== 0 &&
       isPrefixMatch(version, constraint.version)

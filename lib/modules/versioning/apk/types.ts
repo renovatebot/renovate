@@ -7,6 +7,10 @@ export interface ApkVersion extends GenericVersion {
    */
   version: string;
   /**
+   * packageFix is the post-release suffix without its underscore, e.g. `p1` or `git20240101`.
+   */
+  packageFix: string;
+  /**
    * releaseString is used to distinguish between different versions of packaging for the
    * same upstream version.
    */
