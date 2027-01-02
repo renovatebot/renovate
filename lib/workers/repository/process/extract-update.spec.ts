@@ -72,6 +72,71 @@ describe('workers/repository/process/extract-update', () => {
     });
   });
 
+  describe('lookup()', () => {
+    it.each`
+      source                 | defaultRegistryUrlTemplate      | registryUrl                       | checkouts
+      ${'custom datasource'} | ${'file://versions.json'}       | ${'https://registry.example.com'} | ${[['master']]}
+      ${'package file'}      | ${'https://custom.example.com'} | ${'file://registry'}              | ${[['master']]}
+      ${'no source'}         | ${'https://custom.example.com'} | ${'https://registry.example.com'} | ${[]}
+    `(
+      'checks out $checkouts when $source has a file:// URL',
+      async ({ defaultRegistryUrlTemplate, registryUrl, checkouts }) => {
+        const packageFiles: Record<string, PackageFile[]> = {
+          bazel: [
+            {
+              packageFile: 'MODULE.bazel',
+              registryUrls: [registryUrl],
+              deps: [{ depName: 'foo', datasource: 'bazel' }],
+            },
+          ],
+        };
+        const config = {
+          baseBranch: 'master',
+          customDatasources: { local: { defaultRegistryUrlTemplate } },
+        };
+
+        await lookup(config, packageFiles);
+
+        expect(scm.checkoutBranch.mock.calls).toEqual(checkouts);
+      },
+    );
+
+    it('reads file:// registries of each base branch from that branch', async () => {
+      const config = {
+        repoIsOnboarded: true,
+        baseBranches: ['master', 'develop'],
+        customDatasources: {
+          local: { defaultRegistryUrlTemplate: 'file://versions.json' },
+        },
+      };
+      const masterConfig = { ...config, baseBranch: 'master' };
+      const developConfig = { ...config, baseBranch: 'develop' };
+      repositoryCache.getCache.mockReturnValue({ scan: {} });
+      extractAll.extractAllDependencies.mockResolvedValue({
+        packageFiles: {},
+        extractionFingerprints: {},
+      });
+      let currentBranch: string | undefined;
+      scm.checkoutBranch.mockImplementation((branchName) => {
+        currentBranch = branchName;
+        return Promise.resolve(branchSha);
+      });
+      const lookupBranches: (string | undefined)[] = [];
+      fetch.fetchUpdates.mockImplementation(() => {
+        lookupBranches.push(currentBranch);
+        return Promise.resolve();
+      });
+
+      // all base branches are extracted before the first lookup
+      const masterFiles = await extract(masterConfig);
+      const developFiles = await extract(developConfig);
+      await lookup(masterConfig, masterFiles);
+      await lookup(developConfig, developFiles);
+
+      expect(lookupBranches).toEqual(['master', 'develop']);
+    });
+  });
+
   describe('extract()', () => {
     afterEach(() => {
       hostRules.clear();
@@ -261,7 +326,7 @@ describe('workers/repository/process/extract-update', () => {
       expect(cache.scan).toEqual({});
     });
 
-    it('uses repository cache', async () => {
+    it('uses repository cache without checkout', async () => {
       const packageFiles: Record<string, PackageFile[]> = {};
       const config = {
         repoIsOnboarded: true,
@@ -279,9 +344,65 @@ describe('workers/repository/process/extract-update', () => {
         },
       });
       scm.getBranchCommit.mockResolvedValueOnce(branchSha);
-      scm.checkoutBranch.mockResolvedValueOnce(branchSha);
       const res = await extract(config);
       expect(res).toEqual(packageFiles);
+      expect(scm.checkoutBranch).not.toHaveBeenCalled();
+    });
+
+    it('checks out base branch when a custom manager sets a file:// registryUrlTemplate', async () => {
+      const customManager = {
+        customType: 'regex' as const,
+        managerFilePatterns: ['/app.txt$/'],
+        matchStrings: [
+          '# renovate: depName=(?<depName>\\S+)\\s+\\S+=(?<currentValue>\\S+)',
+        ],
+        datasourceTemplate: 'custom.local-versions',
+        registryUrlTemplate: 'file://versions/{{{depName}}}.json',
+      };
+      const config = {
+        repoIsOnboarded: true,
+        baseBranch: 'develop',
+        customDatasources: {
+          'local-versions': {
+            transformTemplates: ['$."{{{packageName}}}"'],
+          },
+        },
+        customManagers: [customManager],
+      };
+      const content = codeBlock`
+        # renovate: depName=foo
+        foo=1.0.0
+      `;
+      const regexPackageFile = await extractRegexPackageFile(
+        content,
+        'app.txt',
+        customManager,
+      );
+      const packageFiles: Record<string, PackageFile[]> = {
+        regex: [{ ...regexPackageFile!, packageFile: 'app.txt' }],
+      };
+      repositoryCache.getCache.mockReturnValueOnce({
+        scan: {
+          develop: {
+            revision: EXTRACT_CACHE_REVISION,
+            sha: branchSha,
+            configHash: fingerprint(generateFingerprintConfig(config)),
+            extractionFingerprints: {},
+            packageFiles,
+          },
+        },
+      });
+      scm.getBranchCommit.mockResolvedValueOnce(branchSha);
+      scm.checkoutBranch.mockResolvedValueOnce(branchSha);
+
+      const res = await extract(config);
+      await lookup(config, res);
+
+      expect(res.regex[0].deps[0].registryUrls).toEqual([
+        'file://versions/foo.json',
+      ]);
+      expect(scm.checkoutBranch).toHaveBeenCalledExactlyOnceWith('develop');
+      expect(extractAll.extractAllDependencies).not.toHaveBeenCalled();
     });
 
     it('extracts again when cached registry URLs hold credentials', async () => {

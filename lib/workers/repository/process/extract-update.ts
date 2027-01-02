@@ -15,7 +15,7 @@ import {
 } from '../../../modules/manager/npmrc.ts';
 import type { PackageFile } from '../../../modules/manager/types.ts';
 import { scm } from '../../../modules/platform/scm.ts';
-import { isNotNullOrUndefined } from '../../../util/array.ts';
+import { coerceArray, isNotNullOrUndefined } from '../../../util/array.ts';
 import * as memCache from '../../../util/cache/memory/index.ts';
 import { getCache } from '../../../util/cache/repository/index.ts';
 import type { BaseBranchCache } from '../../../util/cache/repository/types.ts';
@@ -173,6 +173,37 @@ function dropExtractedPackageRules(
       delete file.packageRules;
     }
   }
+}
+
+function isFileUrl(url: unknown): boolean {
+  return isString(url) && url.startsWith('file://');
+}
+
+/**
+ * Whether any package file or dependency has a `file://` registry URL.
+ */
+function hasFileRegistryUrl(
+  packageFiles: Record<string, PackageFile[]>,
+): boolean {
+  return Object.values(coerceObject(packageFiles))
+    .flat()
+    .flatMap((file) => [file, ...file.deps])
+    .some(({ registryUrls }) => coerceArray(registryUrls).some(isFileUrl));
+}
+
+/**
+ * Whether the lookup reads `file://` registries from the working tree.
+ */
+function needsLookupCheckout(
+  config: RenovateConfig,
+  packageFiles: Record<string, PackageFile[]>,
+): boolean {
+  return (
+    hasFileRegistryUrl(packageFiles) ||
+    Object.values(coerceObject(config.customDatasources)).some((ds) =>
+      isFileUrl(ds.defaultRegistryUrlTemplate),
+    )
+  );
 }
 
 export async function extract(
@@ -371,6 +402,13 @@ export async function lookup(
   config: RenovateConfig,
   packageFiles: Record<string, PackageFile[]>,
 ): Promise<ExtractResult> {
+  if (needsLookupCheckout(config, packageFiles)) {
+    // a cached extract skips the checkout, and with multiple base branches the last extracted one is checked out
+    await instrument(
+      'checkoutBranch',
+      async () => await scm.checkoutBranch(config.baseBranch!),
+    );
+  }
   await fetchVulnerabilities(config, packageFiles);
   await fetchUpdates(config, packageFiles);
   // call this twice, as the second time, the updates will be availalbe for malicious package checks
