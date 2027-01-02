@@ -18,6 +18,16 @@ describe('modules/datasource/java-version/common', () => {
         expect(config.vendor).toBe('oracle-graalvm');
       });
 
+      it('detects temurin vendor', () => {
+        const config = parsePackage('temurin-jdk');
+        expect(config).toMatchObject({
+          vendor: 'temurin',
+          imageType: 'jdk',
+          os: 'linux',
+          architecture: 'x86_64',
+        });
+      });
+
       it('defaults to adoptium for java', () => {
         const config = parsePackage('java');
         expect(config.vendor).toBe('adoptium');
