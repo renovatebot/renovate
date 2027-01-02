@@ -53,8 +53,10 @@ minimumReleaseAgeExclude:
   - '@containerbase/semantic-release-pnpm'
   # Renovate security update: glob@14.0.2
   - glob@14.0.2
-  # Renovate security update: minimatch@11.0.1 || 11.0.10
-  - minimatch@11.0.1 || 11.0.10
+  # Renovate security update: minimatch@11.0.1 || 11.0.10 || 11.0.31
+  - minimatch@11.0.1 || 11.0.10 || 11.0.31
+  # Dependency of minimatch@11.0.31
+  - '@isaacs/nonrecursive-glob-match@1.1.14'
   # Renovate security update: tar@8.0.2 || 8.2.1 || 8.2.2
   - tar@8.0.2 || 8.2.1 || 8.2.2
 
