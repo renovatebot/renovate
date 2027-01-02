@@ -32,6 +32,8 @@ import {
 } from '../util.ts';
 import { getIncludingConfigFiles } from './include-tree.ts';
 import { findLockFile, getConfigType, getSidecarDir } from './lockfile.ts';
+import { MiseLockFile } from './schema.ts';
+import { getOrderedMiseRegistryBackends } from './upgradeable-tooling.ts';
 
 /**
  * First mise release that supports the features this manager relies on:
@@ -84,30 +86,83 @@ function versionSupportsSafeFeatures(version: string | null): boolean {
   );
 }
 
+function isPythonTool(toolName: string): boolean {
+  return toolName.startsWith('pipx:') || toolName.startsWith('pypi:');
+}
+
+function needsPythonTools(
+  updatedDeps: UpdateArtifact['updatedDeps'],
+  lockFileContents: (string | null)[],
+): boolean {
+  const lockedToolNames = new Set<string>();
+  for (const lockFileContent of lockFileContents) {
+    const parsed = MiseLockFile.safeParse(lockFileContent);
+    const lockedTools = parsed.success ? parsed.data.tools : {};
+
+    for (const [toolName, entries] of Object.entries(lockedTools)) {
+      const hasPythonBackend = entries.some(
+        ({ backend }) => backend && isPythonTool(backend),
+      );
+      if (isPythonTool(toolName) || hasPythonBackend) {
+        return true;
+      }
+      lockedToolNames.add(toolName);
+    }
+  }
+
+  return updatedDeps.some(({ depName }) => {
+    if (!isNonEmptyStringAndNotWhitespace(depName)) {
+      return false;
+    }
+    if (isPythonTool(depName)) {
+      return true;
+    }
+    if (depName.includes(':') || lockedToolNames.has(depName)) {
+      return false;
+    }
+    const backends = getOrderedMiseRegistryBackends(depName);
+    return 'pipx' in backends || 'pypi' in backends;
+  });
+}
+
 /**
  * Resolver tools that mise may invoke while running `mise lock`, for instance to convert an inexact version like `1` against the npm registry.
  *
  * NOTE: this will install all relevant tools, regardless of what the given mise configuration uses.
  *
- * In safe mode these are unnecessary: npm version listing uses mise's built-in
- * registry HTTP client and go runs with `GOTOOLCHAIN=local`, so `mise lock`
- * resolves versions over HTTP without shelling out to node/npm/ruby.
+ * In safe mode, mise resolves versions without node, npm, Go, or Ruby.
+ * Both modes include Python and uv when pipx or pypi tools are detected.
  *
  * @see https://mise.jdx.dev/dev-tools/backends/npm.html
  * @see https://mise.jdx.dev/dev-tools/backends/go.html
  * @see https://mise.jdx.dev/dev-tools/backends/gem.html
+ * @see https://mise.jdx.dev/dev-tools/backends/pypi.html#dependency-locking
  */
 async function getMiseLockToolConstraints(
   config: ToolConstraintsConfig,
   miseConstraint: string | undefined,
+  needsPython: boolean,
   safeMode = false,
 ): Promise<ToolConstraint[]> {
   const miseToolConstraint: ToolConstraint = {
     toolName: 'mise',
     constraint: miseConstraint,
   };
+  const pythonToolConstraints: ToolConstraint[] = [];
+  if (needsPython) {
+    pythonToolConstraints.push(
+      {
+        toolName: 'python',
+        constraint: await resolveToolConstraint(config, 'python'),
+      },
+      {
+        toolName: 'uv',
+        constraint: await resolveToolConstraint(config, 'uv'),
+      },
+    );
+  }
   if (safeMode) {
-    return [miseToolConstraint];
+    return [miseToolConstraint, ...pythonToolConstraints];
   }
   return [
     miseToolConstraint,
@@ -128,6 +183,7 @@ async function getMiseLockToolConstraints(
       toolName: 'ruby',
       constraint: await resolveToolConstraint(config, 'ruby'),
     },
+    ...pythonToolConstraints,
   ];
 }
 
@@ -295,9 +351,15 @@ export async function updateArtifacts({
   if (token) {
     extraEnv.GITHUB_TOKEN = token;
   }
+  const lockFileContents = targets.map((target) =>
+    target.lockFileName === lockFileName
+      ? (newLockFileContent ?? target.originalLockFileContent)
+      : target.originalLockFileContent,
+  );
   const toolConstraints = await getMiseLockToolConstraints(
     config,
     miseConstraint,
+    needsPythonTools(updatedDeps, lockFileContents),
     safeMode,
   );
 
