@@ -2,8 +2,10 @@ import { TEMPORARY_ERROR } from '../../../constants/error-messages.ts';
 import { logger } from '../../../logger/index.ts';
 import type { ToolConstraint } from '../../../util/exec/types.ts';
 import { getSiblingFileName, readLocalFile } from '../../../util/fs/index.ts';
+import { findDotnetToolVersion, findGlobalJson } from '../nuget/util.ts';
 import type {
   UpdateArtifact,
+  UpdateArtifactsConfig,
   UpdateArtifactsResult,
   Upgrade,
 } from '../types.ts';
@@ -38,6 +40,28 @@ function buildUpdateCommands(
   });
 }
 
+async function getToolConstraints(
+  config: UpdateArtifactsConfig,
+  packageFileName: string,
+): Promise<ToolConstraint[]> {
+  const paket = await resolveToolConstraint(config, 'paket', () =>
+    findDotnetToolVersion(packageFileName, 'paket'),
+  );
+  const dotnet = await resolveToolConstraint(config, 'dotnet', async () => {
+    if (!paket) {
+      // the latest Paket might not support the SDK of `global.json`, so do not restrict only the SDK
+      return null;
+    }
+    return (await findGlobalJson(packageFileName))?.sdk?.version;
+  });
+
+  // dotnet is listed first, as paket releases are matched against its resolved version
+  return [
+    { toolName: 'dotnet', constraint: dotnet },
+    { toolName: 'paket', constraint: paket },
+  ];
+}
+
 export async function updateArtifacts(
   updateArtifact: UpdateArtifact<PaketManagerData>,
 ): Promise<UpdateArtifactsResult[] | null> {
@@ -65,17 +89,7 @@ export async function updateArtifacts(
     return null;
   }
 
-  // dotnet is listed first, as paket releases are matched against its resolved version
-  const toolConstraints: ToolConstraint[] = [
-    {
-      toolName: 'dotnet',
-      constraint: await resolveToolConstraint(config, 'dotnet'),
-    },
-    {
-      toolName: 'paket',
-      constraint: await resolveToolConstraint(config, 'paket'),
-    },
-  ];
+  const toolConstraints = await getToolConstraints(config, packageFileName);
 
   try {
     return await updateLockFile({

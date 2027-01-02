@@ -5,6 +5,7 @@ import type { Registry } from './types.ts';
 import { bumpPackageVersion } from './update.ts';
 import {
   applyRegistries,
+  findDotnetToolVersion,
   findGlobalJson,
   findVersion,
   getConfiguredRegistries,
@@ -409,6 +410,35 @@ describe('modules/manager/nuget/util', () => {
       );
       const globalJson = await findGlobalJson('project.csproj');
       expect(globalJson).toEqual({ sdk: { version: '5.0.100' } });
+    });
+  });
+
+  describe('findDotnetToolVersion', () => {
+    const paket = '{"tools": {"paket": {"version": "9.0.2"}}}';
+    const otherPaket = '{"tools": {"paket": {"version": "8.0.3"}}}';
+    const noPaket = '{"tools": {"fantomas": {"version": "6.3.0"}}}';
+    const rootNoPaket =
+      '{"isRoot": true, "tools": {"fantomas": {"version": "6.3.0"}}}';
+
+    it.each`
+      scenario                                   | files                                                                              | expected
+      ${'no manifest'}                           | ${{}}                                                                              | ${null}
+      ${'manifest in .config'}                   | ${{ 'a/b/.config/dotnet-tools.json': paket }}                                      | ${'9.0.2'}
+      ${'manifest next to the package file'}     | ${{ 'a/b/dotnet-tools.json': paket }}                                              | ${'9.0.2'}
+      ${'manifest in the root directory'}        | ${{ '.config/dotnet-tools.json': paket }}                                          | ${'9.0.2'}
+      ${'.config before the directory itself'}   | ${{ 'a/b/.config/dotnet-tools.json': paket, 'a/b/dotnet-tools.json': otherPaket }} | ${'9.0.2'}
+      ${'closest manifest first'}                | ${{ 'a/dotnet-tools.json': paket, 'dotnet-tools.json': otherPaket }}               | ${'9.0.2'}
+      ${'closer manifest without the tool'}      | ${{ 'a/dotnet-tools.json': noPaket, 'dotnet-tools.json': paket }}                  | ${'9.0.2'}
+      ${'closer root manifest without the tool'} | ${{ 'a/dotnet-tools.json': rootNoPaket, 'dotnet-tools.json': paket }}              | ${null}
+      ${'invalid closer manifest'}               | ${{ 'a/dotnet-tools.json': '{', 'dotnet-tools.json': paket }}                      | ${'9.0.2'}
+    `('returns $expected for $scenario', async ({ files, expected }) => {
+      fs.readLocalFile.mockImplementation((fileName: string) =>
+        Promise.resolve(files[fileName] ?? null),
+      );
+
+      const version = await findDotnetToolVersion('a/b/app.csproj', 'paket');
+
+      expect(version).toBe(expected);
     });
   });
 });
