@@ -11,7 +11,9 @@ export const MiseRegistryJson = z.object({
 const MiseToolOptions = z.object({
   // ubi backend only
   tag_regex: z.string().optional(),
-  // github and gitlab backends
+  // Keep invalid Forgejo URLs distinct from an omitted URL (Codeberg).
+  api_url: z.string().optional().catch(''),
+  // forgejo, github and gitlab backends
   version_prefix: z.string().optional(),
 });
 export type MiseToolOptions = z.infer<typeof MiseToolOptions>;

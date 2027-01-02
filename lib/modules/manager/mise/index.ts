@@ -3,6 +3,7 @@ import { BitbucketTagsDatasource } from '../../datasource/bitbucket-tags/index.t
 import { CondaDatasource } from '../../datasource/conda/index.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
 import { DockerDatasource } from '../../datasource/docker/index.ts';
+import { ForgejoReleasesDatasource } from '../../datasource/forgejo-releases/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubDigestDatasource } from '../../datasource/github-digest/index.ts';
@@ -65,6 +66,7 @@ const backendDatasources = {
   cargo: [CrateDatasource.id, GitTagsDatasource.id, GitRefsDatasource.id],
   conda: [CondaDatasource.id],
   dotnet: [NugetDatasource.id],
+  forgejo: [ForgejoReleasesDatasource.id],
   gem: [RubygemsDatasource.id],
   github: [GithubReleasesDatasource.id],
   gitlab: [GitlabReleasesDatasource.id],

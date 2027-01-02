@@ -4,10 +4,13 @@ import {
   isUndefined,
   isUrlString,
 } from '@sindresorhus/is';
+import type { DatasourceName } from '../../../datasource-list.generated.ts';
 import { regEx } from '../../../util/regex.ts';
 import { stripVersionPrefix } from '../../../util/string.ts';
+import { isHttpUrl, parseUrl } from '../../../util/url.ts';
 import { CondaDatasource } from '../../datasource/conda/index.ts';
 import { CrateDatasource } from '../../datasource/crate/index.ts';
+import { ForgejoReleasesDatasource } from '../../datasource/forgejo-releases/index.ts';
 import { GitRefsDatasource } from '../../datasource/git-refs/index.ts';
 import { GitTagsDatasource } from '../../datasource/git-tags/index.ts';
 import { GithubReleasesDatasource } from '../../datasource/github-releases/index.ts';
@@ -127,6 +130,58 @@ export function createGemToolConfig(name: string): BackendToolingConfig {
   };
 }
 
+function createReleaseToolConfig(
+  datasource: DatasourceName,
+  name: string,
+  version: string,
+  { version_prefix: prefix }: MiseToolOptions,
+): BackendToolingConfig {
+  const config: BackendToolingConfig = {
+    packageName: name,
+    datasource,
+    currentValue: version,
+  };
+  if (isNonEmptyString(prefix)) {
+    config.extractVersion = `^${RegExp.escape(prefix)}(?<version>.+)`;
+  }
+  return config;
+}
+
+/**
+ * Create a tooling config for forgejo backend
+ * @link https://mise.jdx.dev/dev-tools/backends/forgejo.html
+ */
+export function createForgejoToolConfig(
+  name: string,
+  version: string,
+  toolOptions: MiseToolOptions,
+): BackendToolingConfig {
+  // mise defaults to Codeberg, whereas the datasource defaults to code.forgejo.org.
+  const url = parseUrl(toolOptions.api_url ?? 'https://codeberg.org');
+  if (
+    !url ||
+    !isHttpUrl(url) ||
+    url.username ||
+    url.password ||
+    // URL.search and URL.hash omit empty delimiters, but href keeps them.
+    url.href.includes('?') ||
+    url.href.includes('#')
+  ) {
+    return { packageName: name, skipReason: 'unsupported-url' };
+  }
+  const registryUrl = url.href.replace(regEx(/\/api\/v1\/?$|\/$/), '');
+
+  return {
+    ...createReleaseToolConfig(
+      ForgejoReleasesDatasource.id,
+      name,
+      version,
+      toolOptions,
+    ),
+    registryUrls: [registryUrl],
+  };
+}
+
 /**
  * Create a tooling config for github backend
  * @link https://mise.jdx.dev/dev-tools/backends/github.html
@@ -136,19 +191,12 @@ export function createGithubToolConfig(
   version: string,
   toolOptions: MiseToolOptions,
 ): BackendToolingConfig {
-  let extractVersion: string | undefined = undefined;
-  const prefix = toolOptions.version_prefix;
-
-  if (isNonEmptyString(prefix)) {
-    extractVersion = `^${RegExp.escape(prefix)}(?<version>.+)`;
-  }
-
-  return {
-    packageName: name,
-    datasource: GithubReleasesDatasource.id,
-    currentValue: version,
-    ...(extractVersion && { extractVersion }),
-  };
+  return createReleaseToolConfig(
+    GithubReleasesDatasource.id,
+    name,
+    version,
+    toolOptions,
+  );
 }
 
 /**
@@ -160,19 +208,12 @@ export function createGitlabToolConfig(
   version: string,
   toolOptions: MiseToolOptions,
 ): BackendToolingConfig {
-  let extractVersion: string | undefined = undefined;
-  const prefix = toolOptions.version_prefix;
-
-  if (isNonEmptyString(prefix)) {
-    extractVersion = `^${RegExp.escape(prefix)}(?<version>.+)`;
-  }
-
-  return {
-    packageName: name,
-    datasource: GitlabReleasesDatasource.id,
-    currentValue: version,
-    ...(extractVersion && { extractVersion }),
-  };
+  return createReleaseToolConfig(
+    GitlabReleasesDatasource.id,
+    name,
+    version,
+    toolOptions,
+  );
 }
 
 /**
